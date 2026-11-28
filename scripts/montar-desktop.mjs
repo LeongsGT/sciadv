@@ -6,7 +6,7 @@
 //
 // Tudo é copiado sem links simbólicos, para a pasta funcionar em qualquer computador.
 import { execSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -66,6 +66,14 @@ for (const [pacote, pasta] of [['@sciadv/api', 'api'], ['@sciadv/db', 'db']]) {
 
 // 3. Web: servidor standalone + arquivos estáticos.
 const web = join(raiz, 'apps', 'web');
+// Trava: nenhuma página pode sair do build com dados ou erro de API gravados no HTML.
+// (Aconteceu na v0.2.0: o build pré-renderizou a tela de erro.)
+for (const pagina of ['index.html', 'processos.html']) {
+  const arq = join(web, '.next', 'server', 'app', pagina);
+  if (existsSync(arq) && /não respondeu|Não foi possível falar com a API/.test(readFileSync(arq, 'utf8'))) {
+    throw new Error(`${pagina} foi pré-renderizada com erro de API. As buscas de dados precisam de connection().`);
+  }
+}
 const standalone = join(web, '.next', 'standalone');
 if (!existsSync(join(standalone, 'apps', 'web', 'server.js'))) {
   throw new Error('Saída standalone do Next não encontrada. Confira output: "standalone" em next.config.ts.');

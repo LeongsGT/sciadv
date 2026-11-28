@@ -194,6 +194,7 @@ async function iniciar() {
     iniciarServico('banco', path.join(pastaDb, 'scripts', 'servidor-dev.mjs'), pastaDb, {
       DB_PORTA: String(portaDb),
       SCIADV_DB_DIR: path.join(pastaDados, 'banco'),
+      SCIADV_PAI_PID: String(process.pid),
     });
     await esperarPorta(portaDb, 120_000);
 

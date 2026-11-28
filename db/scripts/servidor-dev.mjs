@@ -36,3 +36,16 @@ const parar = async () => {
 };
 process.on('SIGINT', parar);
 process.on('SIGTERM', parar);
+
+// No app de desktop: se o processo principal sumir (ex.: encerrado à força), o banco
+// fecha também, para não deixar a pasta de dados presa e travar a próxima abertura.
+const pai = Number(process.env.SCIADV_PAI_PID);
+if (pai) {
+  setInterval(() => {
+    try {
+      process.kill(pai, 0);
+    } catch {
+      parar();
+    }
+  }, 2000).unref();
+}

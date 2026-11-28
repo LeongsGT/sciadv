@@ -1,9 +1,11 @@
 import 'server-only';
+import { connection } from 'next/server';
 
 // Cliente da API usado só em Server Components. Em desenvolvimento, escritório e usuário
 // vêm de variáveis de ambiente (AUTH_MODE=dev na API); a sessão real substitui isto.
 
-const API_URL = process.env.SCIADV_API_URL ?? 'http://localhost:3001';
+// Lido a cada chamada: no app de desktop a porta da API muda a cada abertura.
+const apiUrl = () => process.env.SCIADV_API_URL ?? 'http://localhost:3001';
 
 function cabecalhos(): HeadersInit {
   const escritorio = process.env.SCIADV_DEV_ESCRITORIO_ID;
@@ -17,11 +19,15 @@ function cabecalhos(): HeadersInit {
 export class ErroApi extends Error {}
 
 async function obter<T>(caminho: string): Promise<T> {
+  // Os dados são sempre do momento da requisição. Sem isto, o build pré-renderiza a
+  // página e grava no HTML o resultado (ou o erro) da chamada feita durante o build.
+  await connection();
+  const API_URL = apiUrl();
   let resposta: Response;
   try {
     resposta = await fetch(`${API_URL}${caminho}`, { headers: cabecalhos(), cache: 'no-store' });
   } catch {
-    throw new ErroApi(`Não foi possível falar com a API em ${API_URL}. Ela está rodando (pnpm dev)?`);
+    throw new ErroApi(`O serviço de dados do SciAdv não respondeu (${API_URL}). Feche e abra o SciAdv de novo.`);
   }
   if (!resposta.ok) {
     throw new ErroApi(`API respondeu ${resposta.status} em ${caminho}`);
