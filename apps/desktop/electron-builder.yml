@@ -1,0 +1,35 @@
+# Instalador Windows do SciAdv (NSIS), no mesmo formato do Sci Life Spectrum.
+# Antes de empacotar, rode `node scripts/montar-desktop.mjs` na raiz: ele monta build/desktop
+# com banco, API e web prontos para rodar sem Node instalado.
+appId: br.com.sciadv.app
+productName: SciAdv
+copyright: SciAdv
+
+directories:
+  output: release
+  buildResources: build
+
+files:
+  - src/**/*
+  - package.json
+
+# Banco, API e web são copiados para resources pelo gancho abaixo
+# (scripts/apos-empacotar.cjs), não por extraResources.
+afterPack: scripts/apos-empacotar.cjs
+
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+  icon: build/icon.png
+  artifactName: SciAdv-Setup-${version}.${ext}
+
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: always
+  createStartMenuShortcut: true
+  shortcutName: SciAdv
+  runAfterFinish: true
+  deleteAppDataOnUninstall: false

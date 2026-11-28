@@ -5,5 +5,7 @@ packages:
 
 # Pacotes que precisam rodar scripts de instalação. Os demais ficam bloqueados.
 allowBuilds:
+  electron: true
+  electron-winstaller: false
   sharp: false
   unrs-resolver: false

@@ -1,0 +1,18 @@
+{
+  "name": "@sciadv/desktop",
+  "productName": "SciAdv",
+  "version": "0.2.0",
+  "private": true,
+  "description": "SciAdv: gestão jurídica (intimações, prazos, delegação e alertas).",
+  "author": "SciAdv",
+  "main": "src/main.cjs",
+  "scripts": {
+    "icone": "node scripts/gerar-icone.mjs",
+    "iniciar": "electron .",
+    "empacotar": "node scripts/gerar-icone.mjs && electron-builder --win --publish never"
+  },
+  "devDependencies": {
+    "electron": "45.5.0",
+    "electron-builder": "26.18.0"
+  }
+}

@@ -8,7 +8,7 @@
     "test": "node tests/verificar-schema.mjs",
     "dev": "node scripts/servidor-dev.mjs"
   },
-  "devDependencies": {
+  "dependencies": {
     "@electric-sql/pglite": "0.5.17",
     "@electric-sql/pglite-socket": "0.2.20"
   }

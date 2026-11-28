@@ -81,7 +81,7 @@ async function ConteudoMeuDia() {
                       href={a.link_sala}
                       target="_blank"
                       rel="noreferrer"
-                      className="shrink-0 rounded-md bg-destaque px-3 py-1.5 text-xs font-medium text-white"
+                      className="shrink-0 rounded-md bg-destaque px-3 py-1.5 text-xs font-medium text-superficie"
                     >
                       Entrar na sala
                     </a>

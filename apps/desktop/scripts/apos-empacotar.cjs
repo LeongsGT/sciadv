@@ -1,0 +1,19 @@
+// Gancho afterPack do electron-builder: copia banco, API e web (build/desktop) para
+// <app>/resources, depois do empacotamento e antes de o instalador ser gerado.
+// Usado no lugar de extraResources porque o electron-builder descarta as pastas
+// node_modules dos recursos extras, e os serviços precisam delas.
+const fs = require('node:fs');
+const path = require('node:path');
+
+exports.default = async function aposEmpacotar(contexto) {
+  const origem = path.join(__dirname, '..', '..', '..', 'build', 'desktop');
+  const recursos = path.join(contexto.appOutDir, 'resources');
+  for (const servico of ['db', 'api', 'web']) {
+    const de = path.join(origem, servico);
+    if (!fs.existsSync(de)) {
+      throw new Error(`${de} não existe. Rode "node scripts/montar-desktop.mjs" na raiz antes de empacotar.`);
+    }
+    fs.cpSync(de, path.join(recursos, servico), { recursive: true });
+  }
+  console.log(`  • serviços copiados para ${recursos}`);
+};

@@ -1,5 +1,6 @@
-# Publica uma release a cada tag v* (ex.: git tag v0.1.0 && git push origin v0.1.0).
-# Antes de publicar, roda typecheck, lint, testes e build; se algo falhar, não há release.
+# Publica uma release a cada tag v* (ex.: git tag v0.2.0 && git push origin v0.2.0).
+# Roda no Windows: verifica tudo, gera o instalador SciAdv-Setup-<versão>.exe e o zip do código.
+# Se qualquer verificação falhar, nada é publicado.
 name: Release
 
 on:
@@ -11,7 +12,10 @@ permissions:
 
 jobs:
   release:
-    runs-on: ubuntu-latest
+    runs-on: windows-latest
+    env:
+      CI: 'true'
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
     steps:
       - uses: actions/checkout@v7
 
@@ -25,23 +29,37 @@ jobs:
       - name: Instalar dependências
         run: pnpm install --frozen-lockfile
 
-      - name: Verificar (typecheck, lint, testes, build)
+      - name: Verificar (typecheck, lint, testes)
+        shell: bash
         run: |
           pnpm --filter @sciadv/prazos build
           pnpm typecheck
           pnpm lint
           pnpm test
-          pnpm build
 
-      - name: Montar pacote
+      - name: Montar banco, API e web para o app
+        run: node scripts/montar-desktop.mjs
+
+      - name: Gerar instalador
+        shell: bash
+        working-directory: apps/desktop
         run: |
-          git archive --format=zip --prefix=SciAdv/ -o "SciAdv-${GITHUB_REF_NAME}.zip" "$GITHUB_REF_NAME"
-          ls -lh "SciAdv-${GITHUB_REF_NAME}.zip"
+          VERSAO="${GITHUB_REF_NAME#v}"
+          node scripts/gerar-icone.mjs
+          ./node_modules/.bin/electron-builder --win --publish never -c.extraMetadata.version="$VERSAO"
+
+      - name: Montar zip do código
+        shell: bash
+        run: git archive --format=zip --prefix=SciAdv/ -o "SciAdv-codigo-${GITHUB_REF_NAME}.zip" "$GITHUB_REF_NAME"
 
       - name: Publicar release
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" "SciAdv-${GITHUB_REF_NAME}.zip" \
+          VERSAO="${GITHUB_REF_NAME#v}"
+          gh release create "$GITHUB_REF_NAME" \
+            "apps/desktop/release/SciAdv-Setup-${VERSAO}.exe" \
+            "SciAdv-codigo-${GITHUB_REF_NAME}.zip" \
             --title "SciAdv ${GITHUB_REF_NAME}" \
             --notes-file .github/release-notes.md

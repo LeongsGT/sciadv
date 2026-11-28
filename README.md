@@ -21,6 +21,22 @@ db/           Migrations PostgreSQL com RLS, seeds, dados de demonstração e se
 | `@sciadv/web` | API | build + typecheck + lint |
 | `@sciadv/db` | PGlite | 32 verificações de RLS, sigilo, travas e auditoria |
 
+## App de desktop (Windows)
+
+O SciAdv é distribuído como app próprio do Windows: instalador `SciAdv-Setup-<versão>.exe` nas releases do GitHub, com janela, ícone e atalhos próprios, no mesmo formato do Sci Life Spectrum (Electron + electron-builder/NSIS). O app embute banco, API e web e não precisa de Node instalado. Os dados ficam em `%APPDATA%\SciAdv`.
+
+Para gerar o instalador localmente:
+
+```powershell
+node scripts/montar-desktop.mjs
+```
+
+```powershell
+Set-Location apps/desktop; node scripts/gerar-icone.mjs; .\node_modules\.bin\electron-builder --win --publish never
+```
+
+O `.exe` sai em `apps/desktop/release`. Na nuvem, toda tag `v*` gera e publica o instalador automaticamente (`.github/workflows/release.yml`).
+
 ## Rodar localmente
 
 Pelo terminal: Node 22+ e pnpm 11. Com o lançador abaixo, nenhum requisito: ele baixa o que faltar. Não precisa de Docker.

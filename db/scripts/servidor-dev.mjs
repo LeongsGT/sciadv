@@ -1,24 +1,33 @@
-// Postgres de desenvolvimento sem Docker: PGlite em memória exposto pelo protocolo do Postgres.
-// A cada início o banco é recriado do zero com migrações, seeds e dados de demonstração.
+// Postgres embutido (PGlite) exposto pelo protocolo do Postgres.
 //
-//   pnpm db:dev          → postgres://postgres:postgres@localhost:5433/postgres
-//   DB_PORTA=5434 pnpm db:dev
+// Desenvolvimento (pnpm db:dev): banco em memória, recriado a cada início com migrações,
+// seeds e dados de demonstração.
+//   postgres://postgres:postgres@localhost:5433/postgres
 //
+// App de desktop: SCIADV_DB_DIR aponta para a pasta onde os dados ficam salvos.
+// Na primeira vez o banco é criado e populado; nas seguintes, só é aberto.
+//
+// Variáveis: DB_PORTA (padrão 5433), SCIADV_DB_DIR (opcional).
 // Limitação: o PGlite tem uma única sessão. Use PG_POOL_MAX=1 na API.
-// Para um Postgres real, use o docker-compose.yml da raiz.
 import { PGlite } from '@electric-sql/pglite';
 import { PGLiteSocketServer } from '@electric-sql/pglite-socket';
 import { aplicarSql } from './aplicar.mjs';
 
 const porta = Number(process.env.DB_PORTA ?? 5433);
+const pasta = process.env.SCIADV_DB_DIR;
 
-const db = await PGlite.create();
-await aplicarSql(db, ['migrations', 'seeds', 'dev']);
+const db = pasta ? await PGlite.create({ dataDir: pasta }) : await PGlite.create();
+const { rows } = await db.query(`select to_regclass('app.escritorios') is not null as existe`);
+if (rows[0]?.existe) {
+  console.log(`[db] Banco aberto em ${pasta}`);
+} else {
+  await aplicarSql(db, ['migrations', 'seeds', 'dev']);
+  console.log(`[db] Banco criado${pasta ? ` em ${pasta}` : ' em memória'} com o escritório de demonstração`);
+}
 
 const servidor = new PGLiteSocketServer({ db, port: porta, host: '127.0.0.1' });
 await servidor.start();
-console.log(`[db] Postgres de desenvolvimento em postgres://postgres:postgres@localhost:${porta}/postgres`);
-console.log('[db] Escritório de demonstração carregado (veja db/dev/demo.sql).');
+console.log(`[db] Postgres em postgres://postgres:postgres@localhost:${porta}/postgres`);
 
 const parar = async () => {
   await servidor.stop();

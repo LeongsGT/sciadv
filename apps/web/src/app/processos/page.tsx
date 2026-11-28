@@ -41,7 +41,7 @@ async function Lista({ searchParams }: { searchParams: PageProps<"/processos">["
           placeholder="Número CNJ, classe ou nome da parte"
           className="min-w-0 flex-1 rounded-md border border-borda bg-superficie px-3 py-2 text-sm outline-none focus:border-destaque"
         />
-        <button className="rounded-md bg-destaque px-4 py-2 text-sm font-medium text-white">Buscar</button>
+        <button className="rounded-md bg-destaque px-4 py-2 text-sm font-medium text-superficie">Buscar</button>
       </form>
 
       <div className="overflow-hidden rounded-lg border border-borda bg-superficie">
