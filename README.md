@@ -25,6 +25,19 @@ db/           Migrations PostgreSQL com RLS, seeds, dados de demonstração e se
 
 Requisitos: Node 22+ e pnpm 11. Não precisa de Docker.
 
+### Com dois cliques (Windows)
+
+Abra **`Iniciar SciAdv.cmd`** na raiz do projeto. Ele:
+
+1. confere o Node e o pnpm (e ativa o pnpm pelo corepack se faltar);
+2. instala as dependências na primeira vez e cria os arquivos `.env` a partir dos exemplos;
+3. encerra processos do SciAdv que tenham ficado abertos de uma execução anterior;
+4. sobe banco, API e web e abre o navegador em `http://localhost:3000` quando estiver pronto.
+
+Se o SciAdv já estiver rodando, ele só abre o navegador. Se outro programa estiver usando as portas 3000, 3001 ou 5433, ele avisa qual é e não mexe nele. Para encerrar, feche a janela. A lógica fica em `scripts/iniciar.ps1`.
+
+### Pelo terminal
+
 ```powershell
 pnpm install
 ```
