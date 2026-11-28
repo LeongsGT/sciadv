@@ -10,9 +10,9 @@ const navegacao = [
   { href: "/intimacoes", rotulo: "Intimações" },
   { href: "/processos", rotulo: "Processos" },
   { href: "/tarefas", rotulo: "Tarefas" },
+  { href: "/agenda", rotulo: "Agenda" },
+  { href: "/configuracoes", rotulo: "Configurações" },
 ];
-
-const emBreve = ["Agenda", "Configurações"];
 
 export default function LayoutPrincipal({ children }: { children: React.ReactNode }) {
   return (
@@ -29,11 +29,6 @@ export default function LayoutPrincipal({ children }: { children: React.ReactNod
               <NavLink key={item.href} href={item.href}>{item.rotulo}</NavLink>
             ))}
           </Suspense>
-          {emBreve.map((rotulo) => (
-            <span key={rotulo} className="hidden cursor-default whitespace-nowrap rounded-md px-3 py-1.5 text-sm text-texto-suave md:block" title="Ainda não implementado">
-              {rotulo} <span className="text-xs">· em breve</span>
-            </span>
-          ))}
         </nav>
         <div className="mt-auto hidden border-t border-borda p-3 md:block">
           <Suspense fallback={<p className="text-xs text-texto-suave">…</p>}>

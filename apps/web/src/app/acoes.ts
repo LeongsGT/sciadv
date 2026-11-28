@@ -173,3 +173,75 @@ export async function triarIntimacao(_: Estado, fd: FormData): Promise<Estado> {
   }
   redirect('/intimacoes');
 }
+
+// --- Agenda --------------------------------------------------------------------
+
+export async function criarEvento(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    await api.criarEvento({
+      tipo: txt(fd, 'tipo'), titulo: txt(fd, 'titulo'), data: txt(fd, 'data'),
+      horaInicio: txt(fd, 'horaInicio'), horaFim: txt(fd, 'horaFim'), modalidade: txt(fd, 'modalidade'),
+      linkSala: txt(fd, 'linkSala'), endereco: txt(fd, 'endereco'), observacoes: txt(fd, 'observacoes'),
+      processoId: txt(fd, 'processoId'),
+      participantes: fd.getAll('participantes').filter((v): v is string => typeof v === 'string' && v !== ''),
+    });
+    refresh();
+    return { ok: 'Compromisso agendado.' };
+  });
+}
+
+export async function cancelarEvento(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    await api.cancelarEvento(txt(fd, 'id')!);
+    refresh();
+    return { ok: 'Compromisso cancelado.' };
+  });
+}
+
+// --- Configurações -------------------------------------------------------------
+
+export async function trocarMinhaSenha(_: Estado, fd: FormData): Promise<Estado> {
+  const nova = (fd.get('nova') as string) ?? '';
+  if (nova !== fd.get('confirmacao')) return { erro: 'A confirmação não bate com a nova senha.' };
+  return tentar(async () => {
+    await api.trocarMinhaSenha((fd.get('atual') as string) ?? '', nova);
+    return { ok: 'Senha trocada. Use a nova senha no próximo login.' };
+  });
+}
+
+export async function criarUsuario(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    await api.criarUsuario({ nome: txt(fd, 'nome'), email: txt(fd, 'email'), papel: txt(fd, 'papel'), senha: fd.get('senha') });
+    refresh();
+    return { ok: 'Pessoa cadastrada. Passe o e-mail e a senha inicial para ela.' };
+  });
+}
+
+export async function editarUsuario(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    const corpo: Record<string, unknown> = {};
+    if (fd.has('papel')) corpo.papel = txt(fd, 'papel');
+    if (fd.has('ativo')) corpo.ativo = fd.get('ativo') === 'true';
+    await api.editarUsuario(txt(fd, 'id')!, corpo);
+    refresh();
+    return null;
+  });
+}
+
+export async function redefinirSenha(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    await api.redefinirSenha(txt(fd, 'id')!, (fd.get('senha') as string) ?? '');
+    return { ok: 'Nova senha definida.' };
+  });
+}
+
+export async function editarEscritorio(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    await api.editarEscritorio({
+      nome: txt(fd, 'nome'), minuta: txt(fd, 'minuta'), revisao: txt(fd, 'revisao'),
+      protocolo: txt(fd, 'protocolo'), horaProtocolo: txt(fd, 'horaProtocolo'),
+    });
+    refresh();
+    return { ok: 'Configurações salvas. Valem para os próximos prazos criados.' };
+  });
+}

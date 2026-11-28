@@ -138,6 +138,18 @@ export interface CalculoPrazo {
   marcos: { tipo: string; data: string; horaLimite?: string }[];
 }
 
+export interface PessoaEquipe { id: string; nome: string; email: string; papel: Papel; ativo: boolean; ultimo_acesso_em: string | null; eu: boolean }
+export interface Escritorio { id: string; nome: string; cnpj: string | null; plano: string; fuso_horario: string; marcos_padrao: { tipo: string; dias_antes: number; hora_limite?: string }[] }
+export interface EventoAgenda {
+  id: string; tipo: string; titulo: string; inicio: string; fim: string; modalidade: string | null; endereco: string | null;
+  link_sala: string | null; observacoes: string | null; processo_id: string | null; numero_cnj: string | null;
+  participantes: { id: string; nome: string }[] | null;
+}
+export interface Agenda {
+  de: string; ate: string; eventos: EventoAgenda[];
+  prazos: { id: string; descricao: string; data_vencimento: string; processo_id: string; numero_cnj: string; responsavel: string }[];
+}
+
 // ---------------------------------------------------------------------------
 // Chamadas
 // ---------------------------------------------------------------------------
@@ -162,4 +174,16 @@ export const api = {
   criarTarefa: (corpo: object) => chamar<{ id: string }>('POST', '/tarefas', corpo),
   editarTarefa: (id: string, corpo: object) => chamar<{ id: string }>('PATCH', `/tarefas/${id}`, corpo),
   triarIntimacao: (id: string, corpo: object) => chamar<{ id: string }>('POST', `/intimacoes/${id}/triar`, corpo),
+
+  equipe: () => chamar<PessoaEquipe[]>('GET', '/equipe'),
+  escritorio: () => chamar<Escritorio>('GET', '/escritorio'),
+  agenda: (de?: string, escopo?: 'minha' | 'todos') =>
+    chamar<Agenda>('GET', `/agenda?${new URLSearchParams({ ...(de ? { de } : {}), ...(escopo ? { escopo } : {}) })}`),
+  criarUsuario: (corpo: object) => chamar<{ id: string }>('POST', '/usuarios', corpo),
+  editarUsuario: (id: string, corpo: object) => chamar<{ id: string }>('PATCH', `/usuarios/${id}`, corpo),
+  redefinirSenha: (id: string, senha: string) => chamar<{ id: string }>('POST', `/usuarios/${id}/senha`, { senha }),
+  trocarMinhaSenha: (atual: string, nova: string) => chamar<{ ok: true }>('POST', '/auth/senha', { atual, nova }),
+  editarEscritorio: (corpo: object) => chamar<{ ok: true }>('PATCH', '/escritorio', corpo),
+  criarEvento: (corpo: object) => chamar<{ id: string }>('POST', '/agenda', corpo),
+  cancelarEvento: (id: string) => chamar<{ id: string }>('POST', `/agenda/${id}/cancelar`, {}),
 };

@@ -164,6 +164,23 @@ ok(evs === 3, `calendário de dez/2026 a jan/2027 traz Natal, recesso e 1º de j
 await falhaCom('API altera calendário de referência',
   () => db.query(`delete from ref.calendario_eventos`), 'permission denied');
 
+// 9b. Senhas: cada um troca a sua; só sócio define a de outra pessoa ----------------
+{
+  const hash = 'scrypt$16384$8$1$AAAA$BBBB';
+  await como('sciadv_app', A, assocA);
+  await db.query('select auth.definir_senha($1, $2)', [assocA, hash]);
+  ok((await um('select auth.hash_minha_senha() h')).h === hash, 'associado troca a própria senha');
+  await falhaCom('associado define senha da sócia',
+    () => db.query('select auth.definir_senha($1, $2)', [socioA, hash]), 'Somente sócio');
+  await falhaCom('API lê credenciais direto',
+    () => db.query('select * from auth.credenciais'), 'permission denied');
+  await como('sciadv_app', A, socioA);
+  await db.query('select auth.definir_senha($1, $2)', [assocA, hash.replace('BBBB', 'CCCC')]);
+  ok(true, 'sócia define a senha de alguém da equipe');
+  await falhaCom('sócia de A define senha de usuário de B',
+    () => db.query('select auth.definir_senha($1, $2)', [socioB, hash]), 'não encontrado');
+}
+
 // 10. Dados de demonstração carregam sobre o schema ------------------------------------
 await db.exec('reset role');
 try {
@@ -180,7 +197,7 @@ try {
   await aplicarSql(antigo, ['migrations', 'seeds']);
   await antigo.exec((await import('node:fs')).readFileSync(new URL('../dev/demo.sql', import.meta.url), 'utf8'));
   const aplicados = await aplicarPendentes(antigo);
-  ok(aplicados.length === 1 && aplicados[0] === 'dev/demo_senhas.sql',
+  ok(aplicados.length === 2 && aplicados.includes('migrations/0013_gestao_senhas.sql') && aplicados.includes('dev/demo_senhas.sql'),
     `banco da v0.2.1 recebe só o que falta (${aplicados.join(', ') || 'nada'})`);
   const segunda = await aplicarPendentes(antigo);
   ok(segunda.length === 0, 'segunda abertura não reaplica nada');

@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { AgendaController } from './agenda/agenda.controller.js';
 import { AuthController } from './auth/auth.controller.js';
 import { BancoModule } from './banco/banco.module.js';
 import { CalendarioService } from './calendario/calendario.service.js';
@@ -14,7 +15,7 @@ import { UsuariosController } from './usuarios/usuarios.controller.js';
   imports: [BancoModule],
   controllers: [
     SaudeController, AuthController, UsuariosController, CockpitController,
-    ProcessosController, PrazosController, TarefasController, IntimacoesController,
+    ProcessosController, PrazosController, TarefasController, IntimacoesController, AgendaController,
   ],
   providers: [CalendarioService],
 })

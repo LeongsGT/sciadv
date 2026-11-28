@@ -22,11 +22,13 @@ Para desinstalar: Configurações do Windows > Aplicativos > SciAdv > Desinstala
 - **Processos:** cadastrar (o tribunal sai do número CNJ), editar, ficha completa com partes, prazos, tarefas e intimações.
 - **Prazos:** cálculo automático com feriados e recesso (vencimento fatal e marcos D-4, D-2 e D-1), esteira de tarefas opcional, baixa com comprovante de protocolo (sem comprovante, só sócio ou coordenação, com justificativa).
 - **Tarefas:** quadro por etapa, criar, delegar, mudar status; concluir uma etapa da esteira libera a próxima.
+- **Agenda:** audiências, reuniões e perícias em períodos de duas semanas, com prazos fatais no mesmo dia, participantes, link da sala e vínculo com o processo.
+- **Configurações:** trocar a própria senha; a sócia cadastra pessoas da equipe, muda papéis, desativa quem saiu e redefine senhas; marcos internos (D-4, D-2, D-1) ajustáveis.
 
 ## Limitações
 
-- O escritório é de demonstração; ainda não dá para criar usuários nem trocar senhas pelo app.
-- Agenda, alertas por WhatsApp e e-mail e captura automática de publicações ainda não estão no app.
+- O escritório começa com os dados de demonstração.
+- Alertas por WhatsApp e e-mail, sincronização com Google Agenda e captura automática de publicações ainda não estão no app.
 - Regras de prazo e calendário ainda pendentes de validação por especialista.
 
 O arquivo **SciAdv-codigo-vX.Y.Z.zip** traz o código-fonte, para desenvolvimento.

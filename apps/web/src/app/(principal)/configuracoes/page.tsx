@@ -1,0 +1,158 @@
+import type { Metadata } from "next";
+import { Suspense } from "react";
+import { criarUsuario, editarEscritorio, editarUsuario, redefinirSenha, trocarMinhaSenha } from "@/app/acoes";
+import { campo, FormAcao, rotuloCampo, SelectSalva } from "@/components/formularios";
+import { Carregando, ErroCarga, Secao } from "@/components/estado";
+import { api, ErroApi, type Escritorio, type Eu, type PessoaEquipe } from "@/lib/api";
+import { dataBr, papel } from "@/lib/formato";
+
+export const metadata: Metadata = { title: "Configurações" };
+
+const PAPEIS = ["socio_admin", "coordenador", "associado", "estagiario"];
+
+export default function Configuracoes() {
+  return (
+    <div className="mx-auto flex max-w-4xl flex-col gap-5">
+      <h1 className="text-2xl font-semibold tracking-tight">Configurações</h1>
+      <Suspense fallback={<Carregando />}>
+        <Conteudo />
+      </Suspense>
+    </div>
+  );
+}
+
+async function Conteudo() {
+  let eu: Eu, equipe: PessoaEquipe[], escritorio: Escritorio;
+  try {
+    [eu, equipe, escritorio] = await Promise.all([api.eu(), api.equipe(), api.escritorio()]);
+  } catch (erro) {
+    if (erro instanceof ErroApi) return <ErroCarga mensagem={erro.message} />;
+    throw erro;
+  }
+  const socio = eu.papel === "socio_admin";
+  const marco = (tipo: string) => escritorio.marcos_padrao.find((m) => m.tipo === tipo);
+
+  return (
+    <>
+      <Secao titulo="Minha senha">
+        <div className="px-4 py-3">
+          <p className="mb-3 text-sm text-texto-suave">{eu.nome} · {eu.email} · {papel(eu.papel)}</p>
+          <FormAcao acao={trocarMinhaSenha} rotulo="Trocar senha" limparAoSalvar className="grid gap-3 sm:grid-cols-3">
+            <div>
+              <label className={rotuloCampo} htmlFor="atual">Senha atual</label>
+              <input id="atual" name="atual" type="password" autoComplete="current-password" required className={campo} />
+            </div>
+            <div>
+              <label className={rotuloCampo} htmlFor="nova">Nova senha (mínimo 8)</label>
+              <input id="nova" name="nova" type="password" autoComplete="new-password" minLength={8} required className={campo} />
+            </div>
+            <div>
+              <label className={rotuloCampo} htmlFor="confirmacao">Repita a nova senha</label>
+              <input id="confirmacao" name="confirmacao" type="password" autoComplete="new-password" minLength={8} required className={campo} />
+            </div>
+          </FormAcao>
+        </div>
+      </Secao>
+
+      <Secao titulo="Escritório">
+        <div className="px-4 py-3">
+          {socio ? (
+            <FormAcao acao={editarEscritorio} rotulo="Salvar" className="grid gap-3 sm:grid-cols-4">
+              <div className="sm:col-span-4">
+                <label className={rotuloCampo} htmlFor="nome">Nome do escritório</label>
+                <input id="nome" name="nome" defaultValue={escritorio.nome} className={campo} />
+              </div>
+              <p className="text-sm text-texto-suave sm:col-span-4">
+                Marcos internos criados para todo prazo fatal, em dias úteis antes do vencimento:
+              </p>
+              <div>
+                <label className={rotuloCampo} htmlFor="minuta">Minuta (D-)</label>
+                <input id="minuta" name="minuta" type="number" min={0} max={30} defaultValue={marco("minuta")?.dias_antes ?? 4} className={campo} />
+              </div>
+              <div>
+                <label className={rotuloCampo} htmlFor="revisao">Revisão (D-)</label>
+                <input id="revisao" name="revisao" type="number" min={0} max={30} defaultValue={marco("revisao")?.dias_antes ?? 2} className={campo} />
+              </div>
+              <div>
+                <label className={rotuloCampo} htmlFor="protocolo">Protocolo (D-)</label>
+                <input id="protocolo" name="protocolo" type="number" min={0} max={30} defaultValue={marco("protocolo")?.dias_antes ?? 1} className={campo} />
+              </div>
+              <div>
+                <label className={rotuloCampo} htmlFor="horaProtocolo">Protocolo até</label>
+                <input id="horaProtocolo" name="horaProtocolo" type="time" defaultValue={marco("protocolo")?.hora_limite ?? "16:00"} className={campo} />
+              </div>
+            </FormAcao>
+          ) : (
+            <div className="text-sm">
+              <p>{escritorio.nome}</p>
+              <p className="mt-1 text-texto-suave">
+                Marcos internos: minuta D-{marco("minuta")?.dias_antes}, revisão D-{marco("revisao")?.dias_antes},
+                protocolo D-{marco("protocolo")?.dias_antes} até {marco("protocolo")?.hora_limite}. Só sócio administrador altera.
+              </p>
+            </div>
+          )}
+        </div>
+      </Secao>
+
+      <Secao titulo="Equipe" contagem={equipe.filter((p) => p.ativo).length}>
+        <ul className="divide-y divide-borda">
+          {equipe.map((p) => (
+            <li key={p.id} className={`flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between ${p.ativo ? "" : "opacity-60"}`}>
+              <div className="min-w-0">
+                <p className="text-sm font-medium">{p.nome}{p.eu ? " (você)" : ""}{!p.ativo && " · desativado"}</p>
+                <p className="text-xs text-texto-suave">{p.email} · último acesso {p.ultimo_acesso_em ? dataBr(p.ultimo_acesso_em) : "nunca"}</p>
+              </div>
+              {socio && !p.eu ? (
+                <div className="flex flex-wrap items-start gap-2">
+                  <SelectSalva acao={editarUsuario} id={p.id} nome="papel" rotulo="Papel" valor={p.papel}
+                               opcoes={PAPEIS.map((x) => ({ valor: x, rotulo: papel(x) }))} />
+                  <SelectSalva acao={editarUsuario} id={p.id} nome="ativo" rotulo="Situação" valor={String(p.ativo)}
+                               opcoes={[{ valor: "true", rotulo: "Ativo" }, { valor: "false", rotulo: "Desativado" }]} />
+                  <details>
+                    <summary className="cursor-pointer text-xs text-destaque">Nova senha</summary>
+                    <div className="mt-2 w-64">
+                      <FormAcao acao={redefinirSenha} rotulo="Definir" limparAoSalvar>
+                        <input type="hidden" name="id" value={p.id} />
+                        <input name="senha" type="text" minLength={8} required placeholder="Senha (mínimo 8)" className={campo} aria-label={`Nova senha para ${p.nome}`} />
+                      </FormAcao>
+                    </div>
+                  </details>
+                </div>
+              ) : (
+                <span className="text-xs text-texto-suave">{papel(p.papel)}</span>
+              )}
+            </li>
+          ))}
+        </ul>
+        {socio && (
+          <details className="border-t border-borda px-4 py-3">
+            <summary className="cursor-pointer text-sm font-medium text-destaque">+ Cadastrar pessoa</summary>
+            <div className="mt-3">
+              <FormAcao acao={criarUsuario} rotulo="Cadastrar" limparAoSalvar className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label className={rotuloCampo} htmlFor="n-nome">Nome *</label>
+                  <input id="n-nome" name="nome" required className={campo} />
+                </div>
+                <div>
+                  <label className={rotuloCampo} htmlFor="n-email">E-mail (login) *</label>
+                  <input id="n-email" name="email" type="email" required className={campo} />
+                </div>
+                <div>
+                  <label className={rotuloCampo} htmlFor="n-papel">Papel</label>
+                  <select id="n-papel" name="papel" defaultValue="associado" className={campo}>
+                    {PAPEIS.map((x) => <option key={x} value={x}>{papel(x)}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className={rotuloCampo} htmlFor="n-senha">Senha inicial (mínimo 8) *</label>
+                  <input id="n-senha" name="senha" type="text" minLength={8} required className={campo} />
+                </div>
+              </FormAcao>
+            </div>
+          </details>
+        )}
+        {!socio && <p className="border-t border-borda px-4 py-3 text-xs text-texto-suave">Só sócio administrador cadastra pessoas e muda papéis.</p>}
+      </Secao>
+    </>
+  );
+}

@@ -1,6 +1,23 @@
-import { Controller, Get, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpCode, NotFoundException, Param, ParseUUIDPipe, Patch, Post, UnauthorizedException, UseGuards } from '@nestjs/common';
+import type pg from 'pg';
 import { BancoService } from '../banco/banco.service.js';
 import { Contexto, ContextoGuard, type ContextoRequisicao } from '../auth/contexto.js';
+import { conferirSenha, gerarHashSenha } from '../auth/token.js';
+import { emSequencia } from '../sequencia.js';
+import { inteiro, texto, umDe } from '../validacao.js';
+
+const PAPEIS = ['socio_admin', 'coordenador', 'associado', 'estagiario'] as const;
+
+async function exigirSocio(c: pg.PoolClient) {
+  const papel = (await c.query<{ papel: string }>('select app.papel_atual() papel')).rows[0]?.papel;
+  if (papel !== 'socio_admin') throw new ForbiddenException('Somente sócio administrador pode fazer isso.');
+}
+
+function senhaNova(v: unknown): string {
+  if (typeof v !== 'string' || v.length < 8) throw new BadRequestException('A senha precisa ter pelo menos 8 caracteres.');
+  if (v.length > 200) throw new BadRequestException('Senha longa demais.');
+  return v;
+}
 
 @Controller()
 @UseGuards(ContextoGuard)
@@ -16,6 +33,120 @@ export class UsuariosController {
            from app.usuarios where ativo order by nome`,
       )).rows,
     );
+  }
+
+  /** Equipe completa, inclusive desativados (tela de Configurações). */
+  @Get('equipe')
+  async equipe(@Contexto() ctx: ContextoRequisicao) {
+    return this.banco.comEscritorio(ctx, async (c) =>
+      (await c.query(
+        `select id, nome, email, papel, ativo, ultimo_acesso_em, id = app.usuario_atual() as eu
+           from app.usuarios order by ativo desc, nome`,
+      )).rows,
+    );
+  }
+
+  /** Cadastro de pessoa da equipe com senha inicial (sócio administrador). */
+  @Post('usuarios')
+  async criar(@Contexto() ctx: ContextoRequisicao, @Body() b: Record<string, unknown>) {
+    const nome = texto(b.nome, 'o nome', { max: 200 })!;
+    const email = texto(b.email, 'o e-mail', { max: 200 })!.toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new BadRequestException('E-mail inválido.');
+    const papel = umDe(b.papel, 'o papel', PAPEIS)!;
+    const senha = senhaNova(b.senha);
+    const hash = await gerarHashSenha(senha);
+    return this.banco.comEscritorio(ctx, async (c) => {
+      await exigirSocio(c);
+      const { rows } = await c.query<{ id: string }>(
+        `insert into app.usuarios (nome, email, papel, convidado_por) values ($1, $2, $3, app.usuario_atual()) returning id`,
+        [nome, email, papel]);
+      await c.query('select auth.definir_senha($1, $2)', [rows[0]!.id, hash]);
+      return { id: rows[0]!.id };
+    });
+  }
+
+  /** Muda papel ou ativa/desativa (sócio administrador). Quem sai deixa as tarefas sem responsável. */
+  @Patch('usuarios/:id')
+  async editar(@Contexto() ctx: ContextoRequisicao, @Param('id', ParseUUIDPipe) id: string, @Body() b: Record<string, unknown>) {
+    return this.banco.comEscritorio(ctx, async (c) => {
+      await exigirSocio(c);
+      if (id === ctx.usuarioId && ('ativo' in b || 'papel' in b)) {
+        throw new BadRequestException('Você não pode mudar o próprio papel nem se desativar.');
+      }
+      const atual = await c.query<{ ativo: boolean }>('select ativo from app.usuarios where id = $1', [id]);
+      if (!atual.rows[0]) throw new NotFoundException('Pessoa não encontrada.');
+      if ('papel' in b) await c.query('update app.usuarios set papel = $2 where id = $1', [id, umDe(b.papel, 'o papel', PAPEIS)]);
+      if ('ativo' in b) {
+        const ativo = b.ativo === true || b.ativo === 'true';
+        await c.query('update app.usuarios set ativo = $2 where id = $1', [id, ativo]);
+        if (!ativo) {
+          await c.query(
+            `update app.tarefas set responsavel_id = null
+              where responsavel_id = $1 and status not in ('concluida', 'cancelada')`, [id]);
+        }
+      }
+      return { id };
+    });
+  }
+
+  /** Sócio define nova senha para alguém da equipe (ex.: esqueceu a senha). */
+  @Post('usuarios/:id/senha')
+  @HttpCode(200)
+  async redefinirSenha(@Contexto() ctx: ContextoRequisicao, @Param('id', ParseUUIDPipe) id: string, @Body() b: Record<string, unknown>) {
+    const hash = await gerarHashSenha(senhaNova(b.senha));
+    return this.banco.comEscritorio(ctx, async (c) => {
+      await exigirSocio(c);
+      await c.query('select auth.definir_senha($1, $2)', [id, hash]);
+      return { id };
+    });
+  }
+
+  /** Troca da própria senha, conferindo a atual. */
+  @Post('auth/senha')
+  @HttpCode(200)
+  async trocarMinhaSenha(@Contexto() ctx: ContextoRequisicao, @Body() b: Record<string, unknown>) {
+    const nova = senhaNova(b.nova);
+    return this.banco.comEscritorio(ctx, async (c) => {
+      const atual = (await c.query<{ h: string | null }>('select auth.hash_minha_senha() h')).rows[0]?.h ?? null;
+      if (!(await conferirSenha(typeof b.atual === 'string' ? b.atual : '', atual))) {
+        throw new BadRequestException('A senha atual não confere.');
+      }
+      await c.query('select auth.definir_senha(app.usuario_atual(), $1)', [await gerarHashSenha(nova)]);
+      return { ok: true };
+    });
+  }
+
+  /** Configurações do escritório. */
+  @Get('escritorio')
+  async escritorio(@Contexto() ctx: ContextoRequisicao) {
+    return this.banco.comEscritorio(ctx, async (c) =>
+      (await c.query('select id, nome, cnpj, plano, fuso_horario, marcos_padrao from app.escritorios where id = app.tenant_atual()')).rows[0]);
+  }
+
+  /** Marcos internos padrão (dias úteis antes do fatal) e nome do escritório (sócio administrador). */
+  @Patch('escritorio')
+  async editarEscritorio(@Contexto() ctx: ContextoRequisicao, @Body() b: Record<string, unknown>) {
+    const nome = texto(b.nome, 'o nome do escritório', { obrigatorio: false, max: 200 });
+    const minuta = inteiro(b.minuta, 'Os dias da minuta', { min: 0, max: 30 });
+    const revisao = inteiro(b.revisao, 'Os dias da revisão', { min: 0, max: 30 });
+    const protocolo = inteiro(b.protocolo, 'Os dias do protocolo', { min: 0, max: 30 });
+    if (!(minuta >= revisao && revisao >= protocolo)) {
+      throw new BadRequestException('A ordem precisa ser: minuta antes da revisão, revisão antes do protocolo.');
+    }
+    const hora = typeof b.horaProtocolo === 'string' && /^\d{2}:\d{2}$/.test(b.horaProtocolo) ? b.horaProtocolo : '16:00';
+    const marcos = [
+      { tipo: 'minuta', dias_antes: minuta },
+      { tipo: 'revisao', dias_antes: revisao },
+      { tipo: 'protocolo', dias_antes: protocolo, hora_limite: hora },
+    ];
+    return this.banco.comEscritorio(ctx, async (c) => {
+      await exigirSocio(c);
+      await emSequencia([
+        () => c.query('update app.escritorios set marcos_padrao = $1 where id = app.tenant_atual()', [JSON.stringify(marcos)]),
+        () => (nome ? c.query('update app.escritorios set nome = $1 where id = app.tenant_atual()', [nome]) : Promise.resolve(null)),
+      ]);
+      return { ok: true };
+    });
   }
 
   /** Tipos de prazo disponíveis (globais e do escritório). */
