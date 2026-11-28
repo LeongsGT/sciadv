@@ -1,0 +1,54 @@
+@import "tailwindcss";
+
+/* Tokens de cor. Claro por padrão, escuro pelo sistema. */
+:root {
+  --fundo: #f7f7f5;
+  --superficie: #ffffff;
+  --borda: #e4e4e0;
+  --texto: #1b1b1a;
+  --texto-suave: #6b6b66;
+  --destaque: #2f5bd3;
+  --critico: #c62828;
+  --critico-fundo: #fdecea;
+  --atencao: #a15c00;
+  --atencao-fundo: #fff4e0;
+  --ok: #2e7d32;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --fundo: #111112;
+    --superficie: #18181a;
+    --borda: #2a2a2d;
+    --texto: #ececea;
+    --texto-suave: #9a9a95;
+    --destaque: #7c9cf5;
+    --critico: #ff7b72;
+    --critico-fundo: #3a1714;
+    --atencao: #f2b45a;
+    --atencao-fundo: #33240c;
+    --ok: #7bc47f;
+  }
+}
+
+@theme inline {
+  --color-fundo: var(--fundo);
+  --color-superficie: var(--superficie);
+  --color-borda: var(--borda);
+  --color-texto: var(--texto);
+  --color-texto-suave: var(--texto-suave);
+  --color-destaque: var(--destaque);
+  --color-critico: var(--critico);
+  --color-critico-fundo: var(--critico-fundo);
+  --color-atencao: var(--atencao);
+  --color-atencao-fundo: var(--atencao-fundo);
+  --color-ok: var(--ok);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+body {
+  background: var(--fundo);
+  color: var(--texto);
+  font-family: var(--font-geist-sans), system-ui, sans-serif;
+}

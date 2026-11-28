@@ -1,0 +1,15 @@
+{
+  "name": "@sciadv/db",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "verificar": "node tests/verificar-schema.mjs",
+    "test": "node tests/verificar-schema.mjs",
+    "dev": "node scripts/servidor-dev.mjs"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.5.17",
+    "@electric-sql/pglite-socket": "0.2.20"
+  }
+}

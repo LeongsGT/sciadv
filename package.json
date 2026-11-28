@@ -1,0 +1,19 @@
+{
+  "name": "sciadv",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@11.18.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "pnpm --filter @sciadv/prazos run build && pnpm --parallel --filter @sciadv/db --filter @sciadv/api --filter @sciadv/web run dev",
+    "build": "pnpm -r run build",
+    "test": "pnpm -r run test",
+    "typecheck": "pnpm -r run typecheck",
+    "lint": "pnpm -r run lint",
+    "db:verificar": "pnpm --filter @sciadv/db run verificar",
+    "db:dev": "pnpm --filter @sciadv/db run dev"
+  }
+}
