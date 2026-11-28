@@ -1,6 +1,7 @@
 import { Controller, Get, UseGuards } from '@nestjs/common';
 import { calcularPrazo } from '@sciadv/prazos';
 import { BancoService } from '../banco/banco.service.js';
+import { emSequencia } from '../sequencia.js';
 import { CalendarioService } from '../calendario/calendario.service.js';
 import { Contexto, ContextoGuard, type ContextoRequisicao } from '../auth/contexto.js';
 
@@ -34,14 +35,14 @@ export class CockpitController {
       const ontem = new Date(Date.parse(`${eu.hoje}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
       const limite = calcularPrazo({ dataPublicacao: ontem, quantidade: 5, unidade: 'dias_uteis', eventos }).vencimento;
 
-      const [alertas, prazos, audiencias, revisao, intimacoes] = await Promise.all([
-        c.query(
+      const [alertas, prazos, audiencias, revisao, intimacoes] = await emSequencia([
+        () => c.query(
           `select id, tipo, titulo, corpo, criado_em
              from app.alertas
             where destinatario_id = app.usuario_atual() and nivel = 'critico' and ciente_em is null
             order by criado_em desc limit 10`,
         ),
-        c.query(
+        () => c.query(
           `select p.id, p.processo_id, p.descricao, p.data_vencimento, p.status,
                   app.cnj_formatar(pr.numero_cnj) numero_cnj, pr.classe,
                   u.nome responsavel, p.responsavel_id = app.usuario_atual() meu,
@@ -56,7 +57,7 @@ export class CockpitController {
             order by p.data_vencimento, p.criado_em`,
           [limite, gestor],
         ),
-        c.query(
+        () => c.query(
           `select ev.id, ev.titulo, ev.inicio, ev.fim, ev.modalidade, ev.link_sala, ev.endereco,
                   app.cnj_formatar(pr.numero_cnj) numero_cnj
              from app.eventos ev
@@ -69,7 +70,7 @@ export class CockpitController {
             order by ev.inicio`,
           [eu.hoje, gestor],
         ),
-        c.query(
+        () => c.query(
           `select t.id, t.processo_id, t.titulo, t.data_interna, u.nome responsavel, app.cnj_formatar(pr.numero_cnj) numero_cnj
              from app.tarefas t
              left join app.usuarios u on u.id = t.responsavel_id
@@ -77,7 +78,7 @@ export class CockpitController {
             where t.revisor_id = app.usuario_atual() and t.status = 'em_revisao'
             order by t.data_interna nulls last`,
         ),
-        c.query<{ pendentes: string; verificar: string }>(
+        () => c.query<{ pendentes: string; verificar: string }>(
           `select count(*) filter (where status = 'pendente') pendentes,
                   count(*) filter (where status = 'verificar') verificar
              from app.intimacoes where status in ('pendente', 'verificar')`,

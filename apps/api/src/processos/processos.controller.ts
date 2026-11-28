@@ -1,5 +1,6 @@
 import { BadRequestException, Body, Controller, Get, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { BancoService } from '../banco/banco.service.js';
+import { emSequencia } from '../sequencia.js';
 import { Contexto, ContextoGuard, type ContextoRequisicao } from '../auth/contexto.js';
 import { texto, umDe, uuid } from '../validacao.js';
 
@@ -123,9 +124,9 @@ export class ProcessosController {
       );
       if (!proc.rows[0]) throw new NotFoundException('Processo não encontrado.');
 
-      const [partes, prazos, tarefas, andamentos, intimacoes] = await Promise.all([
-        c.query('select id, nome, polo, eh_cliente from app.processo_partes where processo_id = $1 order by eh_cliente desc, polo', [id]),
-        c.query(
+      const [partes, prazos, tarefas, andamentos, intimacoes] = await emSequencia([
+        () => c.query('select id, nome, polo, eh_cliente from app.processo_partes where processo_id = $1 order by eh_cliente desc, polo', [id]),
+        () => c.query(
           `select p.id, p.descricao, p.quantidade, p.unidade, p.em_dobro, p.data_publicacao, p.data_inicio_contagem,
                   p.data_vencimento, p.status, p.justificativa_baixa, p.baixado_em, p.memoria_calculo,
                   u.nome responsavel, b.nome baixado_por, d.nome_arquivo comprovante,
@@ -140,7 +141,7 @@ export class ProcessosController {
             order by (p.status = 'aberto') desc, p.data_vencimento`,
           [id],
         ),
-        c.query(
+        () => c.query(
           `select t.id, t.titulo, t.status, t.prioridade, t.data_interna, t.etapa_ordem,
                   r.nome responsavel, v.nome revisor
              from app.tarefas t
@@ -150,8 +151,8 @@ export class ProcessosController {
             order by (t.status = 'concluida'), t.data_interna nulls last`,
           [id],
         ),
-        c.query('select id, data_hora, descricao, complemento, eh_decisao from app.andamentos where processo_id = $1 order by data_hora desc limit 50', [id]),
-        c.query('select id, data_disponibilizacao, tipo_comunicacao, status, left(teor, 160) resumo from app.intimacoes where processo_id = $1 order by data_disponibilizacao desc', [id]),
+        () => c.query('select id, data_hora, descricao, complemento, eh_decisao from app.andamentos where processo_id = $1 order by data_hora desc limit 50', [id]),
+        () => c.query('select id, data_disponibilizacao, tipo_comunicacao, status, left(teor, 160) resumo from app.intimacoes where processo_id = $1 order by data_disponibilizacao desc', [id]),
       ]);
       return { ...proc.rows[0], partes: partes.rows, prazos: prazos.rows, tarefas: tarefas.rows, andamentos: andamentos.rows, intimacoes: intimacoes.rows };
     });

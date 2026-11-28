@@ -289,7 +289,8 @@ export function BaixaPrazo({ acao, id, gestor }: { acao: Acao; id: string; gesto
       {modo === 'comprovante' ? (
         <div>
           <label className={rotuloCampo} htmlFor={`comprovante-${id}`}>Comprovante de protocolo (PDF ou imagem, até 50 MB)</label>
-          <input id={`comprovante-${id}`} name="comprovante" type="file" required accept=".pdf,image/*" className="text-sm" />
+          <input id={`comprovante-${id}`} name="comprovante" type="file" required accept=".pdf,image/*"
+                 className="block w-full text-sm text-texto-suave file:mr-3 file:cursor-pointer file:rounded-md file:border file:border-borda file:bg-superficie file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-texto hover:file:bg-fundo" />
         </div>
       ) : (
         <div>

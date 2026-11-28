@@ -209,6 +209,10 @@ export class PrazosController {
         await c.query(`update app.prazos set status = 'cumprido_sem_comprovante', justificativa_baixa = $2 where id = $1`, [id, justificativa]);
       }
       await c.query('update app.prazo_marcos set concluido_em = coalesce(concluido_em, now()) where prazo_id = $1', [id]);
+      // Prazo cumprido encerra as tarefas que ainda estavam abertas para ele (esteira ou avulsas).
+      await c.query(
+        `update app.tarefas set status = 'concluida', concluida_em = now()
+          where prazo_id = $1 and status not in ('concluida', 'cancelada')`, [id]);
       return { id };
     });
   }
