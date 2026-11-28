@@ -1,49 +1,81 @@
 import 'server-only';
+import { cookies } from 'next/headers';
+import { redirect } from 'next/navigation';
 import { connection } from 'next/server';
 
-// Cliente da API usado só em Server Components. Em desenvolvimento, escritório e usuário
-// vêm de variáveis de ambiente (AUTH_MODE=dev na API); a sessão real substitui isto.
+// Cliente da API, usado só no servidor (Server Components e Server Actions).
+// A sessão de login fica no cookie httpOnly COOKIE_SESSAO e vai para a API como Bearer.
+
+export const COOKIE_SESSAO = 'sciadv_sessao';
 
 // Lido a cada chamada: no app de desktop a porta da API muda a cada abertura.
-const apiUrl = () => process.env.SCIADV_API_URL ?? 'http://localhost:3001';
+const apiUrl = () => process.env.SCIADV_API_URL ?? 'http://127.0.0.1:3001';
 
-function cabecalhos(): HeadersInit {
-  const escritorio = process.env.SCIADV_DEV_ESCRITORIO_ID;
-  const usuario = process.env.SCIADV_DEV_USUARIO_ID;
-  if (!escritorio || !usuario) {
-    throw new Error('Defina SCIADV_DEV_ESCRITORIO_ID e SCIADV_DEV_USUARIO_ID em apps/web/.env.local');
+export class ErroApi extends Error {
+  constructor(mensagem: string, readonly status: number) {
+    super(mensagem);
   }
-  return { 'x-escritorio-id': escritorio, 'x-usuario-id': usuario };
 }
 
-export class ErroApi extends Error {}
-
-async function obter<T>(caminho: string): Promise<T> {
-  // Os dados são sempre do momento da requisição. Sem isto, o build pré-renderiza a
+async function chamar<T>(metodo: 'GET' | 'POST' | 'PATCH', caminho: string, corpo?: unknown): Promise<T> {
+  // Leituras são sempre do momento da requisição. Sem isto, o build pré-renderiza a
   // página e grava no HTML o resultado (ou o erro) da chamada feita durante o build.
-  await connection();
-  const API_URL = apiUrl();
+  if (metodo === 'GET') await connection();
+  const token = (await cookies()).get(COOKIE_SESSAO)?.value;
+  if (!token) redirect('/entrar');
+
   let resposta: Response;
   try {
-    resposta = await fetch(`${API_URL}${caminho}`, { headers: cabecalhos(), cache: 'no-store' });
+    resposta = await fetch(`${apiUrl()}${caminho}`, {
+      method: metodo,
+      headers: { authorization: `Bearer ${token}`, ...(corpo !== undefined ? { 'content-type': 'application/json' } : {}) },
+      body: corpo !== undefined ? JSON.stringify(corpo) : undefined,
+      cache: 'no-store',
+    });
   } catch {
-    throw new ErroApi(`O serviço de dados do SciAdv não respondeu (${API_URL}). Feche e abra o SciAdv de novo.`);
+    throw new ErroApi('O serviço de dados do SciAdv não respondeu. Feche e abra o SciAdv de novo.', 0);
   }
+  if (resposta.status === 401) redirect('/entrar?expirou=1');
+  const json = (await resposta.json().catch(() => null)) as { message?: string | string[] } | null;
   if (!resposta.ok) {
-    throw new ErroApi(`API respondeu ${resposta.status} em ${caminho}`);
+    const msg = Array.isArray(json?.message) ? json.message.join(' ') : json?.message;
+    throw new ErroApi(msg ?? `Erro ${resposta.status}`, resposta.status);
   }
-  return resposta.json() as Promise<T>;
+  return json as T;
 }
 
+/** Login: não usa sessão. Devolve o token ou lança ErroApi com a mensagem para a tela. */
+export async function entrarNaApi(email: string, senha: string): Promise<string> {
+  let resposta: Response;
+  try {
+    resposta = await fetch(`${apiUrl()}/auth/entrar`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ email, senha }),
+      cache: 'no-store',
+    });
+  } catch {
+    throw new ErroApi('O serviço de dados do SciAdv não respondeu. Feche e abra o SciAdv de novo.', 0);
+  }
+  const json = (await resposta.json().catch(() => null)) as { token?: string; message?: string } | null;
+  if (!resposta.ok || !json?.token) throw new ErroApi(json?.message ?? 'Não foi possível entrar.', resposta.status);
+  return json.token;
+}
+
+// ---------------------------------------------------------------------------
+// Tipos
+// ---------------------------------------------------------------------------
+
+export type Papel = 'socio_admin' | 'coordenador' | 'associado' | 'estagiario';
+
+export interface Eu { id: string; nome: string; email: string; papel: Papel; escritorio: string }
+export interface Usuario { id: string; nome: string; papel: Papel; eu: boolean }
+export interface TipoPrazo { id: string; codigo: string; nome: string; quantidade: number; unidade: string; area: string | null; base_legal: string | null; esteira_modelo_codigo: string | null }
+export interface Marco { tipo: string; limite_em: string; concluido: boolean }
+
 export interface PrazoCockpit {
-  id: string;
-  descricao: string;
-  data_vencimento: string;
-  numero_cnj: string;
-  classe: string | null;
-  responsavel: string;
-  meu: boolean;
-  marcos: { tipo: string; limite_em: string; concluido: boolean }[] | null;
+  id: string; descricao: string; data_vencimento: string; numero_cnj: string; classe: string | null;
+  responsavel: string; meu: boolean; marcos: Marco[] | null; processo_id?: string;
 }
 
 export interface Cockpit {
@@ -52,30 +84,82 @@ export interface Cockpit {
   limitePrazos: string;
   alertasCriticos: { id: string; tipo: string; titulo: string; corpo: string; criado_em: string }[];
   prazos: PrazoCockpit[];
-  audienciasHoje: {
-    id: string; titulo: string; inicio: string; fim: string; modalidade: string | null;
-    link_sala: string | null; endereco: string | null; numero_cnj: string | null;
-  }[];
+  audienciasHoje: { id: string; titulo: string; inicio: string; fim: string; modalidade: string | null; link_sala: string | null; endereco: string | null; numero_cnj: string | null }[];
   aguardandoRevisao: { id: string; titulo: string; data_interna: string | null; responsavel: string | null; numero_cnj: string | null }[];
   intimacoes: { pendentes: number; verificar: number };
 }
 
 export interface ProcessoResumo {
-  id: string;
-  numero_cnj: string;
-  classe: string | null;
-  area: string | null;
-  fase: string | null;
-  status: string;
-  sigiloso_interno: boolean;
-  tribunal: string | null;
-  responsavel: string | null;
-  prazos_abertos: number;
-  proximo_vencimento: string | null;
+  id: string; numero_cnj: string; classe: string | null; area: string | null; fase: string | null; status: string;
+  sigiloso_interno: boolean; tribunal: string | null; responsavel: string | null; clientes: string | null;
+  prazos_abertos: number; proximo_vencimento: string | null;
 }
 
+export interface PrazoFicha {
+  id: string; descricao: string; quantidade: number; unidade: string; em_dobro: boolean; data_publicacao: string | null;
+  data_inicio_contagem: string; data_vencimento: string; status: string; justificativa_baixa: string | null;
+  baixado_em: string | null; responsavel: string; baixado_por: string | null; comprovante: string | null; marcos: Marco[] | null;
+}
+
+export interface TarefaResumo {
+  id: string; titulo: string; status: string; prioridade: number; data_interna: string | null; etapa_ordem: number | null;
+  responsavel: string | null; revisor: string | null;
+}
+
+export interface ProcessoFicha {
+  id: string; numero_cnj: string; classe: string | null; assunto: string | null; area: string | null; fase: string | null;
+  valor_causa: string | null; status: string; sigiloso_interno: boolean; responsavel_id: string | null; tribunal: string | null;
+  responsavel: string | null; origem: string; criado_em: string;
+  partes: { id: string; nome: string; polo: string; eh_cliente: boolean }[];
+  prazos: PrazoFicha[];
+  tarefas: TarefaResumo[];
+  andamentos: { id: string; data_hora: string; descricao: string; complemento: string | null; eh_decisao: boolean }[];
+  intimacoes: { id: string; data_disponibilizacao: string; tipo_comunicacao: string | null; status: string; resumo: string }[];
+}
+
+export interface TarefaQuadro extends TarefaResumo {
+  descricao: string | null; responsavel_id: string | null; revisor_id: string | null; processo_id: string | null;
+  numero_cnj: string | null; prazo: string | null; data_vencimento: string | null;
+}
+
+export interface IntimacaoResumo {
+  id: string; data_disponibilizacao: string; data_publicacao: string | null; orgao: string | null; tipo_comunicacao: string | null;
+  status: string; criterio_match: string; acao: string | null; resumo: string; processo_id: string | null; numero_cnj: string | null;
+  triada_por: string | null; triada_em: string | null;
+}
+
+export interface Intimacao extends Omit<IntimacaoResumo, 'resumo'> { teor: string; classe: string | null }
+
+export interface CalculoPrazo {
+  dataDisponibilizacao: string | null; dataPublicacao: string; inicioContagem: string; vencimento: string;
+  quantidadeEfetiva: number; unidade: string;
+  diasExcluidos: { data: string; motivo: string; descricao?: string }[];
+  prorrogacoes: { de: string; para: string; motivo: string; descricao?: string }[];
+  marcos: { tipo: string; data: string; horaLimite?: string }[];
+}
+
+// ---------------------------------------------------------------------------
+// Chamadas
+// ---------------------------------------------------------------------------
+
 export const api = {
-  cockpit: () => obter<Cockpit>('/cockpit'),
-  processos: (busca?: string) =>
-    obter<ProcessoResumo[]>(`/processos${busca ? `?busca=${encodeURIComponent(busca)}` : ''}`),
+  eu: () => chamar<Eu>('GET', '/auth/eu'),
+  cockpit: () => chamar<Cockpit>('GET', '/cockpit'),
+  usuarios: () => chamar<Usuario[]>('GET', '/usuarios'),
+  tiposPrazo: () => chamar<TipoPrazo[]>('GET', '/tipos-prazo'),
+  processos: (busca?: string) => chamar<ProcessoResumo[]>('GET', `/processos${busca ? `?busca=${encodeURIComponent(busca)}` : ''}`),
+  processo: (id: string) => chamar<ProcessoFicha>('GET', `/processos/${id}`),
+  tarefas: (escopo: 'minhas' | 'todas') => chamar<TarefaQuadro[]>('GET', `/tarefas?escopo=${escopo}`),
+  intimacoes: (caixa: 'pendentes' | 'triadas') => chamar<IntimacaoResumo[]>('GET', `/intimacoes?caixa=${caixa}`),
+  intimacao: (id: string) => chamar<Intimacao>('GET', `/intimacoes/${id}`),
+
+  criarProcesso: (corpo: object) => chamar<{ id: string }>('POST', '/processos', corpo),
+  editarProcesso: (id: string, corpo: object) => chamar<{ id: string }>('PATCH', `/processos/${id}`, corpo),
+  calcularPrazo: (corpo: object) => chamar<CalculoPrazo>('POST', '/prazos/calcular', corpo),
+  criarPrazo: (corpo: object) => chamar<{ id: string; vencimento: string }>('POST', '/prazos', corpo),
+  baixarPrazo: (id: string, corpo: object) => chamar<{ id: string }>('POST', `/prazos/${id}/baixa`, corpo),
+  cancelarPrazo: (id: string) => chamar<{ id: string }>('POST', `/prazos/${id}/cancelar`, {}),
+  criarTarefa: (corpo: object) => chamar<{ id: string }>('POST', '/tarefas', corpo),
+  editarTarefa: (id: string, corpo: object) => chamar<{ id: string }>('PATCH', `/tarefas/${id}`, corpo),
+  triarIntimacao: (id: string, corpo: object) => chamar<{ id: string }>('POST', `/intimacoes/${id}/triar`, corpo),
 };

@@ -8,6 +8,10 @@ const nextConfig: NextConfig = {
   output: "standalone",
   // Monorepo: o rastreamento de arquivos parte da raiz para incluir pacotes do workspace.
   outputFileTracingRoot: path.resolve(process.cwd(), "../.."),
+  // Comprovantes de protocolo de até 50 MB passam por Server Actions.
+  experimental: {
+    serverActions: { bodySizeLimit: "55mb" },
+  },
   turbopack: {
     rules: {
       "*.css": {

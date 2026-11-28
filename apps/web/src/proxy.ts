@@ -1,0 +1,17 @@
+import { type NextRequest, NextResponse } from 'next/server';
+
+// Sem sessão, qualquer página leva à tela de entrada. A validade da sessão é conferida
+// pela API em cada chamada; aqui só se evita mostrar telas vazias a quem não entrou.
+export function proxy(req: NextRequest) {
+  const temSessao = req.cookies.has('sciadv_sessao');
+  const naEntrada = req.nextUrl.pathname === '/entrar';
+  if (!temSessao && !naEntrada) return NextResponse.redirect(new URL('/entrar', req.url));
+  if (temSessao && naEntrada && !req.nextUrl.searchParams.has('expirou')) {
+    return NextResponse.redirect(new URL('/', req.url));
+  }
+  return NextResponse.next();
+}
+
+export const config = {
+  matcher: ['/((?!_next/static|_next/image|favicon.ico).*)'],
+};

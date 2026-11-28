@@ -1,0 +1,150 @@
+import Link from "next/link";
+import { Suspense } from "react";
+import { api, ErroApi, type Cockpit, type PrazoCockpit } from "@/lib/api";
+import { dataCurta, dataLonga, diasAte, hora, marco, papel, rotuloDias, tomDias } from "@/lib/formato";
+import { Carregando, ErroCarga, Secao, Vazio } from "@/components/estado";
+
+export default function MeuDia() {
+  return (
+    <Suspense fallback={<Carregando texto="Carregando o seu dia…" />}>
+      <ConteudoMeuDia />
+    </Suspense>
+  );
+}
+
+async function ConteudoMeuDia() {
+  let dados: Cockpit;
+  try {
+    dados = await api.cockpit();
+  } catch (erro) {
+    if (erro instanceof ErroApi) return <ErroCarga mensagem={erro.message} />;
+    throw erro;
+  }
+  const { usuario, hoje } = dados;
+
+  return (
+    <div className="mx-auto flex max-w-5xl flex-col gap-5">
+      <header className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <p className="text-sm text-texto-suave">{usuario.escritorio} · {papel(usuario.papel)}</p>
+          <h1 className="mt-1 text-2xl font-semibold tracking-tight">Olá, {usuario.nome.split(" ")[0]}</h1>
+          <p className="text-sm text-texto-suave first-letter:uppercase">{dataLonga(hoje)}</p>
+        </div>
+        <div className="flex gap-2">
+          <Link href="/processos/novo" className="rounded-md border border-borda bg-superficie px-3 py-2 text-sm hover:bg-fundo">Novo processo</Link>
+          <Link href="/tarefas?nova=1" className="rounded-md border border-borda bg-superficie px-3 py-2 text-sm hover:bg-fundo">Nova tarefa</Link>
+        </div>
+      </header>
+
+      {dados.alertasCriticos.length > 0 && (
+        <section aria-label="Alertas críticos" className="flex flex-col gap-2">
+          {dados.alertasCriticos.map((a) => (
+            <div key={a.id} className="rounded-lg border border-critico/40 bg-critico-fundo px-4 py-3">
+              <p className="text-sm font-semibold text-critico">{a.titulo}</p>
+              <p className="mt-0.5 text-sm">{a.corpo}</p>
+            </div>
+          ))}
+        </section>
+      )}
+
+      <div className="grid gap-3 sm:grid-cols-3">
+        <Indicador href="/intimacoes" rotulo="Intimações para triar" valor={dados.intimacoes.pendentes} />
+        <Indicador href="/intimacoes" rotulo="Intimações a verificar" valor={dados.intimacoes.verificar} dica="possível homônimo" />
+        <Indicador href="/tarefas" rotulo="Aguardando sua revisão" valor={dados.aguardandoRevisao.length} />
+      </div>
+
+      <Secao titulo={`Prazos fatais até ${dataCurta(dados.limitePrazos)}`} contagem={dados.prazos.length}>
+        {dados.prazos.length === 0 ? (
+          <Vazio texto="Nenhum prazo fatal nos próximos 5 dias úteis." />
+        ) : (
+          <ul className="divide-y divide-borda">
+            {dados.prazos.map((p) => <LinhaPrazo key={p.id} prazo={p} hoje={hoje} />)}
+          </ul>
+        )}
+      </Secao>
+
+      <div className="grid gap-5 lg:grid-cols-2">
+        <Secao titulo="Audiências de hoje" contagem={dados.audienciasHoje.length}>
+          {dados.audienciasHoje.length === 0 ? (
+            <Vazio texto="Nenhuma audiência hoje." />
+          ) : (
+            <ul className="divide-y divide-borda">
+              {dados.audienciasHoje.map((a) => (
+                <li key={a.id} className="flex items-start justify-between gap-4 px-4 py-3">
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium">{hora(a.inicio)} · {a.titulo}</p>
+                    {a.numero_cnj && <p className="font-mono text-xs text-texto-suave">{a.numero_cnj}</p>}
+                  </div>
+                  {a.link_sala ? (
+                    <a href={a.link_sala} target="_blank" rel="noreferrer" className="shrink-0 rounded-md bg-destaque px-3 py-1.5 text-xs font-medium text-superficie">
+                      Entrar na sala
+                    </a>
+                  ) : (a.endereco && <span className="text-xs text-texto-suave">{a.endereco}</span>)}
+                </li>
+              ))}
+            </ul>
+          )}
+        </Secao>
+
+        <Secao titulo="Aguardando sua revisão" contagem={dados.aguardandoRevisao.length}>
+          {dados.aguardandoRevisao.length === 0 ? (
+            <Vazio texto="Nada para revisar." />
+          ) : (
+            <ul className="divide-y divide-borda">
+              {dados.aguardandoRevisao.map((t) => (
+                <li key={t.id}>
+                  <Link href="/tarefas" className="block px-4 py-3 hover:bg-fundo">
+                    <p className="text-sm font-medium">{t.titulo}</p>
+                    <p className="text-xs text-texto-suave">
+                      {t.responsavel ?? "Sem responsável"}
+                      {t.numero_cnj && <span className="font-mono"> · {t.numero_cnj}</span>}
+                    </p>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Secao>
+      </div>
+    </div>
+  );
+}
+
+function Indicador({ href, rotulo, valor, dica }: { href: string; rotulo: string; valor: number; dica?: string }) {
+  return (
+    <Link href={href} className="rounded-lg border border-borda bg-superficie px-4 py-3 hover:border-destaque">
+      <p className="text-2xl font-semibold tabular-nums">{valor}</p>
+      <p className="text-sm text-texto-suave">{rotulo}{dica && <span className="text-xs"> · {dica}</span>}</p>
+    </Link>
+  );
+}
+
+function LinhaPrazo({ prazo, hoje }: { prazo: PrazoCockpit; hoje: string }) {
+  const dias = diasAte(hoje, prazo.data_vencimento);
+  return (
+    <li>
+      <Link href={`/processos/${prazo.processo_id}`} className="flex flex-col gap-2 px-4 py-3 hover:bg-fundo sm:flex-row sm:items-center sm:justify-between">
+        <div className="min-w-0">
+          <p className="text-sm font-medium">{prazo.descricao}</p>
+          <p className="truncate text-xs text-texto-suave">
+            <span className="font-mono">{prazo.numero_cnj}</span>
+            {prazo.classe && ` · ${prazo.classe}`} · {prazo.meu ? "você" : prazo.responsavel}
+          </p>
+          {prazo.marcos && (
+            <div className="mt-1.5 flex flex-wrap gap-1.5">
+              {prazo.marcos.map((m) => (
+                <span key={m.tipo} className={`rounded px-1.5 py-0.5 text-[11px] ${m.concluido ? "text-ok line-through" : "bg-fundo text-texto-suave"}`}>
+                  {marco(m.tipo)} {dataCurta(m.limite_em)}
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
+        <div className="flex shrink-0 items-center gap-2 sm:flex-col sm:items-end sm:gap-0.5">
+          <span className={`rounded-md px-2 py-0.5 text-xs font-medium ${tomDias(dias)}`}>{rotuloDias(dias)}</span>
+          <span className="text-xs text-texto-suave">{dataCurta(prazo.data_vencimento)}</span>
+        </div>
+      </Link>
+    </li>
+  );
+}

@@ -5,25 +5,21 @@
 //   postgres://postgres:postgres@localhost:5433/postgres
 //
 // App de desktop: SCIADV_DB_DIR aponta para a pasta onde os dados ficam salvos.
-// Na primeira vez o banco é criado e populado; nas seguintes, só é aberto.
+// A cada abertura, aplica só as migrações que ainda faltam (registradas em
+// public.sciadv_migracoes), então atualizar o app atualiza o banco sem perder dados.
 //
-// Variáveis: DB_PORTA (padrão 5433), SCIADV_DB_DIR (opcional).
+// Variáveis: DB_PORTA (padrão 5433), SCIADV_DB_DIR (opcional), SCIADV_PAI_PID (opcional).
 // Limitação: o PGlite tem uma única sessão. Use PG_POOL_MAX=1 na API.
 import { PGlite } from '@electric-sql/pglite';
 import { PGLiteSocketServer } from '@electric-sql/pglite-socket';
-import { aplicarSql } from './aplicar.mjs';
+import { aplicarPendentes } from './aplicar.mjs';
 
 const porta = Number(process.env.DB_PORTA ?? 5433);
 const pasta = process.env.SCIADV_DB_DIR;
 
 const db = pasta ? await PGlite.create({ dataDir: pasta }) : await PGlite.create();
-const { rows } = await db.query(`select to_regclass('app.escritorios') is not null as existe`);
-if (rows[0]?.existe) {
-  console.log(`[db] Banco aberto em ${pasta}`);
-} else {
-  await aplicarSql(db, ['migrations', 'seeds', 'dev']);
-  console.log(`[db] Banco criado${pasta ? ` em ${pasta}` : ' em memória'} com o escritório de demonstração`);
-}
+const aplicados = await aplicarPendentes(db);
+console.log(`[db] Banco ${pasta ? `em ${pasta}` : 'em memória'}: ${aplicados.length} arquivo(s) aplicado(s)${aplicados.length ? `: ${aplicados.join(', ')}` : ''}`);
 
 const servidor = new PGLiteSocketServer({ db, port: porta, host: '127.0.0.1' });
 await servidor.start();

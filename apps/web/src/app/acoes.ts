@@ -1,0 +1,175 @@
+'use server';
+
+import { refresh } from 'next/cache';
+import { cookies } from 'next/headers';
+import { redirect } from 'next/navigation';
+import { api, COOKIE_SESSAO, entrarNaApi, ErroApi, type CalculoPrazo } from '@/lib/api';
+
+// Ações dos formulários. Cada uma devolve { erro } para mostrar na tela ou redireciona.
+// A autorização é sempre conferida pela API (sessão) e pelo banco (RLS e travas).
+
+export type Estado = { erro?: string; ok?: string } | null;
+
+const txt = (fd: FormData, campo: string) => {
+  const v = fd.get(campo);
+  return typeof v === 'string' && v.trim() !== '' ? v.trim() : undefined;
+};
+
+async function tentar(fn: () => Promise<Estado | void>): Promise<Estado> {
+  try {
+    return (await fn()) ?? null;
+  } catch (erro) {
+    if (erro instanceof ErroApi) return { erro: erro.message };
+    throw erro; // inclui o redirect do Next
+  }
+}
+
+// --- Sessão ------------------------------------------------------------------
+
+export async function entrar(_: Estado, fd: FormData): Promise<Estado> {
+  const email = txt(fd, 'email');
+  const senha = typeof fd.get('senha') === 'string' ? (fd.get('senha') as string) : '';
+  if (!email || !senha) return { erro: 'Informe e-mail e senha.' };
+  let token: string;
+  try {
+    token = await entrarNaApi(email, senha);
+  } catch (erro) {
+    return { erro: erro instanceof ErroApi ? erro.message : 'Não foi possível entrar.' };
+  }
+  (await cookies()).set(COOKIE_SESSAO, token, { httpOnly: true, sameSite: 'lax', path: '/', maxAge: 12 * 60 * 60 });
+  redirect('/');
+}
+
+export async function sair() {
+  (await cookies()).delete(COOKIE_SESSAO);
+  redirect('/entrar');
+}
+
+// --- Processos -----------------------------------------------------------------
+
+export async function criarProcesso(_: Estado, fd: FormData): Promise<Estado> {
+  let id = '';
+  const r = await tentar(async () => {
+    ({ id } = await api.criarProcesso({
+      numeroCnj: txt(fd, 'numeroCnj'), classe: txt(fd, 'classe'), assunto: txt(fd, 'assunto'),
+      area: txt(fd, 'area'), fase: txt(fd, 'fase'), valorCausa: txt(fd, 'valorCausa'),
+      responsavelId: txt(fd, 'responsavelId'), cliente: txt(fd, 'cliente'), poloCliente: txt(fd, 'poloCliente'),
+      parteContraria: txt(fd, 'parteContraria'),
+    }));
+  });
+  if (r?.erro) return r;
+  redirect(`/processos/${id}`);
+}
+
+export async function editarProcesso(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    await api.editarProcesso(txt(fd, 'id')!, {
+      classe: txt(fd, 'classe') ?? null, assunto: txt(fd, 'assunto') ?? null, area: txt(fd, 'area') ?? null,
+      fase: txt(fd, 'fase') ?? null, valorCausa: txt(fd, 'valorCausa') ?? null,
+      responsavelId: txt(fd, 'responsavelId'), status: txt(fd, 'status'),
+    });
+    refresh();
+    return { ok: 'Dados do processo salvos.' };
+  });
+}
+
+// --- Prazos --------------------------------------------------------------------
+
+function corpoPrazo(fd: FormData) {
+  return {
+    processoId: txt(fd, 'processoId'), intimacaoId: txt(fd, 'intimacaoId'), tipoPrazoId: txt(fd, 'tipoPrazoId'),
+    descricao: txt(fd, 'descricao'), quantidade: txt(fd, 'quantidade'), unidade: txt(fd, 'unidade'),
+    emDobro: fd.get('emDobro') === 'on', motivoDobro: txt(fd, 'motivoDobro'),
+    dataDisponibilizacao: fd.get('referencia') === 'publicacao' ? undefined : txt(fd, 'data'),
+    dataPublicacao: fd.get('referencia') === 'publicacao' ? txt(fd, 'data') : undefined,
+    responsavelId: txt(fd, 'responsavelId'), criarEsteira: fd.get('criarEsteira') === 'on',
+    dataVencimentoAjustada: txt(fd, 'dataVencimentoAjustada'), justificativaAjuste: txt(fd, 'justificativaAjuste'),
+  };
+}
+
+export async function simularPrazo(fd: FormData): Promise<{ calculo?: CalculoPrazo; erro?: string }> {
+  try {
+    return { calculo: await api.calcularPrazo(corpoPrazo(fd)) };
+  } catch (erro) {
+    if (erro instanceof ErroApi) return { erro: erro.message };
+    throw erro;
+  }
+}
+
+export async function criarPrazo(_: Estado, fd: FormData): Promise<Estado> {
+  let vencimento = '';
+  const r = await tentar(async () => {
+    ({ vencimento } = await api.criarPrazo(corpoPrazo(fd)));
+  });
+  if (r?.erro) return r;
+  if (txt(fd, 'intimacaoId')) redirect('/intimacoes');
+  refresh();
+  return { ok: `Prazo criado. Vencimento fatal: ${vencimento.split('-').reverse().join('/')}.` };
+}
+
+export async function baixarPrazo(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    const id = txt(fd, 'id')!;
+    if (fd.get('modo') === 'sem_comprovante') {
+      await api.baixarPrazo(id, { modo: 'sem_comprovante', justificativa: txt(fd, 'justificativa') });
+    } else {
+      const arquivo = fd.get('comprovante');
+      if (!(arquivo instanceof File) || arquivo.size === 0) return { erro: 'Anexe o comprovante de protocolo.' };
+      await api.baixarPrazo(id, {
+        modo: 'comprovante', arquivoNome: arquivo.name, mime: arquivo.type,
+        arquivoBase64: Buffer.from(await arquivo.arrayBuffer()).toString('base64'),
+      });
+    }
+    refresh();
+    return { ok: 'Prazo baixado como cumprido.' };
+  });
+}
+
+export async function cancelarPrazo(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    await api.cancelarPrazo(txt(fd, 'id')!);
+    refresh();
+    return { ok: 'Prazo cancelado.' };
+  });
+}
+
+// --- Tarefas -------------------------------------------------------------------
+
+export async function criarTarefa(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    await api.criarTarefa({
+      titulo: txt(fd, 'titulo'), descricao: txt(fd, 'descricao'), processoId: txt(fd, 'processoId'),
+      responsavelId: txt(fd, 'responsavelId'), revisorId: txt(fd, 'revisorId'),
+      dataInterna: txt(fd, 'dataInterna'), prioridade: txt(fd, 'prioridade'),
+    });
+    refresh();
+    return { ok: 'Tarefa criada.' };
+  });
+}
+
+export async function editarTarefa(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    const corpo: Record<string, string | null> = {};
+    for (const campo of ['status', 'responsavelId', 'revisorId', 'prioridade'] as const) {
+      if (fd.has(campo)) corpo[campo] = txt(fd, campo) ?? null;
+    }
+    await api.editarTarefa(txt(fd, 'id')!, corpo);
+    refresh();
+    return null;
+  });
+}
+
+// --- Intimações ----------------------------------------------------------------
+
+export async function triarIntimacao(_: Estado, fd: FormData): Promise<Estado> {
+  const acao = txt(fd, 'acao');
+  const r = await tentar(async () => {
+    await api.triarIntimacao(txt(fd, 'id')!, { acao, processoId: txt(fd, 'processoId') });
+  });
+  if (r?.erro) return r;
+  if (acao === 'vinculada') {
+    refresh();
+    return { ok: 'Intimação vinculada ao processo.' };
+  }
+  redirect('/intimacoes');
+}

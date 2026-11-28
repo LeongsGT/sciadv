@@ -1,0 +1,122 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { Suspense } from "react";
+import { criarPrazo, triarIntimacao } from "@/app/acoes";
+import { campo, FormAcao, NovoPrazo, rotuloCampo } from "@/components/formularios";
+import { Carregando, ErroCarga, Secao } from "@/components/estado";
+import { api, ErroApi, type Eu, type Intimacao, type ProcessoResumo, type TipoPrazo, type Usuario } from "@/lib/api";
+import { acaoTriagem, dataBr } from "@/lib/formato";
+
+export const metadata: Metadata = { title: "Intimação" };
+
+export default function PaginaIntimacao({ params }: PageProps<"/intimacoes/[id]">) {
+  return (
+    <div className="mx-auto flex max-w-6xl flex-col gap-4">
+      <Link href="/intimacoes" className="text-sm text-texto-suave hover:underline">← Intimações</Link>
+      <Suspense fallback={<Carregando />}>
+        <Conteudo params={params} />
+      </Suspense>
+    </div>
+  );
+}
+
+/** Realça prazos, datas e valores no teor, como na triagem em tela dividida (RF-M4.2). */
+function Teor({ texto }: { texto: string }) {
+  const padrao = /(\d+\s*\([^)]*\)\s*dias(?:\s+úteis)?|\d+\s*dias(?:\s+úteis)?|\d{1,2}\/\d{1,2}\/\d{2,4}|dia\s+\d{1,2}\s+de\s+\w+|R\$\s*[\d.,]+|\d{1,2}h\d{0,2})/gi;
+  const partes = texto.split(padrao);
+  return (
+    <p className="whitespace-pre-wrap text-[15px] leading-relaxed">
+      {partes.map((p, i) => (i % 2 === 1 ? <mark key={i} className="rounded bg-atencao-fundo px-0.5 text-atencao">{p}</mark> : p))}
+    </p>
+  );
+}
+
+async function Conteudo({ params }: { params: PageProps<"/intimacoes/[id]">["params"] }) {
+  const { id } = await params;
+  let i: Intimacao, tipos: TipoPrazo[], usuarios: Usuario[], eu: Eu, processos: ProcessoResumo[];
+  try {
+    [i, tipos, usuarios, eu, processos] = await Promise.all([api.intimacao(id), api.tiposPrazo(), api.usuarios(), api.eu(), api.processos()]);
+  } catch (erro) {
+    if (erro instanceof ErroApi && erro.status === 404) notFound();
+    if (erro instanceof ErroApi) return <ErroCarga mensagem={erro.message} />;
+    throw erro;
+  }
+  const pendente = i.status === "pendente" || i.status === "verificar";
+
+  return (
+    <div className="grid gap-4 lg:grid-cols-[1fr_420px]">
+      <Secao titulo={`Disponibilizada em ${dataBr(i.data_disponibilizacao)}`}>
+        <div className="px-4 py-3">
+          <p className="mb-3 text-xs text-texto-suave">
+            {[i.orgao, i.tipo_comunicacao, i.numero_cnj].filter(Boolean).join(" · ")}
+            {i.data_publicacao && ` · publicação ${dataBr(i.data_publicacao)}`}
+          </p>
+          <Teor texto={i.teor} />
+        </div>
+      </Secao>
+
+      <div className="flex flex-col gap-4">
+        {!pendente && (
+          <div className="rounded-lg border border-borda bg-superficie px-4 py-3 text-sm">
+            Triada: <strong>{acaoTriagem(i.acao)}</strong> por {i.triada_por} em {dataBr(i.triada_em)}.
+            {i.processo_id && <> <Link className="text-destaque hover:underline" href={`/processos/${i.processo_id}`}>Abrir processo</Link></>}
+          </div>
+        )}
+
+        {pendente && i.processo_id && (
+          <Secao titulo="Criar prazo a partir desta intimação">
+            <div className="px-4 py-3">
+              <p className="mb-3 text-xs text-texto-suave">
+                Processo: <Link className="text-destaque hover:underline" href={`/processos/${i.processo_id}`}>{i.numero_cnj}</Link>
+                {i.classe && ` · ${i.classe}`}
+              </p>
+              <NovoPrazo acao={criarPrazo} processoId={i.processo_id} intimacaoId={i.id}
+                         dataInicial={i.data_disponibilizacao.slice(0, 10)} tipos={tipos} usuarios={usuarios} euId={eu.id} />
+            </div>
+          </Secao>
+        )}
+
+        {pendente && !i.processo_id && (
+          <Secao titulo="Vincular a um processo">
+            <div className="px-4 py-3">
+              <p className="mb-3 text-sm text-texto-suave">
+                {i.status === "verificar"
+                  ? "O nome bate, mas o processo não está na carteira: pode ser homônimo. Se for do escritório, vincule; senão, marque como não sendo do escritório."
+                  : "Esta intimação ainda não está ligada a um processo da carteira."}
+              </p>
+              <FormAcao acao={triarIntimacao} rotulo="Vincular">
+                <input type="hidden" name="id" value={i.id} />
+                <input type="hidden" name="acao" value="vinculada" />
+                <div>
+                  <label className={rotuloCampo} htmlFor="processoId">Processo</label>
+                  <select id="processoId" name="processoId" required className={campo} defaultValue="">
+                    <option value="" disabled>Escolha…</option>
+                    {processos.map((p) => <option key={p.id} value={p.id}>{p.numero_cnj} · {p.clientes ?? p.classe ?? ""}</option>)}
+                  </select>
+                </div>
+              </FormAcao>
+              <p className="mt-2 text-xs text-texto-suave">Processo ainda não cadastrado? <Link href="/processos/novo" className="text-destaque hover:underline">Cadastre-o</Link> e volte aqui.</p>
+            </div>
+          </Secao>
+        )}
+
+        {pendente && (
+          <Secao titulo="Arquivar sem prazo">
+            <div className="flex flex-col gap-3 px-4 py-3">
+              <FormAcao acao={triarIntimacao} rotulo="Arquivar como ciência" variante="secundario" pendente="Arquivando…">
+                <input type="hidden" name="id" value={i.id} />
+                <input type="hidden" name="acao" value="ciencia" />
+                <p className="text-xs text-texto-suave">Despacho de mero expediente, sem prazo a cumprir.</p>
+              </FormAcao>
+              <FormAcao acao={triarIntimacao} rotulo="Não é do escritório" variante="secundario" pendente="Arquivando…">
+                <input type="hidden" name="id" value={i.id} />
+                <input type="hidden" name="acao" value="nao_e_do_escritorio" />
+              </FormAcao>
+            </div>
+          </Secao>
+        )}
+      </div>
+    </div>
+  );
+}

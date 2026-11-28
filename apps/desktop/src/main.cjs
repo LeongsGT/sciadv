@@ -15,9 +15,6 @@ const http = require('node:http');
 const net = require('node:net');
 const path = require('node:path');
 
-// Usuário de demonstração até existir login (PRD RF-M1.3).
-const ESCRITORIO_DEMO = '5c1ad000-0000-4000-8000-000000000001';
-const USUARIO_DEMO = '5c1ad000-0000-4000-8000-0000000000a1';
 
 const recursos = app.isPackaged
   ? process.resourcesPath
@@ -26,6 +23,20 @@ const recursos = app.isPackaged
 const pastaDados = app.getPath('userData');
 const pastaLogs = path.join(pastaDados, 'logs');
 const filhos = [];
+
+// Segredo que assina as sessões de login: gerado uma vez e guardado na pasta de dados,
+// para que o login continue valendo entre aberturas do app.
+function segredoSessao() {
+  const arq = path.join(pastaDados, 'segredo-sessao');
+  try {
+    return fs.readFileSync(arq, 'utf8').trim();
+  } catch {
+    const novo = require('node:crypto').randomBytes(32).toString('hex');
+    fs.mkdirSync(pastaDados, { recursive: true });
+    fs.writeFileSync(arq, novo, { mode: 0o600 });
+    return novo;
+  }
+}
 let janela = null;
 let abertura = null;
 let encerrando = false;
@@ -206,7 +217,9 @@ async function iniciar() {
       PG_POOL_MAX: '1',
       API_PORT: String(portaApi),
       WEB_ORIGIN: `http://127.0.0.1:${portaWeb}`,
-      AUTH_MODE: 'dev',
+      AUTH_MODE: 'token',
+      SCIADV_SEGREDO_SESSAO: segredoSessao(),
+      SCIADV_ARQUIVOS_DIR: path.join(pastaDados, 'arquivos'),
     });
     await esperarHttp(`http://127.0.0.1:${portaApi}/saude`, 60_000);
 
@@ -217,8 +230,6 @@ async function iniciar() {
       PORT: String(portaWeb),
       HOSTNAME: '127.0.0.1',
       SCIADV_API_URL: `http://127.0.0.1:${portaApi}`,
-      SCIADV_DEV_ESCRITORIO_ID: ESCRITORIO_DEMO,
-      SCIADV_DEV_USUARIO_ID: USUARIO_DEMO,
     });
     const urlWeb = `http://127.0.0.1:${portaWeb}`;
     await esperarHttp(urlWeb, 60_000);

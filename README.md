@@ -69,10 +69,10 @@ pnpm dev
 `pnpm dev` sobe três processos juntos:
 
 - **Banco** em `localhost:5433`: PGlite (Postgres 17 em WASM) recriado a cada início com migrations, seeds e o escritório de demonstração de `db/dev/demo.sql`.
-- **API** em `http://localhost:3001` (`GET /saude`, `GET /cockpit`, `GET /processos?busca=`, `POST /prazos/calcular`).
+- **API** em `http://127.0.0.1:3001`: login (`/auth`), cockpit, processos, prazos (cálculo, criação, baixa), tarefas e intimações.
 - **Web** em `http://localhost:3000`.
 
-Para ver o sistema como outro usuário da demo, troque `SCIADV_DEV_USUARIO_ID` em `apps/web/.env.local` (os ids estão comentados no arquivo).
+Entre com uma conta do escritório de demonstração (senha `sciadv123`): helena@ (sócia), rafael@ (coordenação), luisa@ (associada) ou pedro@ (estagiário), todas em `demo.sciadv.test`. Na tela de entrada basta clicar no nome.
 
 Outros comandos:
 
@@ -92,6 +92,6 @@ Outros comandos:
 
 ## Provisório (não usar em produção)
 
-- **Autenticação:** a API aceita `x-escritorio-id` e `x-usuario-id` por cabeçalho quando `AUTH_MODE=dev`, e se recusa a iniciar assim com `NODE_ENV=production`. O login real (e-mail/senha, Google/Microsoft, 2FA) é o próximo passo do M1.
+- **Autenticação:** login por e-mail e senha (scrypt) com sessão assinada (HMAC) em cookie httpOnly. Faltam convites, troca de senha, Google/Microsoft e 2FA. Em `AUTH_MODE=dev` a API também aceita `x-escritorio-id`/`x-usuario-id` por cabeçalho, para testes; com `NODE_ENV=production` ela se recusa a iniciar nesse modo.
 - **Regras de prazo e calendário:** implementadas a partir do CPC, da CLT e da Lei 11.419, mas pendentes de validação por Legal Ops com a suíte de 300 casos.
 - **Banco de dev:** o PGlite tem uma única sessão (`PG_POOL_MAX=1`). Para testar concorrência, use o `docker-compose.yml`.

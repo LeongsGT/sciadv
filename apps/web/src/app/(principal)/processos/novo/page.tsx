@@ -1,0 +1,84 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { Suspense } from "react";
+import { criarProcesso } from "@/app/acoes";
+import { campo, FormAcao, rotuloCampo } from "@/components/formularios";
+import { Carregando } from "@/components/estado";
+import { api } from "@/lib/api";
+import { area, AREAS } from "@/lib/formato";
+
+export const metadata: Metadata = { title: "Novo processo" };
+
+export default function NovoProcesso() {
+  return (
+    <div className="mx-auto flex max-w-3xl flex-col gap-4">
+      <div>
+        <Link href="/processos" className="text-sm text-texto-suave hover:underline">← Processos</Link>
+        <h1 className="mt-1 text-2xl font-semibold tracking-tight">Novo processo</h1>
+        <p className="text-sm text-texto-suave">O tribunal é identificado pelo próprio número CNJ.</p>
+      </div>
+      <div className="rounded-lg border border-borda bg-superficie p-5">
+        <Suspense fallback={<Carregando />}>
+          <Formulario />
+        </Suspense>
+      </div>
+    </div>
+  );
+}
+
+async function Formulario() {
+  const usuarios = await api.usuarios();
+  const eu = usuarios.find((u) => u.eu);
+  return (
+    <FormAcao acao={criarProcesso} rotulo="Cadastrar processo" pendente="Cadastrando…" className="grid gap-4 sm:grid-cols-2">
+      <div className="sm:col-span-2">
+        <label className={rotuloCampo} htmlFor="numeroCnj">Número CNJ *</label>
+        <input id="numeroCnj" name="numeroCnj" required placeholder="0000000-00.0000.0.00.0000" className={`${campo} font-mono`} />
+      </div>
+      <div>
+        <label className={rotuloCampo} htmlFor="cliente">Cliente *</label>
+        <input id="cliente" name="cliente" required placeholder="Nome do cliente" className={campo} />
+      </div>
+      <div>
+        <label className={rotuloCampo} htmlFor="poloCliente">O cliente é</label>
+        <select id="poloCliente" name="poloCliente" defaultValue="ativo" className={campo}>
+          <option value="ativo">Autor / requerente (polo ativo)</option>
+          <option value="passivo">Réu / requerido (polo passivo)</option>
+        </select>
+      </div>
+      <div className="sm:col-span-2">
+        <label className={rotuloCampo} htmlFor="parteContraria">Parte contrária</label>
+        <input id="parteContraria" name="parteContraria" className={campo} />
+      </div>
+      <div>
+        <label className={rotuloCampo} htmlFor="classe">Classe</label>
+        <input id="classe" name="classe" placeholder="Ex.: Procedimento Comum Cível" className={campo} />
+      </div>
+      <div>
+        <label className={rotuloCampo} htmlFor="assunto">Assunto</label>
+        <input id="assunto" name="assunto" className={campo} />
+      </div>
+      <div>
+        <label className={rotuloCampo} htmlFor="area">Área</label>
+        <select id="area" name="area" defaultValue="" className={campo}>
+          <option value="">—</option>
+          {AREAS.map((a) => <option key={a} value={a}>{area(a)}</option>)}
+        </select>
+      </div>
+      <div>
+        <label className={rotuloCampo} htmlFor="fase">Fase</label>
+        <input id="fase" name="fase" placeholder="Ex.: conhecimento" className={campo} />
+      </div>
+      <div>
+        <label className={rotuloCampo} htmlFor="valorCausa">Valor da causa (R$)</label>
+        <input id="valorCausa" name="valorCausa" inputMode="decimal" placeholder="0,00" className={campo} />
+      </div>
+      <div>
+        <label className={rotuloCampo} htmlFor="responsavelId">Responsável</label>
+        <select id="responsavelId" name="responsavelId" defaultValue={eu?.id} className={campo}>
+          {usuarios.map((u) => <option key={u.id} value={u.id}>{u.nome}{u.eu ? " (você)" : ""}</option>)}
+        </select>
+      </div>
+    </FormAcao>
+  );
+}

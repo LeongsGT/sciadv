@@ -1,0 +1,325 @@
+'use client';
+
+import { useActionState, useRef, useState, useTransition } from 'react';
+import { useFormStatus } from 'react-dom';
+import { simularPrazo, type Estado } from '@/app/acoes';
+import type { CalculoPrazo, TipoPrazo, Usuario } from '@/lib/api';
+
+type Acao = (estado: Estado, fd: FormData) => Promise<Estado>;
+
+export const campo =
+  'w-full rounded-md border border-borda bg-superficie px-3 py-2 text-sm outline-none focus:border-destaque disabled:opacity-60';
+export const rotuloCampo = 'mb-1 block text-xs font-medium text-texto-suave';
+const botaoBase = 'rounded-md px-3 py-2 text-sm font-medium disabled:opacity-60';
+export const botaoPrimario = `${botaoBase} bg-destaque text-superficie`;
+export const botaoSecundario = `${botaoBase} border border-borda bg-superficie hover:bg-fundo`;
+export const botaoPerigo = `${botaoBase} border border-critico/50 text-critico hover:bg-critico-fundo`;
+
+export function BotaoEnviar({ rotulo, pendente = 'Salvando…', variante = 'primario' }: {
+  rotulo: string; pendente?: string; variante?: 'primario' | 'secundario' | 'perigo';
+}) {
+  const { pending } = useFormStatus();
+  const classe = variante === 'primario' ? botaoPrimario : variante === 'perigo' ? botaoPerigo : botaoSecundario;
+  return (
+    <button type="submit" disabled={pending} className={classe}>
+      {pending ? pendente : rotulo}
+    </button>
+  );
+}
+
+export function Mensagem({ estado }: { estado: Estado }) {
+  if (!estado?.erro && !estado?.ok) return null;
+  return (
+    <p role={estado.erro ? 'alert' : 'status'} className={`text-sm ${estado.erro ? 'text-critico' : 'text-ok'}`}>
+      {estado.erro ?? estado.ok}
+    </p>
+  );
+}
+
+/** Formulário ligado a uma Server Action, com estado de envio e mensagem de retorno. */
+export function FormAcao({ acao, children, rotulo, pendente, variante, className = 'flex flex-col gap-3', limparAoSalvar = false }: {
+  acao: Acao; children: React.ReactNode; rotulo: string; pendente?: string;
+  variante?: 'primario' | 'secundario' | 'perigo'; className?: string; limparAoSalvar?: boolean;
+}) {
+  const ref = useRef<HTMLFormElement>(null);
+  const [estado, formAcao] = useActionState(async (e: Estado, fd: FormData) => {
+    const r = await acao(e, fd);
+    if (limparAoSalvar && r?.ok) ref.current?.reset();
+    return r;
+  }, null);
+  return (
+    <form ref={ref} action={formAcao} className={className}>
+      {children}
+      <div className="flex flex-wrap items-center gap-3">
+        <BotaoEnviar rotulo={rotulo} pendente={pendente} variante={variante} />
+        <Mensagem estado={estado} />
+      </div>
+    </form>
+  );
+}
+
+/** Select que salva sozinho ao mudar (status, responsável...). */
+export function SelectSalva({ acao, id, nome, valor, opcoes, rotulo, vazio }: {
+  acao: Acao; id: string; nome: string; valor: string | null; rotulo: string;
+  opcoes: { valor: string; rotulo: string }[]; vazio?: string;
+}) {
+  const [estado, formAcao] = useActionState(acao, null);
+  const [pendente, iniciar] = useTransition();
+  return (
+    <form action={formAcao} className="flex flex-col gap-1">
+      <input type="hidden" name="id" value={id} />
+      <label className="sr-only" htmlFor={`${nome}-${id}`}>{rotulo}</label>
+      <select
+        id={`${nome}-${id}`}
+        name={nome}
+        defaultValue={valor ?? ''}
+        disabled={pendente}
+        onChange={(e) => {
+          const fd = new FormData(e.currentTarget.form!);
+          iniciar(() => formAcao(fd));
+        }}
+        className="rounded-md border border-borda bg-superficie px-2 py-1 text-xs outline-none focus:border-destaque"
+      >
+        {vazio !== undefined && <option value="">{vazio}</option>}
+        {opcoes.map((o) => <option key={o.valor} value={o.valor}>{o.rotulo}</option>)}
+      </select>
+      {estado?.erro && <span role="alert" className="text-xs text-critico">{estado.erro}</span>}
+    </form>
+  );
+}
+
+const nomeMarco: Record<string, string> = { minuta: 'Minuta', revisao: 'Revisão', protocolo: 'Protocolo' };
+const br = (d: string) => d.split('-').reverse().join('/');
+const motivo: Record<string, string> = { fim_de_semana: 'fim de semana', dia_nao_util: 'feriado', suspensao_prazos: 'suspensão' };
+
+/** Agrupa dias excluídos do mesmo evento em intervalos: "Recesso forense: 20/12/2026 a 20/01/2027". */
+function intervalosExcluidos(dias: CalculoPrazo['diasExcluidos']): string[] {
+  const grupos: { rotulo: string; de: string; ate: string }[] = [];
+  for (const d of dias) {
+    if (d.motivo === 'fim_de_semana') continue;
+    const rotulo = (d.descricao ?? motivo[d.motivo] ?? d.motivo).replace(/: suspensão de prazos$/, '');
+    const ultimo = grupos.at(-1);
+    if (ultimo && ultimo.rotulo === rotulo) ultimo.ate = d.data;
+    else grupos.push({ rotulo, de: d.data, ate: d.data });
+  }
+  return grupos.map((g) => (g.de === g.ate ? `${g.rotulo} ${br(g.de)}` : `${g.rotulo}: ${br(g.de)} a ${br(g.ate)}`));
+}
+
+/**
+ * Criação de prazo: escolhe o tipo, informa a data do Diário, vê o cálculo (vencimento,
+ * marcos e dias excluídos) e confirma. O cálculo final é refeito no servidor ao salvar.
+ */
+export function NovoPrazo({ acao, processoId, intimacaoId, dataInicial, tipos, usuarios, euId }: {
+  acao: Acao; processoId: string; intimacaoId?: string; dataInicial?: string;
+  tipos: TipoPrazo[]; usuarios: Usuario[]; euId: string;
+}) {
+  const [tipoId, setTipoId] = useState('');
+  const tipo = tipos.find((t) => t.id === tipoId);
+  const [quantidade, setQuantidade] = useState('15');
+  const [unidadeSel, setUnidade] = useState('dias_uteis');
+  const [descricao, setDescricao] = useState('');
+  const [emDobro, setEmDobro] = useState(false);
+  const [calculo, setCalculo] = useState<CalculoPrazo | null>(null);
+  const [erroCalculo, setErroCalculo] = useState<string | null>(null);
+  const [calculando, iniciarCalculo] = useTransition();
+  const [ajustar, setAjustar] = useState(false);
+  const form = useRef<HTMLFormElement>(null);
+  const [estado, formAcao] = useActionState(acao, null);
+
+  const escolherTipo = (id: string) => {
+    setTipoId(id);
+    const t = tipos.find((x) => x.id === id);
+    if (t) {
+      setQuantidade(String(t.quantidade));
+      setUnidade(t.unidade === 'dias_corridos' ? 'dias_corridos' : 'dias_uteis');
+      setDescricao(t.nome);
+    }
+    setCalculo(null);
+  };
+
+  const calcular = () => {
+    if (!form.current) return;
+    const fd = new FormData(form.current);
+    iniciarCalculo(async () => {
+      const r = await simularPrazo(fd);
+      setCalculo(r.calculo ?? null);
+      setErroCalculo(r.erro ?? null);
+    });
+  };
+
+  return (
+    <form ref={form} action={formAcao} onChange={() => setCalculo(null)} className="flex flex-col gap-3">
+      <input type="hidden" name="processoId" value={processoId} />
+      {intimacaoId && <input type="hidden" name="intimacaoId" value={intimacaoId} />}
+
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div>
+          <label className={rotuloCampo} htmlFor="tipoPrazoId">Tipo de prazo</label>
+          <select id="tipoPrazoId" name="tipoPrazoId" value={tipoId} onChange={(e) => escolherTipo(e.target.value)} className={campo}>
+            <option value="">Outro (preencher à mão)</option>
+            {tipos.map((t) => <option key={t.id} value={t.id}>{t.nome} · {t.quantidade} {t.unidade === 'dias_uteis' ? 'dias úteis' : 'dias'}</option>)}
+          </select>
+          {tipo?.base_legal && <p className="mt-1 text-xs text-texto-suave">{tipo.base_legal}</p>}
+        </div>
+        <div>
+          <label className={rotuloCampo} htmlFor="descricao">Descrição</label>
+          <input id="descricao" name="descricao" required value={descricao} onChange={(e) => setDescricao(e.target.value)}
+                 placeholder="Ex.: Contestação" className={campo} />
+        </div>
+        <div className="grid grid-cols-2 gap-2">
+          <div>
+            <label className={rotuloCampo} htmlFor="quantidade">Prazo</label>
+            <input id="quantidade" name="quantidade" type="number" min={1} max={3650} required value={quantidade}
+                   onChange={(e) => setQuantidade(e.target.value)} className={campo} />
+          </div>
+          <div>
+            <label className={rotuloCampo} htmlFor="unidade">Contagem</label>
+            <select id="unidade" name="unidade" value={unidadeSel} onChange={(e) => setUnidade(e.target.value)} className={campo}>
+              <option value="dias_uteis">dias úteis</option>
+              <option value="dias_corridos">dias corridos</option>
+            </select>
+          </div>
+        </div>
+        <div className="grid grid-cols-2 gap-2">
+          <div>
+            <label className={rotuloCampo} htmlFor="referencia">A data é de</label>
+            <select id="referencia" name="referencia" defaultValue="disponibilizacao" className={campo}>
+              <option value="disponibilizacao">disponibilização no Diário</option>
+              <option value="publicacao">publicação / ciência</option>
+            </select>
+          </div>
+          <div>
+            <label className={rotuloCampo} htmlFor="data">Data</label>
+            <input id="data" name="data" type="date" required defaultValue={dataInicial} className={campo} />
+          </div>
+        </div>
+        <div>
+          <label className={rotuloCampo} htmlFor="responsavelId">Responsável</label>
+          <select id="responsavelId" name="responsavelId" defaultValue={euId} className={campo}>
+            {usuarios.map((u) => <option key={u.id} value={u.id}>{u.nome}{u.eu ? ' (você)' : ''}</option>)}
+          </select>
+        </div>
+        <div className="flex flex-col justify-end gap-2 text-sm">
+          <label className="flex items-center gap-2">
+            <input type="checkbox" name="emDobro" checked={emDobro} onChange={(e) => setEmDobro(e.target.checked)} />
+            Prazo em dobro
+          </label>
+          {tipo?.esteira_modelo_codigo && (
+            <label className="flex items-center gap-2">
+              <input type="checkbox" name="criarEsteira" defaultChecked />
+              Criar as tarefas da esteira (redigir, revisar, protocolar)
+            </label>
+          )}
+        </div>
+        {emDobro && (
+          <div className="sm:col-span-2">
+            <label className={rotuloCampo} htmlFor="motivoDobro">Motivo do prazo em dobro</label>
+            <input id="motivoDobro" name="motivoDobro" required placeholder="Ex.: Fazenda Pública (CPC, art. 183)" className={campo} />
+          </div>
+        )}
+      </div>
+
+      <div className="flex flex-wrap items-center gap-3">
+        <button type="button" onClick={calcular} disabled={calculando} className={botaoSecundario}>
+          {calculando ? 'Calculando…' : 'Calcular vencimento'}
+        </button>
+        {erroCalculo && <span role="alert" className="text-sm text-critico">{erroCalculo}</span>}
+      </div>
+
+      {calculo && (
+        <div className="rounded-md border border-borda bg-fundo p-3 text-sm">
+          <p>
+            Publicação <strong>{br(calculo.dataPublicacao)}</strong> · contagem a partir de <strong>{br(calculo.inicioContagem)}</strong> ·{' '}
+            {calculo.quantidadeEfetiva} {calculo.unidade === 'dias_uteis' ? 'dias úteis' : 'dias corridos'}
+          </p>
+          <p className="mt-1 text-base">Vencimento fatal: <strong className="text-critico">{br(calculo.vencimento)}</strong></p>
+          {calculo.marcos.length > 0 && (
+            <p className="mt-1 text-texto-suave">
+              Marcos internos: {calculo.marcos.map((m) => `${nomeMarco[m.tipo] ?? m.tipo} ${br(m.data)}${m.horaLimite ? ` ${m.horaLimite}` : ''}`).join(' · ')}
+            </p>
+          )}
+          {intervalosExcluidos(calculo.diasExcluidos).length > 0 && (
+            <p className="mt-1 text-texto-suave">
+              Não contados (além dos fins de semana): {intervalosExcluidos(calculo.diasExcluidos).join('; ')}
+            </p>
+          )}
+          {calculo.prorrogacoes.map((p) => (
+            <p key={p.de} className="mt-1 text-texto-suave">Prorrogado de {br(p.de)} para {br(p.para)} ({p.descricao ?? 'dia não útil'}).</p>
+          ))}
+          <label className="mt-2 flex items-center gap-2 text-texto-suave">
+            <input type="checkbox" checked={ajustar} onChange={(e) => setAjustar(e.target.checked)} />
+            Usar outra data de vencimento (exige justificativa)
+          </label>
+          {ajustar && (
+            <div className="mt-2 grid gap-2 sm:grid-cols-[160px_1fr]">
+              <input name="dataVencimentoAjustada" type="date" required defaultValue={calculo.vencimento} className={campo} aria-label="Data de vencimento ajustada" />
+              <input name="justificativaAjuste" required placeholder="Por que a data é outra?" className={campo} aria-label="Justificativa do ajuste" />
+            </div>
+          )}
+        </div>
+      )}
+
+      <div className="flex flex-wrap items-center gap-3">
+        <button type="submit" disabled={!calculo} className={botaoPrimario} title={calculo ? '' : 'Calcule o vencimento primeiro'}>
+          Criar prazo
+        </button>
+        <Mensagem estado={estado} />
+      </div>
+    </form>
+  );
+}
+
+/** Baixa de prazo: com comprovante (qualquer papel) ou sem comprovante (só gestores). */
+export function BaixaPrazo({ acao, id, gestor }: { acao: Acao; id: string; gestor: boolean }) {
+  const [modo, setModo] = useState<'comprovante' | 'sem_comprovante'>('comprovante');
+  return (
+    <FormAcao acao={acao} rotulo="Confirmar baixa" pendente="Enviando…">
+      <input type="hidden" name="id" value={id} />
+      <input type="hidden" name="modo" value={modo} />
+      {gestor && (
+        <div className="flex gap-4 text-sm">
+          <label className="flex items-center gap-2">
+            <input type="radio" checked={modo === 'comprovante'} onChange={() => setModo('comprovante')} /> Com comprovante
+          </label>
+          <label className="flex items-center gap-2">
+            <input type="radio" checked={modo === 'sem_comprovante'} onChange={() => setModo('sem_comprovante')} /> Sem comprovante
+          </label>
+        </div>
+      )}
+      {modo === 'comprovante' ? (
+        <div>
+          <label className={rotuloCampo} htmlFor={`comprovante-${id}`}>Comprovante de protocolo (PDF ou imagem, até 50 MB)</label>
+          <input id={`comprovante-${id}`} name="comprovante" type="file" required accept=".pdf,image/*" className="text-sm" />
+        </div>
+      ) : (
+        <div>
+          <label className={rotuloCampo} htmlFor={`justificativa-${id}`}>Justificativa (fica registrada na auditoria)</label>
+          <input id={`justificativa-${id}`} name="justificativa" required minLength={10} className={campo}
+                 placeholder="Ex.: protocolado no balcão; recibo será anexado" />
+        </div>
+      )}
+    </FormAcao>
+  );
+}
+
+/** Botões que preenchem o login com uma conta de demonstração. */
+export function ContasDemo({ contas }: { contas: { nome: string; email: string; papel: string }[] }) {
+  const preencher = (email: string) => {
+    const e = document.getElementById('email') as HTMLInputElement | null;
+    const s = document.getElementById('senha') as HTMLInputElement | null;
+    if (e) e.value = email;
+    if (s) { s.value = 'sciadv123'; s.focus(); }
+  };
+  return (
+    <ul className="flex flex-col gap-1">
+      {contas.map((c) => (
+        <li key={c.email}>
+          <button type="button" onClick={() => preencher(c.email)}
+                  className="w-full rounded-md px-2 py-1.5 text-left text-sm hover:bg-fundo">
+            <span className="font-medium">{c.nome}</span> <span className="text-texto-suave">· {c.papel}</span>
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}

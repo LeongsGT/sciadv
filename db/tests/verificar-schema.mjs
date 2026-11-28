@@ -2,7 +2,7 @@
 // isolamento entre escritórios, sigilo interno, trava de evidência, auditoria e esteiras.
 // Uso: npm run db:verificar
 import { PGlite } from '@electric-sql/pglite';
-import { aplicarSql } from '../scripts/aplicar.mjs';
+import { aplicarPendentes, aplicarSql } from '../scripts/aplicar.mjs';
 
 const db = new PGlite();
 
@@ -172,6 +172,25 @@ try {
   ok(await contar(`select count(*) n from app.processos`) === 4, 'dados de demonstração carregados (4 processos)');
 } catch (e) {
   ok(false, `dados de demonstração: ${e.message}`);
+}
+
+// 11. Atualização de um banco da v0.2.1 (sem registro de migrações) ----------------------
+try {
+  const antigo = new PGlite();
+  await aplicarSql(antigo, ['migrations', 'seeds']);
+  await antigo.exec((await import('node:fs')).readFileSync(new URL('../dev/demo.sql', import.meta.url), 'utf8'));
+  const aplicados = await aplicarPendentes(antigo);
+  ok(aplicados.length === 1 && aplicados[0] === 'dev/demo_senhas.sql',
+    `banco da v0.2.1 recebe só o que falta (${aplicados.join(', ') || 'nada'})`);
+  const segunda = await aplicarPendentes(antigo);
+  ok(segunda.length === 0, 'segunda abertura não reaplica nada');
+  const senhas = Number((await antigo.query('select count(*) n from auth.credenciais')).rows[0].n);
+  ok(senhas === 4, `usuários da demonstração ganharam senha (${senhas})`);
+  const novo = new PGlite();
+  const tudo = await aplicarPendentes(novo);
+  ok(tudo.includes('dev/demo.sql') && tudo.includes('dev/demo_senhas.sql'), `banco novo recebe tudo (${tudo.length} arquivos)`);
+} catch (e) {
+  ok(false, `migrações incrementais: ${e.message}`);
 }
 
 await db.exec('reset role');

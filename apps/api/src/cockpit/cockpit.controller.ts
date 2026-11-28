@@ -42,7 +42,7 @@ export class CockpitController {
             order by criado_em desc limit 10`,
         ),
         c.query(
-          `select p.id, p.descricao, p.data_vencimento, p.status,
+          `select p.id, p.processo_id, p.descricao, p.data_vencimento, p.status,
                   app.cnj_formatar(pr.numero_cnj) numero_cnj, pr.classe,
                   u.nome responsavel, p.responsavel_id = app.usuario_atual() meu,
                   (select json_agg(json_build_object('tipo', m.tipo, 'limite_em', m.limite_em, 'concluido', m.concluido_em is not null)
@@ -70,7 +70,7 @@ export class CockpitController {
           [eu.hoje, gestor],
         ),
         c.query(
-          `select t.id, t.titulo, t.data_interna, u.nome responsavel, app.cnj_formatar(pr.numero_cnj) numero_cnj
+          `select t.id, t.processo_id, t.titulo, t.data_interna, u.nome responsavel, app.cnj_formatar(pr.numero_cnj) numero_cnj
              from app.tarefas t
              left join app.usuarios u on u.id = t.responsavel_id
              left join app.processos pr on pr.id = t.processo_id

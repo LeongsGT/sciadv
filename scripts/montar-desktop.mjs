@@ -87,4 +87,6 @@ rmSync(join(destino, 'web', 'apps', 'web', '.env.local'), { force: true });
 rmSync(join(destino, 'api', '.env'), { force: true });
 
 rmSync(tmp, { recursive: true, force: true });
+// O pnpm deploy --prod deixa a instalação da raiz marcada como desatualizada; restaura.
+execSync('pnpm install --frozen-lockfile', { cwd: raiz, stdio: 'inherit', env: { ...process.env, CI: 'true' } });
 console.log(`\nbuild/desktop pronto em ${destino}`);

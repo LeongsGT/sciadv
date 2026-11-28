@@ -1,0 +1,257 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { Suspense } from "react";
+import { baixarPrazo, cancelarPrazo, criarPrazo, criarTarefa, editarProcesso, editarTarefa } from "@/app/acoes";
+import { BaixaPrazo, campo, FormAcao, NovoPrazo, rotuloCampo, SelectSalva } from "@/components/formularios";
+import { Carregando, ErroCarga, Secao, Vazio } from "@/components/estado";
+import { api, ErroApi, type Eu, type ProcessoFicha, type TipoPrazo, type Usuario } from "@/lib/api";
+import {
+  area, AREAS, dataBr, dataCurta, diasAte, dinheiro, hojeLocal, marco, rotuloDias, statusPrazo, statusProcesso,
+  STATUS_TAREFA, statusTarefa, tomDias, unidade,
+} from "@/lib/formato";
+
+export const metadata: Metadata = { title: "Processo" };
+
+export default function FichaProcesso({ params }: PageProps<"/processos/[id]">) {
+  return (
+    <div className="mx-auto flex max-w-5xl flex-col gap-5">
+      <Link href="/processos" className="text-sm text-texto-suave hover:underline">← Processos</Link>
+      <Suspense fallback={<Carregando texto="Abrindo o processo…" />}>
+        <Conteudo params={params} />
+      </Suspense>
+    </div>
+  );
+}
+
+async function Conteudo({ params }: { params: PageProps<"/processos/[id]">["params"] }) {
+  const { id } = await params;
+  let p: ProcessoFicha, usuarios: Usuario[], tipos: TipoPrazo[], eu: Eu;
+  try {
+    [p, usuarios, tipos, eu] = await Promise.all([api.processo(id), api.usuarios(), api.tiposPrazo(), api.eu()]);
+  } catch (erro) {
+    if (erro instanceof ErroApi && erro.status === 404) notFound();
+    if (erro instanceof ErroApi) return <ErroCarga mensagem={erro.message} />;
+    throw erro;
+  }
+  const gestor = eu.papel === "socio_admin" || eu.papel === "coordenador";
+  const hoje = hojeLocal();
+  const clientes = p.partes.filter((x) => x.eh_cliente);
+  const abertos = p.prazos.filter((x) => x.status === "aberto");
+  const encerrados = p.prazos.filter((x) => x.status !== "aberto");
+  const opcoesUsuarios = usuarios.map((u) => ({ valor: u.id, rotulo: u.nome }));
+
+  return (
+    <>
+      <header>
+        <p className="font-mono text-lg">{p.numero_cnj}</p>
+        <h1 className="text-2xl font-semibold tracking-tight">{clientes.map((c) => c.nome).join(", ") || "Processo"}</h1>
+        <p className="text-sm text-texto-suave">
+          {[p.tribunal, p.classe, area(p.area) !== "—" ? area(p.area) : null, p.fase, `responsável: ${p.responsavel ?? "—"}`]
+            .filter(Boolean).join(" · ")}
+          {p.status !== "ativo" && ` · ${statusProcesso(p.status)}`}
+        </p>
+      </header>
+
+      <Secao titulo="Prazos em aberto" contagem={abertos.length}>
+        {abertos.length === 0 ? <Vazio texto="Nenhum prazo em aberto." /> : (
+          <ul className="divide-y divide-borda">
+            {abertos.map((pz) => {
+              const dias = diasAte(hoje, pz.data_vencimento);
+              return (
+                <li key={pz.id} className="px-4 py-3">
+                  <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium">{pz.descricao}</p>
+                      <p className="text-xs text-texto-suave">
+                        {pz.quantidade} {unidade(pz.unidade)}{pz.em_dobro ? " (em dobro)" : ""} · publicação {dataBr(pz.data_publicacao)} ·
+                        contagem desde {dataBr(pz.data_inicio_contagem)} · {pz.responsavel}
+                      </p>
+                      {pz.marcos && (
+                        <div className="mt-1.5 flex flex-wrap gap-1.5">
+                          {pz.marcos.map((m) => (
+                            <span key={m.tipo} className={`rounded px-1.5 py-0.5 text-[11px] ${m.concluido ? "text-ok line-through" : "bg-fundo text-texto-suave"}`}>
+                              {marco(m.tipo)} {dataCurta(m.limite_em)}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                    <div className="flex shrink-0 items-center gap-2 sm:flex-col sm:items-end sm:gap-0.5">
+                      <span className={`rounded-md px-2 py-0.5 text-xs font-medium ${tomDias(dias)}`}>{rotuloDias(dias)}</span>
+                      <span className="text-xs text-texto-suave">fatal {dataBr(pz.data_vencimento)}</span>
+                    </div>
+                  </div>
+                  <details className="mt-2">
+                    <summary className="cursor-pointer text-sm text-destaque">Dar baixa (cumprido)</summary>
+                    <div className="mt-2 rounded-md border border-borda p-3">
+                      <BaixaPrazo acao={baixarPrazo} id={pz.id} gestor={gestor} />
+                    </div>
+                  </details>
+                  {gestor && (
+                    <details className="mt-1">
+                      <summary className="cursor-pointer text-xs text-texto-suave">Cancelar prazo</summary>
+                      <div className="mt-2">
+                        <FormAcao acao={cancelarPrazo} rotulo="Cancelar este prazo" variante="perigo" pendente="Cancelando…">
+                          <input type="hidden" name="id" value={pz.id} />
+                          <p className="text-xs text-texto-suave">Use só para prazo criado por engano. As tarefas ligadas a ele também são canceladas.</p>
+                        </FormAcao>
+                      </div>
+                    </details>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        <details className="border-t border-borda px-4 py-3" open={abertos.length === 0}>
+          <summary className="cursor-pointer text-sm font-medium text-destaque">+ Novo prazo</summary>
+          <div className="mt-3">
+            <NovoPrazo acao={criarPrazo} processoId={p.id} tipos={tipos} usuarios={usuarios} euId={eu.id} />
+          </div>
+        </details>
+      </Secao>
+
+      <Secao titulo="Tarefas" contagem={p.tarefas.length}>
+        {p.tarefas.length === 0 ? <Vazio texto="Nenhuma tarefa neste processo." /> : (
+          <ul className="divide-y divide-borda">
+            {p.tarefas.map((t) => (
+              <li key={t.id} className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0">
+                  <p className={`text-sm ${t.status === "concluida" ? "text-texto-suave line-through" : "font-medium"}`}>
+                    {t.etapa_ordem ? `${t.etapa_ordem}. ` : ""}{t.titulo}
+                  </p>
+                  <p className="text-xs text-texto-suave">
+                    {t.responsavel ?? "Sem responsável"}{t.data_interna ? ` · até ${dataCurta(t.data_interna)}` : ""}
+                  </p>
+                </div>
+                {t.status === "bloqueada" ? (
+                  <span className="text-xs text-texto-suave">{statusTarefa(t.status)}</span>
+                ) : (
+                  <div className="flex gap-2">
+                    <SelectSalva acao={editarTarefa} id={t.id} nome="status" rotulo="Status" valor={t.status}
+                                 opcoes={STATUS_TAREFA.map((s) => ({ valor: s, rotulo: statusTarefa(s) }))} />
+                    <SelectSalva acao={editarTarefa} id={t.id} nome="responsavelId" rotulo="Responsável"
+                                 valor={usuarios.find((u) => u.nome === t.responsavel)?.id ?? null} opcoes={opcoesUsuarios} vazio="Sem responsável" />
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+        <details className="border-t border-borda px-4 py-3">
+          <summary className="cursor-pointer text-sm font-medium text-destaque">+ Nova tarefa</summary>
+          <div className="mt-3">
+            <FormAcao acao={criarTarefa} rotulo="Criar tarefa" limparAoSalvar className="grid gap-3 sm:grid-cols-2">
+              <input type="hidden" name="processoId" value={p.id} />
+              <div className="sm:col-span-2">
+                <label className={rotuloCampo} htmlFor="titulo">O que precisa ser feito *</label>
+                <input id="titulo" name="titulo" required className={campo} placeholder="Ex.: Pedir documentos ao cliente" />
+              </div>
+              <div>
+                <label className={rotuloCampo} htmlFor="t-resp">Responsável</label>
+                <select id="t-resp" name="responsavelId" defaultValue={eu.id} className={campo}>
+                  {usuarios.map((u) => <option key={u.id} value={u.id}>{u.nome}{u.eu ? " (você)" : ""}</option>)}
+                </select>
+              </div>
+              <div>
+                <label className={rotuloCampo} htmlFor="t-data">Fazer até</label>
+                <input id="t-data" name="dataInterna" type="date" className={campo} />
+              </div>
+            </FormAcao>
+          </div>
+        </details>
+      </Secao>
+
+      <div className="grid gap-5 lg:grid-cols-2">
+        <Secao titulo="Dados do processo">
+          <div className="px-4 py-3 text-sm">
+            <dl className="grid grid-cols-[120px_1fr] gap-y-1">
+              <dt className="text-texto-suave">Assunto</dt><dd>{p.assunto ?? "—"}</dd>
+              <dt className="text-texto-suave">Valor da causa</dt><dd>{dinheiro(p.valor_causa)}</dd>
+              <dt className="text-texto-suave">Partes</dt>
+              <dd>{p.partes.map((x) => `${x.nome} (${x.polo === "ativo" ? "autor" : x.polo === "passivo" ? "réu" : "terceiro"}${x.eh_cliente ? ", cliente" : ""})`).join("; ") || "—"}</dd>
+              <dt className="text-texto-suave">Cadastro</dt><dd>{dataBr(p.criado_em)} · {p.origem}</dd>
+            </dl>
+            <details className="mt-3">
+              <summary className="cursor-pointer text-sm text-destaque">Editar dados</summary>
+              <div className="mt-3">
+                <FormAcao acao={editarProcesso} rotulo="Salvar" className="grid gap-3 sm:grid-cols-2">
+                  <input type="hidden" name="id" value={p.id} />
+                  <div><label className={rotuloCampo} htmlFor="e-classe">Classe</label><input id="e-classe" name="classe" defaultValue={p.classe ?? ""} className={campo} /></div>
+                  <div><label className={rotuloCampo} htmlFor="e-assunto">Assunto</label><input id="e-assunto" name="assunto" defaultValue={p.assunto ?? ""} className={campo} /></div>
+                  <div>
+                    <label className={rotuloCampo} htmlFor="e-area">Área</label>
+                    <select id="e-area" name="area" defaultValue={p.area ?? ""} className={campo}>
+                      <option value="">—</option>
+                      {AREAS.map((a) => <option key={a} value={a}>{area(a)}</option>)}
+                    </select>
+                  </div>
+                  <div><label className={rotuloCampo} htmlFor="e-fase">Fase</label><input id="e-fase" name="fase" defaultValue={p.fase ?? ""} className={campo} /></div>
+                  <div><label className={rotuloCampo} htmlFor="e-valor">Valor da causa (R$)</label><input id="e-valor" name="valorCausa" defaultValue={p.valor_causa ? String(p.valor_causa).replace(".", ",") : ""} className={campo} /></div>
+                  <div>
+                    <label className={rotuloCampo} htmlFor="e-resp">Responsável</label>
+                    <select id="e-resp" name="responsavelId" defaultValue={p.responsavel_id ?? ""} className={campo}>
+                      {usuarios.map((u) => <option key={u.id} value={u.id}>{u.nome}</option>)}
+                    </select>
+                  </div>
+                  <div>
+                    <label className={rotuloCampo} htmlFor="e-status">Situação</label>
+                    <select id="e-status" name="status" defaultValue={p.status} className={campo}>
+                      {["ativo", "suspenso", "arquivado"].map((s) => <option key={s} value={s}>{statusProcesso(s)}</option>)}
+                    </select>
+                  </div>
+                </FormAcao>
+              </div>
+            </details>
+          </div>
+        </Secao>
+
+        <Secao titulo="Intimações" contagem={p.intimacoes.length}>
+          {p.intimacoes.length === 0 ? <Vazio texto="Nenhuma intimação vinculada." /> : (
+            <ul className="divide-y divide-borda">
+              {p.intimacoes.map((i) => (
+                <li key={i.id}>
+                  <Link href={`/intimacoes/${i.id}`} className="block px-4 py-3 hover:bg-fundo">
+                    <p className="text-xs text-texto-suave">{dataBr(i.data_disponibilizacao)} · {i.status === "pendente" || i.status === "verificar" ? "para triar" : i.status}</p>
+                    <p className="line-clamp-2 text-sm">{i.resumo}</p>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Secao>
+      </div>
+
+      {encerrados.length > 0 && (
+        <Secao titulo="Prazos encerrados" contagem={encerrados.length}>
+          <ul className="divide-y divide-borda">
+            {encerrados.map((pz) => (
+              <li key={pz.id} className="px-4 py-3 text-sm">
+                <p><span className="font-medium">{pz.descricao}</span> · fatal {dataBr(pz.data_vencimento)} · {statusPrazo(pz.status)}</p>
+                <p className="text-xs text-texto-suave">
+                  {pz.baixado_por ? `baixado por ${pz.baixado_por} em ${dataBr(pz.baixado_em)}` : ""}
+                  {pz.comprovante ? ` · comprovante: ${pz.comprovante}` : ""}
+                  {pz.justificativa_baixa ? ` · justificativa: ${pz.justificativa_baixa}` : ""}
+                </p>
+              </li>
+            ))}
+          </ul>
+        </Secao>
+      )}
+
+      {p.andamentos.length > 0 && (
+        <Secao titulo="Andamentos" contagem={p.andamentos.length}>
+          <ul className="divide-y divide-borda">
+            {p.andamentos.map((a) => (
+              <li key={a.id} className="px-4 py-2 text-sm">
+                <span className="text-xs text-texto-suave">{dataBr(a.data_hora)}</span> · {a.descricao}
+                {a.complemento && <span className="text-texto-suave"> — {a.complemento}</span>}
+              </li>
+            ))}
+          </ul>
+        </Secao>
+      )}
+    </>
+  );
+}

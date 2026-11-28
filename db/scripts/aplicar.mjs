@@ -1,19 +1,63 @@
-// Aplica migrações e seeds, em ordem, numa instância PGlite (ou qualquer objeto com exec()).
+// Aplica migrações, seeds e dados de demonstração numa instância PGlite (ou qualquer objeto
+// com exec() e query()).
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const raizDb = join(dirname(fileURLToPath(import.meta.url)), '..');
 
+const arquivosDe = (pasta) =>
+  readdirSync(join(raizDb, pasta)).filter((f) => f.endsWith('.sql')).sort().map((f) => `${pasta}/${f}`);
+
+async function executar(db, chave) {
+  try {
+    await db.exec(readFileSync(join(raizDb, chave), 'utf8'));
+  } catch (e) {
+    throw new Error(`Erro em ${chave}: ${e.message}`);
+  }
+}
+
+/** Aplica todos os arquivos das pastas, em ordem, sem registrar nada (testes e banco em memória). */
 export async function aplicarSql(db, pastas = ['migrations', 'seeds']) {
   for (const pasta of pastas) {
-    const arquivos = readdirSync(join(raizDb, pasta)).filter((f) => f.endsWith('.sql')).sort();
-    for (const arq of arquivos) {
-      try {
-        await db.exec(readFileSync(join(raizDb, pasta, arq), 'utf8'));
-      } catch (e) {
-        throw new Error(`Erro em ${pasta}/${arq}: ${e.message}`);
+    for (const chave of arquivosDe(pasta)) await executar(db, chave);
+  }
+}
+
+// Arquivos que existiam até a v0.2.1, quando ainda não havia registro de migrações.
+// Um banco criado por essas versões já tem todos eles aplicados.
+const ATE_V021 = [
+  ...Array.from({ length: 12 }, (_, i) => `migrations/${String(i + 1).padStart(4, '0')}_`),
+  'seeds/0001_', 'seeds/0002_', 'seeds/0003_', 'dev/demo.sql',
+];
+
+/**
+ * Aplica só o que ainda não foi aplicado, registrando cada arquivo em public.sciadv_migracoes.
+ * Usado pelo banco persistente do app de desktop: atualizar o app atualiza o banco.
+ * Devolve a lista de arquivos aplicados nesta chamada.
+ */
+export async function aplicarPendentes(db, pastas = ['migrations', 'seeds', 'dev']) {
+  await db.exec(`create table if not exists public.sciadv_migracoes (
+                   arquivo text primary key, aplicado_em timestamptz not null default now())`);
+  const ja = new Set((await db.query('select arquivo from public.sciadv_migracoes')).rows.map((r) => r.arquivo));
+  const todos = pastas.flatMap(arquivosDe);
+
+  if (ja.size === 0) {
+    const legado = (await db.query(`select to_regclass('app.escritorios') is not null as existe`)).rows[0]?.existe;
+    if (legado) {
+      for (const chave of todos.filter((c) => ATE_V021.some((p) => c.startsWith(p)))) {
+        await db.query('insert into public.sciadv_migracoes (arquivo) values ($1)', [chave]);
+        ja.add(chave);
       }
     }
   }
+
+  const aplicados = [];
+  for (const chave of todos) {
+    if (ja.has(chave)) continue;
+    await executar(db, chave);
+    await db.query('insert into public.sciadv_migracoes (arquivo) values ($1)', [chave]);
+    aplicados.push(chave);
+  }
+  return aplicados;
 }
