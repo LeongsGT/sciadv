@@ -8,7 +8,7 @@
     "dev": "nest start --watch",
     "start": "node dist/main.js",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run --passWithNoTests"
+    "test": "nest build && vitest run"
   },
   "dependencies": {
     "@nestjs/common": "^12.6.3",

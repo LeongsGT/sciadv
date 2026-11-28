@@ -17,7 +17,7 @@ db/           Migrations PostgreSQL com RLS, seeds, dados de demonstração e se
 | Pacote | Depende de | Testes |
 | --- | --- | --- |
 | `@sciadv/prazos` | nada | 13 casos (vitest) |
-| `@sciadv/api` | `@sciadv/prazos`, PostgreSQL | nenhum ainda; verificada por chamadas HTTP |
+| `@sciadv/api` | `@sciadv/prazos`, PostgreSQL | 17 testes de ponta a ponta (banco e API reais, DJEN falso) |
 | `@sciadv/web` | API | build + typecheck + lint |
 | `@sciadv/db` | PGlite | 32 verificações de RLS, sigilo, travas e auditoria |
 
@@ -78,7 +78,7 @@ Outros comandos:
 
 | Comando | O que faz |
 | --- | --- |
-| `pnpm test` | Testes do motor de prazos e verificação do banco |
+| `pnpm test` | Motor de prazos, verificação do banco e testes de ponta a ponta da API |
 | `pnpm typecheck` | TypeScript em todos os pacotes |
 | `pnpm lint` | ESLint do web |
 | `pnpm build` | Build de todos os pacotes |

@@ -1,0 +1,33 @@
+# Verifica cada envio para a main e cada pull request: typecheck, lint e testes
+# (motor de prazos, schema do banco e testes de ponta a ponta da API).
+name: Verificar
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  verificar:
+    runs-on: ubuntu-latest
+    env:
+      CI: 'true'
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Instalar dependências
+        run: pnpm install --frozen-lockfile
+
+      - name: Typecheck, lint e testes
+        run: |
+          pnpm --filter @sciadv/prazos build
+          pnpm typecheck
+          pnpm lint
+          pnpm test

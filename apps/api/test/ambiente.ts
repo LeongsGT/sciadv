@@ -1,0 +1,131 @@
+// Ambiente de teste de ponta a ponta: banco PGlite em memória, API compilada (dist/main.js)
+// e um DJEN falso, cada um em porta livre. Mesma forma como o app de desktop roda a API.
+import { type ChildProcess, spawn } from 'node:child_process';
+import { createServer, type Server } from 'node:http';
+import { createServer as createNetServer, connect } from 'node:net';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const raizApi = join(dirname(fileURLToPath(import.meta.url)), '..');
+const raizDb = join(raizApi, '..', '..', 'db');
+
+export const DEMO = {
+  escritorio: '5c1ad000-0000-4000-8000-000000000001',
+  helena: '5c1ad000-0000-4000-8000-0000000000a1',
+  rafael: '5c1ad000-0000-4000-8000-0000000000a2',
+  luisa: '5c1ad000-0000-4000-8000-0000000000a3',
+  pedro: '5c1ad000-0000-4000-8000-0000000000a4',
+  procMarcos: '5c1ad000-0000-4000-8000-00000000f002',
+  procHorizonte: '5c1ad000-0000-4000-8000-00000000f001',
+  procAnaClara: '5c1ad000-0000-4000-8000-00000000f003',
+  procCumprimento: '5c1ad000-0000-4000-8000-00000000f004',
+};
+
+function portaLivre(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const s = createNetServer();
+    s.on('error', reject);
+    s.listen(0, '127.0.0.1', () => {
+      const { port } = s.address() as { port: number };
+      s.close(() => resolve(port));
+    });
+  });
+}
+
+async function esperar(cond: () => Promise<boolean>, limiteMs: number, oQue: string) {
+  const fim = Date.now() + limiteMs;
+  while (Date.now() < fim) {
+    if (await cond().catch(() => false)) return;
+    await new Promise((r) => setTimeout(r, 250));
+  }
+  throw new Error(`tempo esgotado esperando ${oQue}`);
+}
+
+const portaAberta = (porta: number) => new Promise<boolean>((resolve) => {
+  const s = connect(porta, '127.0.0.1');
+  s.once('connect', () => { s.destroy(); resolve(true); });
+  s.once('error', () => { s.destroy(); resolve(false); });
+});
+
+export interface ItemDjenFalso { id: number; numero_processo: string; texto: string; data_disponibilizacao: string }
+
+export class Ambiente {
+  api = '';
+  private processos: ChildProcess[] = [];
+  private djen?: Server;
+  private logs: string[] = [];
+  /** Publicações que o DJEN falso devolve para qualquer OAB. */
+  djenItens: ItemDjenFalso[] = [];
+  djenConsultas = 0;
+
+  async iniciar() {
+    const [portaDb, portaApi, portaDjen] = [await portaLivre(), await portaLivre(), await portaLivre()];
+
+    this.djen = createServer((req, res) => {
+      this.djenConsultas++;
+      const url = new URL(req.url ?? '/', 'http://x');
+      const pagina = Number(url.searchParams.get('pagina') ?? 1);
+      const itens = pagina === 1 ? this.djenItens.map((i) => ({
+        ...i, siglaTribunal: 'TJMG', tipoComunicacao: 'Intimação', nomeOrgao: '1ª Vara Cível de Teste',
+        destinatarioadvogados: [{ advogado: { nome: 'Teste', numero_oab: url.searchParams.get('numeroOab'), uf_oab: url.searchParams.get('ufOab') } }],
+        destinatarios: [{ nome: 'Parte de Teste' }],
+      })) : [];
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ status: 'success', count: itens.length, items: itens }));
+    });
+    await new Promise<void>((r) => this.djen!.listen(portaDjen, '127.0.0.1', () => r()));
+
+    const iniciarProcesso = (script: string, cwd: string, env: Record<string, string>) => {
+      const p = spawn(process.execPath, [script], { cwd, env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
+      p.stdout!.on('data', (d) => this.logs.push(String(d)));
+      p.stderr!.on('data', (d) => this.logs.push(String(d)));
+      this.processos.push(p);
+    };
+
+    iniciarProcesso(join(raizDb, 'scripts', 'servidor-dev.mjs'), raizDb, { DB_PORTA: String(portaDb) });
+    await esperar(() => portaAberta(portaDb), 60_000, 'o banco');
+
+    iniciarProcesso(join(raizApi, 'dist', 'main.js'), join(raizApi, 'test'), {
+      DATABASE_URL: `postgres://postgres:postgres@127.0.0.1:${portaDb}/postgres`,
+      DB_ROLE: 'sciadv_app', PG_POOL_MAX: '1', API_PORT: String(portaApi), AUTH_MODE: 'token',
+      SCIADV_SEGREDO_SESSAO: 'segredo-de-teste', SCIADV_ARQUIVOS_DIR: join(raizApi, 'test', '.arquivos'),
+      SCIADV_DJEN_URL: `http://127.0.0.1:${portaDjen}/comunicacao`, SCIADV_VIGIA_INTERVALO_MS: '1500',
+      SCIADV_CAPTURA: 'desligada', NODE_ENV: 'test',
+    });
+    this.api = `http://127.0.0.1:${portaApi}`;
+    await esperar(async () => (await fetch(`${this.api}/saude`)).ok, 60_000, 'a API');
+  }
+
+  async parar() {
+    for (const p of this.processos) p.kill();
+    await new Promise<void>((r) => (this.djen ? this.djen.close(() => r()) : r()));
+  }
+
+  registros() {
+    return this.logs.join('').slice(-4000);
+  }
+
+  // --- Chamadas ------------------------------------------------------------------
+
+  async entrar(email: string, senha = 'sciadv123'): Promise<string> {
+    const r = await this.req('POST', '/auth/entrar', { email, senha });
+    if (r.status !== 200) throw new Error(`login falhou: ${JSON.stringify(r.corpo)}`);
+    return (r.corpo as { token: string }).token;
+  }
+
+  async req(metodo: string, caminho: string, corpo?: unknown, token?: string): Promise<{ status: number; corpo: any }> {
+    const resp = await fetch(`${this.api}${caminho}`, {
+      method: metodo,
+      headers: { ...(token ? { authorization: `Bearer ${token}` } : {}), ...(corpo !== undefined ? { 'content-type': 'application/json' } : {}) },
+      body: corpo !== undefined ? JSON.stringify(corpo) : undefined,
+    });
+    return { status: resp.status, corpo: await resp.json().catch(() => null) };
+  }
+}
+
+/** Número CNJ válido a partir de uma sequência. */
+export function cnj(seq: number, ano = '2026', j = '8', tr = '13', orgao = '0024'): string {
+  const n = String(seq).padStart(7, '0');
+  const dv = 98n - (BigInt(n + ano + j + tr + orgao + '00') % 97n);
+  return n + String(dv).padStart(2, '0') + ano + j + tr + orgao;
+}
