@@ -1,6 +1,7 @@
 import { BadRequestException, Body, Controller, Get, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { BancoService } from '../banco/banco.service.js';
 import { Contexto, ContextoGuard, type ContextoRequisicao } from '../auth/contexto.js';
+import { alertar, quemSouEu } from '../alertas/alertar.js';
 import { data, inteiro, texto, umDe, uuid } from '../validacao.js';
 
 const STATUS = ['a_fazer', 'em_elaboracao', 'em_revisao', 'aguardando_protocolo', 'concluida', 'cancelada'] as const;
@@ -50,7 +51,13 @@ export class TarefasController {
            from app.escritorios e where e.id = app.tenant_atual()
          returning id`,
         [titulo, descricao, processoId, responsavelId, revisorId, prioridade, prazoFinal]);
-      return { id: rows[0]!.id };
+      const id = rows[0]!.id;
+      await alertar(c, {
+        destinatarioId: responsavelId, nivel: prioridade === 1 ? 'alto' : 'medio', tipo: 'tarefa_atribuida',
+        titulo: `Nova tarefa para você: ${titulo}`, corpo: `${await quemSouEu(c)} delegou esta tarefa a você.`,
+        chave: `tarefa_atribuida:${id}:${responsavelId}`, processoId, tarefaId: id,
+      });
+      return { id };
     });
   }
 
@@ -71,7 +78,8 @@ export class TarefasController {
     if (campos.length === 0) throw new BadRequestException('Nada para alterar.');
 
     return this.banco.comEscritorio(ctx, async (c) => {
-      const atual = await c.query<{ status: string }>('select status from app.tarefas where id = $1', [id]);
+      const atual = await c.query<{ status: string; titulo: string; responsavel_id: string | null; revisor_id: string | null; processo_id: string | null }>(
+        'select status, titulo, responsavel_id, revisor_id, processo_id from app.tarefas where id = $1', [id]);
       if (!atual.rows[0]) throw new NotFoundException('Tarefa não encontrada.');
       if (atual.rows[0].status === 'bloqueada' && novoStatus && novoStatus !== 'cancelada') {
         throw new BadRequestException('Esta etapa só é liberada quando a anterior for concluída.');
@@ -81,7 +89,41 @@ export class TarefasController {
       await c.query(
         `update app.tarefas set ${sets}${devolucao ? ', devolucoes = devolucoes + 1' : ''} where id = $1`,
         [id, ...campos.map(([, v]) => v)]);
+      await this.avisar(c, id, atual.rows[0], b, novoStatus, devolucao);
       return { id };
     });
+  }
+
+  /** Alertas da mudança: nova atribuição, envio para revisão, devolução e etapa liberada. */
+  private async avisar(c: import('pg').PoolClient, id: string,
+                       antes: { status: string; titulo: string; responsavel_id: string | null; revisor_id: string | null; processo_id: string | null },
+                       b: Record<string, unknown>, novoStatus: string | null, devolucao: boolean) {
+    const eu = await quemSouEu(c);
+    const base = { processoId: antes.processo_id, tarefaId: id };
+    const novoResp = 'responsavelId' in b ? (b.responsavelId as string | null) : antes.responsavel_id;
+    if ('responsavelId' in b && novoResp && novoResp !== antes.responsavel_id) {
+      await alertar(c, { ...base, destinatarioId: novoResp, nivel: 'medio', tipo: 'tarefa_atribuida',
+        titulo: `Nova tarefa para você: ${antes.titulo}`, corpo: `${eu} passou esta tarefa para você.`,
+        chave: `tarefa_atribuida:${id}:${novoResp}` });
+    }
+    if (novoStatus === 'em_revisao' && antes.status !== 'em_revisao') {
+      await alertar(c, { ...base, destinatarioId: antes.revisor_id, nivel: 'alto', tipo: 'revisao_pendente',
+        titulo: `Para revisar: ${antes.titulo}`, corpo: `${eu} enviou para sua revisão.`,
+        chave: `revisao_pendente:${id}:${Date.now()}` });
+    }
+    if (devolucao) {
+      await alertar(c, { ...base, destinatarioId: novoResp, nivel: 'alto', tipo: 'tarefa_devolvida',
+        titulo: `Devolvida na revisão: ${antes.titulo}`, corpo: `${eu} devolveu para ajustes.`,
+        chave: `tarefa_devolvida:${id}:${Date.now()}` });
+    }
+    if (novoStatus === 'concluida') {
+      const proximas = await c.query<{ id: string; titulo: string; responsavel_id: string | null }>(
+        `select id, titulo, responsavel_id from app.tarefas where depende_de_id = $1 and status = 'a_fazer'`, [id]);
+      for (const t of proximas.rows) {
+        await alertar(c, { processoId: antes.processo_id, tarefaId: t.id, destinatarioId: t.responsavel_id, nivel: 'medio',
+          tipo: 'etapa_liberada', titulo: `Sua vez: ${t.titulo}`, corpo: `${eu} concluiu a etapa anterior (${antes.titulo}).`,
+          chave: `etapa_liberada:${t.id}` });
+      }
+    }
   }
 }

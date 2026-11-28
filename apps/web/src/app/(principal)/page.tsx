@@ -3,6 +3,8 @@ import { Suspense } from "react";
 import { api, ErroApi, type Cockpit, type PrazoCockpit } from "@/lib/api";
 import { dataCurta, dataLonga, diasAte, hora, marco, papel, rotuloDias, tomDias } from "@/lib/formato";
 import { Carregando, ErroCarga, Secao, Vazio } from "@/components/estado";
+import { cienteAlerta } from "@/app/acoes";
+import { FormAcao } from "@/components/formularios";
 
 export default function MeuDia() {
   return (
@@ -39,9 +41,14 @@ async function ConteudoMeuDia() {
       {dados.alertasCriticos.length > 0 && (
         <section aria-label="Alertas críticos" className="flex flex-col gap-2">
           {dados.alertasCriticos.map((a) => (
-            <div key={a.id} className="rounded-lg border border-critico/40 bg-critico-fundo px-4 py-3">
-              <p className="text-sm font-semibold text-critico">{a.titulo}</p>
-              <p className="mt-0.5 text-sm">{a.corpo}</p>
+            <div key={a.id} className="flex flex-col gap-2 rounded-lg border border-critico/40 bg-critico-fundo px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <p className="text-sm font-semibold text-critico">{a.titulo}</p>
+                <p className="mt-0.5 text-sm">{a.corpo}</p>
+              </div>
+              <FormAcao acao={cienteAlerta} rotulo="Ciente" pendente="…" className="flex shrink-0">
+                <input type="hidden" name="id" value={a.id} />
+              </FormAcao>
             </div>
           ))}
         </section>

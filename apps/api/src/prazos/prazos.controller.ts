@@ -8,6 +8,7 @@ import { BancoService } from '../banco/banco.service.js';
 import { CalendarioService } from '../calendario/calendario.service.js';
 import { Contexto, ContextoGuard, type ContextoRequisicao, exigirGestor } from '../auth/contexto.js';
 import { config } from '../config.js';
+import { alertar, quemSouEu } from '../alertas/alertar.js';
 import { data, inteiro, texto, umDe, uuid } from '../validacao.js';
 
 const UNIDADES = ['dias_uteis', 'dias_corridos'] as const;
@@ -132,6 +133,12 @@ export class PrazosController {
           [intimacaoId, processoId],
         );
       }
+      await alertar(c, {
+        destinatarioId: responsavelId, nivel: 'alto', tipo: 'prazo_atribuido',
+        titulo: `Prazo para você: ${descricao}`,
+        corpo: `${await quemSouEu(c)} criou este prazo com você como responsável. Vencimento fatal: ${vencimento.split('-').reverse().join('/')}.`,
+        chave: `prazo_atribuido:${prazoId}`, processoId, prazoId,
+      });
       return { id: prazoId, vencimento };
     });
   }

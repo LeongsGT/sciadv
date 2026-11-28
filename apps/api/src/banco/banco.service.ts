@@ -62,6 +62,28 @@ export class BancoService implements OnModuleDestroy {
     }
   }
 
+  /**
+   * Rotinas de sistema que atravessam escritórios (vigia de prazos, escalonamento).
+   * Usa o papel sciadv_worker (BYPASSRLS). Nunca chamar a partir de uma requisição de usuário.
+   */
+  async comoSistema<T>(fn: (c: pg.PoolClient) => Promise<T>): Promise<T> {
+    const papel = process.env.DB_ROLE_SISTEMA ?? 'sciadv_worker';
+    if (!PAPEL_VALIDO.test(papel)) throw new Error(`DB_ROLE_SISTEMA inválido: ${papel}`);
+    const cliente = await this.pool.connect();
+    try {
+      await cliente.query('begin');
+      await cliente.query(`set local role ${papel}`);
+      const resultado = await fn(cliente);
+      await cliente.query('commit');
+      return resultado;
+    } catch (erro) {
+      await cliente.query('rollback').catch(() => undefined);
+      throw erro;
+    } finally {
+      cliente.release();
+    }
+  }
+
   async onModuleDestroy(): Promise<void> {
     await this.pool.end();
   }

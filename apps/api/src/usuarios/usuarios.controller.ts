@@ -120,7 +120,9 @@ export class UsuariosController {
   @Get('escritorio')
   async escritorio(@Contexto() ctx: ContextoRequisicao) {
     return this.banco.comEscritorio(ctx, async (c) =>
-      (await c.query('select id, nome, cnpj, plano, fuso_horario, marcos_padrao from app.escritorios where id = app.tenant_atual()')).rows[0]);
+      (await c.query(`select id, nome, cnpj, plano, fuso_horario, marcos_padrao,
+                             (extract(epoch from escalonar_critico_apos) / 60)::int escalonar_minutos
+                        from app.escritorios where id = app.tenant_atual()`)).rows[0]);
   }
 
   /** Marcos internos padrão (dias úteis antes do fatal) e nome do escritório (sócio administrador). */
@@ -139,10 +141,13 @@ export class UsuariosController {
       { tipo: 'revisao', dias_antes: revisao },
       { tipo: 'protocolo', dias_antes: protocolo, hora_limite: hora },
     ];
+    const escalonarMin = b.escalonarMinutos !== undefined && b.escalonarMinutos !== ''
+      ? inteiro(b.escalonarMinutos, 'O tempo para escalar', { min: 1, max: 4320 }) : null;
     return this.banco.comEscritorio(ctx, async (c) => {
       await exigirSocio(c);
       await emSequencia([
         () => c.query('update app.escritorios set marcos_padrao = $1 where id = app.tenant_atual()', [JSON.stringify(marcos)]),
+        () => (escalonarMin ? c.query(`update app.escritorios set escalonar_critico_apos = make_interval(mins => $1) where id = app.tenant_atual()`, [escalonarMin]) : Promise.resolve(null)),
         () => (nome ? c.query('update app.escritorios set nome = $1 where id = app.tenant_atual()', [nome]) : Promise.resolve(null)),
       ]);
       return { ok: true };

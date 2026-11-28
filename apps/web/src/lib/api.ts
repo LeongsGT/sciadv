@@ -139,7 +139,7 @@ export interface CalculoPrazo {
 }
 
 export interface PessoaEquipe { id: string; nome: string; email: string; papel: Papel; ativo: boolean; ultimo_acesso_em: string | null; eu: boolean }
-export interface Escritorio { id: string; nome: string; cnpj: string | null; plano: string; fuso_horario: string; marcos_padrao: { tipo: string; dias_antes: number; hora_limite?: string }[] }
+export interface Escritorio { id: string; nome: string; cnpj: string | null; plano: string; fuso_horario: string; marcos_padrao: { tipo: string; dias_antes: number; hora_limite?: string }[]; escalonar_minutos: number }
 export interface EventoAgenda {
   id: string; tipo: string; titulo: string; inicio: string; fim: string; modalidade: string | null; endereco: string | null;
   link_sala: string | null; observacoes: string | null; processo_id: string | null; numero_cnj: string | null;
@@ -148,6 +148,12 @@ export interface EventoAgenda {
 export interface Agenda {
   de: string; ate: string; eventos: EventoAgenda[];
   prazos: { id: string; descricao: string; data_vencimento: string; processo_id: string; numero_cnj: string; responsavel: string }[];
+}
+
+export interface Alerta {
+  id: string; nivel: 'critico' | 'alto' | 'medio' | 'informativo'; tipo: string; titulo: string; corpo: string;
+  criado_em: string; lido_em: string | null; ciente_em: string | null; nivel_escalonamento: number;
+  processo_id: string | null; tarefa_id: string | null; prazo_id: string | null;
 }
 
 // ---------------------------------------------------------------------------
@@ -186,4 +192,8 @@ export const api = {
   editarEscritorio: (corpo: object) => chamar<{ ok: true }>('PATCH', '/escritorio', corpo),
   criarEvento: (corpo: object) => chamar<{ id: string }>('POST', '/agenda', corpo),
   cancelarEvento: (id: string) => chamar<{ id: string }>('POST', `/agenda/${id}/cancelar`, {}),
+  alertas: () => chamar<Alerta[]>('GET', '/alertas'),
+  resumoAlertas: () => chamar<{ naoLidos: number; criticos: number }>('GET', '/alertas/resumo'),
+  cienteAlerta: (id: string) => chamar<{ id: string }>('POST', `/alertas/${id}/ciente`, {}),
+  marcarLidos: () => chamar<{ marcados: number }>('POST', '/alertas/lidos', {}),
 };

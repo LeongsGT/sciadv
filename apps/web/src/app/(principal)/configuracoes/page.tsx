@@ -81,6 +81,10 @@ async function Conteudo() {
                 <label className={rotuloCampo} htmlFor="horaProtocolo">Protocolo até</label>
                 <input id="horaProtocolo" name="horaProtocolo" type="time" defaultValue={marco("protocolo")?.hora_limite ?? "16:00"} className={campo} />
               </div>
+              <div className="sm:col-span-4">
+                <label className={rotuloCampo} htmlFor="escalonarMinutos">Alerta crítico sem ciência sobe para coordenação e sócios depois de (minutos)</label>
+                <input id="escalonarMinutos" name="escalonarMinutos" type="number" min={1} max={4320} defaultValue={escritorio.escalonar_minutos} className={`${campo} sm:w-40`} />
+              </div>
             </FormAcao>
           ) : (
             <div className="text-sm">

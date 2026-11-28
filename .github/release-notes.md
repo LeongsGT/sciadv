@@ -23,7 +23,9 @@ Para desinstalar: Configurações do Windows > Aplicativos > SciAdv > Desinstala
 - **Prazos:** cálculo automático com feriados e recesso (vencimento fatal e marcos D-4, D-2 e D-1), esteira de tarefas opcional, baixa com comprovante de protocolo (sem comprovante, só sócio ou coordenação, com justificativa).
 - **Tarefas:** quadro por etapa, criar, delegar, mudar status; concluir uma etapa da esteira libera a próxima.
 - **Agenda:** audiências, reuniões e perícias em períodos de duas semanas, com prazos fatais no mesmo dia, participantes, link da sala e vínculo com o processo.
-- **Configurações:** trocar a própria senha; a sócia cadastra pessoas da equipe, muda papéis, desativa quem saiu e redefine senhas; marcos internos (D-4, D-2, D-1) ajustáveis.
+- **Alertas (sino):** aviso quando uma tarefa é atribuída a você, chega para revisar, volta da revisão ou a próxima etapa é liberada, e quando um prazo é atribuído a você. Prazo fatal vencendo hoje ou amanhã, ou já vencido sem baixa, vira alerta crítico; sem ciência no tempo configurado, sobe para a coordenação e depois para os sócios.
+- **Busca rápida (Ctrl+K):** encontra processo (número, cliente, parte), tarefa ou tela pelo teclado.
+- **Configurações:** trocar a própria senha; a sócia cadastra pessoas da equipe, muda papéis, desativa quem saiu e redefine senhas; marcos internos (D-4, D-2, D-1) e tempo de escalonamento ajustáveis.
 
 ## Limitações
 

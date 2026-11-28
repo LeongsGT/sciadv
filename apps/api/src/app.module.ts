@@ -1,5 +1,7 @@
 import { Module } from '@nestjs/common';
 import { AgendaController } from './agenda/agenda.controller.js';
+import { AlertasController } from './alertas/alertas.controller.js';
+import { VigiaService } from './alertas/vigia.service.js';
 import { AuthController } from './auth/auth.controller.js';
 import { BancoModule } from './banco/banco.module.js';
 import { CalendarioService } from './calendario/calendario.service.js';
@@ -15,8 +17,8 @@ import { UsuariosController } from './usuarios/usuarios.controller.js';
   imports: [BancoModule],
   controllers: [
     SaudeController, AuthController, UsuariosController, CockpitController,
-    ProcessosController, PrazosController, TarefasController, IntimacoesController, AgendaController,
+    ProcessosController, PrazosController, TarefasController, IntimacoesController, AgendaController, AlertasController,
   ],
-  providers: [CalendarioService],
+  providers: [CalendarioService, VigiaService],
 })
 export class AppModule {}

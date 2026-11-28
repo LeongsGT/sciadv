@@ -239,9 +239,54 @@ export async function editarEscritorio(_: Estado, fd: FormData): Promise<Estado>
   return tentar(async () => {
     await api.editarEscritorio({
       nome: txt(fd, 'nome'), minuta: txt(fd, 'minuta'), revisao: txt(fd, 'revisao'),
-      protocolo: txt(fd, 'protocolo'), horaProtocolo: txt(fd, 'horaProtocolo'),
+      protocolo: txt(fd, 'protocolo'), horaProtocolo: txt(fd, 'horaProtocolo'), escalonarMinutos: txt(fd, 'escalonarMinutos'),
     });
     refresh();
     return { ok: 'Configurações salvas. Valem para os próximos prazos criados.' };
   });
+}
+
+// --- Alertas -------------------------------------------------------------------
+
+export async function cienteAlerta(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    await api.cienteAlerta(txt(fd, 'id')!);
+    refresh();
+    return null;
+  });
+}
+
+export async function marcarLidos(): Promise<Estado> {
+  return tentar(async () => {
+    const { marcados } = await api.marcarLidos();
+    refresh();
+    return { ok: marcados ? `${marcados} marcado(s) como lido(s).` : 'Nada novo.' };
+  });
+}
+
+// --- Barra de comando ----------------------------------------------------------
+
+export interface ResultadoBusca { tipo: 'processo' | 'tarefa'; titulo: string; detalhe: string; href: string }
+
+export async function buscarGlobal(termo: string): Promise<ResultadoBusca[]> {
+  const t = termo.trim();
+  if (t.length < 2) return [];
+  try {
+    const [processos, tarefas] = await Promise.all([api.processos(t), api.tarefas('todas')]);
+    const minusculo = t.toLowerCase();
+    return [
+      ...processos.slice(0, 6).map((p) => ({
+        tipo: 'processo' as const, titulo: p.numero_cnj,
+        detalhe: [p.clientes, p.classe, p.tribunal].filter(Boolean).join(' · '), href: `/processos/${p.id}`,
+      })),
+      ...tarefas.filter((x) => x.titulo.toLowerCase().includes(minusculo)).slice(0, 5).map((x) => ({
+        tipo: 'tarefa' as const, titulo: x.titulo,
+        detalhe: [x.responsavel, x.numero_cnj].filter(Boolean).join(' · '),
+        href: x.processo_id ? `/processos/${x.processo_id}` : '/tarefas',
+      })),
+    ];
+  } catch (erro) {
+    if (erro instanceof ErroApi) return [];
+    throw erro;
+  }
 }
