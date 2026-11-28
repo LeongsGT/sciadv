@@ -2,11 +2,14 @@ Versão de desenvolvimento do MVP do SciAdv para rodar no Windows com dados de d
 
 ## Como baixar e executar
 
-1. Instale o **Node.js 22 ou mais novo** em https://nodejs.org (só na primeira vez).
-2. Baixe o arquivo **SciAdv-vX.Y.Z.zip** abaixo, em "Assets", e extraia numa pasta.
-3. Abra a pasta `SciAdv` e dê dois cliques em **`Iniciar SciAdv.cmd`**.
+1. Baixe o arquivo **SciAdv-vX.Y.Z.zip** abaixo, em "Assets", e extraia numa pasta.
+2. Abra a pasta `SciAdv` e dê dois cliques em **`Iniciar SciAdv.cmd`**.
 
-Na primeira execução ele instala as dependências (alguns minutos, precisa de internet). Depois sobe o banco, a API e o web e abre o navegador em http://localhost:3000. Para encerrar, feche a janela preta.
+Não é preciso instalar nada antes. Na primeira execução (uns 3 a 5 minutos, precisa de internet) ele:
+- baixa uma cópia portátil do Node.js 22 de nodejs.org, confere a assinatura SHA-256 e guarda em `%LOCALAPPDATA%\SciAdv\runtime`, se o Node 22 não estiver instalado;
+- instala as dependências do projeto.
+
+Em seguida ele sobe o banco, a API e o web e abre o navegador em http://localhost:3000. Nas próximas vezes abre em segundos. Para encerrar, feche a janela preta.
 
 Se o Windows mostrar "O Windows protegeu o computador", clique em "Mais informações" e depois em "Executar assim mesmo". O aviso aparece porque o arquivo veio da internet e não é assinado.
 

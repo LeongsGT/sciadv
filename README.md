@@ -23,13 +23,13 @@ db/           Migrations PostgreSQL com RLS, seeds, dados de demonstração e se
 
 ## Rodar localmente
 
-Requisitos: Node 22+ e pnpm 11. Não precisa de Docker.
+Pelo terminal: Node 22+ e pnpm 11. Com o lançador abaixo, nenhum requisito: ele baixa o que faltar. Não precisa de Docker.
 
 ### Com dois cliques (Windows)
 
 Abra **`Iniciar SciAdv.cmd`** na raiz do projeto. Ele:
 
-1. confere o Node e o pnpm (e ativa o pnpm pelo corepack se faltar);
+1. usa o Node 22+ instalado ou, se não houver, baixa uma cópia portátil oficial de nodejs.org (SHA-256 conferido, guardada em `%LOCALAPPDATA%\SciAdv\runtime`) e ativa o pnpm pelo corepack;
 2. instala as dependências na primeira vez e cria os arquivos `.env` a partir dos exemplos;
 3. encerra processos do SciAdv que tenham ficado abertos de uma execução anterior;
 4. sobe banco, API e web e abre o navegador em `http://localhost:3000` quando estiver pronto.
