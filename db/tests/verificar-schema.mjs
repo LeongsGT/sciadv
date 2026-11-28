@@ -194,10 +194,17 @@ try {
 // 11. Atualização de um banco da v0.2.1 (sem registro de migrações) ----------------------
 try {
   const antigo = new PGlite();
-  await aplicarSql(antigo, ['migrations', 'seeds']);
+  // Banco como a v0.2.1 deixava: migrações 0001 a 0012, seeds e demo.sql, sem registro.
+  const fs = await import('node:fs');
+  const ler = (rel) => fs.readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8');
+  for (const f of fs.readdirSync(new URL('../migrations', import.meta.url)).filter((x) => x < '0013').sort()) {
+    await antigo.exec(ler(`migrations/${f}`));
+  }
+  await aplicarSql(antigo, ['seeds']);
   await antigo.exec((await import('node:fs')).readFileSync(new URL('../dev/demo.sql', import.meta.url), 'utf8'));
   const aplicados = await aplicarPendentes(antigo);
-  ok(aplicados.length === 2 && aplicados.includes('migrations/0013_gestao_senhas.sql') && aplicados.includes('dev/demo_senhas.sql'),
+  ok(aplicados.length === 4 && ['migrations/0013_gestao_senhas.sql', 'migrations/0014_captura_djen.sql',
+      'dev/demo_senhas.sql', 'dev/demo_oabs_sem_captura.sql'].every((x) => aplicados.includes(x)),
     `banco da v0.2.1 recebe só o que falta (${aplicados.join(', ') || 'nada'})`);
   const segunda = await aplicarPendentes(antigo);
   ok(segunda.length === 0, 'segunda abertura não reaplica nada');

@@ -290,3 +290,29 @@ export async function buscarGlobal(termo: string): Promise<ResultadoBusca[]> {
     throw erro;
   }
 }
+
+// --- OABs e captura do DJEN ----------------------------------------------------
+
+export async function criarOab(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    await api.criarOab({ numero: txt(fd, 'numero'), uf: txt(fd, 'uf'), nomeAdvogado: txt(fd, 'nomeAdvogado'), usuarioId: txt(fd, 'usuarioId') });
+    refresh();
+    return { ok: 'OAB cadastrada. Use "Buscar agora" para trazer as publicações dos últimos 7 dias.' };
+  });
+}
+
+export async function editarOab(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    await api.editarOab(txt(fd, 'id')!, { monitorar: fd.get('monitorar') === 'true' });
+    refresh();
+    return null;
+  });
+}
+
+export async function capturarOab(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    const r = await api.capturarOab(txt(fd, 'id')!);
+    refresh();
+    return r.mensagem.startsWith('Falha') ? { erro: r.mensagem } : { ok: r.mensagem };
+  });
+}

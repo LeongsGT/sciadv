@@ -1,5 +1,6 @@
 import { Injectable, Logger, type OnApplicationBootstrap, type OnModuleDestroy } from '@nestjs/common';
 import { BancoService } from '../banco/banco.service.js';
+import { CapturaService } from '../captura/captura.service.js';
 
 // Padrão 5 minutos; SCIADV_VIGIA_INTERVALO_MS permite outro valor (ex.: testes).
 // Escalonamentos encadeados acumulam quem não deu ciência, sem repetir o texto original.
@@ -23,7 +24,21 @@ export class VigiaService implements OnApplicationBootstrap, OnModuleDestroy {
   private timer?: NodeJS.Timeout;
   private rodando = false;
 
-  constructor(private readonly banco: BancoService) {}
+  private capturando = false;
+
+  constructor(
+    private readonly banco: BancoService,
+    private readonly captura: CapturaService,
+  ) {}
+
+  /** Captura do DJEN em paralelo às checagens, sem segurar o vigia (pode levar alguns segundos por OAB). */
+  private capturarEmSegundoPlano() {
+    if (this.capturando) return;
+    this.capturando = true;
+    this.captura.capturarPendentes()
+      .catch((erro) => this.log.error(`Falha na captura do DJEN: ${(erro as Error).message}`))
+      .finally(() => { this.capturando = false; });
+  }
 
   onApplicationBootstrap() {
     if (process.env.SCIADV_VIGIA === 'desligado') return;
@@ -37,6 +52,7 @@ export class VigiaService implements OnApplicationBootstrap, OnModuleDestroy {
   }
 
   async rodar(): Promise<{ criados: number; escalados: number }> {
+    this.capturarEmSegundoPlano();
     if (this.rodando) return { criados: 0, escalados: 0 };
     this.rodando = true;
     try {

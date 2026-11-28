@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { criarUsuario, editarEscritorio, editarUsuario, redefinirSenha, trocarMinhaSenha } from "@/app/acoes";
+import { capturarOab, criarOab, criarUsuario, editarEscritorio, editarOab, editarUsuario, redefinirSenha, trocarMinhaSenha } from "@/app/acoes";
 import { campo, FormAcao, rotuloCampo, SelectSalva } from "@/components/formularios";
 import { Carregando, ErroCarga, Secao } from "@/components/estado";
-import { api, ErroApi, type Escritorio, type Eu, type PessoaEquipe } from "@/lib/api";
-import { dataBr, papel } from "@/lib/formato";
+import { api, ErroApi, type Escritorio, type Eu, type Oab, type PessoaEquipe } from "@/lib/api";
+import { dataBr, dataCurta, hora, papel } from "@/lib/formato";
 
 export const metadata: Metadata = { title: "Configurações" };
 
@@ -22,14 +22,15 @@ export default function Configuracoes() {
 }
 
 async function Conteudo() {
-  let eu: Eu, equipe: PessoaEquipe[], escritorio: Escritorio;
+  let eu: Eu, equipe: PessoaEquipe[], escritorio: Escritorio, oabs: Oab[];
   try {
-    [eu, equipe, escritorio] = await Promise.all([api.eu(), api.equipe(), api.escritorio()]);
+    [eu, equipe, escritorio, oabs] = await Promise.all([api.eu(), api.equipe(), api.escritorio(), api.oabs()]);
   } catch (erro) {
     if (erro instanceof ErroApi) return <ErroCarga mensagem={erro.message} />;
     throw erro;
   }
   const socio = eu.papel === "socio_admin";
+  const gestor = socio || eu.papel === "coordenador";
   const marco = (tipo: string) => escritorio.marcos_padrao.find((m) => m.tipo === tipo);
 
   return (
@@ -52,6 +53,68 @@ async function Conteudo() {
             </div>
           </FormAcao>
         </div>
+      </Secao>
+
+      <Secao titulo="OABs monitoradas no DJEN" contagem={oabs.length}>
+        <p className="px-4 pt-3 text-sm text-texto-suave">
+          As publicações do Diário de Justiça Eletrônico Nacional para estas OABs chegam sozinhas à Central de Intimações:
+          a busca automática roda a cada 6 horas para as OABs com monitoramento ligado e traz os últimos 7 dias.
+        </p>
+        {oabs.length === 0 ? <p className="px-4 py-3 text-sm text-texto-suave">Nenhuma OAB cadastrada.</p> : (
+          <ul className="divide-y divide-borda">
+            {oabs.map((o) => (
+              <li key={o.id} className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-start sm:justify-between">
+                <div className="min-w-0">
+                  <p className="text-sm font-medium"><span className="font-mono">{o.numero}/{o.uf}</span> · {o.nome_advogado}</p>
+                  <p className="text-xs text-texto-suave">
+                    {o.usuario ? `de ${o.usuario} · ` : ""}
+                    {o.ultima_captura_em ? `última busca ${dataCurta(o.ultima_captura_em)} ${hora(o.ultima_captura_em)}` : "nunca buscada"}
+                  </p>
+                  {o.ultima_captura_resultado && <p className="text-xs text-texto-suave">{o.ultima_captura_resultado}</p>}
+                </div>
+                <div className="flex shrink-0 flex-wrap items-start gap-2">
+                  {gestor ? (
+                    <SelectSalva acao={editarOab} id={o.id} nome="monitorar" rotulo="Monitoramento" valor={String(o.monitorar)}
+                                 opcoes={[{ valor: "true", rotulo: "Monitoramento ligado" }, { valor: "false", rotulo: "Desligado" }]} />
+                  ) : (
+                    <span className="text-xs text-texto-suave">{o.monitorar ? "monitoramento ligado" : "desligado"}</span>
+                  )}
+                  <FormAcao acao={capturarOab} rotulo="Buscar agora" pendente="Buscando no DJEN…" variante="secundario" className="flex max-w-xs flex-col items-end gap-1">
+                    <input type="hidden" name="id" value={o.id} />
+                  </FormAcao>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+        {gestor && (
+          <details className="border-t border-borda px-4 py-3">
+            <summary className="cursor-pointer text-sm font-medium text-destaque">+ Cadastrar OAB</summary>
+            <div className="mt-3">
+              <FormAcao acao={criarOab} rotulo="Cadastrar" limparAoSalvar className="grid gap-3 sm:grid-cols-4">
+                <div>
+                  <label className={rotuloCampo} htmlFor="o-numero">Número *</label>
+                  <input id="o-numero" name="numero" required inputMode="numeric" placeholder="123456" className={campo} />
+                </div>
+                <div>
+                  <label className={rotuloCampo} htmlFor="o-uf">UF *</label>
+                  <input id="o-uf" name="uf" required maxLength={2} placeholder="MG" className={`${campo} uppercase`} />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className={rotuloCampo} htmlFor="o-nome">Nome do advogado *</label>
+                  <input id="o-nome" name="nomeAdvogado" required className={campo} />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className={rotuloCampo} htmlFor="o-usuario">Pessoa da equipe (recebe os alertas)</label>
+                  <select id="o-usuario" name="usuarioId" defaultValue="" className={campo}>
+                    <option value="">Ninguém (avisa sócios e coordenação)</option>
+                    {equipe.filter((p) => p.ativo).map((p) => <option key={p.id} value={p.id}>{p.nome}</option>)}
+                  </select>
+                </div>
+              </FormAcao>
+            </div>
+          </details>
+        )}
       </Secao>
 
       <Secao titulo="Escritório">

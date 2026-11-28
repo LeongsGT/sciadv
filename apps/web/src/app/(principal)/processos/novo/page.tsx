@@ -9,7 +9,7 @@ import { area, AREAS } from "@/lib/formato";
 
 export const metadata: Metadata = { title: "Novo processo" };
 
-export default function NovoProcesso() {
+export default function NovoProcesso({ searchParams }: PageProps<"/processos/novo">) {
   return (
     <div className="mx-auto flex max-w-3xl flex-col gap-4">
       <div>
@@ -19,21 +19,22 @@ export default function NovoProcesso() {
       </div>
       <div className="rounded-lg border border-borda bg-superficie p-5">
         <Suspense fallback={<Carregando />}>
-          <Formulario />
+          <Formulario searchParams={searchParams} />
         </Suspense>
       </div>
     </div>
   );
 }
 
-async function Formulario() {
+async function Formulario({ searchParams }: { searchParams: PageProps<"/processos/novo">["searchParams"] }) {
+  const { cnj } = await searchParams;
   const usuarios = await api.usuarios();
   const eu = usuarios.find((u) => u.eu);
   return (
     <FormAcao acao={criarProcesso} rotulo="Cadastrar processo" pendente="Cadastrando…" className="grid gap-4 sm:grid-cols-2">
       <div className="sm:col-span-2">
         <label className={rotuloCampo} htmlFor="numeroCnj">Número CNJ *</label>
-        <input id="numeroCnj" name="numeroCnj" required placeholder="0000000-00.0000.0.00.0000" className={`${campo} font-mono`} />
+        <input id="numeroCnj" name="numeroCnj" required placeholder="0000000-00.0000.0.00.0000" defaultValue={typeof cnj === "string" ? cnj : undefined} className={`${campo} font-mono`} />
       </div>
       <div>
         <label className={rotuloCampo} htmlFor="cliente">Cliente *</label>

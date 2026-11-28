@@ -96,7 +96,7 @@ async function Conteudo({ params }: { params: PageProps<"/intimacoes/[id]">["par
                   </select>
                 </div>
               </FormAcao>
-              <p className="mt-2 text-xs text-texto-suave">Processo ainda não cadastrado? <Link href="/processos/novo" className="text-destaque hover:underline">Cadastre-o</Link> e volte aqui.</p>
+              <p className="mt-2 text-xs text-texto-suave">Processo ainda não cadastrado? <Link href={`/processos/novo${i.numero_cnj ? `?cnj=${encodeURIComponent(i.numero_cnj)}` : ""}`} className="text-destaque hover:underline">Cadastre-o</Link> e volte aqui.</p>
             </div>
           </Secao>
         )}

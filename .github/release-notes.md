@@ -18,6 +18,7 @@ Para desinstalar: Configurações do Windows > Aplicativos > SciAdv > Desinstala
 
 - **Entrar e trocar de usuário:** login por e-mail e senha; "Sair / trocar usuário" no canto inferior esquerdo. Cada pessoa vê o que o seu papel permite.
 - **Meu dia:** alertas críticos, prazos fatais dos próximos 5 dias úteis, audiências de hoje, revisões pendentes e intimações para triar.
+- **Captura do DJEN:** cadastre suas OABs em Configurações; as publicações do Diário de Justiça Eletrônico Nacional chegam sozinhas à Central de Intimações a cada 6 horas (ou na hora, com "Buscar agora"), sem duplicar e já vinculadas ao processo quando ele está na carteira.
 - **Intimações:** leitura com prazos e datas destacados, criar prazo direto da intimação, vincular a um processo, arquivar como ciência ou como "não é do escritório".
 - **Processos:** cadastrar (o tribunal sai do número CNJ), editar, ficha completa com partes, prazos, tarefas e intimações.
 - **Prazos:** cálculo automático com feriados e recesso (vencimento fatal e marcos D-4, D-2 e D-1), esteira de tarefas opcional, baixa com comprovante de protocolo (sem comprovante, só sócio ou coordenação, com justificativa).
@@ -30,7 +31,7 @@ Para desinstalar: Configurações do Windows > Aplicativos > SciAdv > Desinstala
 ## Limitações
 
 - O escritório começa com os dados de demonstração.
-- Alertas por WhatsApp e e-mail, sincronização com Google Agenda e captura automática de publicações ainda não estão no app.
+- Alertas por WhatsApp e e-mail, sincronização com Google Agenda e captura de andamentos (além das publicações do DJEN) ainda não estão no app.
 - Regras de prazo e calendário ainda pendentes de validação por especialista.
 
 O arquivo **SciAdv-codigo-vX.Y.Z.zip** traz o código-fonte, para desenvolvimento.

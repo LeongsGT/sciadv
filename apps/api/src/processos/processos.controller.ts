@@ -71,7 +71,7 @@ export class ProcessosController {
     const fase = texto(b.fase, 'a fase', { obrigatorio: false, max: 100 });
     const responsavel = uuid(b.responsavelId, 'o responsável', { obrigatorio: false }) ?? ctx.usuarioId;
     const cliente = texto(b.cliente, 'o nome do cliente', { max: 200 });
-    const polo = umDe(b.poloCliente, 'o polo do cliente', POLOS) ?? 'ativo';
+    const polo = umDe(b.poloCliente, 'o polo do cliente', POLOS, { obrigatorio: false }) ?? 'ativo';
     const contraria = texto(b.parteContraria, 'a parte contrária', { obrigatorio: false, max: 200 });
 
     return this.banco.comEscritorio(ctx, async (c) => {
@@ -98,6 +98,12 @@ export class ProcessosController {
         `insert into app.processo_partes (processo_id, pessoa_id, nome, polo, eh_cliente) values ($1, $2, $3, $4, true)`,
         [id, pessoa.rows[0]!.id, cliente, polo],
       );
+      // Intimações que já chegaram para este número (ex.: capturadas no DJEN antes do cadastro).
+      await c.query(
+        `update app.intimacoes set processo_id = $1, criterio_match = case when criterio_match = 'incerto' then 'cnj_carteira' else criterio_match end,
+                status = case when status = 'verificar' then 'pendente' else status end
+          where processo_id is null and numero_cnj = $2 and status in ('pendente', 'verificar')`,
+        [id, numero]);
       if (contraria) {
         await c.query(
           `insert into app.processo_partes (processo_id, nome, polo, eh_cliente) values ($1, $2, $3, false)`,

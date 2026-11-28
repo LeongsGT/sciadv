@@ -156,6 +156,11 @@ export interface Alerta {
   processo_id: string | null; tarefa_id: string | null; prazo_id: string | null;
 }
 
+export interface Oab {
+  id: string; numero: string; uf: string; nome_advogado: string; monitorar: boolean;
+  ultima_captura_em: string | null; ultima_captura_resultado: string | null; usuario_id: string | null; usuario: string | null;
+}
+
 // ---------------------------------------------------------------------------
 // Chamadas
 // ---------------------------------------------------------------------------
@@ -196,4 +201,8 @@ export const api = {
   resumoAlertas: () => chamar<{ naoLidos: number; criticos: number }>('GET', '/alertas/resumo'),
   cienteAlerta: (id: string) => chamar<{ id: string }>('POST', `/alertas/${id}/ciente`, {}),
   marcarLidos: () => chamar<{ marcados: number }>('POST', '/alertas/lidos', {}),
+  oabs: () => chamar<Oab[]>('GET', '/oabs'),
+  criarOab: (corpo: object) => chamar<{ id: string }>('POST', '/oabs', corpo),
+  editarOab: (id: string, corpo: object) => chamar<{ id: string }>('PATCH', `/oabs/${id}`, corpo),
+  capturarOab: (id: string) => chamar<{ recebidas: number; novas: number; mensagem: string }>('POST', `/oabs/${id}/capturar`, {}),
 };
