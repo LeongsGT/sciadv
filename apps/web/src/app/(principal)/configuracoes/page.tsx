@@ -2,7 +2,8 @@ import { hostname } from "node:os";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { cancelarRestauracao, capturarNome, salvarConfigEmail, salvarPreferencias, testarEmail, capturarOab, convidarDeNovo, criarNomeMonitorado, criarOab, editarNomeMonitorado, excluirNomeMonitorado, pedirBackup, restaurarBackup, criarUsuario, editarEscritorio, editarOab, editarUsuario, redefinirSenha, desligar2faDe, encerrarSessoesDe, salvarPermissoes, salvarPolitica } from "@/app/acoes";
+import { cancelarRestauracao, capturarNome, salvarConfigEmail, salvarPreferencias, testarEmail, capturarOab, convidarDeNovo, criarNomeMonitorado, criarOab, editarNomeMonitorado, excluirNomeMonitorado, pedirBackup, restaurarBackup, criarUsuario, editarEscritorio, editarOab, editarUsuario, redefinirSenha, desligar2faDe, encerrarSessoesDe, salvarPermissoes, salvarPolitica, criarSala, editarSala } from "@/app/acoes";
+import { AssinaturaAgenda } from "@/components/assinatura-agenda";
 import { campo, FormAcao, rotuloCampo, SelectSalva } from "@/components/formularios";
 import { Carregando, ErroCarga, Secao } from "@/components/estado";
 import { api, ErroApi, type Escritorio, type Eu, type Oab, type ConfigEmail, type NomeMonitorado, type PermissaoPapel, type Permissao, type PoliticaSeguranca as PoliticaSegurancaT, type SegurancaPessoa, type PessoaEquipe, type PreferenciasNotificacao, type SituacaoBackups } from "@/lib/api";
@@ -252,6 +253,12 @@ async function Conteudo() {
       )}
       <Suspense fallback={null}>
         <Notificacoes />
+      </Suspense>
+      <Suspense fallback={null}>
+        <AgendaExterna />
+      </Suspense>
+      <Suspense fallback={null}>
+        <Salas gestor={gestor} />
       </Suspense>
       {gestor && (
         <Suspense fallback={null}>
@@ -609,6 +616,56 @@ async function PoliticaSeguranca() {
           <label className="flex items-center gap-2 text-sm sm:col-span-3"><input type="checkbox" name="exigir2fa" defaultChecked={p.exigir_2fa} /> Verificação em duas etapas obrigatória para todos (quem não tiver é levado a ligar no próximo acesso)</label>
           <p className="text-xs text-texto-suave sm:col-span-3">A regra de senha vale para as próximas trocas. Senha vencida leva a pessoa à tela &quot;Minha segurança&quot; até trocar.</p>
         </FormAcao>
+      </div>
+    </Secao>
+  );
+}
+
+/** Link da agenda para o Outlook (backlog 71). */
+async function AgendaExterna() {
+  const a = await api.assinatura().catch(() => null);
+  if (!a) return null;
+  return (
+    <Secao titulo="Minha agenda no Outlook">
+      <div className="px-4 py-3"><AssinaturaAgenda ativa={a.ativa} /></div>
+    </Secao>
+  );
+}
+
+/** Salas do escritório para reservar nos compromissos (backlog 74). */
+async function Salas({ gestor }: { gestor: boolean }) {
+  const salas = await api.salas().catch(() => null);
+  if (!salas) return null;
+  return (
+    <Secao titulo="Salas do escritório" contagem={salas.filter((x) => x.ativa).length}>
+      {salas.length > 0 && (
+        <ul className="divide-y divide-borda">
+          {salas.map((x) => (
+            <li key={x.id} className={`flex flex-wrap items-center justify-between gap-2 px-4 py-2 text-sm ${x.ativa ? "" : "opacity-60"}`}>
+              <span>{x.nome}{x.capacidade ? <span className="text-xs text-texto-suave"> · {x.capacidade} lugares</span> : null}{!x.ativa && " · desativada"}</span>
+              {gestor && (
+                <SelectSalva acao={editarSala} id={x.id} nome="ativa" rotulo="Situação" valor={String(x.ativa)}
+                             opcoes={[{ valor: "true", rotulo: "Ativa" }, { valor: "false", rotulo: "Desativada" }]} />
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="border-t border-borda px-4 py-3">
+        {gestor ? (
+          <FormAcao acao={criarSala} rotulo="Cadastrar sala" limparAoSalvar className="grid gap-3 sm:grid-cols-4">
+            <div className="sm:col-span-2">
+              <label className={rotuloCampo} htmlFor="sl-nome">Nome</label>
+              <input id="sl-nome" name="nome" required maxLength={80} placeholder="Ex.: Sala de reuniões 1" className={campo} />
+            </div>
+            <div>
+              <label className={rotuloCampo} htmlFor="sl-cap">Lugares</label>
+              <input id="sl-cap" name="capacidade" type="number" min={1} max={500} className={campo} />
+            </div>
+          </FormAcao>
+        ) : (
+          <p className="text-xs text-texto-suave">Reserve a sala ao criar o compromisso. Só sócio e coordenação cadastram salas.</p>
+        )}
       </div>
     </Secao>
   );

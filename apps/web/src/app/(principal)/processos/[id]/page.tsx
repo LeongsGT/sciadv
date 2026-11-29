@@ -10,6 +10,7 @@ import { Gestao, LinhaDoTempo, Partes, Relacionados, RISCO } from "@/components/
 import { explicarAndamento, linkWhatsappTexto, mensagemCliente } from "@/lib/whatsapp";
 import { Carregando, ErroCarga, Secao, Vazio } from "@/components/estado";
 import { api, ErroApi, type Eu, type ProcessoFicha, type TipoPrazo, type Usuario } from "@/lib/api";
+import { BotaoCronometro } from "@/components/cronometro";
 import {
   area, AREAS, dataBr, dataCurta, dataLocal, diasAte, dinheiro, hojeLocal, hora, marco, rotuloDias, statusPrazo, statusProcesso,
   STATUS_TAREFA, statusTarefa, tomDias, unidade,
@@ -191,6 +192,7 @@ async function Conteudo({ params }: { params: PageProps<"/processos/[id]">["para
               <dd>{p.partes.map((x) => `${x.nome} (${x.polo === "ativo" ? "autor" : x.polo === "passivo" ? "réu" : "terceiro"}${x.eh_cliente ? ", cliente" : ""})`).join("; ") || "—"}</dd>
               <dt className="text-texto-suave">Cadastro</dt><dd>{dataBr(p.criado_em)} · {p.origem}</dd>
             </dl>
+            <div className="mt-3"><BotaoCronometro processoId={p.id} rotulo="Cronometrar horas neste processo" /></div>
             <details className="mt-3">
               <summary className="cursor-pointer text-sm text-destaque">Editar dados</summary>
               <div className="mt-3">

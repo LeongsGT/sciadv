@@ -7,6 +7,7 @@ import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { atualizarTarefa, carregarTarefa, comentarTarefa } from "@/app/acoes";
 import { campo, rotuloCampo } from "@/components/formularios";
 import type { TarefaDetalhe, TarefaQuadro, Usuario } from "@/lib/api";
+import { BotaoCronometro } from "@/components/cronometro";
 import { dataBr, dataCurta, dataLocal, diasAte, hora, prioridade, STATUS_TAREFA, statusTarefa, tomDias } from "@/lib/formato";
 
 const COLUNAS = [
@@ -105,6 +106,7 @@ export function QuadroTarefas({ tarefas, usuarios, hoje }: { tarefas: Item[]; us
                         {t.recorrencia && <span title={`Repete ${RECORRENCIA[t.recorrencia]}`}>↻</span>}
                         <span>{t.responsavel ?? "sem responsável"}</span>
                         {t.revisor && <span>· revisão: {t.revisor}</span>}
+                        {t.status !== "concluida" && t.status !== "bloqueada" && <span className="ml-auto"><BotaoCronometro tarefaId={t.id} rotulo="" /></span>}
                       </div>
                     </li>
                   );

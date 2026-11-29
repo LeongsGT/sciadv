@@ -4,7 +4,7 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { Calendario } from "@/components/calendario";
 import { Carregando, ErroCarga } from "@/components/estado";
-import { api, ErroApi, type Agenda, type ProcessoResumo, type Usuario } from "@/lib/api";
+import { api, ErroApi, type Agenda, type ProcessoResumo, type Sala, type Usuario } from "@/lib/api";
 import { COOKIE_VISAO, ehData, ehVisao, periodo } from "@/lib/calendario";
 import { hojeLocal } from "@/lib/formato";
 
@@ -30,17 +30,23 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/agenda">["
   const escopo = sp.escopo === "minha" ? "minha" : "todos";
   const { de, ate } = periodo(visao, ancora);
 
-  let agenda: Agenda, usuarios: Usuario[], processos: ProcessoResumo[];
+  let agenda: Agenda, usuarios: Usuario[], processos: ProcessoResumo[], salas: Sala[];
   try {
-    [agenda, usuarios, processos] = await Promise.all([api.agenda(de, escopo, ate), api.usuarios(), api.processos()]);
+    [agenda, usuarios, processos, salas] = await Promise.all([api.agenda(de, escopo, ate), api.usuarios(), api.processos(), api.salas()]);
   } catch (erro) {
     if (erro instanceof ErroApi) return <ErroCarga mensagem={erro.message} />;
     throw erro;
   }
   const eu = usuarios.find((u) => u.eu);
+  // Vindo de "Achar horário livre": abre o novo compromisso já com data, horário e pessoas.
+  const faixa = typeof sp.novo === "string" ? /^(\d{2}:\d{2})-(\d{2}:\d{2})$/.exec(sp.novo) : null;
+  const novoInicial = faixa && ehData(sp.d) ? {
+    data: sp.d, inicio: faixa[1]!, fim: faixa[2]!,
+    participantes: (typeof sp.p === "string" ? sp.p.split(",") : []).filter((id) => usuarios.some((u) => u.id === id)),
+  } : undefined;
 
   return (
     <Calendario visao={visao} ancora={ancora} hoje={hoje} escopo={escopo} agenda={agenda}
-                usuarios={usuarios} processos={processos} euId={eu?.id ?? ""} />
+                usuarios={usuarios} processos={processos} euId={eu?.id ?? ""} salas={salas} novoInicial={novoInicial} />
   );
 }

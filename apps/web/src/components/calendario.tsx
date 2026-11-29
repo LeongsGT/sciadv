@@ -7,7 +7,7 @@ import { useRouter } from "next/navigation";
 import { useActionState, useEffect, useMemo, useRef, useState } from "react";
 import { cancelarEvento, criarEvento, type Estado } from "@/app/acoes";
 import { BotaoEnviar, campo, Mensagem, rotuloCampo, useEnvio } from "@/components/formularios";
-import type { Agenda, EventoAgenda, ProcessoResumo, Usuario } from "@/lib/api";
+import type { Agenda, EventoAgenda, ProcessoResumo, Sala, Usuario } from "@/lib/api";
 import {
   conflitos, COOKIE_VISAO, DIAS_SEMANA, deslocar, diaDaSemana, gradeDoMes, inicioDaSemana, type ItemCalendario, MESES, paraHora,
   paraIso, paraMinutos, partes, posicionarDia, ROTULO_VISAO, type Segmento, segmentosPorDia, somarDias, tituloPeriodo,
@@ -21,6 +21,7 @@ export const TIPOS: Record<string, string> = {
   sustentacao_oral: "Sustentação oral", outro: "Outro",
 };
 const MODALIDADES: Record<string, string> = { presencial: "Presencial", virtual: "Virtual", hibrida: "Híbrida" };
+const REPETICOES: Record<string, string> = { diaria: "Todo dia", semanal: "Toda semana", quinzenal: "A cada 2 semanas", mensal: "Todo mês" };
 
 // Classes completas (o Tailwind só gera o que aparece literalmente no código).
 const CORES: Record<string, { chip: string; bloco: string; ponto: string }> = {
@@ -35,7 +36,7 @@ const CORES: Record<string, { chip: string; bloco: string; ponto: string }> = {
 };
 
 type Dialogo =
-  | { modo: "novo"; data: string; inicio?: string; fim?: string }
+  | { modo: "novo"; data: string; inicio?: string; fim?: string; participantes?: string[] }
   | { modo: "ver"; evento: EventoAgenda }
   | { modo: "editar"; evento: EventoAgenda }
   | null;
@@ -46,13 +47,14 @@ function minutosAgora() {
   return h! * 60 + m!;
 }
 
-export function Calendario({ visao, ancora, hoje, escopo, agenda, usuarios, processos, euId }: {
+export function Calendario({ visao, ancora, hoje, escopo, agenda, usuarios, processos, euId, salas, novoInicial }: {
   visao: Visao; ancora: string; hoje: string; escopo: "minha" | "todos"; agenda: Agenda;
-  usuarios: Usuario[]; processos: ProcessoResumo[]; euId: string;
+  usuarios: Usuario[]; processos: ProcessoResumo[]; euId: string; salas: Sala[];
+  novoInicial?: { data: string; inicio: string; fim: string; participantes: string[] };
 }) {
   const router = useRouter();
   const [mostrar, setMostrar] = useState({ evento: true, prazo: true, tarefa: true });
-  const [dialogo, setDialogo] = useState<Dialogo>(null);
+  const [dialogo, setDialogo] = useState<Dialogo>(novoInicial ? { modo: "novo", ...novoInicial } : null);
   const [relogio, setRelogio] = useState(minutosAgora);
 
   useEffect(() => {
@@ -160,7 +162,8 @@ export function Calendario({ visao, ancora, hoje, escopo, agenda, usuarios, proc
           <button type="button" onClick={() => ir(visao, ancora, "minha")} className={`px-2.5 py-1 ${escopo === "minha" ? "bg-destaque text-superficie" : "hover:bg-fundo"}`}>Minha</button>
         </div>
         {choques.size > 0 && <span className="rounded bg-atencao-fundo px-2 py-0.5 text-atencao">⚠ {Math.ceil(choques.size / 2)} conflito(s) de horário no período</span>}
-        <button type="button" onClick={() => novo(ancora)} title="Novo compromisso (N)" className="ml-auto rounded-md bg-destaque px-3 py-1.5 text-xs font-medium text-superficie">+ Novo compromisso</button>
+        <Link href="/agenda/disponibilidade" className="ml-auto rounded-md border border-borda px-3 py-1.5 text-xs hover:bg-fundo">Achar horário livre</Link>
+        <button type="button" onClick={() => novo(ancora)} title="Novo compromisso (N)" className="rounded-md bg-destaque px-3 py-1.5 text-xs font-medium text-superficie">+ Novo compromisso</button>
       </div>
 
       {visao === "mes" && <GradeMes ano={a} mes={m} hoje={hoje} segmentos={segmentos} choques={choques} abrir={abrir} novo={novo} abrirDia={(d) => ir("dia", d)} />}
@@ -171,7 +174,7 @@ export function Calendario({ visao, ancora, hoje, escopo, agenda, usuarios, proc
       {visao === "ano" && <GradeAno ano={a} hoje={hoje} segmentos={segmentos} abrirDia={(d) => ir("dia", d)} abrirMes={(mm) => ir("mes", paraIso(a, mm, 1))} />}
 
       <DialogoCompromisso dialogo={dialogo} fechar={() => setDialogo(null)} editar={(ev) => setDialogo({ modo: "editar", evento: ev })}
-                          usuarios={usuarios} processos={processos} euId={euId} eventos={agenda.eventos} choques={choques} />
+                          usuarios={usuarios} processos={processos} euId={euId} eventos={agenda.eventos} choques={choques} salas={salas} />
     </div>
   );
 }
@@ -334,9 +337,9 @@ function GradeAno({ ano, hoje, segmentos, abrirDia, abrirMes }: {
 }
 
 // ------------------------------------------------------------------ Diálogo
-function DialogoCompromisso({ dialogo, fechar, editar, usuarios, processos, euId, eventos, choques }: {
+function DialogoCompromisso({ dialogo, fechar, editar, usuarios, processos, euId, eventos, choques, salas }: {
   dialogo: Dialogo; fechar: () => void; editar: (ev: EventoAgenda) => void; usuarios: Usuario[]; processos: ProcessoResumo[];
-  euId: string; eventos: EventoAgenda[]; choques: Map<string, string[]>;
+  euId: string; eventos: EventoAgenda[]; choques: Map<string, string[]>; salas: Sala[];
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -352,7 +355,7 @@ function DialogoCompromisso({ dialogo, fechar, editar, usuarios, processos, euId
             className="m-auto w-[min(40rem,calc(100vw-2rem))] rounded-lg border border-borda bg-superficie p-0 text-texto backdrop:bg-black/50">
       {dialogo?.modo === "ver" && <Detalhes key={chave} ev={dialogo.evento} choque={choques.get(`e${dialogo.evento.id}`)} fechar={fechar} editar={editar} />}
       {(dialogo?.modo === "novo" || dialogo?.modo === "editar") && (
-        <Formulario key={chave} dialogo={dialogo} fechar={fechar} usuarios={usuarios} processos={processos} euId={euId} eventos={eventos} />
+        <Formulario key={chave} dialogo={dialogo} fechar={fechar} usuarios={usuarios} processos={processos} euId={euId} eventos={eventos} salas={salas} />
       )}
     </dialog>
   );
@@ -378,7 +381,8 @@ function Detalhes({ ev, choque, fechar, editar }: { ev: EventoAgenda; choque?: s
       <Cabecalho titulo={ev.titulo} fechar={fechar} />
       <div className="flex flex-col gap-2 px-5 py-4 text-sm">
         <p className="first-letter:uppercase">{dataPorExtenso(ev.data)} · {ev.hora_inicio}–{ev.hora_fim}</p>
-        <p className="text-texto-suave">{[TIPOS[ev.tipo], ev.modalidade ? MODALIDADES[ev.modalidade] : null].filter(Boolean).join(" · ")}</p>
+        <p className="text-texto-suave">{[TIPOS[ev.tipo], ev.modalidade ? MODALIDADES[ev.modalidade] : null, ev.sala ? `sala ${ev.sala}` : null,
+          ev.recorrencia ? `repete ${REPETICOES[ev.recorrencia]?.toLowerCase()}` : null].filter(Boolean).join(" · ")}</p>
         {choque && <p className="rounded bg-atencao-fundo px-2 py-1 text-atencao">⚠ Conflita com: {choque.join(", ")}</p>}
         {ev.participantes?.length ? <p><span className="text-texto-suave">Participantes:</span> {ev.participantes.map((p) => p.nome).join(", ")}</p> : null}
         {ev.numero_cnj && ev.processo_id && (
@@ -390,8 +394,14 @@ function Detalhes({ ev, choque, fechar, editar }: { ev: EventoAgenda; choque?: s
       <footer className="flex flex-wrap items-center gap-2 border-t border-borda px-5 py-3">
         {ev.link_sala && <a href={ev.link_sala} target="_blank" rel="noreferrer" className="rounded-md bg-destaque px-3 py-2 text-sm font-medium text-superficie">Entrar na sala</a>}
         <button type="button" onClick={() => editar(ev)} className="rounded-md border border-borda px-3 py-2 text-sm hover:bg-fundo">Editar</button>
-        <form action={acao} className="ml-auto flex items-center gap-2">
+        <form action={acao} className="ml-auto flex flex-wrap items-center gap-2">
           <input type="hidden" name="id" value={ev.id} />
+          {ev.serie_id && (
+            <select name="escopo" aria-label="Cancelar quais" className="rounded-md border border-borda bg-superficie px-2 py-2 text-xs">
+              <option value="este">Só este</option>
+              <option value="seguintes">Este e os seguintes</option>
+            </select>
+          )}
           <Mensagem estado={estado} />
           <BotaoEnviar rotulo="Cancelar compromisso" pendente="Cancelando…" variante="perigo" />
         </form>
@@ -400,15 +410,16 @@ function Detalhes({ ev, choque, fechar, editar }: { ev: EventoAgenda; choque?: s
   );
 }
 
-function Formulario({ dialogo, fechar, usuarios, processos, euId, eventos }: {
+function Formulario({ dialogo, fechar, usuarios, processos, euId, eventos, salas }: {
   dialogo: Exclude<Dialogo, null | { modo: "ver" }>; fechar: () => void; usuarios: Usuario[]; processos: ProcessoResumo[];
-  euId: string; eventos: EventoAgenda[];
+  euId: string; eventos: EventoAgenda[]; salas: Sala[];
 }) {
+  const [repetir, setRepetir] = useState("");
   const ev = dialogo.modo === "editar" ? dialogo.evento : null;
   const [data, setData] = useState(ev?.data ?? (dialogo.modo === "novo" ? dialogo.data : ""));
   const [inicio, setInicio] = useState(ev?.hora_inicio ?? (dialogo.modo === "novo" ? dialogo.inicio : undefined) ?? "14:00");
   const [fim, setFim] = useState(ev?.hora_fim ?? (dialogo.modo === "novo" ? dialogo.fim : undefined) ?? "");
-  const [participantes, setParticipantes] = useState<string[]>(ev?.participantes?.map((p) => p.id) ?? [euId]);
+  const [participantes, setParticipantes] = useState<string[]>(ev?.participantes?.map((p) => p.id) ?? (dialogo.modo === "novo" && dialogo.participantes?.length ? dialogo.participantes : [euId]));
   const { ref, estado, ocupado, aoEnviar } = useEnvio(criarEvento, { aoSalvar: fechar });
 
   // Conflito com outros compromissos do período que tenham algum participante em comum.
@@ -457,7 +468,37 @@ function Formulario({ dialogo, fechar, usuarios, processos, euId, eventos }: {
             {Object.entries(MODALIDADES).map(([v, r]) => <option key={v} value={v}>{r}</option>)}
           </select>
         </div>
-        <div className="sm:col-span-3">
+        <div>
+          <label className={rotuloCampo} htmlFor="c-sala">Sala do escritório</label>
+          <select id="c-sala" name="salaId" defaultValue={ev?.sala_id ?? ""} className={campo}>
+            <option value="">Nenhuma</option>
+            {salas.filter((s) => s.ativa || s.id === ev?.sala_id).map((s) => <option key={s.id} value={s.id}>{s.nome}{s.capacidade ? ` (${s.capacidade} lugares)` : ""}</option>)}
+          </select>
+        </div>
+        {!ev ? (
+          <>
+            <div>
+              <label className={rotuloCampo} htmlFor="c-repetir">Repetir</label>
+              <select id="c-repetir" name="recorrencia" value={repetir} onChange={(e) => setRepetir(e.target.value)} className={campo}>
+                <option value="">Não repete</option>
+                {Object.entries(REPETICOES).map(([v, r]) => <option key={v} value={v}>{r}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className={rotuloCampo} htmlFor="c-ate">Até</label>
+              <input id="c-ate" name="repetirAte" type="date" disabled={!repetir} required={!!repetir} min={data} className={campo} />
+            </div>
+          </>
+        ) : ev.serie_id ? (
+          <fieldset className="sm:col-span-2">
+            <legend className={rotuloCampo}>Repete. Alterar:</legend>
+            <div className="flex gap-4 pt-1 text-sm">
+              <label className="flex items-center gap-1.5"><input type="radio" name="escopo" value="este" defaultChecked /> Só este</label>
+              <label className="flex items-center gap-1.5"><input type="radio" name="escopo" value="seguintes" /> Este e os seguintes</label>
+            </div>
+          </fieldset>
+        ) : <div className="sm:col-span-2" />}
+        <div className="sm:col-span-4">
           <label className={rotuloCampo} htmlFor="c-processo">Processo</label>
           <select id="c-processo" name="processoId" defaultValue={ev?.processo_id ?? ""} className={campo}>
             <option value="">Sem processo</option>

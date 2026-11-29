@@ -66,6 +66,26 @@ export async function baixarPlanilhaProcessos(consultaUrl: string): Promise<Resp
   }
 }
 
+/** Arquivo binário da API com a sessão (planilhas). */
+export async function baixarDaApi(caminho: string): Promise<Response> {
+  const token = (await cookies()).get(COOKIE_SESSAO)?.value;
+  if (!token) return new Response('Sessão expirada. Entre de novo no SciAdv.', { status: 401 });
+  try {
+    return await fetch(`${apiUrl()}${caminho}`, { headers: { authorization: `Bearer ${token}` }, cache: 'no-store' });
+  } catch {
+    return new Response('O serviço de dados do SciAdv não respondeu.', { status: 503 });
+  }
+}
+
+/** Agenda iCal pelo token do link (sem sessão). */
+export async function buscarIcal(token: string): Promise<Response> {
+  try {
+    return await fetch(`${apiUrl()}/ical/${encodeURIComponent(token)}`, { cache: 'no-store' });
+  } catch {
+    return new Response('O serviço de dados do SciAdv não respondeu.', { status: 503 });
+  }
+}
+
 /** Chamadas sem sessão (primeiro acesso e convite). */
 async function publico<T>(metodo: 'GET' | 'POST', caminho: string, corpo?: unknown): Promise<T> {
   if (metodo === 'GET') await connection();
@@ -358,6 +378,22 @@ export interface EventoAgenda {
   link_sala: string | null; observacoes: string | null; processo_id: string | null; numero_cnj: string | null;
   participantes: { id: string; nome: string }[] | null;
   criado_por: string; data: string; hora_inicio: string; hora_fim: string;
+  serie_id: string | null; recorrencia: string | null; sala_id: string | null; sala: string | null;
+}
+export interface Sala { id: string; nome: string; capacidade: number | null; ativa: boolean }
+export interface Disponibilidade {
+  duracao: number;
+  dias: { dia: string; fimDeSemana: boolean; livres: { inicio: string; fim: string }[]; ocupados: { inicio: string; fim: string; titulo: string; quem: string }[] }[];
+}
+export interface Apontamento {
+  id: string; usuario_id: string; usuario: string; processo_id: string | null; numero_cnj: string | null; tarefa_id: string | null; tarefa: string | null;
+  descricao: string | null; data: string; minutos: number | null; iniciado_em: string | null; faturavel: boolean; meu: boolean;
+  cliente: string | null; cliente_id: string | null;
+}
+export interface TotalHoras { id: string; nome: string; minutos: number; faturaveis: number }
+export interface Timesheet {
+  de: string; ate: string; itens: Apontamento[]; total: number; faturavel: number;
+  porPessoa: TotalHoras[]; porCliente: TotalHoras[]; porProcesso: TotalHoras[];
 }
 export interface PrazoAgenda { id: string; descricao: string; data_vencimento: string; processo_id: string; numero_cnj: string; responsavel: string }
 export interface TarefaAgenda { id: string; titulo: string; status: string; data: string; processo_id: string | null; numero_cnj: string | null; responsavel: string | null }
@@ -484,7 +520,22 @@ export const api = {
   recibo: (id: string) => chamar<Recibo>('GET', `/financeiro/recibo/${id}`),
   prestacao: (pessoaId: string, de?: string, ate?: string) =>
     chamar<PrestacaoContas>('GET', `/financeiro/prestacao/${pessoaId}?${new URLSearchParams({ ...(de ? { de } : {}), ...(ate ? { ate } : {}) })}`),
-  editarEvento: (id: string, corpo: object) => chamar<{ id: string }>('PATCH', `/agenda/${id}`, corpo),
+  editarEvento: (id: string, corpo: object) => chamar<{ id: string; alterados: number }>('PATCH', `/agenda/${id}`, corpo),
+  salas: () => chamar<Sala[]>('GET', '/salas'),
+  criarSala: (corpo: object) => chamar<{ id: string }>('POST', '/salas', corpo),
+  editarSala: (id: string, corpo: object) => chamar<{ id: string }>('PATCH', `/salas/${id}`, corpo),
+  disponibilidade: (f: { de: string; dias?: string; duracao?: string; participantes?: string; salaId?: string }) =>
+    chamar<Disponibilidade>('GET', `/agenda/disponibilidade?${consulta(f)}`),
+  assinatura: () => chamar<{ ativa: boolean }>('GET', '/agenda/assinatura'),
+  gerarAssinatura: () => chamar<{ token: string }>('POST', '/agenda/assinatura', {}),
+  apagarAssinatura: () => chamar<{ ok: true }>('DELETE', '/agenda/assinatura'),
+  timesheet: (f: { de?: string; ate?: string; usuarioId?: string; clienteId?: string; processoId?: string }) =>
+    chamar<Timesheet>('GET', `/timesheet?${consulta(f)}`),
+  cronometro: () => chamar<Apontamento | null>('GET', '/timesheet/rodando'),
+  iniciarCronometro: (corpo: object) => chamar<{ id: string; parado: { id: string; minutos: number } | null }>('POST', '/timesheet/iniciar', corpo),
+  pararCronometro: () => chamar<{ id: string; minutos: number }>('POST', '/timesheet/parar', {}),
+  lancarHoras: (corpo: object) => chamar<{ id: string }>('POST', '/timesheet', corpo),
+  excluirApontamento: (id: string) => chamar<{ id: string }>('DELETE', `/timesheet/${id}`),
   criarUsuario: (corpo: object) => chamar<{ id: string; convite?: { codigo: string; expiraEm: string } }>('POST', '/usuarios', corpo),
   convidar: (id: string) => chamar<{ id: string; convite: { codigo: string; expiraEm: string } }>('POST', `/usuarios/${id}/convite`, {}),
   editarUsuario: (id: string, corpo: object) => chamar<{ id: string }>('PATCH', `/usuarios/${id}`, corpo),
@@ -503,8 +554,8 @@ export const api = {
   salvarPermissoes: (permitidas: string[]) => chamar<{ ok: true }>('PUT', '/seguranca/permissoes', { permitidas }),
   auditoria: (filtro: Record<string, string | undefined>) => chamar<PaginaAuditoria>('GET', `/auditoria?${new URLSearchParams(Object.entries(filtro).filter((x): x is [string, string] => !!x[1]))}`),
   editarEscritorio: (corpo: object) => chamar<{ ok: true }>('PATCH', '/escritorio', corpo),
-  criarEvento: (corpo: object) => chamar<{ id: string }>('POST', '/agenda', corpo),
-  cancelarEvento: (id: string) => chamar<{ id: string }>('POST', `/agenda/${id}/cancelar`, {}),
+  criarEvento: (corpo: object) => chamar<{ id: string; ocorrencias: number }>('POST', '/agenda', corpo),
+  cancelarEvento: (id: string, escopo?: string) => chamar<{ id: string; cancelados: number }>('POST', `/agenda/${id}/cancelar`, { escopo }),
   alertas: () => chamar<Alerta[]>('GET', '/alertas'),
   resumoAlertas: () => chamar<{ naoLidos: number; criticos: number }>('GET', '/alertas/resumo'),
   cienteAlerta: (id: string) => chamar<{ id: string }>('POST', `/alertas/${id}/ciente`, {}),

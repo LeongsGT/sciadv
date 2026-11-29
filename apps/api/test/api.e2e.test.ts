@@ -1073,6 +1073,125 @@ describe('relatórios e painel', () => {
   });
 });
 
+describe('agenda: séries, salas, disponibilidade e iCal', () => {
+  const doMes = async (token: string, de: string, ate: string) =>
+    (await amb.req('GET', `/agenda?de=${de}&ate=${ate}`, undefined, token)).corpo.eventos as
+      { id: string; titulo: string; data: string; hora_inicio: string; serie_id: string | null; sala: string | null }[];
+
+  it('compromisso semanal vira série; editar e cancelar "este e os seguintes"', async () => {
+    const r = await amb.req('POST', '/agenda', {
+      tipo: 'reuniao', titulo: 'Reunião semanal E2E', data: '2027-02-01', horaInicio: '09:00', horaFim: '10:00',
+      recorrencia: 'semanal', repetirAte: '2027-03-01', participantes: [DEMO.luisa],
+    }, helena);
+    expect(r.corpo.ocorrencias).toBe(5);
+    expect((await amb.req('POST', '/agenda', { tipo: 'reuniao', titulo: 'x', data: '2027-02-01', horaInicio: '09:00', recorrencia: 'semanal', repetirAte: '2027-01-01' }, helena)).status).toBe(400);
+    const serie = (await doMes(helena, '2027-02-01', '2027-03-05')).filter((e) => e.titulo === 'Reunião semanal E2E');
+    expect(serie.map((e) => e.data)).toEqual(['2027-02-01', '2027-02-08', '2027-02-15', '2027-02-22', '2027-03-01']);
+    const terceira = serie[2]!;
+    const ed = await amb.req('PATCH', `/agenda/${terceira.id}`, {
+      tipo: 'reuniao', titulo: 'Reunião semanal E2E (nova hora)', data: '2027-02-16', horaInicio: '14:00', horaFim: '15:00', participantes: [DEMO.luisa], escopo: 'seguintes',
+    }, helena);
+    expect(ed.corpo.alterados).toBe(3);
+    const depois = (await doMes(helena, '2027-02-01', '2027-03-05')).filter((e) => e.titulo.startsWith('Reunião semanal E2E'));
+    expect(depois.map((e) => `${e.data} ${e.hora_inicio}`)).toEqual(['2027-02-01 09:00', '2027-02-08 09:00', '2027-02-16 14:00', '2027-02-23 14:00', '2027-03-02 14:00']);
+    const c = await amb.req('POST', `/agenda/${depois[3]!.id}/cancelar`, { escopo: 'seguintes' }, helena);
+    expect(c.corpo.cancelados).toBe(2);
+    expect((await doMes(helena, '2027-02-01', '2027-03-05')).filter((e) => e.titulo.startsWith('Reunião semanal E2E'))).toHaveLength(3);
+    // Mensal no dia 31 cai no último dia dos meses curtos.
+    const m = await amb.req('POST', '/agenda', { tipo: 'outro', titulo: 'Fechamento mensal E2E', data: '2027-01-31', horaInicio: '17:00', recorrencia: 'mensal', repetirAte: '2027-04-30' }, helena);
+    expect(m.corpo.ocorrencias).toBe(4);
+    expect((await doMes(helena, '2027-01-01', '2027-04-30')).filter((e) => e.titulo === 'Fechamento mensal E2E').map((e) => e.data))
+      .toEqual(['2027-01-31', '2027-02-28', '2027-03-31', '2027-04-30']);
+  });
+
+  it('sala não pode ser reservada duas vezes no mesmo horário; só a gestão cadastra salas', async () => {
+    expect((await amb.req('POST', '/salas', { nome: 'Sala X' }, luisa)).status).toBe(403);
+    const sala = await amb.req('POST', '/salas', { nome: 'Sala de reuniões E2E', capacidade: 8 }, helena);
+    expect(sala.status).toBe(201);
+    expect((await amb.req('POST', '/salas', { nome: 'Sala de reuniões E2E' }, helena)).status).toBe(400);
+    const base = { tipo: 'reuniao', data: '2027-05-10', salaId: sala.corpo.id };
+    expect((await amb.req('POST', '/agenda', { ...base, titulo: 'Reunião na sala E2E', horaInicio: '10:00', horaFim: '11:00' }, luisa)).status).toBe(201);
+    const choque = await amb.req('POST', '/agenda', { ...base, titulo: 'Outra reunião', horaInicio: '10:30', horaFim: '11:30' }, rafael);
+    expect(choque.status).toBe(400);
+    expect(choque.corpo.message).toMatch(/Sala de reuniões E2E.*10\/05 às 10:00.*Reunião na sala E2E/);
+    expect((await amb.req('POST', '/agenda', { ...base, titulo: 'Logo depois', horaInicio: '11:00', horaFim: '12:00' }, rafael)).status).toBe(201);
+    // Série com uma ocorrência em choque: nada é criado.
+    const serie = await amb.req('POST', '/agenda', { ...base, data: '2027-05-03', titulo: 'Série na sala', horaInicio: '10:15', recorrencia: 'semanal', repetirAte: '2027-05-17' }, rafael);
+    expect(serie.status).toBe(400);
+    expect((await doMes(rafael, '2027-05-01', '2027-05-31')).some((e) => e.titulo === 'Série na sala')).toBe(false);
+    expect((await doMes(rafael, '2027-05-10', '2027-05-10')).find((e) => e.titulo === 'Logo depois')?.sala).toBe('Sala de reuniões E2E');
+  });
+
+  it('disponibilidade mostra os horários livres em comum', async () => {
+    await amb.req('POST', '/agenda', { tipo: 'reuniao', titulo: 'Ocupa Luísa E2E', data: '2027-06-07', horaInicio: '09:00', horaFim: '12:00', participantes: [DEMO.luisa] }, helena);
+    await amb.req('POST', '/agenda', { tipo: 'reuniao', titulo: 'Ocupa Rafael E2E', data: '2027-06-07', horaInicio: '14:00', horaFim: '15:30', participantes: [DEMO.rafael] }, helena);
+    const r = (await amb.req('GET', `/agenda/disponibilidade?de=2027-06-07&dias=2&duracao=60&participantes=${DEMO.luisa},${DEMO.rafael}`, undefined, helena)).corpo;
+    expect(r.dias[0].livres).toEqual([{ inicio: '08:00', fim: '09:00' }, { inicio: '12:00', fim: '14:00' }, { inicio: '15:30', fim: '19:00' }]);
+    expect(r.dias[0].ocupados.map((o: { titulo: string }) => o.titulo)).toEqual(['Ocupa Luísa E2E', 'Ocupa Rafael E2E']);
+    expect(r.dias[1].livres).toEqual([{ inicio: '08:00', fim: '19:00' }]);
+    const longa = (await amb.req('GET', `/agenda/disponibilidade?de=2027-06-07&duracao=150&participantes=${DEMO.luisa},${DEMO.rafael}`, undefined, helena)).corpo;
+    expect(longa.dias[0].livres).toEqual([{ inicio: '15:30', fim: '19:00' }]);
+    expect((await amb.req('GET', '/agenda/disponibilidade?de=2027-06-07', undefined, helena)).status).toBe(400);
+  });
+
+  it('link iCal pessoal: compromissos e prazos da pessoa, sem sessão, e pode ser desligado', async () => {
+    expect((await amb.req('GET', '/agenda/assinatura', undefined, luisa)).corpo.ativa).toBe(false);
+    const { token } = (await amb.req('POST', '/agenda/assinatura', {}, luisa)).corpo;
+    const ics = await fetch(`${amb.api}/ical/${token}.ics`);
+    expect(ics.status).toBe(200);
+    expect(ics.headers.get('content-type')).toMatch(/text\/calendar/);
+    const texto = await ics.text();
+    expect(texto).toMatch(/^BEGIN:VCALENDAR\r\n/);
+    expect(texto).toContain('X-WR-CALNAME:SciAdv · Luísa Martins');
+    expect(texto).toContain('SUMMARY:Reunião na sala E2E');
+    expect(texto).toContain('LOCATION:Sala Sala de reuniões E2E');
+    expect(texto).toMatch(/SUMMARY:Prazo fatal: /);
+    expect(texto).not.toContain('Ocupa Rafael E2E');
+    expect(texto.split('\r\n').every((l) => Buffer.byteLength(l) <= 75)).toBe(true);
+    expect((await fetch(`${amb.api}/ical/${token.slice(0, -2)}xx`)).status).toBe(404);
+    await amb.req('DELETE', '/agenda/assinatura', undefined, luisa);
+    expect((await fetch(`${amb.api}/ical/${token}`)).status).toBe(404);
+  });
+});
+
+describe('timesheet e cronômetro', () => {
+  it('cronômetro na tarefa, lançamento manual, totais e quem vê o quê', async () => {
+    const t = await amb.req('POST', '/tarefas', { titulo: 'Tarefa cronometrada E2E', responsavelId: DEMO.luisa, processoId: DEMO.procHorizonte }, helena);
+    const ini = await amb.req('POST', '/timesheet/iniciar', { tarefaId: t.corpo.id }, luisa);
+    expect(ini.status).toBe(200);
+    const rodando = (await amb.req('GET', '/timesheet/rodando', undefined, luisa)).corpo;
+    expect(rodando).toMatchObject({ tarefa: 'Tarefa cronometrada E2E', processo_id: DEMO.procHorizonte, minutos: null });
+    // Ligar outro cronômetro encerra o anterior.
+    const outro = await amb.req('POST', '/timesheet/iniciar', { descricao: 'Estudo E2E' }, luisa);
+    expect(outro.corpo.parado.id).toBe(ini.corpo.id);
+    expect((await amb.req('POST', '/timesheet/parar', {}, luisa)).corpo.minutos).toBe(1);
+    expect((await amb.req('POST', '/timesheet/parar', {}, luisa)).status).toBe(400);
+
+    expect((await amb.req('POST', '/timesheet', { data: '2026-11-25', tempo: 'abc' }, luisa)).status).toBe(400);
+    const man = await amb.req('POST', '/timesheet', { data: '2026-11-25', tempo: '1:30', processoId: DEMO.procHorizonte, descricao: 'Petição E2E' }, luisa);
+    expect(man.status).toBe(201);
+    await amb.req('POST', '/timesheet', { data: '2026-11-26', tempo: '2', descricao: 'Interno E2E', faturavel: false }, rafael);
+
+    const minha = (await amb.req('GET', '/timesheet?de=2026-11-01', undefined, luisa)).corpo;
+    expect(minha.itens.every((i: { usuario: string }) => i.usuario === 'Luísa Martins')).toBe(true);
+    expect(minha.itens.find((i: { descricao: string }) => i.descricao === 'Petição E2E')).toMatchObject({ minutos: 90, cliente: 'Construtora Horizonte Ltda.' });
+    expect(minha.porCliente.find((x: { nome: string }) => x.nome === 'Construtora Horizonte Ltda.').minutos).toBeGreaterThanOrEqual(91);
+
+    const gestao = (await amb.req('GET', '/timesheet?de=2026-11-01', undefined, helena)).corpo;
+    const rafa = gestao.porPessoa.find((x: { nome: string }) => x.nome === 'Rafael Costa');
+    expect(rafa).toMatchObject({ minutos: 120, faturaveis: 0 });
+    expect(gestao.total).toBeGreaterThanOrEqual(212);
+
+    expect((await amb.req('PATCH', `/timesheet/${man.corpo.id}`, { tempo: '45min' }, helena)).status).toBe(404);
+    expect((await amb.req('PATCH', `/timesheet/${man.corpo.id}`, { tempo: '45min' }, luisa)).status).toBe(200);
+    expect((await amb.req('DELETE', `/timesheet/${man.corpo.id}`, undefined, rafael)).status).toBe(404);
+    const x = await fetch(`${amb.api}/timesheet/planilha?de=2026-11-01`, { headers: { authorization: `Bearer ${helena}` } });
+    expect(x.status).toBe(200);
+    expect(Buffer.from(await x.arrayBuffer()).toString('utf8')).toContain('Interno E2E');
+    expect((await amb.req('DELETE', `/timesheet/${man.corpo.id}`, undefined, luisa)).status).toBe(200);
+  });
+});
+
 describe('convite de usuário', () => {
   it('sócia convida sem senha; código errado não entra; o certo define a senha uma única vez', async () => {
     const r = await amb.req('POST', '/usuarios', { nome: 'Convidada E2E', email: 'convidada.e2e@demo.sciadv.test', papel: 'estagiario' }, helena);

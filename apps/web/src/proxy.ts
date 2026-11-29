@@ -6,7 +6,8 @@ export function proxy(req: NextRequest) {
   const temSessao = req.cookies.has('sciadv_sessao');
   const naEntrada = req.nextUrl.pathname === '/entrar';
   // Primeiro acesso (criar o escritório) e convite são as outras telas abertas sem sessão.
-  const publica = naEntrada || req.nextUrl.pathname === '/comecar' || req.nextUrl.pathname === '/convite';
+  // O link de assinatura da agenda (/ical/...) é lido pelo Outlook sem sessão; vale pelo token.
+  const publica = naEntrada || req.nextUrl.pathname === '/comecar' || req.nextUrl.pathname === '/convite' || req.nextUrl.pathname.startsWith('/ical/');
   if (!temSessao && !publica) return NextResponse.redirect(new URL('/entrar', req.url));
   if (temSessao && naEntrada && !req.nextUrl.searchParams.has('expirou')) {
     return NextResponse.redirect(new URL('/', req.url));

@@ -112,7 +112,7 @@ Prioridade: **P0**, sem isso não serve para um escritório; **P1**, essencial n
 62. ✅ **P1**: checklist dentro da tarefa.
 63. ✅ **P1**: modelos de esteira editáveis pelo escritório (hoje fixos por tipo de prazo).
 64. ✅ **P1**: comentários na tarefa, com histórico.
-65. **P2**: cronômetro na tarefa alimentando o timesheet.
+65. ✅ **P2**: cronômetro na tarefa alimentando o timesheet.
 
 ## Agenda
 
@@ -122,9 +122,9 @@ Prioridade: **P0**, sem isso não serve para um escritório; **P1**, essencial n
 69. ✅ **P1**: aviso de conflito de horário entre participantes. **[SLP]** conflicts.ts
 70. ✅ **P1**: lembretes (1 dia antes, 2 horas antes) com som e notificação do Windows. **[SLP]** AlertSoundSelector
 71. **P1**: sincronização com Google Agenda e Outlook. **[SLP]** GoogleSyncWidget
-72. **P1**: compromissos recorrentes. **[SLP]** shiftSeries
-73. **P2**: disponibilidade da equipe para marcar reunião. **[SLP]** availability.ts
-74. **P2**: reserva de salas do escritório.
+72. ✅ **P1**: compromissos recorrentes. **[SLP]** shiftSeries
+73. ✅ **P2**: disponibilidade da equipe para marcar reunião. **[SLP]** availability.ts
+74. ✅ **P2**: reserva de salas do escritório.
 
 ## Documentos
 
@@ -141,7 +141,7 @@ Prioridade: **P0**, sem isso não serve para um escritório; **P1**, essencial n
 82. ✅ **P0**: contas a receber com parcelas, vencimento, baixa e inadimplência.
 83. ✅ **P1**: despesas do processo (custas, cópias, deslocamento) reembolsáveis pelo cliente.
 84. ✅ **P1**: contas a pagar do escritório e fluxo de caixa.
-85. **P1**: timesheet por advogado, cliente e processo.
+85. ✅ **P1**: timesheet por advogado, cliente e processo.
 86. ✅ **P1**: recibo e relatório de prestação de contas em PDF.
 87. **P2**: emissão de boleto e PIX por integração (Asaas, Inter etc.).
 88. **P2**: divisão de honorários entre sócios e correspondentes.

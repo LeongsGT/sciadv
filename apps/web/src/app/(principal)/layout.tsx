@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Avisador } from "@/components/avisador";
 import { ExigirSeguranca, Inatividade } from "@/components/seguranca";
+import { CronometroAtivo } from "@/components/cronometro";
 import { Suspense } from "react";
 import { sair } from "@/app/acoes";
 import { BarraComando } from "@/components/comando";
@@ -16,6 +17,7 @@ const navegacao = [
   { href: "/prazos", rotulo: "Prazos" },
   { href: "/tarefas", rotulo: "Tarefas" },
   { href: "/agenda", rotulo: "Agenda" },
+  { href: "/timesheet", rotulo: "Horas" },
   { href: "/relatorios", rotulo: "Relatórios" },
   { href: "/configuracoes", rotulo: "Configurações" },
 ];
@@ -31,6 +33,9 @@ export default function LayoutPrincipal({ children }: { children: React.ReactNod
           </Suspense>
         </div>
         <BarraComando />
+        <Suspense fallback={null}>
+          <Cronometro />
+        </Suspense>
         <nav className="flex gap-1 overflow-x-auto px-2 pb-3 md:flex-col md:pb-0">
           <Suspense
             fallback={navegacao.map((item) => (
@@ -118,4 +123,10 @@ async function Sino() {
       )}
     </Link>
   );
+}
+
+async function Cronometro() {
+  const c = await api.cronometro().catch(() => null);
+  if (!c?.iniciado_em) return null;
+  return <CronometroAtivo iniciadoEm={c.iniciado_em} rotulo={c.tarefa ?? c.descricao ?? c.numero_cnj ?? "Sem descrição"} />;
 }
