@@ -1,20 +1,31 @@
 // Processo principal do app de desktop do SciAdv.
 //
-// O app embute três serviços e os inicia como processos filhos usando o próprio
-// executável do Electron no modo Node (ELECTRON_RUN_AS_NODE), sem depender de Node instalado:
+// Três modos, escolhidos na primeira abertura (config.json na pasta de dados):
+//   local     banco, API e web neste computador, só para ele (127.0.0.1)
+//   servidor  idem, mas a interface fica disponível para a rede do escritório (porta 47800)
+//             e o computador se anuncia para os outros o encontrarem
+//   cliente   nenhum serviço local: a janela abre a interface do computador servidor
+//
+// Os serviços rodam como processos filhos usando o próprio executável do Electron no modo
+// Node (ELECTRON_RUN_AS_NODE), sem depender de Node instalado:
 //   1. banco  (PGlite, dados salvos em %APPDATA%\SciAdv\banco)
-//   2. API    (NestJS)
-//   3. web    (Next.js, servidor standalone)
-// Tudo escuta só em 127.0.0.1, em portas livres escolhidas a cada abertura.
-// A interface aparece numa janela própria, sem barra de endereço nem menus de navegador.
+//   2. API    (NestJS, sempre só em 127.0.0.1)
+//   3. web    (Next.js standalone)
 
-const { app, BrowserWindow, Menu, dialog, shell } = require('electron');
+const { app, BrowserWindow, Menu, Tray, dialog, ipcMain, shell, clipboard } = require('electron');
 const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const http = require('node:http');
 const net = require('node:net');
 const path = require('node:path');
+const rede = require('./rede.cjs');
 
+const PORTA_PADRAO = 47800;
+
+// Perfil separado (testes: um servidor e um cliente na mesma máquina).
+if (process.env.SCIADV_PERFIL) {
+  app.setPath('userData', `${app.getPath('userData')}-${process.env.SCIADV_PERFIL.replace(/[^\w-]/g, '')}`);
+}
 
 const recursos = app.isPackaged
   ? process.resourcesPath
@@ -22,10 +33,36 @@ const recursos = app.isPackaged
 
 const pastaDados = app.getPath('userData');
 const pastaLogs = path.join(pastaDados, 'logs');
+const arquivoConfig = path.join(pastaDados, 'config.json');
+const iniciadoOculto = process.argv.includes('--oculto');
 const filhos = [];
 
-// Segredo que assina as sessões de login: gerado uma vez e guardado na pasta de dados,
-// para que o login continue valendo entre aberturas do app.
+let janela = null;
+let abertura = null;
+let bandeja = null;
+let encerrando = false;
+let saindo = false;
+let config = null;
+let urlInterface = null;
+
+// --- Configuração ------------------------------------------------------------------
+
+function lerConfig() {
+  try {
+    const c = JSON.parse(fs.readFileSync(arquivoConfig, 'utf8'));
+    return ['local', 'servidor', 'cliente'].includes(c.modo) ? c : null;
+  } catch {
+    // Instalações anteriores à escolha de modo já têm banco: seguem no modo local sem perguntar.
+    return fs.existsSync(path.join(pastaDados, 'banco')) ? { modo: 'local' } : null;
+  }
+}
+
+function salvarConfig(c) {
+  fs.mkdirSync(pastaDados, { recursive: true });
+  fs.writeFileSync(arquivoConfig, JSON.stringify(c, null, 2));
+}
+
+// Segredo que assina as sessões de login: gerado uma vez e guardado na pasta de dados.
 function segredoSessao() {
   const arq = path.join(pastaDados, 'segredo-sessao');
   try {
@@ -37,22 +74,25 @@ function segredoSessao() {
     return novo;
   }
 }
-let janela = null;
-let abertura = null;
-let encerrando = false;
+
+// --- Instância única ---------------------------------------------------------------
 
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
-  app.on('second-instance', () => {
-    const alvo = janela ?? abertura;
-    if (alvo) {
-      if (alvo.isMinimized()) alvo.restore();
-      alvo.focus();
-    }
-  });
+  app.on('second-instance', () => mostrarJanela());
   app.whenReady().then(iniciar);
 }
+
+function mostrarJanela() {
+  const alvo = janela ?? abertura;
+  if (!alvo || alvo.isDestroyed()) return;
+  if (alvo.isMinimized()) alvo.restore();
+  alvo.show();
+  alvo.focus();
+}
+
+// --- Serviços ------------------------------------------------------------------------
 
 function portaLivre() {
   return new Promise((resolve, reject) => {
@@ -63,6 +103,14 @@ function portaLivre() {
       const { port } = s.address();
       s.close(() => resolve(port));
     });
+  });
+}
+
+function portaDisponivel(porta) {
+  return new Promise((resolve) => {
+    const s = net.createServer();
+    s.once('error', () => resolve(false));
+    s.listen(porta, '0.0.0.0', () => s.close(() => resolve(true)));
   });
 }
 
@@ -77,7 +125,6 @@ function iniciarServico(nome, script, cwd, env) {
   });
   filho.stdout.pipe(log);
   filho.stderr.pipe(log);
-  filho.nome = nome;
   filho.on('exit', (codigo) => {
     if (!encerrando) falhar(`O serviço "${nome}" parou (código ${codigo}).`);
   });
@@ -101,24 +148,48 @@ function esperarPorta(porta, limiteMs) {
   });
 }
 
+/** GET simples; resolve com status e um trecho do corpo, ou rejeita. */
+function obter(url, timeoutMs = 5000) {
+  return new Promise((resolve, reject) => {
+    const req = http.get(url, (res) => {
+      let corpo = '';
+      res.setEncoding('utf8');
+      res.on('data', (d) => { if (corpo.length < 20000) corpo += d; });
+      res.on('end', () => resolve({ status: res.statusCode ?? 0, corpo, local: res.headers.location }));
+    });
+    req.on('error', reject);
+    req.setTimeout(timeoutMs, () => req.destroy(new Error('tempo esgotado')));
+  });
+}
+
 function esperarHttp(url, limiteMs) {
   const fim = Date.now() + limiteMs;
   return new Promise((resolve, reject) => {
-    const tentar = () => {
-      const req = http.get(url, (res) => {
-        res.resume();
-        if (res.statusCode && res.statusCode < 500) resolve();
-        else repetir();
-      });
-      req.on('error', repetir);
-      req.setTimeout(5000, () => req.destroy());
-    };
+    const tentar = () => obter(url).then((r) => (r.status < 500 ? resolve() : repetir()), repetir);
     const repetir = () => {
       if (Date.now() > fim) reject(new Error(`tempo esgotado aguardando ${url}`));
       else setTimeout(tentar, 300);
     };
     tentar();
   });
+}
+
+/** Confere se o endereço é um servidor do SciAdv respondendo (página de entrada). */
+async function testarServidor(url) {
+  let base;
+  try {
+    base = new URL(url);
+    if (base.protocol !== 'http:' && base.protocol !== 'https:') throw new Error();
+  } catch {
+    return { ok: false, mensagem: 'Endereço inválido. Use o formato 192.168.0.10:47800.' };
+  }
+  try {
+    const r = await obter(new URL('/entrar', base).toString(), 4000);
+    if (r.status === 200 && /SciAdv/.test(r.corpo)) return { ok: true, nome: `servidor em ${base.host}` };
+    return { ok: false, mensagem: `Em ${base.host} responde outro programa, não o SciAdv.` };
+  } catch {
+    return { ok: false, mensagem: `O servidor ${base.host} não respondeu. Confira se o SciAdv está aberto nele, se estão na mesma rede e se o Windows do servidor permitiu o acesso pela rede.` };
+  }
 }
 
 function etapa(texto) {
@@ -144,30 +215,110 @@ function pararServicos() {
   }
 }
 
+/** Sobe banco, API e web. No modo servidor a web escuta na rede, na porta fixa. */
+async function subirServicos(modo) {
+  const servidor = modo === 'servidor';
+  const portaWeb = servidor ? (config.porta || PORTA_PADRAO) : await portaLivre();
+  if (servidor && !(await portaDisponivel(portaWeb))) {
+    throw new Error(`A porta ${portaWeb} já está em uso neste computador (outro SciAdv servidor aberto?).`);
+  }
+  const [portaDb, portaApi] = [await portaLivre(), await portaLivre()];
+
+  etapa('Abrindo o banco de dados…');
+  const pastaDb = path.join(recursos, 'db');
+  iniciarServico('banco', path.join(pastaDb, 'scripts', 'servidor-dev.mjs'), pastaDb, {
+    DB_PORTA: String(portaDb),
+    SCIADV_DB_DIR: path.join(pastaDados, 'banco'),
+    SCIADV_PAI_PID: String(process.pid),
+    SCIADV_BACKUP_DIR: path.join(pastaDados, 'backups'),
+    SCIADV_ARQUIVOS_DIR: path.join(pastaDados, 'arquivos'),
+  });
+  await esperarPorta(portaDb, 120_000);
+
+  etapa('Iniciando os serviços…');
+  const pastaApi = path.join(recursos, 'api');
+  iniciarServico('api', path.join(pastaApi, 'dist', 'main.js'), pastaApi, {
+    DATABASE_URL: `postgres://postgres:postgres@127.0.0.1:${portaDb}/postgres`,
+    DB_ROLE: 'sciadv_app',
+    PG_POOL_MAX: '1',
+    API_PORT: String(portaApi),
+    AUTH_MODE: 'token',
+    SCIADV_SEGREDO_SESSAO: segredoSessao(),
+    SCIADV_ARQUIVOS_DIR: path.join(pastaDados, 'arquivos'),
+    SCIADV_BACKUP_DIR: path.join(pastaDados, 'backups'),
+  });
+  await esperarHttp(`http://127.0.0.1:${portaApi}/saude`, 60_000);
+
+  etapa('Preparando a interface…');
+  const pastaWeb = path.join(recursos, 'web', 'apps', 'web');
+  const enderecos = servidor ? rede.enderecosLocais().map((e) => `http://${e.endereco}:${portaWeb}`) : [];
+  iniciarServico('web', path.join(pastaWeb, 'server.js'), pastaWeb, {
+    NODE_ENV: 'production',
+    PORT: String(portaWeb),
+    HOSTNAME: servidor ? '0.0.0.0' : '127.0.0.1',
+    SCIADV_API_URL: `http://127.0.0.1:${portaApi}`,
+    SCIADV_MODO: modo,
+    SCIADV_ENDERECOS_REDE: enderecos.join(','),
+    SCIADV_VERSAO: app.getVersion(),
+  });
+  const url = `http://127.0.0.1:${portaWeb}`;
+  await esperarHttp(url, 60_000);
+  if (servidor) rede.anunciar(portaWeb, () => 'SciAdv');
+  return url;
+}
+
+// --- Janelas -------------------------------------------------------------------------
+
 function criarAbertura() {
   abertura = new BrowserWindow({
-    width: 440,
-    height: 280,
-    frame: false,
-    resizable: false,
-    show: false,
-    backgroundColor: '#111112',
+    width: 440, height: 280, frame: false, resizable: false, show: false, backgroundColor: '#111112',
     webPreferences: { contextIsolation: true, sandbox: true },
   });
   abertura.loadFile(path.join(__dirname, 'abertura.html'));
-  abertura.once('ready-to-show', () => abertura.show());
+  abertura.once('ready-to-show', () => { if (!iniciadoOculto) abertura.show(); });
+}
+
+/** Tela da primeira abertura: escolha do modo. Resolve com a configuração escolhida. */
+function perguntarModo() {
+  return new Promise((resolve) => {
+    const tela = new BrowserWindow({
+      width: 640, height: 720, resizable: false, show: false, backgroundColor: '#111112', autoHideMenuBar: true,
+      title: 'SciAdv',
+      webPreferences: { contextIsolation: true, sandbox: true, preload: path.join(__dirname, 'preload-escolha.cjs') },
+    });
+    ipcMain.handle('config:situacao', () => lerConfig());
+    ipcMain.handle('rede:procurar', () => rede.procurar());
+    ipcMain.handle('rede:testar', (_, url) => testarServidor(String(url)));
+    ipcMain.handle('config:escolher', async (_, c) => {
+      const nova = { modo: c?.modo };
+      if (!['local', 'servidor', 'cliente'].includes(nova.modo)) return { erro: 'Escolha uma opção.' };
+      if (nova.modo === 'cliente') {
+        const t = await testarServidor(String(c.servidor ?? ''));
+        if (!t.ok) return { erro: t.mensagem };
+        nova.servidor = new URL(String(c.servidor)).origin;
+      }
+      if (nova.modo === 'servidor') {
+        nova.porta = PORTA_PADRAO;
+        nova.iniciarComWindows = c.iniciarComWindows !== false;
+      }
+      salvarConfig(nova);
+      for (const canal of ['config:situacao', 'rede:procurar', 'rede:testar', 'config:escolher']) ipcMain.removeHandler(canal);
+      escolhido = true;
+      tela.close();
+      resolve(nova);
+      return { ok: true };
+    });
+    let escolhido = false;
+    tela.on('closed', () => { if (!escolhido) app.quit(); });
+    tela.loadFile(path.join(__dirname, 'escolha.html'));
+    tela.once('ready-to-show', () => tela.show());
+  });
 }
 
 function criarJanela(urlWeb) {
   janela = new BrowserWindow({
-    width: 1320,
-    height: 860,
-    minWidth: 900,
-    minHeight: 600,
-    show: false,
-    title: 'SciAdv',
-    backgroundColor: '#111112',
-    autoHideMenuBar: true,
+    width: 1320, height: 860, minWidth: 900, minHeight: 600, show: false, title: 'SciAdv',
+    backgroundColor: '#111112', autoHideMenuBar: true,
     webPreferences: { contextIsolation: true, sandbox: true, spellcheck: false },
   });
   const origem = new URL(urlWeb).origin;
@@ -196,67 +347,131 @@ function criarJanela(urlWeb) {
   });
   janela.on('page-title-updated', (evento) => evento.preventDefault());
 
+  // No modo servidor, fechar a janela só a esconde: a equipe continua usando o servidor.
+  janela.on('close', (evento) => {
+    if (config.modo === 'servidor' && !saindo) {
+      evento.preventDefault();
+      janela.hide();
+      avisarBandeja();
+    }
+  });
+
   janela.loadURL(urlWeb);
   janela.once('ready-to-show', () => {
-    janela.maximize();
-    janela.show();
+    if (!iniciadoOculto) {
+      janela.maximize();
+      janela.show();
+    }
     if (abertura && !abertura.isDestroyed()) abertura.close();
   });
 }
 
+let avisou = false;
+function avisarBandeja() {
+  if (avisou || !bandeja) return;
+  avisou = true;
+  bandeja.displayBalloon?.({
+    title: 'O SciAdv continua aberto',
+    content: 'Este computador é o servidor do escritório. Para sair de verdade, use o ícone do SciAdv aqui na área de notificação.',
+  });
+}
+
+// --- Área de notificação -------------------------------------------------------------
+
+async function criarBandeja() {
+  const icone = await app.getFileIcon(process.execPath, { size: 'small' }).catch(() => null);
+  if (!icone) return;
+  bandeja = new Tray(icone);
+  const rotuloModo = { local: 'Só neste computador', servidor: 'Servidor do escritório', cliente: 'Conectado ao servidor' }[config.modo];
+  const enderecos = config.modo === 'servidor' ? rede.enderecosLocais().map((e) => `${e.endereco}:${config.porta || PORTA_PADRAO}`) : [];
+  bandeja.setToolTip(`SciAdv · ${rotuloModo}`);
+  bandeja.setContextMenu(Menu.buildFromTemplate([
+    { label: 'Abrir o SciAdv', click: mostrarJanela },
+    { type: 'separator' },
+    { label: `Modo: ${rotuloModo}`, enabled: false },
+    ...(config.modo === 'cliente' ? [{ label: `Servidor: ${new URL(config.servidor).host}`, enabled: false }] : []),
+    ...enderecos.map((e) => ({ label: `Endereço para a equipe: ${e} (copiar)`, click: () => clipboard.writeText(e) })),
+    { label: 'Mudar o modo de conexão…', click: mudarModo },
+    { label: 'Abrir a pasta de dados', click: () => shell.openPath(pastaDados) },
+    { type: 'separator' },
+    { label: config.modo === 'servidor' ? 'Sair (a equipe perde o acesso)' : 'Sair', click: sair },
+  ]));
+  bandeja.on('click', mostrarJanela);
+}
+
+async function mudarModo() {
+  const r = await dialog.showMessageBox({
+    type: 'question', buttons: ['Mudar o modo', 'Cancelar'], defaultId: 0, cancelId: 1,
+    title: 'SciAdv', message: 'Mudar o modo de conexão?',
+    detail: 'O SciAdv vai fechar e abrir de novo na tela de escolha. Os dados deste computador continuam guardados.',
+  });
+  if (r.response !== 0) return;
+  try { fs.unlinkSync(arquivoConfig); } catch { /* já não existe */ }
+  fs.writeFileSync(path.join(pastaDados, 'perguntar-modo'), '1');
+  app.relaunch({ args: process.argv.slice(1).filter((a) => a !== '--oculto') });
+  sair();
+}
+
+function sair() {
+  saindo = true;
+  encerrando = true;
+  pararServicos();
+  app.quit();
+}
+
+// --- Início --------------------------------------------------------------------------
+
+async function abrirCliente() {
+  for (;;) {
+    etapa('Conectando ao servidor do escritório…');
+    const t = await testarServidor(config.servidor);
+    if (t.ok) return config.servidor;
+    if (abertura && !abertura.isDestroyed()) abertura.hide();
+    const r = await dialog.showMessageBox({
+      type: 'warning', buttons: ['Tentar de novo', 'Escolher outro servidor', 'Sair'], defaultId: 0, cancelId: 2,
+      title: 'SciAdv', message: 'Não foi possível conectar ao servidor do escritório.', detail: t.mensagem,
+    });
+    if (r.response === 2) { sair(); return null; }
+    if (r.response === 1) {
+      config = await perguntarModo();
+      if (config.modo !== 'cliente') return subirServicos(config.modo);
+    }
+    if (abertura && !abertura.isDestroyed() && !iniciadoOculto) abertura.show();
+  }
+}
+
 async function iniciar() {
   Menu.setApplicationMenu(null);
+  const pedirEscolha = fs.existsSync(path.join(pastaDados, 'perguntar-modo'));
+  if (pedirEscolha) fs.rmSync(path.join(pastaDados, 'perguntar-modo'), { force: true });
+  config = pedirEscolha ? null : lerConfig();
+  if (!config) config = await perguntarModo();
+
+  if (config.modo === 'servidor') {
+    app.setLoginItemSettings({ openAtLogin: config.iniciarComWindows !== false, args: ['--oculto'] });
+  } else {
+    app.setLoginItemSettings({ openAtLogin: false });
+  }
+
   criarAbertura();
-
   try {
-    const [portaDb, portaApi, portaWeb] = [await portaLivre(), await portaLivre(), await portaLivre()];
-
-    etapa('Abrindo o banco de dados…');
-    const pastaDb = path.join(recursos, 'db');
-    iniciarServico('banco', path.join(pastaDb, 'scripts', 'servidor-dev.mjs'), pastaDb, {
-      DB_PORTA: String(portaDb),
-      SCIADV_DB_DIR: path.join(pastaDados, 'banco'),
-      SCIADV_PAI_PID: String(process.pid),
-    });
-    await esperarPorta(portaDb, 120_000);
-
-    etapa('Iniciando os serviços…');
-    const pastaApi = path.join(recursos, 'api');
-    iniciarServico('api', path.join(pastaApi, 'dist', 'main.js'), pastaApi, {
-      DATABASE_URL: `postgres://postgres:postgres@127.0.0.1:${portaDb}/postgres`,
-      DB_ROLE: 'sciadv_app',
-      PG_POOL_MAX: '1',
-      API_PORT: String(portaApi),
-      WEB_ORIGIN: `http://127.0.0.1:${portaWeb}`,
-      AUTH_MODE: 'token',
-      SCIADV_SEGREDO_SESSAO: segredoSessao(),
-      SCIADV_ARQUIVOS_DIR: path.join(pastaDados, 'arquivos'),
-    });
-    await esperarHttp(`http://127.0.0.1:${portaApi}/saude`, 60_000);
-
-    etapa('Preparando a interface…');
-    const pastaWeb = path.join(recursos, 'web', 'apps', 'web');
-    iniciarServico('web', path.join(pastaWeb, 'server.js'), pastaWeb, {
-      NODE_ENV: 'production',
-      PORT: String(portaWeb),
-      HOSTNAME: '127.0.0.1',
-      SCIADV_API_URL: `http://127.0.0.1:${portaApi}`,
-    });
-    const urlWeb = `http://127.0.0.1:${portaWeb}`;
-    await esperarHttp(urlWeb, 60_000);
-
-    criarJanela(urlWeb);
+    urlInterface = config.modo === 'cliente' ? await abrirCliente() : await subirServicos(config.modo);
+    if (!urlInterface) return;
+    await criarBandeja();
+    criarJanela(urlInterface);
   } catch (erro) {
     falhar(erro.message);
   }
 }
 
 app.on('window-all-closed', () => {
-  encerrando = true;
-  pararServicos();
-  app.quit();
+  // Entre a tela de escolha e a janela principal não há janela aberta: não é para sair.
+  if (!janela) return;
+  if (config?.modo === 'servidor' && !saindo) return; // continua na área de notificação
+  sair();
 });
 app.on('before-quit', () => {
+  saindo = true;
   encerrando = true;
   pararServicos();
 });

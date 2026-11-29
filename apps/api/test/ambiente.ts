@@ -3,6 +3,8 @@
 import { type ChildProcess, spawn } from 'node:child_process';
 import { createServer, type Server } from 'node:http';
 import { createServer as createNetServer, connect } from 'node:net';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -59,6 +61,8 @@ export class Ambiente {
   /** Quantas das próximas consultas o DataJud falso recusa com 429 (fila cheia). */
   datajudRecusar = 0;
   datajudConsultas: string[] = [];
+  /** Pasta de backups vista pela API (os backups em si são feitos pelo processo do banco). */
+  pastaBackups = mkdtempSync(join(tmpdir(), 'sciadv-e2e-backups-'));
   private logs: string[] = [];
   /** Publicações que o DJEN falso devolve para qualquer OAB. */
   djenItens: ItemDjenFalso[] = [];
@@ -118,6 +122,7 @@ export class Ambiente {
       SCIADV_CAPTURA: 'desligada', NODE_ENV: 'test',
       SCIADV_DATAJUD_URL: `http://127.0.0.1:${portaDatajud}`, SCIADV_DATAJUD_PAUSA_MS: '50',
       SCIADV_ANDAMENTOS_AUTOMATICO: 'desligado',
+      SCIADV_BACKUP_DIR: this.pastaBackups,
     });
     this.api = `http://127.0.0.1:${portaApi}`;
     await esperar(async () => (await fetch(`${this.api}/saude`)).ok, 60_000, 'a API');

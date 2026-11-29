@@ -153,6 +153,14 @@ export interface ClienteFicha {
   atendimentos: { id: string; canal: string; data_hora: string; resumo: string; processo_id: string | null; numero_cnj: string | null; atendido_por: string }[];
 }
 
+export interface SituacaoBackups {
+  disponivel: boolean; pasta: string | null; pedidoPendente: boolean;
+  backups: { nome: string; tamanho: number; em: string; manual: boolean }[];
+  situacao: { em: string; arquivo?: string; tamanho?: number; erro?: string; manual?: boolean } | null;
+  ultimaRestauracao?: { em: string; arquivo: string } | null;
+  restauracaoPendente: { arquivo: string; pedidoEm: string } | null;
+}
+
 export interface TarefaQuadro extends TarefaResumo {
   descricao: string | null; responsavel_id: string | null; revisor_id: string | null; processo_id: string | null;
   numero_cnj: string | null; prazo: string | null; data_vencimento: string | null;
@@ -238,6 +246,10 @@ export const api = {
   cep: (cep: string) => chamar<{ encontrado: boolean; logradouro?: string; bairro?: string; cidade?: string; uf?: string }>('GET', `/cep/${cep}`),
   enviarDocumento: (corpo: object) => chamar<{ id: string }>('POST', '/documentos', corpo),
   excluirDocumento: (id: string) => chamar<{ id: string }>('DELETE', `/documentos/${id}`),
+  backups: () => chamar<SituacaoBackups>('GET', '/backups'),
+  pedirBackup: () => chamar<{ ok: true }>('POST', '/backups', {}),
+  restaurarBackup: (nome: string) => chamar<{ ok: true }>('POST', `/backups/${encodeURIComponent(nome)}/restaurar`, {}),
+  cancelarRestauracao: () => chamar<{ ok: true }>('POST', '/backups/restaurar/cancelar', {}),
   editarEvento: (id: string, corpo: object) => chamar<{ id: string }>('PATCH', `/agenda/${id}`, corpo),
   criarUsuario: (corpo: object) => chamar<{ id: string }>('POST', '/usuarios', corpo),
   editarUsuario: (id: string, corpo: object) => chamar<{ id: string }>('PATCH', `/usuarios/${id}`, corpo),

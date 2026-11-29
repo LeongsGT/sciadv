@@ -1,10 +1,11 @@
+import { hostname } from "node:os";
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { capturarOab, criarOab, criarUsuario, editarEscritorio, editarOab, editarUsuario, redefinirSenha, trocarMinhaSenha } from "@/app/acoes";
+import { cancelarRestauracao, capturarOab, criarOab, pedirBackup, restaurarBackup, criarUsuario, editarEscritorio, editarOab, editarUsuario, redefinirSenha, trocarMinhaSenha } from "@/app/acoes";
 import { campo, FormAcao, rotuloCampo, SelectSalva } from "@/components/formularios";
 import { Carregando, ErroCarga, Secao } from "@/components/estado";
-import { api, ErroApi, type Escritorio, type Eu, type Oab, type PessoaEquipe } from "@/lib/api";
-import { dataBr, dataCurta, hora, papel } from "@/lib/formato";
+import { api, ErroApi, type Escritorio, type Eu, type Oab, type PessoaEquipe, type SituacaoBackups } from "@/lib/api";
+import { dataBr, dataCurta, dataLocal, hora, papel, tamanhoArquivo } from "@/lib/formato";
 
 export const metadata: Metadata = { title: "Configurações" };
 
@@ -220,6 +221,90 @@ async function Conteudo() {
         )}
         {!socio && <p className="border-t border-borda px-4 py-3 text-xs text-texto-suave">Só sócio administrador cadastra pessoas e muda papéis.</p>}
       </Secao>
+      <RedeDoEscritorio />
+      {gestor && <Backups socio={socio} />}
     </>
+  );
+}
+
+/** Modo do app de desktop e endereço que os outros computadores usam (vem do processo principal). */
+function RedeDoEscritorio() {
+  const modo = process.env.SCIADV_MODO;
+  if (!modo) return null; // modo de desenvolvimento ou navegador
+  const enderecos = (process.env.SCIADV_ENDERECOS_REDE ?? "").split(",").filter(Boolean);
+  return (
+    <Secao titulo="Rede do escritório">
+      <div className="flex flex-col gap-2 px-4 py-3 text-sm">
+        {modo === "servidor" ? (
+          <>
+            <p>Os dados do escritório ficam no computador <strong>{hostname()}</strong>, o servidor do escritório. Para conectar outro
+              computador, abra o SciAdv nele, escolha &quot;Conectar ao servidor do escritório&quot; e use <em>Procurar na rede</em> ou digite:</p>
+            <ul className="flex flex-col gap-1">
+              {enderecos.map((e) => <li key={e} className="font-mono text-base">{e.replace("http://", "")}</li>)}
+            </ul>
+            <p className="text-xs text-texto-suave">O servidor precisa ficar ligado com o SciAdv aberto (ao fechar a janela, ele continua perto do relógio).</p>
+          </>
+        ) : modo === "local" ? (
+          <p>Este computador usa o SciAdv <strong>sozinho</strong>. Para a equipe compartilhar os dados, escolha um computador para ser o
+            servidor: no ícone do SciAdv perto do relógio, use &quot;Mudar o modo de conexão&quot;.</p>
+        ) : null}
+        <p className="text-xs text-texto-suave">Versão {process.env.SCIADV_VERSAO ?? "—"}</p>
+      </div>
+    </Secao>
+  );
+}
+
+async function Backups({ socio }: { socio: boolean }) {
+  let b: SituacaoBackups;
+  try {
+    b = await api.backups();
+  } catch (erro) {
+    if (erro instanceof ErroApi) return null;
+    throw erro;
+  }
+  if (!b.disponivel) return null;
+  const quando = (iso: string) => `${dataBr(dataLocal(iso))} às ${hora(iso)}`;
+  return (
+    <Secao titulo="Backup" contagem={b.backups.length}>
+      <div className="flex flex-col gap-2 border-b border-borda px-4 py-3 text-sm">
+        <p>
+          Cópia automática diária do banco e dos documentos; ficam as 14 mais recentes, além das feitas à mão.
+          {b.situacao && (b.situacao.erro
+            ? <span className="text-critico"> Última tentativa falhou em {quando(b.situacao.em)}: {b.situacao.erro}</span>
+            : <> Último backup: <strong>{quando(b.situacao.em)}</strong>.</>)}
+        </p>
+        <p className="text-xs text-texto-suave">Pasta: <span className="font-mono">{b.pasta}</span>. Para proteger contra perda do computador, copie essa pasta para um HD externo ou para a nuvem (OneDrive, Google Drive).</p>
+        {b.restauracaoPendente && (
+          <div className="rounded-md bg-atencao-fundo px-3 py-2 text-atencao">
+            Restauração do backup de {b.restauracaoPendente.arquivo} agendada: feche o SciAdv (ícone perto do relógio → Sair) e abra de novo.
+            {socio && <FormAcao acao={cancelarRestauracao} rotulo="Cancelar restauração" variante="secundario" className="mt-2">{null}</FormAcao>}
+          </div>
+        )}
+        {b.ultimaRestauracao && <p className="text-xs text-texto-suave">Última restauração: {b.ultimaRestauracao.arquivo} em {quando(b.ultimaRestauracao.em)}.</p>}
+        <FormAcao acao={pedirBackup} rotulo={b.pedidoPendente ? "Backup em andamento…" : "Fazer backup agora"} pendente="Pedindo…" variante="secundario">{null}</FormAcao>
+      </div>
+      {b.backups.length === 0 ? <p className="px-4 py-3 text-sm text-texto-suave">O primeiro backup automático sai em alguns minutos.</p> : (
+        <ul className="divide-y divide-borda">
+          {b.backups.map((x) => (
+            <li key={x.nome} className="flex flex-col gap-1 px-4 py-2.5 text-sm sm:flex-row sm:items-center sm:justify-between">
+              <span>{quando(x.em)} · {tamanhoArquivo(x.tamanho)}{x.manual && <span className="ml-2 rounded bg-fundo px-1.5 py-0.5 text-[11px] text-texto-suave">feito à mão</span>}</span>
+              {socio && (
+                <details className="text-xs">
+                  <summary className="cursor-pointer text-texto-suave hover:text-critico">Restaurar este</summary>
+                  <div className="mt-2 max-w-sm">
+                    <FormAcao acao={restaurarBackup} rotulo="Agendar restauração" variante="perigo" pendente="Agendando…">
+                      <input type="hidden" name="nome" value={x.nome} />
+                      <p className="text-texto-suave">Tudo o que foi feito depois deste backup será desfeito. A situação atual fica guardada numa pasta separada, por segurança.</p>
+                      <label className={rotuloCampo} htmlFor={`conf-${x.nome}`}>Digite RESTAURAR para confirmar</label>
+                      <input id={`conf-${x.nome}`} name="confirmacao" autoComplete="off" className={campo} />
+                    </FormAcao>
+                  </div>
+                </details>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </Secao>
   );
 }

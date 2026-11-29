@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+  <title>SciAdv · Como este computador vai usar o SciAdv?</title>
+  <style>
+    :root { --fundo: #111112; --sup: #18181a; --borda: #2a2a2d; --texto: #ececea; --suave: #9a9a95; --destaque: #7c9cf5; --critico: #ff7b72; --ok: #7bc47f; }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; }
+    body { background: var(--fundo); color: var(--texto); font: 14px/1.45 "Segoe UI", system-ui, sans-serif; padding: 28px 32px; }
+    header { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; }
+    .marca { width: 40px; height: 40px; border-radius: 10px; background: #2f5bd3; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 22px; color: #fff; }
+    h1 { margin: 0; font-size: 20px; font-weight: 600; }
+    p.sub { margin: 2px 0 0; color: var(--suave); }
+    .opcoes { display: grid; gap: 10px; }
+    label.opcao { display: flex; gap: 12px; padding: 14px 16px; border: 1px solid var(--borda); border-radius: 10px; background: var(--sup); cursor: pointer; }
+    label.opcao:has(input:checked) { border-color: var(--destaque); }
+    label.opcao input { margin-top: 3px; accent-color: var(--destaque); }
+    .titulo { font-weight: 600; }
+    .desc { color: var(--suave); font-size: 13px; }
+    .detalhe { margin: 10px 0 0 28px; display: none; }
+    label.opcao:has(input:checked) + .detalhe { display: block; }
+    input[type=text] { width: 100%; padding: 8px 10px; border-radius: 6px; border: 1px solid var(--borda); background: var(--fundo); color: var(--texto); font: inherit; }
+    input[type=text]:focus { outline: none; border-color: var(--destaque); }
+    button { padding: 8px 14px; border-radius: 6px; border: 1px solid var(--borda); background: var(--sup); color: var(--texto); font: inherit; cursor: pointer; }
+    button:hover { background: #222225; }
+    button.primario { background: #2f5bd3; border-color: #2f5bd3; color: #fff; font-weight: 600; }
+    button:disabled { opacity: .6; cursor: default; }
+    .linha { display: flex; gap: 8px; align-items: center; }
+    .achados { margin-top: 8px; display: grid; gap: 6px; }
+    .achados button { text-align: left; }
+    .msg { margin-top: 8px; font-size: 13px; min-height: 18px; }
+    .erro { color: var(--critico); }
+    .ok { color: var(--ok); }
+    .rodape { margin-top: 20px; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+    .nota { color: var(--suave); font-size: 12px; }
+    code { background: var(--sup); border: 1px solid var(--borda); border-radius: 4px; padding: 1px 5px; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="marca">S</div>
+    <div>
+      <h1>Como este computador vai usar o SciAdv?</h1>
+      <p class="sub">Dá para mudar depois, pelo ícone do SciAdv na área de notificação (perto do relógio).</p>
+    </div>
+  </header>
+
+  <form id="form" class="opcoes">
+    <label class="opcao">
+      <input type="radio" name="modo" value="servidor">
+      <span><span class="titulo">Servidor do escritório</span><br>
+        <span class="desc">Este computador guarda os dados de todos. Os outros computadores do escritório se conectam a ele pela rede. Deixe-o ligado no horário de trabalho.</span></span>
+    </label>
+    <div class="detalhe">
+      <label class="linha"><input type="checkbox" id="iniciarComWindows" checked> Abrir o SciAdv junto com o Windows (recomendado)</label>
+      <p class="nota">Ao fechar a janela, o SciAdv continua atendendo a equipe na área de notificação. O Windows pode perguntar se o SciAdv pode usar a rede: escolha <b>Permitir</b> (rede privada).</p>
+    </div>
+
+    <label class="opcao">
+      <input type="radio" name="modo" value="cliente">
+      <span><span class="titulo">Conectar ao servidor do escritório</span><br>
+        <span class="desc">Usa os dados do computador servidor. Nada fica guardado aqui.</span></span>
+    </label>
+    <div class="detalhe">
+      <div class="linha">
+        <button type="button" id="procurar">Procurar na rede</button>
+        <span class="nota">ou digite o endereço mostrado no servidor:</span>
+      </div>
+      <p class="msg" id="msgCliente" role="status"></p>
+      <div class="achados" id="achados"></div>
+      <div class="linha" style="margin-top:8px">
+        <input type="text" id="endereco" placeholder="ex.: 192.168.0.10:47800" autocomplete="off">
+        <button type="button" id="testar">Testar</button>
+      </div>
+    </div>
+
+    <label class="opcao">
+      <input type="radio" name="modo" value="local" checked>
+      <span><span class="titulo">Usar só neste computador</span><br>
+        <span class="desc">Dados guardados aqui, sem compartilhar com outros computadores. Bom para quem trabalha sozinho ou para testar.</span></span>
+    </label>
+
+    <div class="rodape">
+      <p class="msg erro" id="msgErro" role="alert"></p>
+      <button type="submit" class="primario" id="continuar">Continuar</button>
+    </div>
+  </form>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const normalizar = (v) => {
+      v = v.trim().replace(/\/+$/, '');
+      if (!v) return '';
+      if (!/^https?:\/\//.test(v)) v = 'http://' + v;
+      if (!/:\d+$/.test(new URL(v).host)) v += ':47800';
+      return v;
+    };
+    let urlConfirmada = '';
+
+    $('procurar').addEventListener('click', async () => {
+      $('procurar').disabled = true;
+      $('msgCliente').textContent = 'Procurando o servidor na rede…';
+      $('msgCliente').className = 'msg';
+      $('achados').innerHTML = '';
+      const lista = await window.sciadv.procurarServidores();
+      $('procurar').disabled = false;
+      if (!lista.length) {
+        $('msgCliente').textContent = 'Nenhum servidor respondeu. Confira se o SciAdv está aberto no servidor e se os dois estão na mesma rede; ou digite o endereço.';
+        $('msgCliente').className = 'msg erro';
+        return;
+      }
+      $('msgCliente').textContent = 'Escolha o servidor:';
+      for (const s of lista) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.textContent = `${s.nome || 'SciAdv'} — ${s.computador} (${s.url.replace('http://', '')})`;
+        b.addEventListener('click', () => { $('endereco').value = s.url.replace('http://', ''); testar(); });
+        $('achados').appendChild(b);
+      }
+    });
+
+    async function testar() {
+      const url = normalizar($('endereco').value);
+      urlConfirmada = '';
+      if (!url) return;
+      $('msgCliente').textContent = 'Testando a conexão…';
+      $('msgCliente').className = 'msg';
+      const r = await window.sciadv.testarServidor(url);
+      if (r.ok) {
+        urlConfirmada = url;
+        $('msgCliente').textContent = `Conectado: ${r.nome || 'servidor do SciAdv'}.`;
+        $('msgCliente').className = 'msg ok';
+      } else {
+        $('msgCliente').textContent = r.mensagem;
+        $('msgCliente').className = 'msg erro';
+      }
+    }
+    $('testar').addEventListener('click', testar);
+    $('endereco').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); testar(); } });
+
+    $('form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      $('msgErro').textContent = '';
+      const modo = new FormData($('form')).get('modo');
+      const config = { modo };
+      if (modo === 'cliente') {
+        if (!urlConfirmada) await testar();
+        if (!urlConfirmada) { $('msgErro').textContent = 'Encontre ou digite o endereço do servidor e teste a conexão.'; return; }
+        config.servidor = urlConfirmada;
+      }
+      if (modo === 'servidor') config.iniciarComWindows = $('iniciarComWindows').checked;
+      $('continuar').disabled = true;
+      const r = await window.sciadv.escolher(config);
+      if (r && r.erro) { $('msgErro').textContent = r.erro; $('continuar').disabled = false; }
+    });
+
+    window.sciadv.situacao().then((s) => {
+      if (s && s.modo) document.querySelector(`input[name=modo][value=${s.modo}]`).checked = true;
+      if (s && s.servidor) { $('endereco').value = s.servidor.replace('http://', ''); }
+    });
+  </script>
+</body>
+</html>

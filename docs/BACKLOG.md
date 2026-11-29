@@ -30,10 +30,10 @@ Prioridade: **P0**, sem isso não serve para um escritório; **P1**, essencial n
 
 ## Base e infraestrutura
 
-1. **P0**: banco central do escritório. Modo servidor (um computador do escritório ou nuvem) e modo cliente (os demais apps apontam para ele).
+1. ✅ **P0**: banco central do escritório. Modo servidor (um computador do escritório ou nuvem) e modo cliente (os demais apps apontam para ele).
 2. **P0**: primeiro acesso: criar o escritório de verdade (nome, CNPJ, sócio) em vez da demonstração.
 3. **P0**: convite de usuário por e-mail ou código, com primeiro acesso definindo a senha.
-4. **P0**: backup automático diário do banco, com restauração pela tela de configurações.
+4. ✅ **P0**: backup automático diário do banco, com restauração pela tela de configurações.
 5. **P0**: atualização automática do app (electron-updater com as releases do GitHub).
 6. **P1**: assinatura de código do instalador, para eliminar o aviso do SmartScreen.
 7. **P1**: corrigir a falha "não foi possível desinstalar o app antigo" ao atualizar por cima.

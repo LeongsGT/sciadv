@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Post, UnauthorizedException, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Post, UnauthorizedException, UseGuards, HttpException, HttpStatus } from '@nestjs/common';
 import { BancoService } from '../banco/banco.service.js';
 import { Contexto, ContextoGuard, type ContextoRequisicao } from './contexto.js';
 import { conferirSenha, emitirToken } from './token.js';
@@ -17,12 +17,31 @@ export class AuthController {
   constructor(private readonly banco: BancoService) {}
 
   /** Login por e-mail e senha. Devolve o token de sessão que o web guarda em cookie httpOnly. */
+  /**
+   * Limite de tentativas por e-mail (a interface fica na rede do escritório no modo servidor):
+   * 5 senhas erradas em 15 minutos bloqueiam aquele e-mail por 5 minutos.
+   */
+  private readonly falhas = new Map<string, { n: number; desde: number; ate: number }>();
+
   @Post('entrar')
   @HttpCode(200)
   async entrar(@Body() corpo: { email?: string; senha?: string }) {
     const email = corpo.email?.trim();
     const senha = corpo.senha ?? '';
-    const recusar = () => { throw new UnauthorizedException('E-mail ou senha incorretos.'); };
+    const chave = (email ?? '').toLowerCase();
+    const agora = Date.now();
+    const registro = this.falhas.get(chave);
+    if (registro && registro.ate > agora) {
+      const min = Math.ceil((registro.ate - agora) / 60_000);
+      throw new HttpException(`Muitas tentativas com este e-mail. Tente de novo em ${min} minuto(s).`, HttpStatus.TOO_MANY_REQUESTS);
+    }
+    const recusar = () => {
+      const r = registro && agora - registro.desde < 15 * 60_000 ? registro : { n: 0, desde: agora, ate: 0 };
+      r.n++;
+      if (r.n >= 5) { r.ate = agora + 5 * 60_000; r.n = 0; r.desde = agora; }
+      if (chave) this.falhas.set(chave, r);
+      throw new UnauthorizedException('E-mail ou senha incorretos.');
+    };
     if (!email || !senha) recusar();
 
     const linha = await this.banco.semEscritorio(async (c) =>
@@ -37,6 +56,7 @@ export class AuthController {
     await this.banco.comEscritorio({ escritorioId: linha.escritorio_id, usuarioId: linha.usuario_id }, (c) =>
       c.query('update app.usuarios set ultimo_acesso_em = now() where id = app.usuario_atual()'),
     );
+    this.falhas.delete(chave);
     return { token: emitirToken(linha.usuario_id, linha.escritorio_id) };
   }
 

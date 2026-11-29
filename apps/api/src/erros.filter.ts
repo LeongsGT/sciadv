@@ -26,7 +26,9 @@ export class ErrosFilter implements ExceptionFilter {
     const res = host.switchToHttp().getResponse<Response>();
 
     if (erro instanceof HttpException) {
-      res.status(erro.getStatus()).json(erro.getResponse());
+      // HttpException criada só com texto devolve string: padroniza em { statusCode, message }.
+      const corpo = erro.getResponse();
+      res.status(erro.getStatus()).json(typeof corpo === 'string' ? { statusCode: erro.getStatus(), message: corpo } : corpo);
       return;
     }
 

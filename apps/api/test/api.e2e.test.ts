@@ -394,3 +394,42 @@ describe('clientes', () => {
     expect(recusa.corpo.message).toMatch(/prova da baixa/);
   });
 });
+
+describe('backups e segurança do login', () => {
+  it('gestor vê e pede backup; associada não; só sócia agenda e cancela restauração', async () => {
+    const { existsSync, readFileSync, writeFileSync } = await import('node:fs');
+    const { join } = await import('node:path');
+    expect((await amb.req('GET', '/backups', undefined, luisa)).status).toBe(403);
+    const vazio = (await amb.req('GET', '/backups', undefined, rafael)).corpo;
+    expect(vazio).toMatchObject({ disponivel: true, backups: [], pedidoPendente: false });
+
+    expect((await amb.req('POST', '/backups', {}, rafael)).status).toBe(202);
+    expect(existsSync(join(amb.pastaBackups, 'pedido-backup'))).toBe(true);
+    expect((await amb.req('GET', '/backups', undefined, rafael)).corpo.pedidoPendente).toBe(true);
+
+    const nome = 'sciadv-2026-11-29-101500.tar.gz';
+    writeFileSync(join(amb.pastaBackups, nome), 'falso');
+    writeFileSync(join(amb.pastaBackups, 'nao-e-backup.txt'), 'x');
+    const lista = (await amb.req('GET', '/backups', undefined, helena)).corpo.backups;
+    expect(lista.map((b: { nome: string }) => b.nome)).toEqual([nome]);
+
+    expect((await amb.req('POST', `/backups/${nome}/restaurar`, {}, rafael)).status).toBe(403);
+    expect((await amb.req('POST', '/backups/..%2F..%2Fsegredo/restaurar', {}, helena)).status).toBe(400);
+    expect((await amb.req('POST', '/backups/sciadv-2020-01-01-000000.tar.gz/restaurar', {}, helena)).status).toBe(404);
+    expect((await amb.req('POST', `/backups/${nome}/restaurar`, {}, helena)).status).toBe(202);
+    expect(JSON.parse(readFileSync(join(amb.pastaBackups, 'restaurar.json'), 'utf8'))).toMatchObject({ arquivo: nome, por: DEMO.helena });
+    expect((await amb.req('GET', '/backups', undefined, helena)).corpo.restauracaoPendente.arquivo).toBe(nome);
+    expect((await amb.req('POST', '/backups/restaurar/cancelar', {}, helena)).status).toBe(200);
+    expect(existsSync(join(amb.pastaBackups, 'restaurar.json'))).toBe(false);
+  });
+
+  it('5 senhas erradas bloqueiam o e-mail por 5 minutos, sem afetar os outros', async () => {
+    const alvo = 'pedro@demo.sciadv.test';
+    for (let i = 0; i < 5; i++) expect((await amb.req('POST', '/auth/entrar', { email: alvo, senha: `errada-${i}` })).status).toBe(401);
+    const bloqueado = await amb.req('POST', '/auth/entrar', { email: alvo, senha: 'sciadv123' });
+    expect(bloqueado.status).toBe(429);
+    expect(bloqueado.corpo.message).toMatch(/Muitas tentativas/);
+    expect((await amb.req('POST', '/auth/entrar', { email: 'PEDRO@demo.sciadv.test', senha: 'sciadv123' })).status).toBe(429);
+    await amb.entrar('rafael@demo.sciadv.test');
+  });
+});

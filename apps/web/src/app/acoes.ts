@@ -408,3 +408,30 @@ export async function excluirDocumento(_: Estado, fd: FormData): Promise<Estado>
     return { ok: 'Documento excluído.' };
   });
 }
+
+// --- Backups -------------------------------------------------------------------
+
+export async function pedirBackup(): Promise<Estado> {
+  return tentar(async () => {
+    await api.pedirBackup();
+    refresh();
+    return { ok: 'Backup pedido: fica pronto em até um minuto. Atualize a página para ver.' };
+  });
+}
+
+export async function restaurarBackup(_: Estado, fd: FormData): Promise<Estado> {
+  if (fd.get('confirmacao') !== 'RESTAURAR') return { erro: 'Digite RESTAURAR para confirmar.' };
+  return tentar(async () => {
+    await api.restaurarBackup(txt(fd, 'nome')!);
+    refresh();
+    return { ok: 'Restauração agendada. Feche o SciAdv (pelo ícone perto do relógio, em "Sair") e abra de novo para concluir.' };
+  });
+}
+
+export async function cancelarRestauracao(): Promise<Estado> {
+  return tentar(async () => {
+    await api.cancelarRestauracao();
+    refresh();
+    return { ok: 'Restauração cancelada.' };
+  });
+}
