@@ -185,6 +185,7 @@ async function Conteudo({ params }: { params: PageProps<"/processos/[id]">["para
               <dt className="text-texto-suave">Assunto</dt><dd>{p.assunto ?? "—"}<DoTribunal campo="assunto" p={p} /></dd>
               <dt className="text-texto-suave">Comarca</dt><dd>{p.comarca ?? <span className="text-texto-suave">— (informe para considerar feriados locais)</span>}</dd>
               <dt className="text-texto-suave">Órgão julgador</dt><dd>{p.orgao_julgador ?? "—"}<DoTribunal campo="orgao_julgador" p={p} /></dd>
+              <dt className="text-texto-suave">Juiz</dt><dd>{p.juiz ?? "—"}</dd>
               <dt className="text-texto-suave">Valor da causa</dt><dd>{dinheiro(p.valor_causa)}</dd>
               <dt className="text-texto-suave">Partes</dt>
               <dd>{p.partes.map((x) => `${x.nome} (${x.polo === "ativo" ? "autor" : x.polo === "passivo" ? "réu" : "terceiro"}${x.eh_cliente ? ", cliente" : ""})`).join("; ") || "—"}</dd>
@@ -205,6 +206,8 @@ async function Conteudo({ params }: { params: PageProps<"/processos/[id]">["para
                     </select>
                   </div>
                   <div><label className={rotuloCampo} htmlFor="e-comarca">Comarca</label><input id="e-comarca" name="comarca" defaultValue={p.comarca ?? ""} className={campo} /></div>
+                  <div><label className={rotuloCampo} htmlFor="e-vara">Vara / órgão julgador</label><input id="e-vara" name="orgaoJulgador" defaultValue={p.orgao_julgador ?? ""} className={campo} /></div>
+                  <div><label className={rotuloCampo} htmlFor="e-juiz">Juiz</label><input id="e-juiz" name="juiz" defaultValue={p.juiz ?? ""} placeholder="Para os indicadores de êxito" className={campo} /></div>
                   <div><label className={rotuloCampo} htmlFor="e-fase">Fase</label><input id="e-fase" name="fase" defaultValue={p.fase ?? ""} className={campo} /></div>
                   <div><label className={rotuloCampo} htmlFor="e-valor">Valor da causa (R$)</label><input id="e-valor" name="valorCausa" defaultValue={p.valor_causa ? String(p.valor_causa).replace(".", ",") : ""} className={campo} /></div>
                   <div>

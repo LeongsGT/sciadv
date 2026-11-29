@@ -26,6 +26,7 @@ import { SaudeController } from './saude/saude.controller.js';
 import { EsteirasController } from './tarefas/esteiras.controller.js';
 import { TarefasController } from './tarefas/tarefas.controller.js';
 import { SegurancaController } from './seguranca/seguranca.controller.js';
+import { RelatoriosController } from './relatorios/relatorios.controller.js';
 import { UsuariosController } from './usuarios/usuarios.controller.js';
 
 @Module({
@@ -33,7 +34,7 @@ import { UsuariosController } from './usuarios/usuarios.controller.js';
   controllers: [
     SaudeController, AuthController, UsuariosController, CockpitController,
     ProcessosController, PrazosController, TarefasController, IntimacoesController, AgendaController, AlertasController, OabsController,
-    ClientesController, DocumentosController, BackupsController, OnboardingController, FinanceiroController, CalendarioController, EsteirasController, NomesController, FiltrosController, NotificacoesController, SegurancaController,
+    ClientesController, DocumentosController, BackupsController, OnboardingController, FinanceiroController, CalendarioController, EsteirasController, NomesController, FiltrosController, NotificacoesController, SegurancaController, RelatoriosController,
   ],
   providers: [CalendarioService, VigiaService, CapturaService, AndamentosService, EmailService],
 })

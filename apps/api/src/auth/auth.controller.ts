@@ -17,7 +17,7 @@ interface LinhaLogin {
   bloqueado_ate: Date | null;
 }
 
-export const PERMISSOES = ['financeiro', 'dar_baixa', 'triar_intimacoes', 'excluir', 'sigilo', 'auditoria'] as const;
+export const PERMISSOES = ['financeiro', 'dar_baixa', 'triar_intimacoes', 'excluir', 'sigilo', 'auditoria', 'relatorios'] as const;
 
 @Controller('auth')
 export class AuthController {

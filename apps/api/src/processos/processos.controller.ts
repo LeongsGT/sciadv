@@ -401,7 +401,7 @@ export class ProcessosController {
       const proc = await c.query(
         `select pr.id, app.cnj_formatar(pr.numero_cnj) numero_cnj, pr.classe, pr.assunto, pr.area, pr.fase,
                 pr.valor_causa, pr.status, pr.sigiloso_interno, pr.responsavel_id, pr.tribunal_id, pr.comarca_id,
-                pr.orgao_julgador, pr.comarca, pr.origem, pr.origem_campos, pr.tags, pr.resultado, pr.encerrado_em::text encerrado_em,
+                pr.orgao_julgador, pr.juiz, pr.comarca, pr.origem, pr.origem_campos, pr.tags, pr.resultado, pr.encerrado_em::text encerrado_em,
                 pr.motivo_encerramento, pr.risco, pr.valor_provisionado, pr.criado_em, pr.ultima_movimentacao_em,
                 pr.andamentos_consultados_em, pr.andamentos_resultado, t.sigla tribunal, u.nome responsavel
            from app.processos pr
@@ -472,6 +472,8 @@ export class ProcessosController {
     if ('area' in b) campos.push(['area', umDe(b.area, 'a área', AREAS, { obrigatorio: false })]);
     if ('fase' in b) campos.push(['fase', texto(b.fase, 'a fase', { obrigatorio: false, max: 100 })]);
     if ('comarca' in b) campos.push(['comarca', texto(b.comarca, 'a comarca', { obrigatorio: false, max: 120 })]);
+    if ('orgaoJulgador' in b) campos.push(['orgao_julgador', texto(b.orgaoJulgador, 'a vara', { obrigatorio: false, max: 200 })]);
+    if ('juiz' in b) campos.push(['juiz', texto(b.juiz, 'o juiz', { obrigatorio: false, max: 200 })]);
     if ('etiquetas' in b) campos.push(['tags', lerEtiquetas(b.etiquetas)]);
     if ('risco' in b) campos.push(['risco', umDe(b.risco, 'o risco', RISCOS, { obrigatorio: false })]);
     if ('valorProvisionado' in b) campos.push(['valor_provisionado', valor(b.valorProvisionado)]);

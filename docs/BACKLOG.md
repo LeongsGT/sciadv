@@ -157,10 +157,10 @@ Prioridade: **P0**, sem isso não serve para um escritório; **P1**, essencial n
 
 ## Relatórios e painel
 
-95. **P1**: painel do sócio: produtividade por advogado, prazos cumpridos no prazo e carteira por área.
-96. **P1**: relatório de processos por cliente (PDF e Excel).
+95. ✅ **P1**: painel do sócio: produtividade por advogado, prazos cumpridos no prazo e carteira por área.
+96. ✅ **P1**: relatório de processos por cliente (PDF e Excel).
 97. ✅ **P1**: relatório financeiro mensal (recebido, a receber, inadimplência).
-98. **P2**: indicadores de êxito por área, vara e juiz.
+98. ✅ **P2**: indicadores de êxito por área, vara e juiz.
 
 ## Qualidade e uso
 

@@ -531,6 +531,7 @@ const NOMES_PERMISSAO: Record<Permissao, [string, string]> = {
   excluir: ["Excluir", "documentos, partes e vínculos entre processos"],
   sigilo: ["Sigilo de processo", "definir quem enxerga um processo sigiloso"],
   auditoria: ["Ver a auditoria", "quem fez o quê e quando"],
+  relatorios: ["Painel da gestão", "produtividade da equipe, carteira por área e indicadores de êxito"],
 };
 const PAPEIS_CONFIG = ["coordenador", "associado", "estagiario"] as const;
 

@@ -55,6 +55,17 @@ export async function baixarDocumento(id: string): Promise<Response> {
   }
 }
 
+/** Planilha do relatório de processos (binário, repassado como download). */
+export async function baixarPlanilhaProcessos(consultaUrl: string): Promise<Response> {
+  const token = (await cookies()).get(COOKIE_SESSAO)?.value;
+  if (!token) return new Response('Sessão expirada. Entre de novo no SciAdv.', { status: 401 });
+  try {
+    return await fetch(`${apiUrl()}/relatorios/processos.xlsx?${consultaUrl}`, { headers: { authorization: `Bearer ${token}` }, cache: 'no-store' });
+  } catch {
+    return new Response('O serviço de dados do SciAdv não respondeu.', { status: 503 });
+  }
+}
+
 /** Chamadas sem sessão (primeiro acesso e convite). */
 async function publico<T>(metodo: 'GET' | 'POST', caminho: string, corpo?: unknown): Promise<T> {
   if (metodo === 'GET') await connection();
@@ -107,7 +118,29 @@ export async function entrarNaApi(email: string, senha: string, codigo?: string)
 
 export type Papel = 'socio_admin' | 'coordenador' | 'associado' | 'estagiario';
 
-export type Permissao = 'financeiro' | 'dar_baixa' | 'triar_intimacoes' | 'excluir' | 'sigilo' | 'auditoria';
+export type Permissao = 'financeiro' | 'dar_baixa' | 'triar_intimacoes' | 'excluir' | 'sigilo' | 'auditoria' | 'relatorios';
+export interface PainelPessoa {
+  id: string; nome: string; papel: Papel; cumpridos: number; no_prazo: number; abertos: number; vencidos: number;
+  tarefas_concluidas: number; tarefas_atrasadas: number; processos: number;
+}
+export interface Painel {
+  hoje: string; de: string; ate: string; intimacoes: number; pessoas: PainelPessoa[];
+  areas: { area: string; ativos: number; valor_causa: string; provisionado: string; novos: number; encerrados: number }[];
+  risco: { risco: string; processos: number; provisionado: string }[];
+}
+export interface LinhaExito { nome: string; favoravel: number; parcial: number; desfavoravel: number; acordo: number; outros: number; total: number; taxa: number | null }
+export interface Exito { de: string | null; ate: string | null; area: LinhaExito[]; vara: LinhaExito[]; juiz: LinhaExito[] }
+export interface RelatorioProcessos {
+  escritorio: string; hoje: string; cliente: { nome: string; documento: string | null } | null;
+  linhas: {
+    id: string; cliente: string; numero_cnj: string; classe: string | null; assunto: string | null; area: string | null; tribunal: string | null;
+    orgao_julgador: string | null; juiz: string | null; fase: string | null; status: string; responsavel: string | null; valor_causa: string | null;
+    risco: string | null; valor_provisionado: string | null; parte_contraria: string | null; ultimo_andamento: string | null;
+    ultimo_andamento_em: string | null; proximo_prazo: string | null; proximo_prazo_em: string | null; resultado: string | null;
+    encerrado_em: string | null; criado_em: string;
+  }[];
+}
+const consulta = (f: Record<string, string | undefined>) => new URLSearchParams(Object.entries(f).filter((x): x is [string, string] => !!x[1])).toString();
 export interface Eu {
   id: string; nome: string; email: string; papel: Papel; escritorio: string;
   permissoes: Permissao[]; totpAtivo: boolean; senhaVencida: boolean; precisa2fa: boolean; inatividadeMinutos: number | null;
@@ -161,7 +194,7 @@ export interface TarefaResumo {
 export interface ProcessoFicha {
   id: string; numero_cnj: string; classe: string | null; assunto: string | null; area: string | null; fase: string | null;
   valor_causa: string | null; status: string; sigiloso_interno: boolean; responsavel_id: string | null; tribunal: string | null;
-  responsavel: string | null; origem: string; criado_em: string; orgao_julgador: string | null; comarca: string | null;
+  responsavel: string | null; origem: string; criado_em: string; orgao_julgador: string | null; juiz: string | null; comarca: string | null;
   tags: string[]; resultado: string | null; encerrado_em: string | null; motivo_encerramento: string | null; risco: string | null;
   valor_provisionado: string | null;
   notas: { id: string; corpo: string; criado_em: string; autor: string }[];
@@ -421,6 +454,10 @@ export const api = {
   escritorio: () => chamar<Escritorio>('GET', '/escritorio'),
   agenda: (de?: string, escopo?: 'minha' | 'todos', ate?: string) =>
     chamar<Agenda>('GET', `/agenda?${new URLSearchParams({ ...(de ? { de } : {}), ...(ate ? { ate } : {}), ...(escopo ? { escopo } : {}) })}`),
+  painel: (de?: string, ate?: string) => chamar<Painel>('GET', `/relatorios/painel?${consulta({ de, ate })}`),
+  exito: (de?: string, ate?: string) => chamar<Exito>('GET', `/relatorios/exito?${consulta({ de, ate })}`),
+  relatorioProcessos: (f: { clienteId?: string; status?: string; responsavelId?: string }) =>
+    chamar<RelatorioProcessos>('GET', `/relatorios/processos?${consulta(f)}`),
   clientes: (busca?: string, inativos = false) =>
     chamar<ClienteResumo[]>('GET', `/clientes?${new URLSearchParams({ ...(busca ? { busca } : {}), ...(inativos ? { inativos: 'sim' } : {}) })}`),
   cliente: (id: string) => chamar<ClienteFicha>('GET', `/clientes/${id}`),

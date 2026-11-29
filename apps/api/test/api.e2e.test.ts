@@ -1010,6 +1010,69 @@ describe('segurança e acesso', () => {
   });
 });
 
+describe('relatórios e painel', () => {
+  it('painel da gestão: produtividade por pessoa, carteira por área e risco, só com permissão', async () => {
+    expect((await amb.req('GET', '/relatorios/painel', undefined, luisa)).status).toBe(403);
+    expect((await amb.req('GET', '/relatorios/painel?de=2026-12-01&ate=2026-11-01', undefined, helena)).status).toBe(400);
+    const p = (await amb.req('GET', '/relatorios/painel?de=2026-01-01', undefined, rafael)).corpo;
+    expect(p.de).toBe('2026-01-01');
+    const lu = p.pessoas.find((x: { nome: string }) => x.nome === 'Luísa Martins');
+    expect(lu).toMatchObject({ papel: 'associado' });
+    expect(typeof lu.cumpridos).toBe('number');
+    expect(lu.no_prazo).toBeLessThanOrEqual(lu.cumpridos);
+    expect(p.areas.reduce((s: number, a: { ativos: number }) => s + a.ativos, 0)).toBeGreaterThan(0);
+    expect(Array.isArray(p.risco)).toBe(true);
+  });
+
+  it('êxito por área, vara e juiz lê o resultado pelo lado do cliente', async () => {
+    const criar = async (n: number, polo: string, resultado: string) => {
+      const r = await amb.req('POST', '/processos', { numeroCnj: cnj(7300 + n), cliente: `Cliente Êxito ${n}`, poloCliente: polo, area: 'tributario' }, helena);
+      expect(r.status).toBe(201);
+      expect((await amb.req('PATCH', `/processos/${r.corpo.id}`, { orgaoJulgador: '9ª Vara Federal E2E', juiz: 'Juíza Exemplo E2E' }, helena)).status).toBe(200);
+      expect((await amb.req('POST', `/processos/${r.corpo.id}/encerrar`, { resultado, encerradoEm: '2026-11-20' }, helena)).status).toBe(200);
+      return r.corpo.id as string;
+    };
+    await criar(1, 'ativo', 'procedente');
+    await criar(2, 'passivo', 'improcedente');
+    await criar(3, 'ativo', 'improcedente');
+    await criar(4, 'ativo', 'acordo');
+    expect((await amb.req('GET', '/relatorios/exito', undefined, luisa)).status).toBe(403);
+    const e = (await amb.req('GET', '/relatorios/exito?de=2026-11-01', undefined, helena)).corpo;
+    expect(e.vara.find((v: { nome: string }) => v.nome === '9ª Vara Federal E2E')).toMatchObject({ favoravel: 2, desfavoravel: 1, acordo: 1, total: 4, taxa: 67 });
+    expect(e.juiz.find((v: { nome: string }) => v.nome === 'Juíza Exemplo E2E')?.favoravel).toBe(2);
+    expect(e.area.find((v: { nome: string }) => v.nome === 'tributario')?.total).toBeGreaterThanOrEqual(4);
+    expect((await amb.req('GET', '/relatorios/exito?ate=2026-11-01', undefined, helena)).corpo.vara.some((v: { nome: string }) => v.nome === '9ª Vara Federal E2E')).toBe(false);
+  });
+
+  it('processos por cliente: lista, filtro, sigilo respeitado e planilha do Excel', async () => {
+    const r = await amb.req('POST', '/processos', { numeroCnj: cnj(7310), cliente: 'Cliente Relatório E2E', parteContraria: 'Empresa Contrária E2E', area: 'civel' }, helena);
+    const ficha = (await amb.req('GET', `/processos/${r.corpo.id}`, undefined, helena)).corpo;
+    const pessoaId = ficha.partes.find((x: { eh_cliente: boolean }) => x.eh_cliente).pessoa_id as string;
+    const rel = (await amb.req('GET', `/relatorios/processos?clienteId=${pessoaId}`, undefined, luisa)).corpo;
+    expect(rel.cliente.nome).toBe('Cliente Relatório E2E');
+    expect(rel.linhas).toHaveLength(1);
+    expect(rel.linhas[0]).toMatchObject({ cliente: 'Cliente Relatório E2E', parte_contraria: 'Empresa Contrária E2E', area: 'civel', status: 'ativo' });
+    const todos = (await amb.req('GET', '/relatorios/processos?status=em_andamento', undefined, helena)).corpo.linhas as { status: string; cliente: string }[];
+    expect(todos.every((l) => l.status !== 'arquivado')).toBe(true);
+    expect(todos.length).toBeGreaterThan(1);
+
+    // Sigilo: o processo some do relatório de quem não está na lista.
+    await amb.req('POST', `/processos/${r.corpo.id}/sigilo`, { sigiloso: true, acessos: [] }, helena);
+    expect((await amb.req('GET', `/relatorios/processos?clienteId=${pessoaId}`, undefined, luisa)).corpo.linhas).toHaveLength(0);
+    await amb.req('POST', `/processos/${r.corpo.id}/sigilo`, { sigiloso: false, acessos: [] }, helena);
+
+    const x = await fetch(`${amb.api}/relatorios/processos.xlsx?clienteId=${pessoaId}`, { headers: { authorization: `Bearer ${luisa}` } });
+    expect(x.status).toBe(200);
+    expect(x.headers.get('content-type')).toMatch(/spreadsheetml/);
+    expect(x.headers.get('content-disposition')).toMatch(/processos-cliente-relatorio-e2e-\d{4}-\d{2}-\d{2}\.xlsx/);
+    const bin = Buffer.from(await x.arrayBuffer());
+    expect(bin.subarray(0, 2).toString()).toBe('PK');
+    expect(bin.readUInt32LE(bin.length - 22)).toBe(0x06054b50);
+    expect(bin.toString('utf8')).toContain('Empresa Contrária E2E');
+    expect(bin.toString('utf8')).toContain('[Content_Types].xml');
+  });
+});
+
 describe('convite de usuário', () => {
   it('sócia convida sem senha; código errado não entra; o certo define a senha uma única vez', async () => {
     const r = await amb.req('POST', '/usuarios', { nome: 'Convidada E2E', email: 'convidada.e2e@demo.sciadv.test', papel: 'estagiario' }, helena);

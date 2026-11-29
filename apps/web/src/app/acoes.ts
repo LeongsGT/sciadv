@@ -76,6 +76,8 @@ export async function editarProcesso(_: Estado, fd: FormData): Promise<Estado> {
     await api.editarProcesso(txt(fd, 'id')!, {
       classe: txt(fd, 'classe') ?? null, assunto: txt(fd, 'assunto') ?? null, area: txt(fd, 'area') ?? null,
       fase: txt(fd, 'fase') ?? null, valorCausa: txt(fd, 'valorCausa') ?? null, comarca: txt(fd, 'comarca') ?? null,
+      ...(fd.has('orgaoJulgador') ? { orgaoJulgador: txt(fd, 'orgaoJulgador') ?? null } : {}),
+      ...(fd.has('juiz') ? { juiz: txt(fd, 'juiz') ?? null } : {}),
       responsavelId: txt(fd, 'responsavelId'), status: txt(fd, 'status'),
       ...(fd.has('etiquetas') ? { etiquetas: txt(fd, 'etiquetas') ?? '' } : {}),
       ...(fd.has('risco') ? { risco: txt(fd, 'risco') ?? null } : {}),
