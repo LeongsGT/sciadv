@@ -2,12 +2,12 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { baixarPrazo, cancelarPrazo, criarPrazo, criarTarefa, editarProcesso, editarTarefa } from "@/app/acoes";
+import { atualizarAndamentos, baixarPrazo, cancelarPrazo, criarPrazo, criarTarefa, editarProcesso, editarTarefa } from "@/app/acoes";
 import { BaixaPrazo, campo, FormAcao, NovoPrazo, rotuloCampo, SelectSalva } from "@/components/formularios";
 import { Carregando, ErroCarga, Secao, Vazio } from "@/components/estado";
 import { api, ErroApi, type Eu, type ProcessoFicha, type TipoPrazo, type Usuario } from "@/lib/api";
 import {
-  area, AREAS, dataBr, dataCurta, diasAte, dinheiro, hojeLocal, marco, rotuloDias, statusPrazo, statusProcesso,
+  area, AREAS, dataBr, dataCurta, dataLocal, diasAte, dinheiro, hojeLocal, hora, marco, rotuloDias, statusPrazo, statusProcesso,
   STATUS_TAREFA, statusTarefa, tomDias, unidade,
 } from "@/lib/formato";
 
@@ -167,7 +167,9 @@ async function Conteudo({ params }: { params: PageProps<"/processos/[id]">["para
         <Secao titulo="Dados do processo">
           <div className="px-4 py-3 text-sm">
             <dl className="grid grid-cols-[120px_1fr] gap-y-1">
-              <dt className="text-texto-suave">Assunto</dt><dd>{p.assunto ?? "—"}</dd>
+              <dt className="text-texto-suave">Classe</dt><dd>{p.classe ?? "—"}<DoTribunal campo="classe" p={p} /></dd>
+              <dt className="text-texto-suave">Assunto</dt><dd>{p.assunto ?? "—"}<DoTribunal campo="assunto" p={p} /></dd>
+              <dt className="text-texto-suave">Órgão julgador</dt><dd>{p.orgao_julgador ?? "—"}<DoTribunal campo="orgao_julgador" p={p} /></dd>
               <dt className="text-texto-suave">Valor da causa</dt><dd>{dinheiro(p.valor_causa)}</dd>
               <dt className="text-texto-suave">Partes</dt>
               <dd>{p.partes.map((x) => `${x.nome} (${x.polo === "ativo" ? "autor" : x.polo === "passivo" ? "réu" : "terceiro"}${x.eh_cliente ? ", cliente" : ""})`).join("; ") || "—"}</dd>
@@ -240,18 +242,53 @@ async function Conteudo({ params }: { params: PageProps<"/processos/[id]">["para
         </Secao>
       )}
 
-      {p.andamentos.length > 0 && (
-        <Secao titulo="Andamentos" contagem={p.andamentos.length}>
-          <ul className="divide-y divide-borda">
-            {p.andamentos.map((a) => (
-              <li key={a.id} className="px-4 py-2 text-sm">
-                <span className="text-xs text-texto-suave">{dataBr(a.data_hora)}</span> · {a.descricao}
-                {a.complemento && <span className="text-texto-suave"> — {a.complemento}</span>}
-              </li>
-            ))}
-          </ul>
-        </Secao>
-      )}
+      <Andamentos p={p} />
     </>
+  );
+}
+
+function DoTribunal({ campo, p }: { campo: string; p: ProcessoFicha }) {
+  return p.origem_campos?.[campo] === "tribunal"
+    ? <span className="ml-1.5 rounded bg-fundo px-1 py-0.5 text-[10px] text-texto-suave" title="Preenchido automaticamente pelo DataJud (CNJ)">do tribunal</span>
+    : null;
+}
+
+const MOSTRAR_ANDAMENTOS = 15;
+
+/** Andamentos vindos do DataJud (CNJ), mais recentes primeiro, com as decisões em destaque. */
+function Andamentos({ p }: { p: ProcessoFicha }) {
+  const decisoes = p.andamentos.filter((a) => a.eh_decisao).length;
+  const item = (a: ProcessoFicha["andamentos"][number]) => (
+    <li key={a.id} className={`px-4 py-2 text-sm ${a.eh_decisao ? "border-l-2 border-atencao bg-atencao-fundo/40" : ""}`}>
+      <span className="text-xs text-texto-suave">{dataBr(dataLocal(a.data_hora))} {hora(a.data_hora)}</span>
+      {" · "}{a.eh_decisao && <span className="mr-1 rounded bg-atencao-fundo px-1 text-[11px] font-medium text-atencao">decisão</span>}
+      {a.descricao}
+      {a.complemento && <span className="text-texto-suave"> — {a.complemento}</span>}
+    </li>
+  );
+  return (
+    <Secao titulo={decisoes ? `Andamentos · ${decisoes} decisão(ões)` : "Andamentos"} contagem={p.andamentos.length}>
+      <div className="flex flex-col gap-2 border-b border-borda px-4 py-3">
+        <p className="min-w-0 text-xs text-texto-suave">
+          {p.andamentos_consultados_em
+            ? <>Consultado no DataJud (CNJ) em {dataBr(dataLocal(p.andamentos_consultados_em))} às {hora(p.andamentos_consultados_em)}: {p.andamentos_resultado}</>
+            : "Ainda não consultado no DataJud (CNJ). A consulta automática roda a cada 12 horas."}
+        </p>
+        <FormAcao acao={atualizarAndamentos} rotulo="Atualizar andamentos" pendente="Consultando o CNJ…" variante="secundario" className="min-w-0">
+          <input type="hidden" name="id" value={p.id} />
+        </FormAcao>
+      </div>
+      {p.andamentos.length === 0 ? <Vazio texto="Nenhum andamento registrado." /> : (
+        <>
+          <ul className="divide-y divide-borda">{p.andamentos.slice(0, MOSTRAR_ANDAMENTOS).map(item)}</ul>
+          {p.andamentos.length > MOSTRAR_ANDAMENTOS && (
+            <details className="border-t border-borda">
+              <summary className="cursor-pointer px-4 py-2 text-sm text-destaque">Ver os outros {p.andamentos.length - MOSTRAR_ANDAMENTOS}</summary>
+              <ul className="divide-y divide-borda">{p.andamentos.slice(MOSTRAR_ANDAMENTOS).map(item)}</ul>
+            </details>
+          )}
+        </>
+      )}
+    </Secao>
   );
 }

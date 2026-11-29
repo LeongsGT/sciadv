@@ -1,4 +1,5 @@
 import { Injectable, Logger, type OnApplicationBootstrap, type OnModuleDestroy } from '@nestjs/common';
+import { AndamentosService } from '../andamentos/andamentos.service.js';
 import { BancoService } from '../banco/banco.service.js';
 import { CapturaService } from '../captura/captura.service.js';
 
@@ -25,19 +26,31 @@ export class VigiaService implements OnApplicationBootstrap, OnModuleDestroy {
   private rodando = false;
 
   private capturando = false;
+  private consultandoAndamentos = false;
 
   constructor(
     private readonly banco: BancoService,
     private readonly captura: CapturaService,
+    private readonly andamentos: AndamentosService,
   ) {}
 
-  /** Captura do DJEN em paralelo às checagens, sem segurar o vigia (pode levar alguns segundos por OAB). */
+  /**
+   * Captura do DJEN e andamentos do DataJud em paralelo às checagens, sem segurar o vigia
+   * (cada consulta à internet pode levar alguns segundos).
+   */
   private capturarEmSegundoPlano() {
-    if (this.capturando) return;
-    this.capturando = true;
-    this.captura.capturarPendentes()
-      .catch((erro) => this.log.error(`Falha na captura do DJEN: ${(erro as Error).message}`))
-      .finally(() => { this.capturando = false; });
+    if (!this.capturando) {
+      this.capturando = true;
+      this.captura.capturarPendentes()
+        .catch((erro) => this.log.error(`Falha na captura do DJEN: ${(erro as Error).message}`))
+        .finally(() => { this.capturando = false; });
+    }
+    if (!this.consultandoAndamentos) {
+      this.consultandoAndamentos = true;
+      this.andamentos.atualizarPendentes()
+        .catch((erro) => this.log.error(`Falha na consulta ao DataJud: ${(erro as Error).message}`))
+        .finally(() => { this.consultandoAndamentos = false; });
+    }
   }
 
   onApplicationBootstrap() {

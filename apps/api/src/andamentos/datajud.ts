@@ -1,0 +1,105 @@
+// Cliente da API pública do DataJud (CNJ): um índice Elasticsearch por tribunal,
+// api_publica_<sigla minúscula>, consultado pelo número CNJ sem pontuação.
+// A chave é pública e divulgada pelo próprio CNJ na documentação da API.
+
+const URL_DATAJUD = process.env.SCIADV_DATAJUD_URL ?? 'https://api-publica.datajud.cnj.jus.br';
+const CHAVE_PUBLICA = 'cDZHYzlZa0JadVREZDJCendQbXY6SkJlTzNjLV9TRENyQk1RdnFKZGRQdw==';
+const CHAVE = process.env.SCIADV_DATAJUD_CHAVE ?? CHAVE_PUBLICA;
+const TENTATIVAS = 3;
+const PAUSA_BASE_MS = Number(process.env.SCIADV_DATAJUD_PAUSA_MS ?? 2000);
+
+export interface ItemTabelado { codigo?: number; nome?: string; descricao?: string; valor?: number }
+export interface MovimentoDatajud {
+  codigo?: number;
+  nome?: string;
+  dataHora?: string;
+  complementosTabelados?: ItemTabelado[];
+}
+export interface ProcessoDatajud {
+  numeroProcesso?: string;
+  grau?: string;
+  classe?: { codigo?: number; nome?: string };
+  assuntos?: (ItemTabelado | ItemTabelado[])[];
+  orgaoJulgador?: { codigo?: number; nome?: string };
+  dataAjuizamento?: string;
+  dataHoraUltimaAtualizacao?: string;
+  movimentos?: MovimentoDatajud[];
+}
+
+const esperar = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** Índice do tribunal no DataJud (TJMG → api_publica_tjmg). */
+export const indiceDatajud = (sigla: string) => `api_publica_${sigla.toLowerCase()}`;
+
+/**
+ * Busca o processo (todas as instâncias registradas: G1, G2, JE...). O servidor do CNJ
+ * rejeita consultas quando a fila de busca enche (429): repete com espera crescente.
+ */
+export async function buscarDatajud(sigla: string, numero: string): Promise<ProcessoDatajud[]> {
+  const corpo = JSON.stringify({ size: 10, query: { match: { numeroProcesso: numero } } });
+  let ultimoErro = '';
+  for (let t = 0; t < TENTATIVAS; t++) {
+    if (t > 0) await esperar(PAUSA_BASE_MS * 2 ** (t - 1));
+    let resp: Response;
+    try {
+      resp = await fetch(`${URL_DATAJUD}/${indiceDatajud(sigla)}/_search`, {
+        method: 'POST',
+        headers: { authorization: `APIKey ${CHAVE}`, 'content-type': 'application/json', accept: 'application/json' },
+        body: corpo,
+        // Resposta normal leva 1 a 2 s; com 3 tentativas, o pior caso fica perto de 40 s.
+        signal: AbortSignal.timeout(12_000),
+      });
+    } catch (erro) {
+      ultimoErro = (erro as Error).name === 'TimeoutError' ? 'o DataJud não respondeu a tempo' : 'sem conexão com o DataJud';
+      continue;
+    }
+    if (resp.status === 429 || resp.status >= 500) {
+      ultimoErro = resp.status === 429 ? 'o DataJud está sobrecarregado no momento' : `o DataJud respondeu ${resp.status}`;
+      continue;
+    }
+    if (resp.status === 404) throw new Error(`o DataJud não tem índice para o ${sigla}`);
+    if (!resp.ok) throw new Error(`o DataJud respondeu ${resp.status}`);
+    const json = (await resp.json()) as { hits?: { hits?: { _source?: ProcessoDatajud }[] } };
+    return (json.hits?.hits ?? []).map((h) => h._source).filter((s): s is ProcessoDatajud => !!s);
+  }
+  throw new Error(`${ultimoErro}; tente de novo mais tarde`);
+}
+
+/** Complementos tabelados em texto: "tipo de documento: Petição". */
+export function complementoTexto(m: MovimentoDatajud): string | null {
+  const partes = (m.complementosTabelados ?? [])
+    .map((c) => [c.descricao?.replace(/_/g, ' '), c.nome].filter(Boolean).join(': '))
+    .filter(Boolean);
+  return partes.length ? partes.join('; ') : null;
+}
+
+// Movimentos do magistrado que decidem algo (TPU): julgamentos, decisões, liminares,
+// homologações, acórdãos. Despachos de mero expediente ficam de fora.
+// Códigos-raiz certos (193 Julgamento, 219/220/221 procedência total/improcedência/parcial);
+// o restante é reconhecido pelo nome do movimento.
+const CODIGOS_DECISAO = new Set([193, 219, 220, 221]);
+const NOME_DECISAO = /senten|julg|decis|decid|liminar|tutela|acórd|acord|homolog|proced|extin|defer|conced|concess|deneg|revog|provimento|antecipa/i;
+const NOME_NAO_DECISAO = /mero expediente|despacho|conclus|remessa|juntada|publica|disponibiliza|expedi|recebid|distribu/i;
+
+export function ehDecisao(m: MovimentoDatajud): boolean {
+  const nome = m.nome ?? '';
+  if (NOME_NAO_DECISAO.test(nome) && !/senten|acórd/i.test(nome)) return false;
+  return (m.codigo !== undefined && CODIGOS_DECISAO.has(m.codigo)) || NOME_DECISAO.test(nome);
+}
+
+/** Assuntos podem vir em lista simples ou aninhada. */
+export function assuntosTexto(p: ProcessoDatajud): string | null {
+  const nomes = (p.assuntos ?? []).flat().map((a) => a?.nome).filter((n): n is string => !!n);
+  return nomes.length ? [...new Set(nomes)].join('; ') : null;
+}
+
+/** Datas do DataJud: ISO ou "20240315103000" (aaaammddhhmmss). */
+export function dataDatajud(v?: string): string | null {
+  if (!v) return null;
+  const compacta = /^(\d{4})(\d{2})(\d{2})(\d{2})?(\d{2})?(\d{2})?$/.exec(v);
+  if (compacta) {
+    const [, a, m, d, h = '00', mi = '00', s = '00'] = compacta;
+    return `${a}-${m}-${d}T${h}:${mi}:${s}-03:00`;
+  }
+  return Number.isNaN(Date.parse(v)) ? null : v;
+}

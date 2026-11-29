@@ -219,3 +219,81 @@ describe('equipe e senhas', () => {
     expect((await amb.req('PATCH', `/usuarios/${DEMO.helena}`, { ativo: false }, helena)).status).toBe(400);
   });
 });
+
+describe('andamentos pelo DataJud', () => {
+  const movimento = (codigo: number, nome: string, dataHora: string, complemento?: string) => ({
+    codigo, nome, dataHora,
+    ...(complemento ? { complementosTabelados: [{ codigo: 1, descricao: 'tipo_de_documento', nome: complemento, valor: 1 }] } : {}),
+  });
+  const numero = cnj(9101);
+  const instancia = (movimentos: object[]) => [{
+    grau: 'G1', classe: { codigo: 7, nome: 'Procedimento Comum Cível' },
+    assuntos: [{ codigo: 7780, nome: 'Indenização por Dano Moral' }],
+    orgaoJulgador: { codigo: 1, nome: '2ª Vara Cível de Belo Horizonte' }, movimentos,
+  }];
+  const historico = [
+    movimento(26, 'Distribuição', '2026-03-02T10:00:00.000Z'),
+    movimento(11010, 'Mero expediente', '2026-03-10T14:00:00.000Z'),
+    movimento(219, 'Procedência', '20260601153000'),
+  ];
+  let processoId = '';
+
+  const ficha = async () => (await amb.req('GET', `/processos/${processoId}`, undefined, luisa)).corpo;
+
+  it('no cadastro, preenche o que ficou em branco e traz o histórico sem alertar', async () => {
+    amb.datajudProcessos.set(numero, instancia(historico));
+    const r = await amb.req('POST', '/processos', {
+      numeroCnj: numero, cliente: 'Cliente DataJud', assunto: 'Assunto digitado', responsavelId: DEMO.luisa,
+    }, helena);
+    expect(r.status).toBe(201);
+    processoId = r.corpo.id;
+
+    const fim = Date.now() + 15_000;
+    let f = await ficha();
+    while (!f.andamentos_consultados_em && Date.now() < fim) {
+      await new Promise((ok) => setTimeout(ok, 200));
+      f = await ficha();
+    }
+    expect(amb.datajudConsultas.some((u) => u.includes('api_publica_tjmg'))).toBe(true);
+    expect(f.classe).toBe('Procedimento Comum Cível');
+    expect(f.assunto).toBe('Assunto digitado');
+    expect(f.orgao_julgador).toBe('2ª Vara Cível de Belo Horizonte');
+    expect(f.origem_campos).toEqual({ classe: 'tribunal', orgao_julgador: 'tribunal' });
+    expect(f.andamentos).toHaveLength(3);
+    expect(f.andamentos[0].descricao).toBe('Procedência');
+    expect(f.andamentos.map((a: { eh_decisao: boolean }) => a.eh_decisao)).toEqual([true, false, false]);
+    expect((await alertasDe(luisa)).some((a) => a.tipo === 'nova_decisao')).toBe(false);
+  });
+
+  it('"Atualizar andamentos" insiste quando o CNJ está sobrecarregado, não duplica e avisa a decisão nova', async () => {
+    amb.datajudProcessos.set(numero, instancia([
+      ...historico,
+      movimento(332, 'Concessão de antecipação de tutela', '2026-11-20T13:00:00.000Z', 'Decisão'),
+      movimento(60, 'Expedição de documento', '2026-11-20T15:00:00.000Z', 'Mandado'),
+    ]));
+    amb.datajudRecusar = 2;
+    const r = await amb.req('POST', `/processos/${processoId}/andamentos`, undefined, luisa);
+    expect(r.status).toBe(200);
+    expect(r.corpo).toMatchObject({ novos: 2, decisoes: 1 });
+
+    const alerta = (await alertasDe(luisa)).find((a) => a.tipo === 'nova_decisao');
+    expect(alerta?.nivel).toBe('alto');
+    expect(alerta?.titulo).toMatch(/^Decisão no processo /);
+
+    const de_novo = await amb.req('POST', `/processos/${processoId}/andamentos`, undefined, luisa);
+    expect(de_novo.corpo).toMatchObject({ novos: 0, decisoes: 0 });
+    const f = await ficha();
+    expect(f.andamentos).toHaveLength(5);
+    expect(f.andamentos.find((a: { descricao: string }) => a.descricao === 'Expedição de documento').complemento).toBe('tipo de documento: Mandado');
+  });
+
+  it('CNJ fora do ar vira mensagem clara, sem erro; processo inexistente é 404', async () => {
+    amb.datajudRecusar = 10;
+    const r = await amb.req('POST', `/processos/${processoId}/andamentos`, undefined, luisa);
+    amb.datajudRecusar = 0;
+    expect(r.status).toBe(200);
+    expect(r.corpo.mensagem).toMatch(/^Falha ao consultar o DataJud: o DataJud está sobrecarregado/);
+    expect((await ficha()).andamentos_resultado).toBe(r.corpo.mensagem);
+    expect((await amb.req('POST', '/processos/5c1ad000-0000-4000-8000-00000000ffff/andamentos', undefined, luisa)).status).toBe(404);
+  });
+});

@@ -109,7 +109,9 @@ export interface TarefaResumo {
 export interface ProcessoFicha {
   id: string; numero_cnj: string; classe: string | null; assunto: string | null; area: string | null; fase: string | null;
   valor_causa: string | null; status: string; sigiloso_interno: boolean; responsavel_id: string | null; tribunal: string | null;
-  responsavel: string | null; origem: string; criado_em: string;
+  responsavel: string | null; origem: string; criado_em: string; orgao_julgador: string | null;
+  origem_campos: Record<string, string>; ultima_movimentacao_em: string | null;
+  andamentos_consultados_em: string | null; andamentos_resultado: string | null;
   partes: { id: string; nome: string; polo: string; eh_cliente: boolean }[];
   prazos: PrazoFicha[];
   tarefas: TarefaResumo[];
@@ -178,6 +180,7 @@ export const api = {
 
   criarProcesso: (corpo: object) => chamar<{ id: string }>('POST', '/processos', corpo),
   editarProcesso: (id: string, corpo: object) => chamar<{ id: string }>('PATCH', `/processos/${id}`, corpo),
+  atualizarAndamentos: (id: string) => chamar<{ novos: number; decisoes: number; mensagem: string }>('POST', `/processos/${id}/andamentos`, {}),
   calcularPrazo: (corpo: object) => chamar<CalculoPrazo>('POST', '/prazos/calcular', corpo),
   criarPrazo: (corpo: object) => chamar<{ id: string; vencimento: string }>('POST', '/prazos', corpo),
   baixarPrazo: (id: string, corpo: object) => chamar<{ id: string }>('POST', `/prazos/${id}/baixa`, corpo),

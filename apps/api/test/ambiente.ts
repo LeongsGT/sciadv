@@ -1,5 +1,5 @@
 // Ambiente de teste de ponta a ponta: banco PGlite em memória, API compilada (dist/main.js)
-// e um DJEN falso, cada um em porta livre. Mesma forma como o app de desktop roda a API.
+// e DJEN e DataJud falsos, cada um em porta livre. Mesma forma como o app de desktop roda a API.
 import { type ChildProcess, spawn } from 'node:child_process';
 import { createServer, type Server } from 'node:http';
 import { createServer as createNetServer, connect } from 'node:net';
@@ -53,13 +53,38 @@ export class Ambiente {
   api = '';
   private processos: ChildProcess[] = [];
   private djen?: Server;
+  private datajud?: Server;
+  /** Instâncias que o DataJud falso devolve por número CNJ (20 dígitos). */
+  datajudProcessos = new Map<string, Record<string, unknown>[]>();
+  /** Quantas das próximas consultas o DataJud falso recusa com 429 (fila cheia). */
+  datajudRecusar = 0;
+  datajudConsultas: string[] = [];
   private logs: string[] = [];
   /** Publicações que o DJEN falso devolve para qualquer OAB. */
   djenItens: ItemDjenFalso[] = [];
   djenConsultas = 0;
 
   async iniciar() {
-    const [portaDb, portaApi, portaDjen] = [await portaLivre(), await portaLivre(), await portaLivre()];
+    const [portaDb, portaApi, portaDjen, portaDatajud] = [await portaLivre(), await portaLivre(), await portaLivre(), await portaLivre()];
+
+    this.datajud = createServer((req, res) => {
+      let corpo = '';
+      req.on('data', (d) => { corpo += d; });
+      req.on('end', () => {
+        this.datajudConsultas.push(req.url ?? '');
+        if (this.datajudRecusar > 0) {
+          this.datajudRecusar--;
+          res.writeHead(429, { 'content-type': 'application/json' });
+          res.end(JSON.stringify({ error: { type: 'es_rejected_execution_exception' }, status: 429 }));
+          return;
+        }
+        const numero = (JSON.parse(corpo || '{}') as { query?: { match?: { numeroProcesso?: string } } }).query?.match?.numeroProcesso ?? '';
+        const hits = (this.datajudProcessos.get(numero) ?? []).map((s) => ({ _source: { numeroProcesso: numero, ...s } }));
+        res.writeHead(200, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ hits: { total: { value: hits.length }, hits } }));
+      });
+    });
+    await new Promise<void>((r) => this.datajud!.listen(portaDatajud, '127.0.0.1', () => r()));
 
     this.djen = createServer((req, res) => {
       this.djenConsultas++;
@@ -91,6 +116,8 @@ export class Ambiente {
       SCIADV_SEGREDO_SESSAO: 'segredo-de-teste', SCIADV_ARQUIVOS_DIR: join(raizApi, 'test', '.arquivos'),
       SCIADV_DJEN_URL: `http://127.0.0.1:${portaDjen}/comunicacao`, SCIADV_VIGIA_INTERVALO_MS: '1500',
       SCIADV_CAPTURA: 'desligada', NODE_ENV: 'test',
+      SCIADV_DATAJUD_URL: `http://127.0.0.1:${portaDatajud}`, SCIADV_DATAJUD_PAUSA_MS: '50',
+      SCIADV_ANDAMENTOS_AUTOMATICO: 'desligado',
     });
     this.api = `http://127.0.0.1:${portaApi}`;
     await esperar(async () => (await fetch(`${this.api}/saude`)).ok, 60_000, 'a API');
@@ -99,6 +126,7 @@ export class Ambiente {
   async parar() {
     for (const p of this.processos) p.kill();
     await new Promise<void>((r) => (this.djen ? this.djen.close(() => r()) : r()));
+    await new Promise<void>((r) => (this.datajud ? this.datajud.close(() => r()) : r()));
   }
 
   registros() {

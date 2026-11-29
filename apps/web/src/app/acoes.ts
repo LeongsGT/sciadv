@@ -309,6 +309,14 @@ export async function editarOab(_: Estado, fd: FormData): Promise<Estado> {
   });
 }
 
+export async function atualizarAndamentos(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    const r = await api.atualizarAndamentos(txt(fd, 'id')!);
+    refresh();
+    return r.mensagem.startsWith('Falha') ? { erro: r.mensagem } : { ok: r.mensagem };
+  });
+}
+
 export async function capturarOab(_: Estado, fd: FormData): Promise<Estado> {
   return tentar(async () => {
     const r = await api.capturarOab(txt(fd, 'id')!);

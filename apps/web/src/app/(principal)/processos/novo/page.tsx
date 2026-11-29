@@ -15,7 +15,10 @@ export default function NovoProcesso({ searchParams }: PageProps<"/processos/nov
       <div>
         <Link href="/processos" className="text-sm text-texto-suave hover:underline">← Processos</Link>
         <h1 className="mt-1 text-2xl font-semibold tracking-tight">Novo processo</h1>
-        <p className="text-sm text-texto-suave">O tribunal é identificado pelo próprio número CNJ.</p>
+        <p className="text-sm text-texto-suave">
+          O tribunal é identificado pelo próprio número CNJ. Classe, assunto, órgão julgador e andamentos são buscados no DataJud (CNJ)
+          logo depois do cadastro; o que você preencher aqui não é substituído.
+        </p>
       </div>
       <div className="rounded-lg border border-borda bg-superficie p-5">
         <Suspense fallback={<Carregando />}>

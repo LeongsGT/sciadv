@@ -203,7 +203,7 @@ try {
   await aplicarSql(antigo, ['seeds']);
   await antigo.exec((await import('node:fs')).readFileSync(new URL('../dev/demo.sql', import.meta.url), 'utf8'));
   const aplicados = await aplicarPendentes(antigo);
-  ok(aplicados.length === 4 && ['migrations/0013_gestao_senhas.sql', 'migrations/0014_captura_djen.sql',
+  ok(aplicados.length === 5 && ['migrations/0013_gestao_senhas.sql', 'migrations/0014_captura_djen.sql', 'migrations/0015_andamentos_datajud.sql',
       'dev/demo_senhas.sql', 'dev/demo_oabs_sem_captura.sql'].every((x) => aplicados.includes(x)),
     `banco da v0.2.1 recebe só o que falta (${aplicados.join(', ') || 'nada'})`);
   const segunda = await aplicarPendentes(antigo);

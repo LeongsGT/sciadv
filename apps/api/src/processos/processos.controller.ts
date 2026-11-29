@@ -1,4 +1,5 @@
-import { BadRequestException, Body, Controller, Get, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Query, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, HttpCode, Logger, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Query, UseGuards } from '@nestjs/common';
+import { AndamentosService } from '../andamentos/andamentos.service.js';
 import { BancoService } from '../banco/banco.service.js';
 import { emSequencia } from '../sequencia.js';
 import { Contexto, ContextoGuard, type ContextoRequisicao } from '../auth/contexto.js';
@@ -30,7 +31,12 @@ function valor(v: unknown): number | null {
 @Controller('processos')
 @UseGuards(ContextoGuard)
 export class ProcessosController {
-  constructor(private readonly banco: BancoService) {}
+  private readonly log = new Logger('Processos');
+
+  constructor(
+    private readonly banco: BancoService,
+    private readonly andamentos: AndamentosService,
+  ) {}
 
   /** Diretório de processos (busca por número CNJ, classe ou parte). */
   @Get()
@@ -74,7 +80,7 @@ export class ProcessosController {
     const polo = umDe(b.poloCliente, 'o polo do cliente', POLOS, { obrigatorio: false }) ?? 'ativo';
     const contraria = texto(b.parteContraria, 'a parte contrária', { obrigatorio: false, max: 200 });
 
-    return this.banco.comEscritorio(ctx, async (c) => {
+    const criado = await this.banco.comEscritorio(ctx, async (c) => {
       const tribunal = await c.query<{ id: number }>(
         'select id from ref.tribunais where segmento_j = $1 and codigo_tr = $2',
         [numero.slice(13, 14), numero.slice(14, 16)],
@@ -112,6 +118,18 @@ export class ProcessosController {
       }
       return { id };
     });
+    // Classe, assunto, órgão e andamentos chegam do DataJud em segundo plano, sem segurar o cadastro.
+    this.andamentos.atualizar(criado.id).catch((erro) => this.log.error(`DataJud: ${(erro as Error).message}`));
+    return criado;
+  }
+
+  /** "Atualizar andamentos": consulta o DataJud agora. O RLS confirma que o usuário enxerga o processo. */
+  @Post(':id/andamentos')
+  @HttpCode(200)
+  async atualizarAndamentos(@Contexto() ctx: ContextoRequisicao, @Param('id', ParseUUIDPipe) id: string) {
+    const visivel = await this.banco.comEscritorio(ctx, async (c) => (await c.query('select 1 from app.processos where id = $1', [id])).rowCount);
+    if (!visivel) throw new NotFoundException('Processo não encontrado.');
+    return this.andamentos.atualizar(id);
   }
 
   /** Ficha completa do processo. */
@@ -121,7 +139,8 @@ export class ProcessosController {
       const proc = await c.query(
         `select pr.id, app.cnj_formatar(pr.numero_cnj) numero_cnj, pr.classe, pr.assunto, pr.area, pr.fase,
                 pr.valor_causa, pr.status, pr.sigiloso_interno, pr.responsavel_id, pr.tribunal_id, pr.comarca_id,
-                pr.orgao_julgador, pr.origem, pr.criado_em, t.sigla tribunal, u.nome responsavel
+                pr.orgao_julgador, pr.origem, pr.origem_campos, pr.criado_em, pr.ultima_movimentacao_em,
+                pr.andamentos_consultados_em, pr.andamentos_resultado, t.sigla tribunal, u.nome responsavel
            from app.processos pr
            left join ref.tribunais t on t.id = pr.tribunal_id
            left join app.usuarios u on u.id = pr.responsavel_id
@@ -157,7 +176,7 @@ export class ProcessosController {
             order by (t.status = 'concluida'), t.data_interna nulls last`,
           [id],
         ),
-        () => c.query('select id, data_hora, descricao, complemento, eh_decisao from app.andamentos where processo_id = $1 order by data_hora desc limit 50', [id]),
+        () => c.query('select id, data_hora, descricao, complemento, eh_decisao from app.andamentos where processo_id = $1 order by data_hora desc limit 200', [id]),
         () => c.query('select id, data_disponibilizacao, tipo_comunicacao, status, left(teor, 160) resumo from app.intimacoes where processo_id = $1 order by data_disponibilizacao desc', [id]),
       ]);
       return { ...proc.rows[0], partes: partes.rows, prazos: prazos.rows, tarefas: tarefas.rows, andamentos: andamentos.rows, intimacoes: intimacoes.rows };
