@@ -7,6 +7,7 @@ import { BaixaPrazo, campo, FormAcao, NovoPrazo, rotuloCampo, SelectSalva } from
 import { EnviarDocumento, ListaDocumentos } from "@/components/clientes";
 import { FinanceiroProcesso } from "@/components/financeiro-ficha";
 import { Gestao, LinhaDoTempo, Partes, Relacionados, RISCO } from "@/components/processo-extras";
+import { explicarAndamento, linkWhatsappTexto, mensagemCliente } from "@/lib/whatsapp";
 import { Carregando, ErroCarga, Secao, Vazio } from "@/components/estado";
 import { api, ErroApi, type Eu, type ProcessoFicha, type TipoPrazo, type Usuario } from "@/lib/api";
 import {
@@ -295,7 +296,7 @@ async function Conteudo({ params }: { params: PageProps<"/processos/[id]">["para
 
       <LinhaDoTempo p={p} />
 
-      <Andamentos p={p} />
+      <Andamentos p={p} escritorio={eu.escritorio} />
 
       {gestor && <Gestao p={p} usuarios={usuarios} />}
     </>
@@ -311,14 +312,22 @@ function DoTribunal({ campo, p }: { campo: string; p: ProcessoFicha }) {
 const MOSTRAR_ANDAMENTOS = 15;
 
 /** Andamentos vindos do DataJud (CNJ), mais recentes primeiro, com as decisões em destaque. */
-function Andamentos({ p }: { p: ProcessoFicha }) {
+function Andamentos({ p, escritorio }: { p: ProcessoFicha; escritorio: string }) {
   const decisoes = p.andamentos.filter((a) => a.eh_decisao).length;
+  // Cliente com WhatsApp: cada andamento vira uma mensagem em linguagem simples, revisada antes de enviar.
+  const cliente = p.partes.find((x) => x.eh_cliente && x.whatsapp);
   const item = (a: ProcessoFicha["andamentos"][number]) => (
     <li key={a.id} className={`px-4 py-2 text-sm ${a.eh_decisao ? "border-l-2 border-atencao bg-atencao-fundo/40" : ""}`}>
       <span className="text-xs text-texto-suave">{dataBr(dataLocal(a.data_hora))} {hora(a.data_hora)}</span>
       {" · "}{a.eh_decisao && <span className="mr-1 rounded bg-atencao-fundo px-1 text-[11px] font-medium text-atencao">decisão</span>}
       {a.descricao}
       {a.complemento && <span className="text-texto-suave"> — {a.complemento}</span>}
+      {cliente?.whatsapp && (
+        <a href={linkWhatsappTexto(cliente.whatsapp, mensagemCliente({
+             cliente: cliente.nome, numero: p.numero_cnj, descricao: a.descricao, data: dataBr(dataLocal(a.data_hora)), escritorio }))}
+           target="_blank" rel="noreferrer" title={`Avisar ${cliente.nome} pelo WhatsApp: ${explicarAndamento(a.descricao)}`}
+           className="ml-2 text-xs text-destaque hover:underline">avisar cliente</a>
+      )}
     </li>
   );
   return (

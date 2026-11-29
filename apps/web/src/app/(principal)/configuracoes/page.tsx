@@ -2,10 +2,10 @@ import { hostname } from "node:os";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { cancelarRestauracao, capturarNome, capturarOab, convidarDeNovo, criarNomeMonitorado, criarOab, editarNomeMonitorado, excluirNomeMonitorado, pedirBackup, restaurarBackup, criarUsuario, editarEscritorio, editarOab, editarUsuario, redefinirSenha, trocarMinhaSenha } from "@/app/acoes";
+import { cancelarRestauracao, capturarNome, salvarConfigEmail, salvarPreferencias, testarEmail, capturarOab, convidarDeNovo, criarNomeMonitorado, criarOab, editarNomeMonitorado, excluirNomeMonitorado, pedirBackup, restaurarBackup, criarUsuario, editarEscritorio, editarOab, editarUsuario, redefinirSenha, trocarMinhaSenha } from "@/app/acoes";
 import { campo, FormAcao, rotuloCampo, SelectSalva } from "@/components/formularios";
 import { Carregando, ErroCarga, Secao } from "@/components/estado";
-import { api, ErroApi, type Escritorio, type Eu, type Oab, type NomeMonitorado, type PessoaEquipe, type SituacaoBackups } from "@/lib/api";
+import { api, ErroApi, type Escritorio, type Eu, type Oab, type ConfigEmail, type NomeMonitorado, type PessoaEquipe, type PreferenciasNotificacao, type SituacaoBackups } from "@/lib/api";
 import { dataBr, dataCurta, dataLocal, hora, papel, tamanhoArquivo } from "@/lib/formato";
 
 export const metadata: Metadata = { title: "Configurações" };
@@ -241,6 +241,14 @@ async function Conteudo() {
         )}
         {!socio && <p className="border-t border-borda px-4 py-3 text-xs text-texto-suave">Só sócio administrador cadastra pessoas e muda papéis.</p>}
       </Secao>
+      <Suspense fallback={null}>
+        <Notificacoes />
+      </Suspense>
+      {gestor && (
+        <Suspense fallback={null}>
+          <EmailEscritorio />
+        </Suspense>
+      )}
       <RedeDoEscritorio />
       {gestor && <Backups socio={socio} />}
     </>
@@ -394,6 +402,115 @@ async function NomesMonitorados({ gestor }: { gestor: boolean }) {
           </div>
         </details>
       )}
+    </Secao>
+  );
+}
+
+/** Preferências de aviso de cada pessoa (backlog 93) e o resumo diário por e-mail (91). */
+async function Notificacoes() {
+  let p: PreferenciasNotificacao;
+  try {
+    p = await api.preferencias();
+  } catch {
+    return null;
+  }
+  return (
+    <Secao titulo="Notificações">
+      <div className="px-4 py-3">
+        <FormAcao acao={salvarPreferencias} rotulo="Salvar preferências" className="grid gap-3 sm:grid-cols-4">
+          <label className="flex items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" name="notificarWindows" defaultChecked={p.notificar_windows} /> Aviso do Windows (canto da tela), mesmo minimizado</label>
+          <label className="flex items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" name="som" defaultChecked={p.som} /> Tocar um bipe</label>
+          <div className="sm:col-span-2">
+            <label className={rotuloCampo} htmlFor="nt-nivel">Avisar a partir de</label>
+            <select id="nt-nivel" name="nivelMinimo" defaultValue={p.nivel_minimo} className={campo}>
+              <option value="critico">Só crítico (prazo hoje, vencido)</option>
+              <option value="alto">Alto (prazos, revisões, intimações novas)</option>
+              <option value="medio">Médio (tarefas, lembretes)</option>
+              <option value="informativo">Tudo, inclusive comentários</option>
+            </select>
+          </div>
+          <div>
+            <label className={rotuloCampo} htmlFor="nt-si">Silêncio das</label>
+            <input id="nt-si" name="silencioInicio" type="time" defaultValue={p.silencio_inicio ?? ""} className={campo} />
+          </div>
+          <div>
+            <label className={rotuloCampo} htmlFor="nt-sf">até</label>
+            <input id="nt-sf" name="silencioFim" type="time" defaultValue={p.silencio_fim ?? ""} className={campo} />
+          </div>
+          <p className="text-xs text-texto-suave sm:col-span-4">Alerta crítico (prazo fatal hoje ou vencido) avisa sempre, inclusive no horário de silêncio.</p>
+          <label className="flex items-center gap-2 text-sm sm:col-span-2">
+            <input type="checkbox" name="emailDiario" defaultChecked={p.email_diario} disabled={!p.emailConfigurado} /> Resumo do dia por e-mail ({p.email})
+          </label>
+          <div>
+            <label className={rotuloCampo} htmlFor="nt-eh">Às</label>
+            <input id="nt-eh" name="emailHora" type="time" defaultValue={p.email_hora} className={campo} />
+          </div>
+          <p className="text-xs text-texto-suave sm:col-span-4">
+            {p.emailConfigurado
+              ? <>Prazos vencidos, de hoje e dos próximos 3 dias, sua agenda e tarefas, de segunda a sexta.{p.email_enviado_em ? ` Último envio: ${dataBr(p.email_enviado_em)}.` : ""}</>
+              : "O e-mail do escritório ainda não foi configurado por um sócio ou pela coordenação."}
+          </p>
+        </FormAcao>
+        {p.emailConfigurado && (
+          <div className="mt-3">
+            <FormAcao acao={testarEmail} rotulo="Enviar prévia do meu resumo" pendente="Enviando…" variante="secundario" className="flex flex-wrap items-center gap-2">
+              <input type="hidden" name="resumo" value="sim" />
+            </FormAcao>
+          </div>
+        )}
+      </div>
+    </Secao>
+  );
+}
+
+/** Servidor de e-mail do escritório (só gestão). A senha nunca volta para a tela. */
+async function EmailEscritorio() {
+  let cfg: ConfigEmail | null;
+  try {
+    cfg = await api.configEmail();
+  } catch {
+    return null;
+  }
+  return (
+    <Secao titulo="E-mail do escritório">
+      <div className="px-4 py-3">
+        <p className="mb-3 text-sm text-texto-suave">
+          Conta usada para enviar os resumos diários. Gmail e Microsoft 365 pedem uma &quot;senha de app&quot; (gerada na conta), não a senha normal.
+          Exemplos: Gmail smtp.gmail.com porta 587; Outlook/365 smtp.office365.com porta 587; com &quot;conexão segura direta&quot;, porta 465.
+        </p>
+        <FormAcao acao={salvarConfigEmail} rotulo="Salvar" className="grid gap-3 sm:grid-cols-6">
+          <div className="sm:col-span-3">
+            <label className={rotuloCampo} htmlFor="em-host">Servidor SMTP *</label>
+            <input id="em-host" name="host" required defaultValue={cfg?.host ?? ""} placeholder="smtp.gmail.com" className={campo} />
+          </div>
+          <div>
+            <label className={rotuloCampo} htmlFor="em-porta">Porta *</label>
+            <input id="em-porta" name="porta" required inputMode="numeric" defaultValue={cfg?.porta ?? 587} className={campo} />
+          </div>
+          <label className="flex items-end gap-2 pb-2 text-sm sm:col-span-2"><input type="checkbox" name="seguro" defaultChecked={cfg?.seguro ?? false} /> Conexão segura direta (465)</label>
+          <div className="sm:col-span-3">
+            <label className={rotuloCampo} htmlFor="em-user">Usuário</label>
+            <input id="em-user" name="usuario" defaultValue={cfg?.usuario ?? ""} autoComplete="off" className={campo} />
+          </div>
+          <div className="sm:col-span-3">
+            <label className={rotuloCampo} htmlFor="em-senha">Senha {cfg?.tem_senha ? "(guardada; deixe em branco para manter)" : ""}</label>
+            <input id="em-senha" name="senha" type="password" autoComplete="new-password" className={campo} />
+          </div>
+          <div className="sm:col-span-4">
+            <label className={rotuloCampo} htmlFor="em-rem">Remetente *</label>
+            <input id="em-rem" name="remetente" required defaultValue={cfg?.remetente ?? ""} placeholder="SciAdv <prazos@seuescritorio.com.br>" className={campo} />
+          </div>
+          <label className="flex items-end gap-2 pb-2 text-sm sm:col-span-2"><input type="checkbox" name="ativo" defaultChecked={cfg?.ativo ?? true} /> Envio ligado</label>
+        </FormAcao>
+        {cfg && (
+          <div className="mt-3 flex flex-col gap-1">
+            <FormAcao acao={testarEmail} rotulo="Enviar e-mail de teste" pendente="Enviando…" variante="secundario" className="flex flex-wrap items-center gap-2">
+              <input type="hidden" name="resumo" value="nao" />
+            </FormAcao>
+            {cfg.ultimo_teste_em && <p className="text-xs text-texto-suave">Último teste em {dataBr(dataLocal(cfg.ultimo_teste_em))}: {cfg.ultimo_teste_resultado}</p>}
+          </div>
+        )}
+      </div>
     </Secao>
   );
 }

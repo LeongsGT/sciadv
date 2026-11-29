@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Avisador } from "@/components/avisador";
 import { Suspense } from "react";
 import { sair } from "@/app/acoes";
 import { BarraComando } from "@/components/comando";
@@ -49,6 +50,7 @@ export default function LayoutPrincipal({ children }: { children: React.ReactNod
         </div>
       </aside>
       <main className="min-w-0 flex-1 px-4 py-6 md:px-8">{children}</main>
+      <Avisador />
     </div>
   );
 }

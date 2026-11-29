@@ -1,6 +1,7 @@
 import { Injectable, Logger, type OnApplicationBootstrap, type OnModuleDestroy } from '@nestjs/common';
 import { AndamentosService } from '../andamentos/andamentos.service.js';
 import { BancoService } from '../banco/banco.service.js';
+import { EmailService } from '../notificacoes/email.service.js';
 import { CapturaService } from '../captura/captura.service.js';
 
 // Padrão 5 minutos; SCIADV_VIGIA_INTERVALO_MS permite outro valor (ex.: testes).
@@ -32,7 +33,10 @@ export class VigiaService implements OnApplicationBootstrap, OnModuleDestroy {
     private readonly banco: BancoService,
     private readonly captura: CapturaService,
     private readonly andamentos: AndamentosService,
+    private readonly email: EmailService,
   ) {}
+
+  private enviandoEmails = false;
 
   /**
    * Captura do DJEN e andamentos do DataJud em paralelo às checagens, sem segurar o vigia
@@ -44,6 +48,12 @@ export class VigiaService implements OnApplicationBootstrap, OnModuleDestroy {
       this.captura.capturarPendentes()
         .catch((erro) => this.log.error(`Falha na captura do DJEN: ${(erro as Error).message}`))
         .finally(() => { this.capturando = false; });
+    }
+    if (!this.enviandoEmails) {
+      this.enviandoEmails = true;
+      this.email.resumosPendentes()
+        .catch((erro) => this.log.error(`Falha nos resumos por e-mail: ${(erro as Error).message}`))
+        .finally(() => { this.enviandoEmails = false; });
     }
     if (!this.consultandoAndamentos) {
       this.consultandoAndamentos = true;
@@ -131,7 +141,25 @@ export class VigiaService implements OnApplicationBootstrap, OnModuleDestroy {
           await c.query('update app.alertas set escalonado_em = now() where id = $1', [a.id]);
           escalados++;
         }
-        return { criados: prazos.rowCount ?? 0, escalados };
+        // Lembretes de compromisso (backlog 70): na véspera e 2 horas antes, para cada participante.
+        const lembretes = await c.query(
+          `insert into app.alertas (escritorio_id, destinatario_id, nivel, tipo, titulo, corpo, processo_id, chave_dedup)
+           select ev.escritorio_id, ep.usuario_id, j.nivel::app.nivel_alerta, j.tipo,
+                  j.prefixo || ev.titulo,
+                  to_char(ev.inicio at time zone e.fuso_horario, 'DD/MM "às" HH24:MI')
+                    || coalesce(' · ' || ev.endereco, '') || coalesce(' · sala: ' || ev.link_sala, ''),
+                  ev.processo_id, j.tipo || ':' || ev.id
+             from app.eventos ev
+             join app.escritorios e on e.id = ev.escritorio_id
+             join app.evento_participantes ep on ep.evento_id = ev.id
+             join app.usuarios u on u.id = ep.usuario_id and u.ativo
+             cross join lateral (values
+               ('lembrete_1d', 'medio', 'Amanhã: ', ev.inicio - interval '24 hours', ev.inicio - interval '2 hours'),
+               ('lembrete_2h', 'alto', 'Daqui a pouco: ', ev.inicio - interval '2 hours', ev.inicio)
+             ) j(tipo, nivel, prefixo, de, ate)
+            where ev.cancelado_em is null and now() >= j.de and now() < j.ate
+           on conflict (escritorio_id, destinatario_id, chave_dedup) do nothing`);
+        return { criados: (prazos.rowCount ?? 0) + (lembretes.rowCount ?? 0), escalados };
       });
       if (r.criados || r.escalados) this.log.log(`${r.criados} alerta(s) de prazo, ${r.escalados} escalonamento(s)`);
       return r;

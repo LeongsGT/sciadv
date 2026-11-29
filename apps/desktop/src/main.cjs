@@ -22,6 +22,9 @@ const rede = require('./rede.cjs');
 
 const PORTA_PADRAO = 47800;
 
+// No Windows, os avisos do sistema (notificações) só aparecem com o identificador do app.
+if (process.platform === 'win32') app.setAppUserModelId('br.com.sciadv.app');
+
 // Perfil separado (testes: um servidor e um cliente na mesma máquina).
 if (process.env.SCIADV_PERFIL) {
   app.setPath('userData', `${app.getPath('userData')}-${process.env.SCIADV_PERFIL.replace(/[^\w-]/g, '')}`);

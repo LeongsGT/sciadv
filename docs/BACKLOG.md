@@ -120,7 +120,7 @@ Prioridade: **P0**, sem isso não serve para um escritório; **P1**, essencial n
 67. ✅ **P0**: clicar no horário para criar e clicar no evento para ver, editar ou cancelar. **[SLP]** EventEditorModal
 68. ✅ **P0**: prazos fatais e tarefas com data no calendário.
 69. ✅ **P1**: aviso de conflito de horário entre participantes. **[SLP]** conflicts.ts
-70. **P1**: lembretes (1 dia antes, 2 horas antes) com som e notificação do Windows. **[SLP]** AlertSoundSelector
+70. ✅ **P1**: lembretes (1 dia antes, 2 horas antes) com som e notificação do Windows. **[SLP]** AlertSoundSelector
 71. **P1**: sincronização com Google Agenda e Outlook. **[SLP]** GoogleSyncWidget
 72. **P1**: compromissos recorrentes. **[SLP]** shiftSeries
 73. **P2**: disponibilidade da equipe para marcar reunião. **[SLP]** availability.ts
@@ -149,10 +149,10 @@ Prioridade: **P0**, sem isso não serve para um escritório; **P1**, essencial n
 
 ## Comunicação e alertas
 
-90. **P0**: notificação do Windows para alerta crítico, mesmo com o app minimizado (bandeja do sistema).
-91. **P1**: e-mail diário com os prazos do dia para cada responsável.
-92. **P1**: WhatsApp para o cliente com o andamento traduzido em linguagem simples.
-93. **P1**: preferências de alerta por usuário (o que recebe, por qual canal, horário de silêncio).
+90. ✅ **P0**: notificação do Windows para alerta crítico, mesmo com o app minimizado (bandeja do sistema).
+91. ✅ **P1**: e-mail diário com os prazos do dia para cada responsável.
+92. ✅ **P1**: WhatsApp para o cliente com o andamento traduzido em linguagem simples.
+93. ✅ **P1**: preferências de alerta por usuário (o que recebe, por qual canal, horário de silêncio).
 94. **P2**: portal do cliente para acompanhar o processo.
 
 ## Relatórios e painel

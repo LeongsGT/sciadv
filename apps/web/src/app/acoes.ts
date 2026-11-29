@@ -817,3 +817,45 @@ export async function excluirFiltro(_: Estado, fd: FormData): Promise<Estado> {
     return null;
   });
 }
+
+// --- Notificações e e-mail -------------------------------------------------------
+
+/** Avisador do layout: alertas novos desde a última consulta (respeita as preferências). */
+export async function buscarNotificacoes(desde?: string) {
+  try {
+    return await api.notificacoesNovas(desde);
+  } catch {
+    return null;
+  }
+}
+
+export async function salvarPreferencias(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    await api.salvarPreferencias({
+      notificarWindows: fd.get('notificarWindows') === 'on', som: fd.get('som') === 'on', nivelMinimo: txt(fd, 'nivelMinimo'),
+      silencioInicio: txt(fd, 'silencioInicio') ?? null, silencioFim: txt(fd, 'silencioFim') ?? null,
+      emailDiario: fd.get('emailDiario') === 'on', emailHora: txt(fd, 'emailHora'),
+    });
+    refresh();
+    return { ok: 'Preferências salvas.' };
+  });
+}
+
+export async function salvarConfigEmail(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    await api.salvarConfigEmail({
+      host: txt(fd, 'host'), porta: txt(fd, 'porta'), seguro: fd.get('seguro') === 'on', usuario: txt(fd, 'usuario'),
+      senha: (fd.get('senha') as string) || undefined, remetente: txt(fd, 'remetente'), ativo: fd.get('ativo') === 'on',
+    });
+    refresh();
+    return { ok: 'Configuração salva. Use "Enviar e-mail de teste" para conferir.' };
+  });
+}
+
+export async function testarEmail(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    const r = await api.testarEmail(fd.get('resumo') === 'sim');
+    refresh();
+    return { ok: r.mensagem };
+  });
+}

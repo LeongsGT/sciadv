@@ -70,9 +70,15 @@ export class Ambiente {
   /** Quando verdadeiro, o DJEN falso responde 500 (para testar falhas seguidas da captura). */
   djenFalhar = false;
   djenUltimaUrl = '';
+  /** Mensagens recebidas pelo SMTP falso (texto bruto de cada DATA). */
+  emails: { de: string; para: string[]; dados: string }[] = [];
+  private smtp?: import('node:net').Server;
 
   async iniciar() {
-    const [portaDb, portaApi, portaDjen, portaDatajud] = [await portaLivre(), await portaLivre(), await portaLivre(), await portaLivre()];
+    const [portaDb, portaApi, portaDjen, portaDatajud, portaSmtp] = [await portaLivre(), await portaLivre(), await portaLivre(), await portaLivre(), await portaLivre()];
+    this.smtp = this.criarSmtp();
+    await new Promise<void>((r) => this.smtp!.listen(portaSmtp, '127.0.0.1', () => r()));
+    this.portaSmtp = portaSmtp;
 
     this.datajud = createServer((req, res) => {
       let corpo = '';
@@ -130,14 +136,46 @@ export class Ambiente {
       SCIADV_DJEN_URL: `http://127.0.0.1:${portaDjen}/comunicacao`, SCIADV_VIGIA_INTERVALO_MS: '1500',
       SCIADV_CAPTURA: 'desligada', NODE_ENV: 'test',
       SCIADV_DATAJUD_URL: `http://127.0.0.1:${portaDatajud}`, SCIADV_DATAJUD_PAUSA_MS: '50',
-      SCIADV_ANDAMENTOS_AUTOMATICO: 'desligado', SCIADV_DJEN_PAUSA_MS: '10',
+      SCIADV_ANDAMENTOS_AUTOMATICO: 'desligado', SCIADV_DJEN_PAUSA_MS: '10', SCIADV_EMAIL_FIM_DE_SEMANA: 'sim',
       SCIADV_BACKUP_DIR: this.pastaBackups,
     });
     this.api = `http://127.0.0.1:${portaApi}`;
     await esperar(async () => (await fetch(`${this.api}/saude`)).ok, 60_000, 'a API');
   }
 
+  portaSmtp = 0;
+
+  /** SMTP mínimo: aceita tudo e guarda a mensagem (sem TLS nem autenticação). */
+  private criarSmtp() {
+    return createNetServer((sock) => {
+      let de = ''; let para: string[] = []; let dados = ''; let emDados = false; let buffer = '';
+      sock.write('220 smtp-falso\r\n');
+      sock.on('data', (d) => {
+        buffer += d.toString('utf8');
+        let i: number;
+        while ((i = buffer.indexOf('\r\n')) >= 0) {
+          const linha = buffer.slice(0, i); buffer = buffer.slice(i + 2);
+          if (emDados) {
+            if (linha === '.') { emDados = false; this.emails.push({ de, para, dados }); de = ''; para = []; dados = ''; sock.write('250 OK\r\n'); }
+            else dados += (linha.startsWith('..') ? linha.slice(1) : linha) + '\n';
+            continue;
+          }
+          const cmd = linha.toUpperCase();
+          if (cmd.startsWith('EHLO')) sock.write('250-smtp-falso\r\n250 8BITMIME\r\n');
+          else if (cmd.startsWith('HELO')) sock.write('250 smtp-falso\r\n');
+          else if (cmd.startsWith('MAIL FROM')) { de = linha.slice(10).trim(); sock.write('250 OK\r\n'); }
+          else if (cmd.startsWith('RCPT TO')) { para.push(linha.slice(8).trim()); sock.write('250 OK\r\n'); }
+          else if (cmd === 'DATA') { emDados = true; sock.write('354 envie\r\n'); }
+          else if (cmd === 'QUIT') { sock.end('221 tchau\r\n'); }
+          else sock.write('250 OK\r\n');
+        }
+      });
+      sock.on('error', () => {});
+    });
+  }
+
   async parar() {
+    await new Promise<void>((r) => (this.smtp ? this.smtp.close(() => r()) : r()));
     for (const p of this.processos) p.kill();
     await new Promise<void>((r) => (this.djen ? this.djen.close(() => r()) : r()));
     await new Promise<void>((r) => (this.datajud ? this.datajud.close(() => r()) : r()));

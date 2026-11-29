@@ -156,7 +156,7 @@ export interface ProcessoFicha {
   acessos: { id: string; nome: string }[];
   origem_campos: Record<string, string>; ultima_movimentacao_em: string | null;
   andamentos_consultados_em: string | null; andamentos_resultado: string | null;
-  partes: { id: string; nome: string; polo: string; eh_cliente: boolean; pessoa_id: string | null }[];
+  partes: { id: string; nome: string; polo: string; eh_cliente: boolean; pessoa_id: string | null; whatsapp?: string | null }[];
   documentos: Documento[];
   prazos: PrazoFicha[];
   tarefas: TarefaResumo[];
@@ -271,6 +271,15 @@ export interface SugestaoIntimacao {
   audiencia: { data: string; hora: string | null; titulo: string; virtual: boolean; trecho: string } | null;
 }
 
+export interface PreferenciasNotificacao {
+  notificar_windows: boolean; som: boolean; nivel_minimo: string; silencio_inicio: string | null; silencio_fim: string | null;
+  email_diario: boolean; email_hora: string; email_enviado_em: string | null; email: string; emailConfigurado: boolean;
+}
+export interface ConfigEmail {
+  host: string; porta: number; seguro: boolean; usuario: string | null; tem_senha: boolean; remetente: string; ativo: boolean;
+  ultimo_teste_em: string | null; ultimo_teste_resultado: string | null;
+}
+
 export interface TarefaQuadro extends TarefaResumo {
   descricao: string | null; responsavel_id: string | null; revisor_id: string | null; processo_id: string | null;
   numero_cnj: string | null; prazo: string | null; data_vencimento: string | null;
@@ -375,6 +384,13 @@ export const api = {
   filtrosSalvos: () => chamar<{ id: string; nome: string; consulta: string }[]>('GET', '/filtros?tela=processos'),
   salvarFiltro: (nome: string, consulta: string) => chamar<{ id: string }>('POST', '/filtros', { nome, consulta, tela: 'processos' }),
   excluirFiltro: (id: string) => chamar<{ id: string }>('DELETE', `/filtros/${id}`),
+  notificacoesNovas: (desde?: string) => chamar<{ agora: string; som: boolean; alertas: { id: string; nivel: string; titulo: string; corpo: string; link: string }[] }>(
+    'GET', `/notificacoes/novas${desde ? `?desde=${encodeURIComponent(desde)}` : ''}`),
+  preferencias: () => chamar<PreferenciasNotificacao>('GET', '/notificacoes/preferencias'),
+  salvarPreferencias: (corpo: object) => chamar<PreferenciasNotificacao>('PUT', '/notificacoes/preferencias', corpo),
+  configEmail: () => chamar<ConfigEmail | null>('GET', '/notificacoes/email'),
+  salvarConfigEmail: (corpo: object) => chamar<{ ok: true }>('PUT', '/notificacoes/email', corpo),
+  testarEmail: (resumo: boolean) => chamar<{ mensagem: string }>('POST', '/notificacoes/email/teste', { resumo }),
   tribunais: () => chamar<{ id: number; sigla: string; nome: string }[]>('GET', '/tribunais'),
   modelosEsteira: () => chamar<ModeloEsteira[]>('GET', '/esteiras/modelos'),
   salvarEsteira: (id: string, etapas: object[]) => chamar<{ id: string }>('PUT', `/esteiras/modelos/${id}/etapas`, { etapas }),

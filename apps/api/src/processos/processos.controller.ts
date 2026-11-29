@@ -411,7 +411,8 @@ export class ProcessosController {
       if (!proc.rows[0]) throw new NotFoundException('Processo não encontrado.');
 
       const [partes, prazos, tarefas, andamentos, intimacoes, documentos, notas, eventos, relacionados, acessos] = await emSequencia([
-        () => c.query('select id, nome, polo, eh_cliente, pessoa_id from app.processo_partes where processo_id = $1 order by eh_cliente desc, polo', [id]),
+        () => c.query(`select pp.id, pp.nome, pp.polo, pp.eh_cliente, pp.pessoa_id, pe.whatsapp from app.processo_partes pp
+          left join app.pessoas pe on pe.id = pp.pessoa_id where pp.processo_id = $1 order by pp.eh_cliente desc, pp.polo`, [id]),
         () => c.query(
           `select p.id, p.descricao, p.quantidade, p.unidade, p.em_dobro, p.data_publicacao, p.data_inicio_contagem,
                   p.data_vencimento, p.status, p.justificativa_baixa, p.baixado_em, p.memoria_calculo,

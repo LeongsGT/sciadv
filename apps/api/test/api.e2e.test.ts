@@ -788,6 +788,120 @@ describe('processos: importação, carteira da OAB, notas, partes, relações, s
   });
 });
 
+describe('notificações e e-mail', () => {
+  /** Data e hora de Brasília daqui a `ms` milissegundos, no formato que a agenda recebe. */
+  const emBrasilia = (ms: number) => {
+    const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+    }).formatToParts(new Date(Date.now() + ms)).map((x) => [x.type, x.value]));
+    return { data: `${p.year}-${p.month}-${p.day}`, hora: `${p.hour}:${p.minute}` };
+  };
+  /** Corpo legível de uma mensagem (desfaz o quoted-printable do nodemailer). */
+  const legivel = (bruto: string) => Buffer.from(bruto.replace(/=\n/g, '').replace(/=([0-9A-F]{2})/g, (_, h: string) => String.fromCharCode(parseInt(h, 16))), 'latin1').toString('utf8');
+  const esperar = async (cond: () => boolean | Promise<boolean>, segundos = 20) => {
+    for (let i = 0; i < segundos * 2; i++) {
+      if (await cond()) return true;
+      await new Promise((r) => setTimeout(r, 500));
+    }
+    return false;
+  };
+
+  it('preferências: padrão, validação do silêncio e gravação por pessoa', async () => {
+    const p = (await amb.req('GET', '/notificacoes/preferencias', undefined, rafael)).corpo;
+    expect(p).toMatchObject({ notificar_windows: true, som: true, nivel_minimo: 'alto', email_diario: false, email_hora: '07:00', emailConfigurado: false });
+    expect((await amb.req('PUT', '/notificacoes/preferencias', { silencioInicio: '22:00' }, rafael)).status).toBe(400);
+    expect((await amb.req('PUT', '/notificacoes/preferencias', { emailHora: '25:00' }, rafael)).status).toBe(400);
+    const r = await amb.req('PUT', '/notificacoes/preferencias', { notificarWindows: true, som: false, nivelMinimo: 'medio', silencioInicio: '22:00', silencioFim: '07:00' }, rafael);
+    expect(r.corpo).toMatchObject({ som: false, nivel_minimo: 'medio', silencio_inicio: '22:00', silencio_fim: '07:00' });
+    expect((await amb.req('GET', '/notificacoes/preferencias', undefined, luisa)).corpo.nivel_minimo).toBe('alto');
+  });
+
+  it('avisos novos respeitam o nível mínimo, o silêncio e o desligamento', async () => {
+    const desde = new Date(Date.now() - 1000).toISOString();
+    await amb.req('POST', '/tarefas', { titulo: 'Aviso médio E2E', responsavelId: DEMO.rafael }, helena);
+    const novas = async () => (await amb.req('GET', `/notificacoes/novas?desde=${encodeURIComponent(desde)}`, undefined, rafael)).corpo as
+      { som: boolean; alertas: { titulo: string; nivel: string; link: string }[] };
+    const aviso = (n: Awaited<ReturnType<typeof novas>>) => n.alertas.find((a) => a.titulo.includes('Aviso médio E2E'));
+
+    await amb.req('PUT', '/notificacoes/preferencias', { notificarWindows: true, som: true, nivelMinimo: 'medio' }, rafael);
+    const n1 = await novas();
+    expect(aviso(n1)).toMatchObject({ nivel: 'medio', link: '/tarefas' });
+    expect(n1.som).toBe(true);
+
+    await amb.req('PUT', '/notificacoes/preferencias', { notificarWindows: true, nivelMinimo: 'alto' }, rafael);
+    expect(aviso(await novas())).toBeUndefined();
+
+    await amb.req('PUT', '/notificacoes/preferencias', { notificarWindows: true, nivelMinimo: 'informativo', silencioInicio: '00:00', silencioFim: '23:59' }, rafael);
+    expect(aviso(await novas())).toBeUndefined();
+
+    await amb.req('PUT', '/notificacoes/preferencias', { notificarWindows: false, nivelMinimo: 'informativo' }, rafael);
+    expect((await novas()).alertas).toHaveLength(0);
+    await amb.req('PUT', '/notificacoes/preferencias', { notificarWindows: true, som: true, nivelMinimo: 'alto' }, rafael);
+  });
+
+  it('compromisso gera lembrete na véspera e duas horas antes para os participantes', async () => {
+    const daqui1h = emBrasilia(60 * 60_000);
+    const amanha = emBrasilia(20 * 60 * 60_000);
+    expect((await amb.req('POST', '/agenda', { tipo: 'reuniao', titulo: 'Lembrete curto E2E', data: daqui1h.data, horaInicio: daqui1h.hora, participantes: [DEMO.rafael] }, helena)).status).toBe(201);
+    expect((await amb.req('POST', '/agenda', { tipo: 'reuniao', titulo: 'Lembrete véspera E2E', data: amanha.data, horaInicio: amanha.hora, participantes: [DEMO.rafael] }, helena)).status).toBe(201);
+    let alertas: Awaited<ReturnType<typeof alertasDe>> = [];
+    expect(await esperar(async () => {
+      alertas = await alertasDe(rafael);
+      return alertas.some((a) => a.titulo === 'Daqui a pouco: Lembrete curto E2E') && alertas.some((a) => a.titulo === 'Amanhã: Lembrete véspera E2E');
+    })).toBe(true);
+    expect(alertas.find((a) => a.titulo === 'Daqui a pouco: Lembrete curto E2E')).toMatchObject({ tipo: 'lembrete_2h', nivel: 'alto' });
+    expect(alertas.find((a) => a.titulo === 'Amanhã: Lembrete véspera E2E')).toMatchObject({ tipo: 'lembrete_1d', nivel: 'medio' });
+    // Não repete a cada volta do vigia.
+    await new Promise((r) => setTimeout(r, 3500));
+    expect((await alertasDe(rafael)).filter((a) => a.titulo === 'Daqui a pouco: Lembrete curto E2E')).toHaveLength(1);
+  }, 40_000);
+
+  it('e-mail do escritório: só a gestão configura, a senha não volta, teste e resumo diário chegam uma vez', async () => {
+    const cfg = { host: '127.0.0.1', porta: amb.portaSmtp, remetente: 'SciAdv <prazos@demo.sciadv.test>', ativo: true };
+    expect((await amb.req('PUT', '/notificacoes/email', cfg, luisa)).status).toBe(403);
+    expect((await amb.req('GET', '/notificacoes/email', undefined, luisa)).status).toBe(403);
+    expect((await amb.req('PUT', '/notificacoes/email', { ...cfg, remetente: 'sem arroba' }, helena)).status).toBe(400);
+    expect((await amb.req('PUT', '/notificacoes/email', { ...cfg, usuario: 'conta', senha: 'segredo-smtp' }, helena)).status).toBe(200);
+    const lido = (await amb.req('GET', '/notificacoes/email', undefined, helena)).corpo;
+    expect(lido).toMatchObject({ host: '127.0.0.1', tem_senha: true, usuario: 'conta' });
+    expect(JSON.stringify(lido)).not.toContain('segredo-smtp');
+    expect(lido.senha_cifrada).toBeUndefined();
+    // Sem usuário, a senha guardada é apagada (o SMTP falso não autentica).
+    expect((await amb.req('PUT', '/notificacoes/email', cfg, helena)).status).toBe(200);
+    expect((await amb.req('GET', '/notificacoes/email', undefined, helena)).corpo.tem_senha).toBe(false);
+    expect((await amb.req('GET', '/notificacoes/preferencias', undefined, luisa)).corpo.emailConfigurado).toBe(true);
+
+    amb.emails.length = 0;
+    expect((await amb.req('POST', '/notificacoes/email/teste', { resumo: false }, luisa)).status).toBe(403);
+    const t = await amb.req('POST', '/notificacoes/email/teste', { resumo: false }, helena);
+    expect(t.corpo.mensagem).toMatch(/Enviado para helena@/);
+    expect(amb.emails.at(-1)?.para).toEqual(['<helena@demo.sciadv.test>']);
+    expect(amb.emails.at(-1)?.dados).toContain('SciAdv: teste de e-mail');
+    expect((await amb.req('GET', '/notificacoes/email', undefined, helena)).corpo.ultimo_teste_resultado).toMatch(/Enviado/);
+
+    const previa = await amb.req('POST', '/notificacoes/email/teste', { resumo: true }, rafael);
+    expect(previa.status).toBe(200);
+    const corpo = legivel(amb.emails.at(-1)!.dados);
+    expect(corpo).toContain('Bom dia, Rafael');
+    expect(corpo).toContain('Prazo esquecido E2E');
+
+    amb.emails.length = 0;
+    await amb.req('PUT', '/notificacoes/preferencias', { notificarWindows: true, nivelMinimo: 'alto', emailDiario: true, emailHora: '00:00' }, rafael);
+    expect(await esperar(() => amb.emails.some((e) => e.para.includes('<rafael@demo.sciadv.test>')))).toBe(true);
+    expect((await amb.req('GET', '/notificacoes/preferencias', undefined, rafael)).corpo.email_enviado_em).toBeTruthy();
+    await new Promise((r) => setTimeout(r, 3500));
+    expect(amb.emails.filter((e) => e.para.includes('<rafael@demo.sciadv.test>'))).toHaveLength(1);
+
+    // Servidor fora do ar: a mensagem de erro chega à tela e fica registrada no último teste.
+    await amb.req('PUT', '/notificacoes/email', { ...cfg, porta: 1 }, helena);
+    const falha = await amb.req('POST', '/notificacoes/email/teste', { resumo: false }, helena);
+    expect(falha.status).toBe(400);
+    expect(falha.corpo.message).toMatch(/^Falhou/);
+    expect((await amb.req('GET', '/notificacoes/email', undefined, helena)).corpo.ultimo_teste_resultado).toMatch(/^Falhou/);
+    await amb.req('PUT', '/notificacoes/email', { ...cfg, ativo: false }, helena);
+  }, 60_000);
+});
+
 describe('convite de usuário', () => {
   it('sócia convida sem senha; código errado não entra; o certo define a senha uma única vez', async () => {
     const r = await amb.req('POST', '/usuarios', { nome: 'Convidada E2E', email: 'convidada.e2e@demo.sciadv.test', papel: 'estagiario' }, helena);

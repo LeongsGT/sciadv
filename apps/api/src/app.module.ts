@@ -9,6 +9,8 @@ import { OnboardingController } from './auth/onboarding.controller.js';
 import { CapturaService } from './captura/captura.service.js';
 import { NomesController } from './captura/nomes.controller.js';
 import { OabsController } from './captura/oabs.controller.js';
+import { EmailService } from './notificacoes/email.service.js';
+import { NotificacoesController } from './notificacoes/notificacoes.controller.js';
 import { BancoModule } from './banco/banco.module.js';
 import { CalendarioController } from './calendario/calendario.controller.js';
 import { CalendarioService } from './calendario/calendario.service.js';
@@ -30,8 +32,8 @@ import { UsuariosController } from './usuarios/usuarios.controller.js';
   controllers: [
     SaudeController, AuthController, UsuariosController, CockpitController,
     ProcessosController, PrazosController, TarefasController, IntimacoesController, AgendaController, AlertasController, OabsController,
-    ClientesController, DocumentosController, BackupsController, OnboardingController, FinanceiroController, CalendarioController, EsteirasController, NomesController, FiltrosController,
+    ClientesController, DocumentosController, BackupsController, OnboardingController, FinanceiroController, CalendarioController, EsteirasController, NomesController, FiltrosController, NotificacoesController,
   ],
-  providers: [CalendarioService, VigiaService, CapturaService, AndamentosService],
+  providers: [CalendarioService, VigiaService, CapturaService, AndamentosService, EmailService],
 })
 export class AppModule {}
