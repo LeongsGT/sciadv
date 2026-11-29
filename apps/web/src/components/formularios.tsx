@@ -116,7 +116,7 @@ const br = (d: string) => d.split('-').reverse().join('/');
 const motivo: Record<string, string> = { fim_de_semana: 'fim de semana', dia_nao_util: 'feriado', suspensao_prazos: 'suspensão' };
 
 /** Agrupa dias excluídos do mesmo evento em intervalos: "Recesso forense: 20/12/2026 a 20/01/2027". */
-function intervalosExcluidos(dias: CalculoPrazo['diasExcluidos']): string[] {
+export function intervalosExcluidos(dias: CalculoPrazo['diasExcluidos']): string[] {
   const grupos: { rotulo: string; de: string; ate: string }[] = [];
   for (const d of dias) {
     if (d.motivo === 'fim_de_semana') continue;

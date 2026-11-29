@@ -515,6 +515,119 @@ describe('financeiro', () => {
   });
 });
 
+describe('calendário do escritório e prazos', () => {
+  let processoId = '';
+  let prazoId = '';
+  let vencimentoOriginal = '';
+
+  it('feriado da comarca entra no cálculo só daquela comarca, aponta os prazos afetados e o recálculo move o vencimento', async () => {
+    const p = await amb.req('POST', '/processos', { numeroCnj: cnj(9301), cliente: 'Cliente Calendário', comarca: 'Uberaba' }, helena);
+    processoId = p.corpo.id;
+    const base = { processoId, descricao: 'Manifestação E2E', quantidade: 5, unidade: 'dias_uteis', dataDisponibilizacao: '2027-04-26', responsavelId: DEMO.luisa };
+    const criado = await amb.req('POST', '/prazos', base, helena);
+    expect(criado.status).toBe(201);
+    prazoId = criado.corpo.id;
+    vencimentoOriginal = criado.corpo.vencimento;
+
+    expect((await amb.req('POST', '/calendario/eventos', { descricao: 'x', dataInicio: vencimentoOriginal, abrangencia: 'todos' }, luisa)).status).toBe(403);
+    const tjmg = ((await amb.req('GET', '/tribunais', undefined, helena)).corpo as { id: number; sigla: string }[]).find((t) => t.sigla === 'TJMG')!.id;
+    const ev = await amb.req('POST', '/calendario/eventos', {
+      descricao: 'Feriado municipal E2E', dataInicio: vencimentoOriginal.split('-').reverse().join('/'), abrangencia: 'comarca',
+      tribunalId: tjmg, comarca: 'UBERABA', fonte: 'Lei municipal de teste',
+    }, helena);
+    expect(ev.status).toBe(201);
+    expect(ev.corpo.afetados.some((a: { id: string }) => a.id === prazoId)).toBe(true);
+
+    // Outra comarca do mesmo tribunal não é afetada.
+    const outra = await amb.req('POST', '/processos', { numeroCnj: cnj(9302), cliente: 'Cliente BH', comarca: 'Belo Horizonte' }, helena);
+    const simBh = await amb.req('POST', '/prazos/calcular', { ...base, processoId: outra.corpo.id }, helena);
+    expect(simBh.corpo.vencimento).toBe(vencimentoOriginal);
+
+    const r = await amb.req('POST', `/prazos/${prazoId}/recalcular`, {}, helena);
+    expect(r.status).toBe(200);
+    expect(r.corpo).toMatchObject({ antes: vencimentoOriginal, mudou: true });
+    expect(r.corpo.depois > vencimentoOriginal).toBe(true);
+    expect((await alertasDe(luisa)).some((a) => a.tipo === 'prazo_recalculado')).toBe(true);
+
+    const cal = (await amb.req('GET', '/calendario/eventos?ano=2027', undefined, luisa)).corpo;
+    expect(cal.escritorio.some((e: { descricao: string }) => e.descricao === 'Feriado municipal E2E')).toBe(true);
+    expect(cal.referencia.length).toBeGreaterThan(5);
+  });
+
+  it('importa lista colada; linha inválida recusa tudo', async () => {
+    const ok = await amb.req('POST', '/calendario/importar', {
+      abrangencia: 'uf', uf: 'MG', efeito: 'suspensao_prazos', texto: '14/06/2027 Portaria de teste A\n2027-06-21 a 2027-06-22; Portaria de teste B',
+    }, helena);
+    expect(ok.status).toBe(201);
+    expect(ok.corpo.importados).toBe(2);
+    const ruim = await amb.req('POST', '/calendario/importar', { abrangencia: 'todos', texto: '01/07/2027 Boa\n31/02/2027 Data que não existe' }, helena);
+    expect(ruim.status).toBe(400);
+    expect(ruim.corpo.message).toMatch(/Linha 2/);
+  });
+
+  it('conferência por outra pessoa; lista sem conferência; reabrir só gestão e com justificativa', async () => {
+    expect((await amb.req('POST', `/prazos/${prazoId}/conferir`, {}, helena)).status).toBe(400); // quem criou
+    const sem = (await amb.req('GET', '/prazos?filtro=sem_conferencia', undefined, rafael)).corpo as { id: string }[];
+    expect(sem.some((x) => x.id === prazoId)).toBe(true);
+    expect((await amb.req('POST', `/prazos/${prazoId}/conferir`, {}, rafael)).status).toBe(200);
+    const lista = (await amb.req('GET', `/prazos?responsavelId=${DEMO.luisa}`, undefined, rafael)).corpo as { id: string; conferido_por: string }[];
+    expect(lista.find((x) => x.id === prazoId)?.conferido_por).toBe('Rafael Costa');
+
+    await amb.req('POST', `/prazos/${prazoId}/baixa`, { modo: 'sem_comprovante', justificativa: 'protocolado no balcão, recibo depois' }, helena);
+    expect((await amb.req('POST', `/prazos/${prazoId}/reabrir`, { justificativa: 'baixado no processo errado' }, luisa)).status).toBe(403);
+    expect((await amb.req('POST', `/prazos/${prazoId}/reabrir`, { justificativa: 'curta' }, helena)).status).toBe(400);
+    expect((await amb.req('POST', `/prazos/${prazoId}/reabrir`, { justificativa: 'baixado no processo errado' }, helena)).status).toBe(200);
+    const aberto = ((await amb.req('GET', '/prazos', undefined, helena)).corpo as { id: string; justificativa_reabertura: string }[]).find((x) => x.id === prazoId);
+    expect(aberto?.justificativa_reabertura).toBe('baixado no processo errado');
+  });
+});
+
+describe('tarefas: checklist, comentários, recorrência e esteira editável', () => {
+  it('checklist e menção em comentário avisam as pessoas certas', async () => {
+    const t = await amb.req('POST', '/tarefas', { titulo: 'Tarefa com checklist E2E', responsavelId: DEMO.pedro,
+      checklist: [{ texto: 'Juntar procuração' }, { texto: 'Conferir custas' }] }, rafael);
+    expect(t.status).toBe(201);
+    const id = t.corpo.id;
+    expect((await amb.req('PATCH', `/tarefas/${id}`, { checklist: [{ texto: 'Juntar procuração', feito: true }, { texto: 'Conferir custas' }] }, rafael)).status).toBe(200);
+    expect((await amb.req('PATCH', `/tarefas/${id}`, { checklist: [{ texto: '' }] }, rafael)).status).toBe(400);
+    const quadro = ((await amb.req('GET', '/tarefas?escopo=todas', undefined, rafael)).corpo as { id: string; checklist_feitos: number; checklist_total: number }[]).find((x) => x.id === id);
+    expect(quadro).toMatchObject({ checklist_feitos: 1, checklist_total: 2 });
+
+    const c = await amb.req('POST', `/tarefas/${id}/comentarios`, { corpo: 'Pode revisar, @Luísa? A procuração está na pasta.' }, rafael);
+    expect(c.corpo.mencoes).toBe(1);
+    expect((await alertasDe(luisa)).some((a) => a.tipo === 'mencao' && a.titulo.includes('Tarefa com checklist E2E'))).toBe(true);
+    const det = (await amb.req('GET', `/tarefas/${id}`, undefined, rafael)).corpo;
+    expect(det.comentarios).toHaveLength(1);
+    expect(det.comentarios[0]).toMatchObject({ autor: 'Rafael Costa', meu: true });
+  });
+
+  it('recorrente semanal: concluir cria a próxima com checklist desmarcado, até a data final', async () => {
+    const t = await amb.req('POST', '/tarefas', { titulo: 'Relatório semanal E2E', responsavelId: DEMO.rafael, dataInterna: '2027-03-01',
+      recorrencia: 'semanal', recorrenciaAte: '2027-03-10', checklist: [{ texto: 'Enviar ao cliente', feito: true }] }, rafael);
+    expect((await amb.req('POST', '/tarefas', { titulo: 'x', recorrencia: 'semanal' }, rafael)).status).toBe(400);
+    await amb.req('PATCH', `/tarefas/${t.corpo.id}`, { status: 'concluida' }, rafael);
+    const todas = () => amb.req('GET', '/tarefas?escopo=todas', undefined, rafael).then((r) => (r.corpo as { id: string; titulo: string; status: string; data_interna: string }[])
+      .filter((x) => x.titulo === 'Relatório semanal E2E'));
+    const segunda = (await todas()).find((x) => x.status === 'a_fazer')!;
+    expect(segunda.data_interna.slice(0, 10)).toBe('2027-03-08');
+    expect((await amb.req('GET', `/tarefas/${segunda.id}`, undefined, rafael)).corpo.checklist).toEqual([{ texto: 'Enviar ao cliente', feito: false }]);
+    await amb.req('PATCH', `/tarefas/${segunda.id}`, { status: 'concluida' }, rafael);
+    expect((await todas()).filter((x) => x.status === 'a_fazer')).toHaveLength(0); // 15/03 passaria da data final
+  });
+
+  it('esteira editável: só gestão, etapas em ordem e prazos novos usam o modelo novo', async () => {
+    const modelos = (await amb.req('GET', '/esteiras/modelos', undefined, luisa)).corpo as { id: string; codigo: string; etapas: unknown[] }[];
+    const contestacao = modelos.find((m) => m.codigo === 'contestacao')!;
+    const etapas = [{ titulo: 'Entrevista com o cliente', dias: 8, papel: 'associado' }, { titulo: 'Minuta', dias: 5 },
+      { titulo: 'Revisão do sócio', dias: 3, papel: 'socio_admin' }, { titulo: 'Conferir anexos', dias: 2 }, { titulo: 'Protocolar', dias: 1, papel: 'estagiario' }];
+    expect((await amb.req('PUT', `/esteiras/modelos/${contestacao.id}/etapas`, { etapas }, luisa)).status).toBe(403);
+    expect((await amb.req('PUT', `/esteiras/modelos/${contestacao.id}/etapas`, { etapas: [{ titulo: 'Antes', dias: 1 }, { titulo: 'Depois', dias: 3 }] }, helena)).status).toBe(400);
+    expect((await amb.req('PUT', `/esteiras/modelos/${contestacao.id}/etapas`, { etapas }, helena)).status).toBe(200);
+    const depois = ((await amb.req('GET', '/esteiras/modelos', undefined, helena)).corpo as { id: string; etapas: { titulo: string }[] }[]).find((m) => m.id === contestacao.id)!;
+    expect(depois.etapas.map((e) => e.titulo)).toEqual(etapas.map((e) => e.titulo));
+  });
+});
+
 describe('convite de usuário', () => {
   it('sócia convida sem senha; código errado não entra; o certo define a senha uma única vez', async () => {
     const r = await amb.req('POST', '/usuarios', { nome: 'Convidada E2E', email: 'convidada.e2e@demo.sciadv.test', papel: 'estagiario' }, helena);

@@ -67,6 +67,10 @@ async function Formulario({ searchParams }: { searchParams: PageProps<"/processo
         </select>
       </div>
       <div>
+        <label className={rotuloCampo} htmlFor="comarca">Comarca</label>
+        <input id="comarca" name="comarca" placeholder="Ex.: Uberaba (usada nos feriados locais)" className={campo} />
+      </div>
+      <div>
         <label className={rotuloCampo} htmlFor="fase">Fase</label>
         <input id="fase" name="fase" placeholder="Ex.: conhecimento" className={campo} />
       </div>

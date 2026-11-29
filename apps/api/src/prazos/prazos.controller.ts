@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, NotFoundException, Param, ParseUUIDPipe, Post, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, HttpCode, NotFoundException, Param, ParseUUIDPipe, Post, Query, UseGuards } from '@nestjs/common';
 import type pg from 'pg';
 import { calcularMarcos, calcularPrazo, type EventoCalendario, type MarcoInterno, type ResultadoPrazo, type Unidade } from '@sciadv/prazos';
 import { BancoService } from '../banco/banco.service.js';
@@ -32,18 +32,21 @@ export class PrazosController {
     const publ = data(b.dataPublicacao, 'a data de publicação', { obrigatorio: false });
     if (!disp && !publ) throw new BadRequestException('Informe a data de disponibilização no Diário ou a data de publicação.');
 
-    let tribunalId: number | null = typeof b.tribunalId === 'number' ? b.tribunalId : null;
+    const tribunalInformado = Number(b.tribunalId);
+    let tribunalId: number | null = Number.isInteger(tribunalInformado) && tribunalInformado > 0 ? tribunalInformado : null;
     let comarcaId: number | null = null;
+    let comarca: string | null = typeof b.comarca === 'string' && b.comarca.trim() ? b.comarca.trim() : null;
     const processoId = uuid(b.processoId, 'o processo', { obrigatorio: false });
     if (processoId) {
-      const p = await c.query<{ tribunal_id: number | null; comarca_id: number | null }>(
-        'select tribunal_id, comarca_id from app.processos where id = $1', [processoId]);
+      const p = await c.query<{ tribunal_id: number | null; comarca_id: number | null; comarca: string | null }>(
+        'select tribunal_id, comarca_id, comarca from app.processos where id = $1', [processoId]);
       if (!p.rows[0]) throw new NotFoundException('Processo não encontrado.');
       tribunalId = p.rows[0].tribunal_id;
       comarcaId = p.rows[0].comarca_id;
+      comarca = p.rows[0].comarca;
     }
 
-    const eventos = await this.calendario.eventos(c, (disp ?? publ)!, tribunalId, comarcaId);
+    const eventos = await this.calendario.eventos(c, (disp ?? publ)!, tribunalId, comarcaId, comarca);
     const esc = await c.query<{ marcos_padrao: { tipo: string; dias_antes: number; hora_limite?: string }[] }>(
       'select marcos_padrao from app.escritorios where id = app.tenant_atual()');
     const marcosConfig: MarcoInterno[] = (esc.rows[0]?.marcos_padrao ?? []).map((m) => ({
@@ -62,6 +65,129 @@ export class PrazosController {
     const marcos = calcularMarcos(resultado, marcosConfig, eventos)
       .map((m, i) => ({ ...m, diasUteisAntes: marcosConfig[i]!.diasUteisAntes }));
     return { resultado, marcos, eventos };
+  }
+
+  /**
+   * Lista de prazos (tela Prazos). filtro: abertos (padrão), hoje, semana, vencidos,
+   * sem_conferencia, baixados (últimos 30 dias). responsavelId opcional.
+   */
+  @Get()
+  async listar(@Contexto() ctx: ContextoRequisicao, @Query('filtro') filtro?: string, @Query('responsavelId') responsavel?: string) {
+    const f = umDe(filtro, 'o filtro', ['abertos', 'hoje', 'semana', 'vencidos', 'sem_conferencia', 'baixados'] as const, { obrigatorio: false }) ?? 'abertos';
+    const resp = uuid(responsavel, 'o responsável', { obrigatorio: false });
+    return this.banco.comEscritorio(ctx, async (c) => (await c.query(
+      `select p.id, p.descricao, p.quantidade, p.unidade, p.em_dobro, p.data_publicacao::text data_publicacao,
+              p.data_vencimento::text data_vencimento, p.vencimento_calculado::text vencimento_calculado, p.status,
+              p.processo_id, app.cnj_formatar(pr.numero_cnj) numero_cnj, t.sigla tribunal, pr.comarca,
+              p.responsavel_id, u.nome responsavel, cr.nome criado_por, p.criado_por criado_por_id,
+              p.conferido_em, cf.nome conferido_por, p.baixado_em, b.nome baixado_por, p.reaberto_em, p.justificativa_reabertura,
+              p.recalculado_em,
+              (select string_agg(pp.nome, ', ') from app.processo_partes pp where pp.processo_id = pr.id and pp.eh_cliente) clientes
+         from app.prazos p
+         join app.processos pr on pr.id = p.processo_id
+         left join ref.tribunais t on t.id = pr.tribunal_id
+         join app.usuarios u on u.id = p.responsavel_id
+         join app.usuarios cr on cr.id = p.criado_por
+         left join app.usuarios cf on cf.id = p.conferido_por
+         left join app.usuarios b on b.id = p.baixado_por
+         cross join lateral (select (now() at time zone e.fuso_horario)::date hoje from app.escritorios e where e.id = p.escritorio_id) h
+        where ($2::uuid is null or p.responsavel_id = $2)
+          and case $1
+                when 'abertos' then p.status = 'aberto'
+                when 'hoje' then p.status = 'aberto' and p.data_vencimento <= h.hoje
+                when 'semana' then p.status = 'aberto' and p.data_vencimento <= h.hoje + 7
+                when 'vencidos' then p.status = 'aberto' and p.data_vencimento < h.hoje
+                when 'sem_conferencia' then p.status = 'aberto' and p.conferido_em is null
+                else p.status in ('cumprido', 'cumprido_sem_comprovante') and p.baixado_em > now() - interval '30 days'
+              end
+        order by case when $1 = 'baixados' then null else p.data_vencimento end, p.baixado_em desc nulls last
+        limit 300`, [f, resp])).rows);
+  }
+
+  /** Dupla conferência: outra pessoa confere o cálculo de quem cadastrou o prazo. */
+  @Post(':id/conferir')
+  @HttpCode(200)
+  async conferir(@Contexto() ctx: ContextoRequisicao, @Param('id', ParseUUIDPipe) id: string) {
+    return this.banco.comEscritorio(ctx, async (c) => {
+      const p = await c.query<{ criado_por: string; status: string }>('select criado_por, status from app.prazos where id = $1', [id]);
+      if (!p.rows[0]) throw new NotFoundException('Prazo não encontrado.');
+      if (p.rows[0].status !== 'aberto') throw new BadRequestException('Só prazos em aberto são conferidos.');
+      if (p.rows[0].criado_por === ctx.usuarioId) throw new BadRequestException('A conferência precisa ser feita por outra pessoa, não por quem cadastrou o prazo.');
+      await c.query('update app.prazos set conferido_por = app.usuario_atual(), conferido_em = now() where id = $1', [id]);
+      return { id };
+    });
+  }
+
+  /** Reabre prazo baixado por engano (sócio ou coordenação; o banco também confere). */
+  @Post(':id/reabrir')
+  @HttpCode(200)
+  async reabrir(@Contexto() ctx: ContextoRequisicao, @Param('id', ParseUUIDPipe) id: string, @Body() b: Record<string, unknown>) {
+    const justificativa = texto(b.justificativa, 'a justificativa', { max: 1000 })!;
+    if (justificativa.length < 10) throw new BadRequestException('Explique em pelo menos 10 caracteres por que o prazo volta a ficar aberto.');
+    return this.banco.comEscritorio(ctx, async (c) => {
+      exigirGestor((await c.query<{ papel: string }>('select app.papel_atual() papel')).rows[0]?.papel);
+      const r = await c.query(
+        `update app.prazos set status = 'aberto', reaberto_por = app.usuario_atual(), reaberto_em = now(),
+                justificativa_reabertura = $2, justificativa_baixa = null
+          where id = $1 and status in ('cumprido', 'cumprido_sem_comprovante') returning id`, [id, justificativa]);
+      if (!r.rows[0]) throw new BadRequestException('Só prazos baixados podem ser reabertos.');
+      return { id };
+    });
+  }
+
+  /**
+   * Recalcula com o calendário de hoje (ex.: depois de cadastrar um feriado local ou portaria).
+   * Se a data fatal não tinha ajuste manual, ela acompanha o novo cálculo; marcos não concluídos
+   * são refeitos e a conferência volta a ficar pendente. O responsável é avisado se mudar.
+   */
+  @Post(':id/recalcular')
+  @HttpCode(200)
+  async recalcular(@Contexto() ctx: ContextoRequisicao, @Param('id', ParseUUIDPipe) id: string) {
+    return this.banco.comEscritorio(ctx, async (c) => {
+      const p = (await c.query<{ processo_id: string; descricao: string; quantidade: number; unidade: string; em_dobro: boolean;
+        data_disponibilizacao: string | null; data_publicacao: string | null; data_vencimento: string; vencimento_calculado: string;
+        status: string; responsavel_id: string }>(
+        `select processo_id, descricao, quantidade, unidade, em_dobro, data_disponibilizacao::text data_disponibilizacao,
+                data_publicacao::text data_publicacao, data_vencimento::text data_vencimento,
+                vencimento_calculado::text vencimento_calculado, status, responsavel_id
+           from app.prazos where id = $1`, [id])).rows[0];
+      if (!p) throw new NotFoundException('Prazo não encontrado.');
+      if (p.status !== 'aberto') throw new BadRequestException('Só prazos em aberto são recalculados.');
+      if (!p.data_disponibilizacao && !p.data_publicacao) {
+        throw new BadRequestException('Este prazo foi cadastrado sem a data de publicação, então não dá para recalcular automaticamente. Confira e, se preciso, cancele e cadastre de novo.');
+      }
+      const { resultado, marcos } = await this.calcular(c, {
+        processoId: p.processo_id, quantidade: p.quantidade, unidade: p.unidade, emDobro: p.em_dobro,
+        ...(p.data_disponibilizacao ? { dataDisponibilizacao: p.data_disponibilizacao } : { dataPublicacao: p.data_publicacao }),
+      });
+      const acompanha = p.data_vencimento === p.vencimento_calculado;
+      const novoFatal = acompanha ? resultado.vencimento : p.data_vencimento;
+      const mudou = resultado.vencimento !== p.vencimento_calculado;
+      await c.query(
+        `update app.prazos set vencimento_calculado = $2, data_vencimento = $3, memoria_calculo = $4, versao_motor = $5,
+                recalculado_em = now(), conferido_por = case when $6 then null else conferido_por end,
+                conferido_em = case when $6 then null else conferido_em end
+          where id = $1`,
+        [id, resultado.vencimento, novoFatal, JSON.stringify({ ...resultado, marcos }), resultado.versaoMotor, mudou]);
+      if (mudou) {
+        await c.query('delete from app.prazo_marcos where prazo_id = $1 and concluido_em is null', [id]);
+        for (const m of marcos) {
+          await c.query(
+            `insert into app.prazo_marcos (prazo_id, tipo, dias_uteis_antes, limite_em)
+             select $1, $2, $3, ($4::date + $5::time) at time zone e.fuso_horario
+               from app.escritorios e where e.id = app.tenant_atual()
+                and not exists (select 1 from app.prazo_marcos x where x.prazo_id = $1 and x.tipo = $2::app.tipo_marco)`,
+            [id, m.tipo, m.diasUteisAntes, m.data, m.horaLimite ?? '18:00']);
+        }
+        await alertar(c, {
+          destinatarioId: p.responsavel_id, nivel: 'alto', tipo: 'prazo_recalculado',
+          titulo: `Prazo recalculado: ${p.descricao}`,
+          corpo: `Com o calendário atualizado, o vencimento calculado passou de ${br(p.vencimento_calculado)} para ${br(resultado.vencimento)}${acompanha ? '' : ' (a data fatal ajustada manualmente foi mantida)'}.`,
+          chave: `prazo_recalculado:${id}:${resultado.vencimento}`, processoId: p.processo_id, prazoId: id,
+        });
+      }
+      return { id, antes: p.vencimento_calculado, depois: resultado.vencimento, dataFatal: novoFatal, mudou };
+    });
   }
 
   /** Simulação: vencimento, marcos e memória de cálculo, sem gravar nada. */
@@ -221,3 +347,5 @@ export class PrazosController {
     });
   }
 }
+
+const br = (d: string) => d.split('-').reverse().join('/');

@@ -96,22 +96,22 @@ Prioridade: **P0**, sem isso não serve para um escritório; **P1**, essencial n
 
 ## Prazos
 
-52. **P0**: feriados municipais e estaduais por comarca (o calendário hoje é nacional e do tribunal).
-53. **P0**: suspensões de expediente por portaria do tribunal (cadastro rápido e importação).
-54. **P1**: dupla conferência do prazo (quem calculou e quem conferiu).
+52. ✅ **P0**: feriados municipais e estaduais por comarca (cadastrados pelo escritório, com fonte; o SciAdv não inventa feriados locais).
+53. ✅ **P0**: suspensões de expediente por portaria do tribunal (cadastro rápido e importação).
+54. ✅ **P1**: dupla conferência do prazo (quem calculou e quem conferiu).
 55. **P1**: prazos de Juizado e Fazenda com regras próprias, e validação das regras com Legal Ops.
-56. **P1**: tela "Prazos" com filtros (hoje, semana, por responsável, vencidos).
-57. **P1**: reabrir um prazo baixado por engano (gestor, com justificativa).
-58. **P1**: calculadora de prazos avulsa, sem processo.
+56. ✅ **P1**: tela "Prazos" com filtros (hoje, semana, por responsável, vencidos).
+57. ✅ **P1**: reabrir um prazo baixado por engano (gestor, com justificativa).
+58. ✅ **P1**: calculadora de prazos avulsa, sem processo.
 59. **P2**: prazos em horas e prazos processuais penais.
 
 ## Tarefas
 
-60. **P1**: quadro kanban arrastável. **[SLP]** focus
-61. **P1**: tarefas recorrentes (toda segunda, todo dia 5).
-62. **P1**: checklist dentro da tarefa.
-63. **P1**: modelos de esteira editáveis pelo escritório (hoje fixos por tipo de prazo).
-64. **P1**: comentários na tarefa, com histórico.
+60. ✅ **P1**: quadro kanban arrastável. **[SLP]** focus
+61. ✅ **P1**: tarefas recorrentes (toda segunda, todo dia 5).
+62. ✅ **P1**: checklist dentro da tarefa.
+63. ✅ **P1**: modelos de esteira editáveis pelo escritório (hoje fixos por tipo de prazo).
+64. ✅ **P1**: comentários na tarefa, com histórico.
 65. **P2**: cronômetro na tarefa alimentando o timesheet.
 
 ## Agenda

@@ -175,6 +175,7 @@ async function Conteudo({ params }: { params: PageProps<"/processos/[id]">["para
             <dl className="grid grid-cols-[120px_1fr] gap-y-1">
               <dt className="text-texto-suave">Classe</dt><dd>{p.classe ?? "—"}<DoTribunal campo="classe" p={p} /></dd>
               <dt className="text-texto-suave">Assunto</dt><dd>{p.assunto ?? "—"}<DoTribunal campo="assunto" p={p} /></dd>
+              <dt className="text-texto-suave">Comarca</dt><dd>{p.comarca ?? <span className="text-texto-suave">— (informe para considerar feriados locais)</span>}</dd>
               <dt className="text-texto-suave">Órgão julgador</dt><dd>{p.orgao_julgador ?? "—"}<DoTribunal campo="orgao_julgador" p={p} /></dd>
               <dt className="text-texto-suave">Valor da causa</dt><dd>{dinheiro(p.valor_causa)}</dd>
               <dt className="text-texto-suave">Partes</dt>
@@ -195,6 +196,7 @@ async function Conteudo({ params }: { params: PageProps<"/processos/[id]">["para
                       {AREAS.map((a) => <option key={a} value={a}>{area(a)}</option>)}
                     </select>
                   </div>
+                  <div><label className={rotuloCampo} htmlFor="e-comarca">Comarca</label><input id="e-comarca" name="comarca" defaultValue={p.comarca ?? ""} className={campo} /></div>
                   <div><label className={rotuloCampo} htmlFor="e-fase">Fase</label><input id="e-fase" name="fase" defaultValue={p.fase ?? ""} className={campo} /></div>
                   <div><label className={rotuloCampo} htmlFor="e-valor">Valor da causa (R$)</label><input id="e-valor" name="valorCausa" defaultValue={p.valor_causa ? String(p.valor_causa).replace(".", ",") : ""} className={campo} /></div>
                   <div>

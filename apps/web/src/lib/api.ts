@@ -17,7 +17,7 @@ export class ErroApi extends Error {
   }
 }
 
-async function chamar<T>(metodo: 'GET' | 'POST' | 'PATCH' | 'DELETE', caminho: string, corpo?: unknown): Promise<T> {
+async function chamar<T>(metodo: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE', caminho: string, corpo?: unknown): Promise<T> {
   // Leituras são sempre do momento da requisição. Sem isto, o build pré-renderiza a
   // página e grava no HTML o resultado (ou o erro) da chamada feita durante o build.
   if (metodo === 'GET') await connection();
@@ -147,7 +147,7 @@ export interface TarefaResumo {
 export interface ProcessoFicha {
   id: string; numero_cnj: string; classe: string | null; assunto: string | null; area: string | null; fase: string | null;
   valor_causa: string | null; status: string; sigiloso_interno: boolean; responsavel_id: string | null; tribunal: string | null;
-  responsavel: string | null; origem: string; criado_em: string; orgao_julgador: string | null;
+  responsavel: string | null; origem: string; criado_em: string; orgao_julgador: string | null; comarca: string | null;
   origem_campos: Record<string, string>; ultima_movimentacao_em: string | null;
   andamentos_consultados_em: string | null; andamentos_resultado: string | null;
   partes: { id: string; nome: string; polo: string; eh_cliente: boolean; pessoa_id: string | null }[];
@@ -220,6 +220,30 @@ export interface PrestacaoContas {
   totais: { despesasCobradas: number; cobradoCliente: number; pagoCliente: number; emAberto: number };
 }
 
+export interface PrazoLista {
+  id: string; descricao: string; quantidade: number; unidade: string; em_dobro: boolean; data_publicacao: string | null;
+  data_vencimento: string; vencimento_calculado: string; status: string; processo_id: string; numero_cnj: string;
+  tribunal: string | null; comarca: string | null; responsavel_id: string; responsavel: string; criado_por: string; criado_por_id: string;
+  conferido_em: string | null; conferido_por: string | null; baixado_em: string | null; baixado_por: string | null;
+  reaberto_em: string | null; justificativa_reabertura: string | null; recalculado_em: string | null; clientes: string | null;
+}
+export interface EventoCalendarioEscritorio {
+  id: string; descricao: string; efeito: string; data_inicio: string; data_fim: string; abrangencia: string; uf: string | null;
+  tribunal: string | null; comarca?: string | null; fonte: string | null; criado_por?: string;
+}
+export interface PrazoAfetado { id: string; descricao: string; data_vencimento: string; numero_cnj: string; processo_id: string }
+export interface ModeloEsteira {
+  id: string; codigo: string; nome: string; ativo: boolean; tipos_prazo: string | null;
+  etapas: { ordem: number; titulo: string; papel: string | null; dias: number }[];
+}
+export interface TarefaDetalhe {
+  id: string; titulo: string; descricao: string | null; status: string; prioridade: number; data_interna: string | null;
+  checklist: { texto: string; feito: boolean }[]; recorrencia: string | null; recorrencia_ate: string | null;
+  responsavel_id: string | null; revisor_id: string | null; responsavel: string | null; revisor: string | null;
+  processo_id: string | null; numero_cnj: string | null; devolucoes: number; criado_em: string; criado_por: string;
+  comentarios: { id: string; corpo: string; criado_em: string; autor: string; meu: boolean }[];
+}
+
 export interface TarefaQuadro extends TarefaResumo {
   descricao: string | null; responsavel_id: string | null; revisor_id: string | null; processo_id: string | null;
   numero_cnj: string | null; prazo: string | null; data_vencimento: string | null;
@@ -288,6 +312,21 @@ export const api = {
   editarProcesso: (id: string, corpo: object) => chamar<{ id: string }>('PATCH', `/processos/${id}`, corpo),
   atualizarAndamentos: (id: string) => chamar<{ novos: number; decisoes: number; mensagem: string }>('POST', `/processos/${id}/andamentos`, {}),
   calcularPrazo: (corpo: object) => chamar<CalculoPrazo>('POST', '/prazos/calcular', corpo),
+  listaPrazos: (filtro?: string, responsavelId?: string) =>
+    chamar<PrazoLista[]>('GET', `/prazos?${new URLSearchParams({ ...(filtro ? { filtro } : {}), ...(responsavelId ? { responsavelId } : {}) })}`),
+  conferirPrazo: (id: string) => chamar<{ id: string }>('POST', `/prazos/${id}/conferir`, {}),
+  reabrirPrazo: (id: string, justificativa: string) => chamar<{ id: string }>('POST', `/prazos/${id}/reabrir`, { justificativa }),
+  recalcularPrazo: (id: string) => chamar<{ antes: string; depois: string; dataFatal: string; mudou: boolean }>('POST', `/prazos/${id}/recalcular`, {}),
+  calendarioEscritorio: (ano?: number) =>
+    chamar<{ ano: number; referencia: EventoCalendarioEscritorio[]; escritorio: EventoCalendarioEscritorio[] }>('GET', `/calendario/eventos${ano ? `?ano=${ano}` : ''}`),
+  criarEventoCalendario: (corpo: object) => chamar<{ id: string; afetados: PrazoAfetado[] }>('POST', '/calendario/eventos', corpo),
+  importarCalendario: (corpo: object) => chamar<{ importados: number; afetados: PrazoAfetado[] }>('POST', '/calendario/importar', corpo),
+  excluirEventoCalendario: (id: string) => chamar<{ id: string }>('DELETE', `/calendario/eventos/${id}`),
+  tribunais: () => chamar<{ id: number; sigla: string; nome: string }[]>('GET', '/tribunais'),
+  modelosEsteira: () => chamar<ModeloEsteira[]>('GET', '/esteiras/modelos'),
+  salvarEsteira: (id: string, etapas: object[]) => chamar<{ id: string }>('PUT', `/esteiras/modelos/${id}/etapas`, { etapas }),
+  tarefa: (id: string) => chamar<TarefaDetalhe>('GET', `/tarefas/${id}`),
+  comentarTarefa: (id: string, corpo: string) => chamar<{ id: string; mencoes: number }>('POST', `/tarefas/${id}/comentarios`, { corpo }),
   criarPrazo: (corpo: object) => chamar<{ id: string; vencimento: string }>('POST', '/prazos', corpo),
   baixarPrazo: (id: string, corpo: object) => chamar<{ id: string }>('POST', `/prazos/${id}/baixa`, corpo),
   cancelarPrazo: (id: string) => chamar<{ id: string }>('POST', `/prazos/${id}/cancelar`, {}),

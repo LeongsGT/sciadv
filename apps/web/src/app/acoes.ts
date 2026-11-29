@@ -54,7 +54,7 @@ export async function criarProcesso(_: Estado, fd: FormData): Promise<Estado> {
       numeroCnj: txt(fd, 'numeroCnj'), classe: txt(fd, 'classe'), assunto: txt(fd, 'assunto'),
       area: txt(fd, 'area'), fase: txt(fd, 'fase'), valorCausa: txt(fd, 'valorCausa'),
       responsavelId: txt(fd, 'responsavelId'), clienteId: txt(fd, 'clienteId'), cliente: txt(fd, 'cliente'), poloCliente: txt(fd, 'poloCliente'),
-      parteContraria: txt(fd, 'parteContraria'),
+      parteContraria: txt(fd, 'parteContraria'), comarca: txt(fd, 'comarca'),
     }));
   });
   if (r?.erro) return r;
@@ -65,7 +65,7 @@ export async function editarProcesso(_: Estado, fd: FormData): Promise<Estado> {
   return tentar(async () => {
     await api.editarProcesso(txt(fd, 'id')!, {
       classe: txt(fd, 'classe') ?? null, assunto: txt(fd, 'assunto') ?? null, area: txt(fd, 'area') ?? null,
-      fase: txt(fd, 'fase') ?? null, valorCausa: txt(fd, 'valorCausa') ?? null,
+      fase: txt(fd, 'fase') ?? null, valorCausa: txt(fd, 'valorCausa') ?? null, comarca: txt(fd, 'comarca') ?? null,
       responsavelId: txt(fd, 'responsavelId'), status: txt(fd, 'status'),
     });
     refresh();
@@ -84,6 +84,7 @@ function corpoPrazo(fd: FormData) {
     dataPublicacao: fd.get('referencia') === 'publicacao' ? txt(fd, 'data') : undefined,
     responsavelId: txt(fd, 'responsavelId'), criarEsteira: fd.get('criarEsteira') === 'on',
     dataVencimentoAjustada: txt(fd, 'dataVencimentoAjustada'), justificativaAjuste: txt(fd, 'justificativaAjuste'),
+    tribunalId: txt(fd, 'tribunalId'), comarca: txt(fd, 'comarca'),
   };
 }
 
@@ -141,6 +142,7 @@ export async function criarTarefa(_: Estado, fd: FormData): Promise<Estado> {
       titulo: txt(fd, 'titulo'), descricao: txt(fd, 'descricao'), processoId: txt(fd, 'processoId'),
       responsavelId: txt(fd, 'responsavelId'), revisorId: txt(fd, 'revisorId'),
       dataInterna: txt(fd, 'dataInterna'), prioridade: txt(fd, 'prioridade'),
+      recorrencia: txt(fd, 'recorrencia'), recorrenciaAte: txt(fd, 'recorrenciaAte'),
     });
     refresh();
     return { ok: 'Tarefa criada.' };
@@ -539,4 +541,108 @@ export async function mudarContrato(_: Estado, fd: FormData): Promise<Estado> {
     refresh();
     return { ok: 'Contrato atualizado.' };
   });
+}
+
+// --- Prazos: conferência, reabertura, recálculo; calendário; esteiras ---------------
+
+const listaAfetados = (a: { descricao: string; numero_cnj: string; data_vencimento: string }[]) =>
+  a.length ? ` Atenção: ${a.length} prazo(s) em aberto passam por essas datas e devem ser recalculados (botão "Recalcular" em Prazos): ${a.slice(0, 5).map((x) => `${x.descricao} (${x.numero_cnj})`).join('; ')}${a.length > 5 ? '…' : ''}.` : '';
+
+export async function conferirPrazo(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    await api.conferirPrazo(txt(fd, 'id')!);
+    refresh();
+    return { ok: 'Conferido.' };
+  });
+}
+
+export async function reabrirPrazo(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    await api.reabrirPrazo(txt(fd, 'id')!, txt(fd, 'justificativa') ?? '');
+    refresh();
+    return { ok: 'Prazo reaberto.' };
+  });
+}
+
+export async function recalcularPrazo(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    const r = await api.recalcularPrazo(txt(fd, 'id')!);
+    refresh();
+    const br = (d: string) => d.split('-').reverse().join('/');
+    return { ok: r.mudou ? `Vencimento calculado passou de ${br(r.antes)} para ${br(r.depois)}. Confira de novo.` : 'Sem mudança: o vencimento continua o mesmo.' };
+  });
+}
+
+const escopoCalendario = (fd: FormData) => ({
+  abrangencia: txt(fd, 'abrangencia'), uf: txt(fd, 'uf'), tribunalId: txt(fd, 'tribunalId'), comarca: txt(fd, 'comarca'),
+  efeito: txt(fd, 'efeito'), fonte: txt(fd, 'fonte'),
+});
+
+export async function criarEventoCalendario(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    const r = await api.criarEventoCalendario({ ...escopoCalendario(fd), descricao: txt(fd, 'descricao'), dataInicio: txt(fd, 'dataInicio'), dataFim: txt(fd, 'dataFim') });
+    refresh();
+    return { ok: `Data cadastrada.${listaAfetados(r.afetados)}` };
+  });
+}
+
+export async function importarCalendario(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    const r = await api.importarCalendario({ ...escopoCalendario(fd), texto: (fd.get('texto') as string) ?? '' });
+    refresh();
+    return { ok: `${r.importados} data(s) importada(s).${listaAfetados(r.afetados)}` };
+  });
+}
+
+export async function excluirEventoCalendario(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    await api.excluirEventoCalendario(txt(fd, 'id')!);
+    refresh();
+    return { ok: 'Data excluída. Prazos já calculados não mudam sozinhos: recalcule os que passam por ela.' };
+  });
+}
+
+export async function salvarEsteira(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    const titulos = fd.getAll('titulo').map(String);
+    const dias = fd.getAll('dias').map(String);
+    const papeis = fd.getAll('papel').map(String);
+    const etapas = titulos.map((t, i) => ({ titulo: t.trim(), dias: Number(dias[i]), papel: papeis[i] || null })).filter((e) => e.titulo);
+    await api.salvarEsteira(txt(fd, 'id')!, etapas);
+    refresh();
+    return { ok: 'Esteira salva. Vale para os próximos prazos.' };
+  });
+}
+
+// --- Tarefas: detalhe, checklist, comentários, quadro ----------------------------
+
+export async function carregarTarefa(id: string) {
+  try {
+    return await api.tarefa(id);
+  } catch (erro) {
+    if (erro instanceof ErroApi) return null;
+    throw erro;
+  }
+}
+
+/** Edição livre da tarefa (quadro e painel de detalhe): devolve erro em texto ou null. */
+export async function atualizarTarefa(id: string, corpo: Record<string, unknown>): Promise<string | null> {
+  try {
+    await api.editarTarefa(id, corpo);
+    refresh();
+    return null;
+  } catch (erro) {
+    if (erro instanceof ErroApi) return erro.message;
+    throw erro;
+  }
+}
+
+export async function comentarTarefa(id: string, corpo: string): Promise<string | null> {
+  try {
+    await api.comentarTarefa(id, corpo);
+    return null;
+  } catch (erro) {
+    if (erro instanceof ErroApi) return erro.message;
+    throw erro;
+  }
 }

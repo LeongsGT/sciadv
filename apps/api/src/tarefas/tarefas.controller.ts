@@ -5,6 +5,19 @@ import { alertar, quemSouEu } from '../alertas/alertar.js';
 import { data, inteiro, texto, umDe, uuid } from '../validacao.js';
 
 const STATUS = ['a_fazer', 'em_elaboracao', 'em_revisao', 'aguardando_protocolo', 'concluida', 'cancelada'] as const;
+const RECORRENCIAS = ['diaria', 'semanal', 'quinzenal', 'mensal'] as const;
+const INTERVALO: Record<string, string> = { diaria: '1 day', semanal: '7 days', quinzenal: '14 days', mensal: '1 month' };
+
+/** Checklist da tarefa: até 50 itens [{texto, feito}]. */
+function lerChecklist(v: unknown): { texto: string; feito: boolean }[] {
+  if (!Array.isArray(v)) throw new BadRequestException('Checklist inválido.');
+  if (v.length > 50) throw new BadRequestException('O checklist pode ter no máximo 50 itens.');
+  return v.map((i) => {
+    const t = typeof i?.texto === 'string' ? i.texto.trim() : '';
+    if (!t || t.length > 300) throw new BadRequestException('Cada item do checklist precisa de um texto (até 300 caracteres).');
+    return { texto: t, feito: i.feito === true };
+  });
+}
 
 @Controller('tarefas')
 @UseGuards(ContextoGuard)
@@ -17,7 +30,10 @@ export class TarefasController {
     const minhas = escopo !== 'todas';
     return this.banco.comEscritorio(ctx, async (c) =>
       (await c.query(
-        `select t.id, t.titulo, t.descricao, t.status, t.prioridade, t.data_interna, t.etapa_ordem,
+        `select t.id, t.titulo, t.descricao, t.status, t.prioridade, t.data_interna, t.etapa_ordem, t.posicao_kanban,
+                t.recorrencia, jsonb_array_length(t.checklist) checklist_total,
+                (select count(*)::int from jsonb_array_elements(t.checklist) i where (i->>'feito')::boolean) checklist_feitos,
+                (select count(*)::int from app.comentarios cm where cm.tarefa_id = t.id) comentarios,
                 t.responsavel_id, t.revisor_id, r.nome responsavel, v.nome revisor,
                 t.processo_id, app.cnj_formatar(pr.numero_cnj) numero_cnj, p.descricao prazo, p.data_vencimento
            from app.tarefas t
@@ -28,7 +44,7 @@ export class TarefasController {
           where t.status not in ('cancelada')
             and (t.status <> 'concluida' or t.concluida_em > now() - interval '7 days')
             and (not $1 or t.responsavel_id = app.usuario_atual() or t.revisor_id = app.usuario_atual())
-          order by t.prioridade, t.data_interna nulls last, t.criado_em`,
+          order by t.posicao_kanban, t.prioridade, t.data_interna nulls last, t.criado_em`,
         [minhas],
       )).rows,
     );
@@ -43,14 +59,19 @@ export class TarefasController {
     const revisorId = uuid(b.revisorId, 'o revisor', { obrigatorio: false });
     const prazoFinal = data(b.dataInterna, 'a data interna', { obrigatorio: false });
     const prioridade = b.prioridade ? inteiro(b.prioridade, 'A prioridade', { min: 1, max: 4 }) : 2;
+    const recorrencia = umDe(b.recorrencia, 'a recorrência', RECORRENCIAS, { obrigatorio: false });
+    if (recorrencia && !prazoFinal) throw new BadRequestException('Tarefa recorrente precisa da data da primeira vez ("Fazer até").');
+    const recorrenciaAte = data(b.recorrenciaAte, 'o fim da recorrência', { obrigatorio: false });
+    const checklist = b.checklist !== undefined ? lerChecklist(b.checklist) : [];
     return this.banco.comEscritorio(ctx, async (c) => {
       const { rows } = await c.query<{ id: string }>(
-        `insert into app.tarefas (titulo, descricao, processo_id, responsavel_id, revisor_id, prioridade, data_interna, criado_por)
+        `insert into app.tarefas (titulo, descricao, processo_id, responsavel_id, revisor_id, prioridade, data_interna,
+                                  recorrencia, recorrencia_ate, checklist, criado_por)
          select $1, $2, $3, $4, $5, $6, case when $7::date is null then null else ($7::date + time '18:00') at time zone e.fuso_horario end,
-                app.usuario_atual()
+                $8, $9, $10, app.usuario_atual()
            from app.escritorios e where e.id = app.tenant_atual()
          returning id`,
-        [titulo, descricao, processoId, responsavelId, revisorId, prioridade, prazoFinal]);
+        [titulo, descricao, processoId, responsavelId, revisorId, prioridade, prazoFinal, recorrencia, recorrenciaAte, JSON.stringify(checklist)]);
       const id = rows[0]!.id;
       await alertar(c, {
         destinatarioId: responsavelId, nivel: prioridade === 1 ? 'alto' : 'medio', tipo: 'tarefa_atribuida',
@@ -75,22 +96,113 @@ export class TarefasController {
     if ('revisorId' in b) campos.push(['revisor_id', uuid(b.revisorId, 'o revisor', { obrigatorio: false })]);
     if ('prioridade' in b) campos.push(['prioridade', inteiro(b.prioridade, 'A prioridade', { min: 1, max: 4 })]);
     if ('titulo' in b) campos.push(['titulo', texto(b.titulo, 'o título', { max: 300 })]);
-    if (campos.length === 0) throw new BadRequestException('Nada para alterar.');
+    if ('descricao' in b) campos.push(['descricao', texto(b.descricao, 'a descrição', { obrigatorio: false, max: 5000 })]);
+    if ('checklist' in b) campos.push(['checklist', JSON.stringify(lerChecklist(b.checklist))]);
+    if ('posicao' in b) {
+      const pos = Number(b.posicao);
+      if (!Number.isFinite(pos)) throw new BadRequestException('Posição inválida.');
+      campos.push(['posicao_kanban', pos]);
+    }
+    if ('recorrencia' in b) campos.push(['recorrencia', umDe(b.recorrencia, 'a recorrência', RECORRENCIAS, { obrigatorio: false })]);
+    let novaData: string | null | undefined;
+    if ('dataInterna' in b) novaData = data(b.dataInterna, 'a data', { obrigatorio: false });
+    if (campos.length === 0 && novaData === undefined) throw new BadRequestException('Nada para alterar.');
 
     return this.banco.comEscritorio(ctx, async (c) => {
       const atual = await c.query<{ status: string; titulo: string; responsavel_id: string | null; revisor_id: string | null; processo_id: string | null }>(
         'select status, titulo, responsavel_id, revisor_id, processo_id from app.tarefas where id = $1', [id]);
+      if (novaData !== undefined) {
+        await c.query(
+          `update app.tarefas t set data_interna = case when $2::date is null then null else ($2::date + time '18:00') at time zone e.fuso_horario end
+             from app.escritorios e where t.id = $1 and e.id = t.escritorio_id`, [id, novaData]);
+      }
       if (!atual.rows[0]) throw new NotFoundException('Tarefa não encontrada.');
       if (atual.rows[0].status === 'bloqueada' && novoStatus && novoStatus !== 'cancelada') {
         throw new BadRequestException('Esta etapa só é liberada quando a anterior for concluída.');
       }
       const devolucao = atual.rows[0].status === 'em_revisao' && novoStatus === 'em_elaboracao';
-      const sets = campos.map(([col], i) => `${col} = $${i + 2}`).join(', ');
-      await c.query(
-        `update app.tarefas set ${sets}${devolucao ? ', devolucoes = devolucoes + 1' : ''} where id = $1`,
-        [id, ...campos.map(([, v]) => v)]);
+      if (campos.length) {
+        const sets = campos.map(([col], i) => `${col} = $${i + 2}`).join(', ');
+        await c.query(
+          `update app.tarefas set ${sets}${devolucao ? ', devolucoes = devolucoes + 1' : ''} where id = $1`,
+          [id, ...campos.map(([, v]) => v)]);
+      }
+      if (novoStatus === 'concluida' && atual.rows[0].status !== 'concluida') await this.proximaOcorrencia(c, id);
       await this.avisar(c, id, atual.rows[0], b, novoStatus, devolucao);
       return { id };
+    });
+  }
+
+  /**
+   * Tarefa recorrente concluída: cria a próxima (mesmo título, responsável, revisor, checklist
+   * desmarcado), com a data avançada, até a data final da recorrência.
+   */
+  private async proximaOcorrencia(c: import('pg').PoolClient, id: string) {
+    const t = (await c.query<{ recorrencia: string | null; recorrencia_ate: string | null }>(
+      'select recorrencia, recorrencia_ate::text recorrencia_ate from app.tarefas where id = $1', [id])).rows[0];
+    if (!t?.recorrencia) return;
+    await c.query(
+      `insert into app.tarefas (titulo, descricao, processo_id, responsavel_id, revisor_id, prioridade, data_interna,
+                                checklist, recorrencia, recorrencia_ate, recorrente_de_id, criado_por)
+       select titulo, descricao, processo_id, responsavel_id, revisor_id, prioridade, data_interna + $2::interval,
+              (select coalesce(jsonb_agg(jsonb_set(i, '{feito}', 'false')), '[]') from jsonb_array_elements(checklist) i),
+              recorrencia, recorrencia_ate, coalesce(recorrente_de_id, id), app.usuario_atual()
+         from app.tarefas
+        where id = $1 and data_interna is not null
+          and (recorrencia_ate is null or (data_interna + $2::interval)::date <= recorrencia_ate)`,
+      [id, INTERVALO[t.recorrencia]]);
+  }
+
+  /** Detalhe: descrição, checklist, recorrência e comentários. */
+  @Get(':id')
+  async detalhe(@Contexto() ctx: ContextoRequisicao, @Param('id', ParseUUIDPipe) id: string) {
+    return this.banco.comEscritorio(ctx, async (c) => {
+      const t = await c.query(
+        `select t.id, t.titulo, t.descricao, t.status, t.prioridade, t.data_interna, t.checklist, t.recorrencia,
+                t.recorrencia_ate::text recorrencia_ate, t.responsavel_id, t.revisor_id, r.nome responsavel, v.nome revisor,
+                t.processo_id, app.cnj_formatar(pr.numero_cnj) numero_cnj, t.devolucoes, t.criado_em, cr.nome criado_por
+           from app.tarefas t
+           left join app.usuarios r on r.id = t.responsavel_id
+           left join app.usuarios v on v.id = t.revisor_id
+           left join app.usuarios cr on cr.id = t.criado_por
+           left join app.processos pr on pr.id = t.processo_id
+          where t.id = $1`, [id]);
+      if (!t.rows[0]) throw new NotFoundException('Tarefa não encontrada.');
+      const comentarios = await c.query(
+        `select cm.id, cm.corpo, cm.criado_em, u.nome autor, cm.autor_id = app.usuario_atual() meu
+           from app.comentarios cm join app.usuarios u on u.id = cm.autor_id
+          where cm.tarefa_id = $1 order by cm.criado_em`, [id]);
+      return { ...t.rows[0], comentarios: comentarios.rows };
+    });
+  }
+
+  /** Comentário na tarefa; quem for citado com @Nome recebe alerta (assim como responsável e revisor). */
+  @Post(':id/comentarios')
+  async comentar(@Contexto() ctx: ContextoRequisicao, @Param('id', ParseUUIDPipe) id: string, @Body() b: Record<string, unknown>) {
+    const corpo = texto(b.corpo, 'o comentário', { max: 5000 })!;
+    return this.banco.comEscritorio(ctx, async (c) => {
+      const t = (await c.query<{ titulo: string; responsavel_id: string | null; revisor_id: string | null; processo_id: string | null }>(
+        'select titulo, responsavel_id, revisor_id, processo_id from app.tarefas where id = $1', [id])).rows[0];
+      if (!t) throw new NotFoundException('Tarefa não encontrada.');
+      // Menção: "@Luísa" ou "@Luísa Martins" casa com o primeiro nome ou com o nome completo.
+      const pessoas = (await c.query<{ id: string; nome: string }>('select id, nome from app.usuarios where ativo')).rows;
+      const minusc = corpo.toLowerCase();
+      const mencoes = pessoas.filter((p) => minusc.includes(`@${p.nome.toLowerCase()}`) || minusc.includes(`@${p.nome.split(' ')[0]!.toLowerCase()}`)).map((p) => p.id);
+      const r = await c.query<{ id: string }>(
+        'insert into app.comentarios (tarefa_id, autor_id, corpo, mencoes) values ($1, app.usuario_atual(), $2, $3) returning id',
+        [id, corpo, mencoes]);
+      const eu = await quemSouEu(c);
+      const destinatarios = new Set([...mencoes, t.responsavel_id, t.revisor_id].filter((x): x is string => !!x));
+      for (const d of destinatarios) {
+        const citado = mencoes.includes(d);
+        await alertar(c, {
+          destinatarioId: d, nivel: citado ? 'alto' : 'informativo', tipo: citado ? 'mencao' : 'comentario',
+          titulo: citado ? `${eu} citou você: ${t.titulo}` : `Novo comentário: ${t.titulo}`,
+          corpo: corpo.length > 280 ? `${corpo.slice(0, 277)}…` : corpo,
+          chave: `comentario:${r.rows[0]!.id}:${d}`, processoId: t.processo_id, tarefaId: id,
+        });
+      }
+      return { id: r.rows[0]!.id, mencoes: mencoes.length };
     });
   }
 

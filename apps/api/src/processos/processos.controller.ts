@@ -75,6 +75,7 @@ export class ProcessosController {
     const assunto = texto(b.assunto, 'o assunto', { obrigatorio: false, max: 300 });
     const area = umDe(b.area, 'a área', AREAS, { obrigatorio: false });
     const fase = texto(b.fase, 'a fase', { obrigatorio: false, max: 100 });
+    const comarca = texto(b.comarca, 'a comarca', { obrigatorio: false, max: 120 });
     const responsavel = uuid(b.responsavelId, 'o responsável', { obrigatorio: false }) ?? ctx.usuarioId;
     const clienteId = uuid(b.clienteId, 'o cliente', { obrigatorio: false });
     const cliente = clienteId ? null : texto(b.cliente, 'o nome do cliente (ou escolha um cadastrado)', { max: 200 });
@@ -88,9 +89,9 @@ export class ProcessosController {
       );
       const { rows } = await c.query<{ id: string }>(
         `insert into app.processos (numero_cnj, tribunal_id, classe, assunto, area, fase, valor_causa,
-                                    responsavel_id, origem, criado_por)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, 'manual', app.usuario_atual()) returning id`,
-        [numero, tribunal.rows[0]?.id ?? null, classe, assunto, area, fase, valor(b.valorCausa), responsavel],
+                                    responsavel_id, comarca, origem, criado_por)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'manual', app.usuario_atual()) returning id`,
+        [numero, tribunal.rows[0]?.id ?? null, classe, assunto, area, fase, valor(b.valorCausa), responsavel, comarca],
       );
       const id = rows[0]!.id;
 
@@ -144,7 +145,7 @@ export class ProcessosController {
       const proc = await c.query(
         `select pr.id, app.cnj_formatar(pr.numero_cnj) numero_cnj, pr.classe, pr.assunto, pr.area, pr.fase,
                 pr.valor_causa, pr.status, pr.sigiloso_interno, pr.responsavel_id, pr.tribunal_id, pr.comarca_id,
-                pr.orgao_julgador, pr.origem, pr.origem_campos, pr.criado_em, pr.ultima_movimentacao_em,
+                pr.orgao_julgador, pr.comarca, pr.origem, pr.origem_campos, pr.criado_em, pr.ultima_movimentacao_em,
                 pr.andamentos_consultados_em, pr.andamentos_resultado, t.sigla tribunal, u.nome responsavel
            from app.processos pr
            left join ref.tribunais t on t.id = pr.tribunal_id
@@ -200,6 +201,7 @@ export class ProcessosController {
     if ('assunto' in b) campos.push(['assunto', texto(b.assunto, 'o assunto', { obrigatorio: false, max: 300 })]);
     if ('area' in b) campos.push(['area', umDe(b.area, 'a área', AREAS, { obrigatorio: false })]);
     if ('fase' in b) campos.push(['fase', texto(b.fase, 'a fase', { obrigatorio: false, max: 100 })]);
+    if ('comarca' in b) campos.push(['comarca', texto(b.comarca, 'a comarca', { obrigatorio: false, max: 120 })]);
     if ('valorCausa' in b) campos.push(['valor_causa', valor(b.valorCausa)]);
     if ('responsavelId' in b) campos.push(['responsavel_id', uuid(b.responsavelId, 'o responsável')]);
     if ('status' in b) campos.push(['status', umDe(b.status, 'o status', STATUS)]);

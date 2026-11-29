@@ -121,7 +121,7 @@ export class CapturaService {
       const numero = cnjValido(item.numero_processo);
       const teor = htmlParaTexto(item.texto ?? '') || '(sem texto)';
       const disp = item.data_disponibilizacao.slice(0, 10);
-      const eventos = await this.calendario.eventos(c, disp, tribunalId, null);
+      const eventos = await this.calendario.eventos(c, disp, tribunalId, null, null, oab.escritorio_id);
       const publicacao = calcularPrazo({ dataDisponibilizacao: disp, quantidade: 1, unidade: 'dias_uteis', eventos }).dataPublicacao;
       const oabs = (item.destinatarioadvogados ?? [])
         .map((d) => {
