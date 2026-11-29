@@ -29,20 +29,24 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // Quem foi desativado (ou removido) perde o acesso na hora, não só quando a sessão vence.
 // A checagem vai ao banco no máximo a cada 15 s por pessoa.
 const ATIVOS_MS = 15_000;
-const ativos = new Map<string, { ativo: boolean; ate: number }>();
+const ativos = new Map<string, { ativo: boolean; desde: number; ate: number }>();
 export const esquecerSessao = (usuarioId: string) => ativos.delete(usuarioId);
 
 @Injectable()
 export class ContextoGuard implements CanActivate {
   constructor(private readonly banco: BancoService) {}
 
-  private async ativo(ctx: ContextoRequisicao): Promise<boolean> {
-    const cache = ativos.get(ctx.usuarioId);
-    if (cache && cache.ate > Date.now()) return cache.ativo;
-    const ok = await this.banco.comEscritorio(ctx, async (c) =>
-      (await c.query('select 1 from app.usuarios where id = app.usuario_atual() and ativo')).rowCount === 1);
-    ativos.set(ctx.usuarioId, { ativo: ok, ate: Date.now() + ATIVOS_MS });
-    return ok;
+  /** Ativo e com sessão emitida depois do último "encerrar sessões" (ou troca de senha). */
+  private async valida(ctx: ContextoRequisicao, emitidaEm: number): Promise<'ok' | 'inativo' | 'encerrada'> {
+    let cache = ativos.get(ctx.usuarioId);
+    if (!cache || cache.ate <= Date.now()) {
+      const r = await this.banco.comEscritorio(ctx, async (c) =>
+        (await c.query<{ ativo: boolean; sessoes_desde: Date | null }>('select ativo, sessoes_desde from auth.minha_seguranca()')).rows[0]);
+      cache = { ativo: r?.ativo ?? false, desde: r?.sessoes_desde?.getTime() ?? 0, ate: Date.now() + ATIVOS_MS };
+      ativos.set(ctx.usuarioId, cache);
+    }
+    if (!cache.ativo) return 'inativo';
+    return emitidaEm >= cache.desde ? 'ok' : 'encerrada';
   }
 
   async canActivate(execucao: ExecutionContext): Promise<boolean> {
@@ -53,7 +57,9 @@ export class ContextoGuard implements CanActivate {
       const sessao = lerToken(autorizacao.slice(7));
       if (!sessao) throw new UnauthorizedException('Sessão expirada. Entre de novo.');
       const ctx = { escritorioId: sessao.e, usuarioId: sessao.u, ip: req.ip };
-      if (!(await this.ativo(ctx))) throw new UnauthorizedException('Seu acesso foi desativado. Fale com o sócio administrador.');
+      const estado = await this.valida(ctx, sessao.i ?? 0);
+      if (estado === 'inativo') throw new UnauthorizedException('Seu acesso foi desativado. Fale com o sócio administrador.');
+      if (estado === 'encerrada') throw new UnauthorizedException('Sua sessão foi encerrada. Entre de novo.');
       req.contexto = ctx;
       return true;
     }

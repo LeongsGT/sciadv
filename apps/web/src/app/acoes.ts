@@ -8,7 +8,7 @@ import { api, apiPublica, COOKIE_SESSAO, entrarNaApi, ErroApi, type CalculoPrazo
 // Ações dos formulários. Cada uma devolve { erro } para mostrar na tela ou redireciona.
 // A autorização é sempre conferida pela API (sessão) e pelo banco (RLS e travas).
 
-export type Estado = { erro?: string; ok?: string } | null;
+export type Estado = { erro?: string; ok?: string; precisaCodigo?: boolean } | null;
 
 const txt = (fd: FormData, campo: string) => {
   const v = fd.get(campo);
@@ -30,19 +30,29 @@ export async function entrar(_: Estado, fd: FormData): Promise<Estado> {
   const email = txt(fd, 'email');
   const senha = typeof fd.get('senha') === 'string' ? (fd.get('senha') as string) : '';
   if (!email || !senha) return { erro: 'Informe e-mail e senha.' };
-  let token: string;
+  let r: { token?: string; precisaCodigo?: boolean };
   try {
-    token = await entrarNaApi(email, senha);
+    r = await entrarNaApi(email, senha, txt(fd, 'codigo'));
   } catch (erro) {
-    return { erro: erro instanceof ErroApi ? erro.message : 'Não foi possível entrar.' };
+    return { erro: erro instanceof ErroApi ? erro.message : 'Não foi possível entrar.', precisaCodigo: !!txt(fd, 'codigo') };
   }
-  (await cookies()).set(COOKIE_SESSAO, token, { httpOnly: true, sameSite: 'lax', path: '/', maxAge: 12 * 60 * 60 });
+  if (r.precisaCodigo) return { precisaCodigo: true };
+  await guardarSessao(r.token!);
   redirect('/');
 }
+
+const guardarSessao = async (token: string) =>
+  (await cookies()).set(COOKIE_SESSAO, token, { httpOnly: true, sameSite: 'lax', path: '/', maxAge: 12 * 60 * 60 });
 
 export async function sair() {
   (await cookies()).delete(COOKIE_SESSAO);
   redirect('/entrar');
+}
+
+/** Bloqueio por inatividade (backlog 18): encerra a sessão deste computador. */
+export async function sairPorInatividade() {
+  (await cookies()).delete(COOKIE_SESSAO);
+  redirect('/entrar?inativo=1');
 }
 
 // --- Processos -----------------------------------------------------------------
@@ -214,8 +224,10 @@ export async function trocarMinhaSenha(_: Estado, fd: FormData): Promise<Estado>
   const nova = (fd.get('nova') as string) ?? '';
   if (nova !== fd.get('confirmacao')) return { erro: 'A confirmação não bate com a nova senha.' };
   return tentar(async () => {
-    await api.trocarMinhaSenha((fd.get('atual') as string) ?? '', nova);
-    return { ok: 'Senha trocada. Use a nova senha no próximo login.' };
+    const r = await api.trocarMinhaSenha((fd.get('atual') as string) ?? '', nova);
+    await guardarSessao(r.token);
+    refresh();
+    return { ok: 'Senha trocada. As sessões abertas em outros computadores foram encerradas.' };
   });
 }
 
@@ -857,5 +869,74 @@ export async function testarEmail(_: Estado, fd: FormData): Promise<Estado> {
     const r = await api.testarEmail(fd.get('resumo') === 'sim');
     refresh();
     return { ok: r.mensagem };
+  });
+}
+
+// --- Segurança e acesso (backlog 16, 17, 18, 20, 22) ------------------------------
+
+export async function preparar2fa(): Promise<{ segredo: string; url: string } | { erro: string }> {
+  try {
+    return await api.preparar2fa();
+  } catch (erro) {
+    return { erro: erro instanceof ErroApi ? erro.message : 'Não foi possível gerar o código.' };
+  }
+}
+
+export async function confirmar2fa(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    await api.confirmar2fa(txt(fd, 'codigo') ?? '');
+    refresh();
+    return { ok: 'Verificação em duas etapas ligada. A partir de agora o login pede o código do aplicativo.' };
+  });
+}
+
+export async function desligar2fa(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    await api.desligar2fa(txt(fd, 'codigo') ?? '');
+    refresh();
+    return { ok: 'Verificação em duas etapas desligada.' };
+  });
+}
+
+export async function desligar2faDe(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    await api.desligar2faDe(txt(fd, 'id')!);
+    refresh();
+    return { ok: 'Desligada. No próximo login, a pessoa entra só com a senha e pode ligar de novo.' };
+  });
+}
+
+export async function encerrarSessoes(): Promise<Estado> {
+  return tentar(async () => {
+    const r = await api.encerrarSessoes();
+    await guardarSessao(r.token);
+    return { ok: 'Pronto: as sessões nos outros computadores foram encerradas. Este continua conectado.' };
+  });
+}
+
+export async function encerrarSessoesDe(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    await api.encerrarSessoesDe(txt(fd, 'id')!);
+    return { ok: 'Sessões encerradas. A pessoa precisa entrar de novo.' };
+  });
+}
+
+export async function salvarPolitica(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    await api.salvarPolitica({
+      senhaMinima: txt(fd, 'senhaMinima'), senhaVariada: fd.get('senhaVariada') === 'on',
+      senhaValidadeDias: txt(fd, 'senhaValidadeDias') ?? '', exigir2fa: fd.get('exigir2fa') === 'on',
+      inatividadeMinutos: txt(fd, 'inatividadeMinutos') ?? '',
+    });
+    refresh();
+    return { ok: 'Política salva.' };
+  });
+}
+
+export async function salvarPermissoes(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    await api.salvarPermissoes(fd.getAll('permitida').filter((x): x is string => typeof x === 'string'));
+    refresh();
+    return { ok: 'Permissões salvas. Valem a partir da próxima ação de cada pessoa.' };
   });
 }

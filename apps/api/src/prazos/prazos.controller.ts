@@ -6,6 +6,7 @@ import { CalendarioService } from '../calendario/calendario.service.js';
 import { Contexto, ContextoGuard, type ContextoRequisicao, exigirGestor } from '../auth/contexto.js';
 import { guardarArquivo } from '../arquivos.js';
 import { alertar, quemSouEu } from '../alertas/alertar.js';
+import { exigirPermissao } from '../seguranca/senha.js';
 import { data, inteiro, texto, umDe, uuid } from '../validacao.js';
 
 const UNIDADES = ['dias_uteis', 'dias_corridos'] as const;
@@ -311,6 +312,7 @@ export class PrazosController {
       const p = await c.query<{ processo_id: string; status: string }>('select processo_id, status from app.prazos where id = $1', [id]);
       if (!p.rows[0]) throw new NotFoundException('Prazo não encontrado.');
       if (p.rows[0].status !== 'aberto') throw new BadRequestException('Este prazo já foi baixado ou cancelado.');
+      await exigirPermissao(c, 'dar_baixa', 'Você não tem permissão para dar baixa em prazo.');
 
       if (modo === 'comprovante') {
         const arq = guardarArquivo(ctx.escritorioId, b, 'o comprovante de protocolo');

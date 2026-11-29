@@ -3,6 +3,7 @@ import { BancoService } from '../banco/banco.service.js';
 import { Contexto, ContextoGuard, type ContextoRequisicao } from '../auth/contexto.js';
 import { data, texto, umDe, uuid } from '../validacao.js';
 import { alertar, quemSouEu } from '../alertas/alertar.js';
+import { exigirPermissao } from '../seguranca/senha.js';
 import { sugerirAudiencia, sugerirPrazo } from './sugestao.js';
 
 @Controller('intimacoes')
@@ -101,6 +102,7 @@ export class IntimacoesController {
     const ids = Array.isArray(b.ids) ? b.ids.map((x) => uuid(x, 'a intimação')!) : [];
     if (!ids.length || ids.length > 200) throw new BadRequestException('Escolha de 1 a 200 intimações.');
     return this.banco.comEscritorio(ctx, async (c) => {
+      await exigirPermissao(c, 'triar_intimacoes', 'Você não tem permissão para triar intimações.');
       const r = await c.query(
         `update app.intimacoes set status = 'arquivada', acao = $2, triada_por = app.usuario_atual(), triada_em = now()
           where id = any($1::uuid[]) and status in ('pendente', 'verificar') returning id`, [ids, acao]);
@@ -122,6 +124,7 @@ export class IntimacoesController {
     const link = texto(b.linkSala, 'o link da sala', { obrigatorio: false, max: 500 });
     if (link && !/^https:\/\//.test(link)) throw new BadRequestException('O link da sala precisa começar com https://');
     return this.banco.comEscritorio(ctx, async (c) => {
+      await exigirPermissao(c, 'triar_intimacoes', 'Você não tem permissão para triar intimações.');
       const i = (await c.query<{ processo_id: string | null; status: string; responsavel_id: string | null }>(
         `select i.processo_id, i.status, pr.responsavel_id from app.intimacoes i left join app.processos pr on pr.id = i.processo_id where i.id = $1`, [id])).rows[0];
       if (!i) throw new NotFoundException('Intimação não encontrada.');
@@ -154,6 +157,7 @@ export class IntimacoesController {
     const acao = umDe(b.acao, 'a ação', ['ciencia', 'nao_e_do_escritorio', 'vinculada'] as const)!;
     const processoId = uuid(b.processoId, 'o processo', { obrigatorio: acao === 'vinculada' });
     return this.banco.comEscritorio(ctx, async (c) => {
+      await exigirPermissao(c, 'triar_intimacoes', 'Você não tem permissão para triar intimações.');
       if (acao === 'vinculada') {
         const r = await c.query(
           `update app.intimacoes set processo_id = $2, criterio_match = case when criterio_match = 'incerto' then 'cnj_carteira' else criterio_match end,

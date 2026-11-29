@@ -2,10 +2,10 @@ import { hostname } from "node:os";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { cancelarRestauracao, capturarNome, salvarConfigEmail, salvarPreferencias, testarEmail, capturarOab, convidarDeNovo, criarNomeMonitorado, criarOab, editarNomeMonitorado, excluirNomeMonitorado, pedirBackup, restaurarBackup, criarUsuario, editarEscritorio, editarOab, editarUsuario, redefinirSenha, trocarMinhaSenha } from "@/app/acoes";
+import { cancelarRestauracao, capturarNome, salvarConfigEmail, salvarPreferencias, testarEmail, capturarOab, convidarDeNovo, criarNomeMonitorado, criarOab, editarNomeMonitorado, excluirNomeMonitorado, pedirBackup, restaurarBackup, criarUsuario, editarEscritorio, editarOab, editarUsuario, redefinirSenha, desligar2faDe, encerrarSessoesDe, salvarPermissoes, salvarPolitica } from "@/app/acoes";
 import { campo, FormAcao, rotuloCampo, SelectSalva } from "@/components/formularios";
 import { Carregando, ErroCarga, Secao } from "@/components/estado";
-import { api, ErroApi, type Escritorio, type Eu, type Oab, type ConfigEmail, type NomeMonitorado, type PessoaEquipe, type PreferenciasNotificacao, type SituacaoBackups } from "@/lib/api";
+import { api, ErroApi, type Escritorio, type Eu, type Oab, type ConfigEmail, type NomeMonitorado, type PermissaoPapel, type Permissao, type PoliticaSeguranca as PoliticaSegurancaT, type SegurancaPessoa, type PessoaEquipe, type PreferenciasNotificacao, type SituacaoBackups } from "@/lib/api";
 import { dataBr, dataCurta, dataLocal, hora, papel, tamanhoArquivo } from "@/lib/formato";
 
 export const metadata: Metadata = { title: "Configurações" };
@@ -25,8 +25,10 @@ export default function Configuracoes() {
 
 async function Conteudo() {
   let eu: Eu, equipe: PessoaEquipe[], escritorio: Escritorio, oabs: Oab[];
+  let seg: SegurancaPessoa[] = [];
   try {
     [eu, equipe, escritorio, oabs] = await Promise.all([api.eu(), api.equipe(), api.escritorio(), api.oabs()]);
+    if (eu.papel === "socio_admin") seg = await api.segurancaEquipe();
   } catch (erro) {
     if (erro instanceof ErroApi) return <ErroCarga mensagem={erro.message} />;
     throw erro;
@@ -37,25 +39,10 @@ async function Conteudo() {
 
   return (
     <>
-      <Secao titulo="Minha senha">
-        <div className="px-4 py-3">
-          <p className="mb-3 text-sm text-texto-suave">{eu.nome} · {eu.email} · {papel(eu.papel)}</p>
-          <FormAcao acao={trocarMinhaSenha} rotulo="Trocar senha" limparAoSalvar className="grid gap-3 sm:grid-cols-3">
-            <div>
-              <label className={rotuloCampo} htmlFor="atual">Senha atual</label>
-              <input id="atual" name="atual" type="password" autoComplete="current-password" required className={campo} />
-            </div>
-            <div>
-              <label className={rotuloCampo} htmlFor="nova">Nova senha (mínimo 8)</label>
-              <input id="nova" name="nova" type="password" autoComplete="new-password" minLength={8} required className={campo} />
-            </div>
-            <div>
-              <label className={rotuloCampo} htmlFor="confirmacao">Repita a nova senha</label>
-              <input id="confirmacao" name="confirmacao" type="password" autoComplete="new-password" minLength={8} required className={campo} />
-            </div>
-          </FormAcao>
-        </div>
-      </Secao>
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-borda bg-superficie px-4 py-3">
+        <p className="text-sm">{eu.nome} · {eu.email} · {papel(eu.papel)}{eu.totpAtivo ? " · verificação em duas etapas ligada" : ""}</p>
+        <Link href="/seguranca" className="rounded-md border border-borda px-3 py-1.5 text-sm hover:bg-fundo">Senha, duas etapas e sessões</Link>
+      </div>
 
       <Secao titulo="OABs monitoradas no DJEN" contagem={oabs.length}>
         <p className="px-4 pt-3 text-sm text-texto-suave">
@@ -174,7 +161,10 @@ async function Conteudo() {
             <li key={p.id} className={`flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between ${p.ativo ? "" : "opacity-60"}`}>
               <div className="min-w-0">
                 <p className="text-sm font-medium">{p.nome}{p.eu ? " (você)" : ""}{!p.ativo && " · desativado"}</p>
-                <p className="text-xs text-texto-suave">{p.email} · último acesso {p.ultimo_acesso_em ? dataBr(p.ultimo_acesso_em) : "nunca"}</p>
+                <p className="text-xs text-texto-suave">
+                  {p.email} · último acesso {p.ultimo_acesso_em ? dataBr(p.ultimo_acesso_em) : "nunca"}
+                  {seg.find((x) => x.usuario_id === p.id)?.totp_ativo && <span className="ml-1 text-ok">· duas etapas ligada</span>}
+                </p>
                 {p.ativo && !p.tem_senha && (
                   <p className="mt-0.5 text-xs text-atencao">
                     {p.convite_expira_em ? `Convite pendente, vale até ${dataBr(dataLocal(p.convite_expira_em))}` : "Ainda sem senha: gere um convite"}
@@ -197,11 +187,24 @@ async function Conteudo() {
                     </div>
                   </details>
                   <details>
+                    <summary className="cursor-pointer text-xs text-destaque">Acesso</summary>
+                    <div className="mt-2 flex w-72 flex-col gap-2">
+                      <FormAcao acao={encerrarSessoesDe} rotulo="Encerrar sessões abertas" pendente="Encerrando…" variante="secundario">
+                        <input type="hidden" name="id" value={p.id} />
+                      </FormAcao>
+                      {seg.find((x) => x.usuario_id === p.id)?.totp_ativo && (
+                        <FormAcao acao={desligar2faDe} rotulo="Desligar duas etapas (perdeu o celular)" pendente="Desligando…" variante="perigo">
+                          <input type="hidden" name="id" value={p.id} />
+                        </FormAcao>
+                      )}
+                    </div>
+                  </details>
+                  <details>
                     <summary className="cursor-pointer text-xs text-destaque">Nova senha</summary>
                     <div className="mt-2 w-64">
                       <FormAcao acao={redefinirSenha} rotulo="Definir" limparAoSalvar>
                         <input type="hidden" name="id" value={p.id} />
-                        <input name="senha" type="text" minLength={8} required placeholder="Senha (mínimo 8)" className={campo} aria-label={`Nova senha para ${p.nome}`} />
+                        <input name="senha" type="text" minLength={8} required placeholder="Nova senha" className={campo} aria-label={`Nova senha para ${p.nome}`} />
                       </FormAcao>
                     </div>
                   </details>
@@ -241,6 +244,12 @@ async function Conteudo() {
         )}
         {!socio && <p className="border-t border-borda px-4 py-3 text-xs text-texto-suave">Só sócio administrador cadastra pessoas e muda papéis.</p>}
       </Secao>
+      {socio && (
+        <Suspense fallback={null}>
+          <PoliticaSeguranca />
+          <Permissoes />
+        </Suspense>
+      )}
       <Suspense fallback={null}>
         <Notificacoes />
       </Suspense>
@@ -510,6 +519,95 @@ async function EmailEscritorio() {
             {cfg.ultimo_teste_em && <p className="text-xs text-texto-suave">Último teste em {dataBr(dataLocal(cfg.ultimo_teste_em))}: {cfg.ultimo_teste_resultado}</p>}
           </div>
         )}
+      </div>
+    </Secao>
+  );
+}
+
+const NOMES_PERMISSAO: Record<Permissao, [string, string]> = {
+  financeiro: ["Financeiro", "ver e lançar honorários, contratos e despesas"],
+  dar_baixa: ["Dar baixa em prazo", "com comprovante de protocolo (sem comprovante é sempre só sócio ou coordenação)"],
+  triar_intimacoes: ["Triar intimações", "dar ciência, vincular e agendar audiência pela intimação"],
+  excluir: ["Excluir", "documentos, partes e vínculos entre processos"],
+  sigilo: ["Sigilo de processo", "definir quem enxerga um processo sigiloso"],
+  auditoria: ["Ver a auditoria", "quem fez o quê e quando"],
+};
+const PAPEIS_CONFIG = ["coordenador", "associado", "estagiario"] as const;
+
+/** Perfis de permissão por papel (backlog 16). Sócio administrador sempre pode tudo. */
+async function Permissoes() {
+  let linhas: PermissaoPapel[];
+  try {
+    linhas = await api.permissoes();
+  } catch {
+    return null;
+  }
+  const pode = (pa: string, pe: string) => linhas.some((l) => l.papel === pa && l.permissao === pe && l.permitido);
+  return (
+    <Secao titulo="Perfis de permissão">
+      <div className="px-4 py-3">
+        <p className="mb-3 text-sm text-texto-suave">O que cada papel pode fazer. Sócio administrador pode tudo e não é afetado.</p>
+        <FormAcao acao={salvarPermissoes} rotulo="Salvar permissões" className="flex flex-col gap-3">
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="text-left text-xs text-texto-suave">
+                  <th className="py-1 pr-3 font-normal">Permissão</th>
+                  {PAPEIS_CONFIG.map((pa) => <th key={pa} className="px-2 py-1 text-center font-normal">{papel(pa)}</th>)}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-borda">
+                {(Object.keys(NOMES_PERMISSAO) as Permissao[]).map((pe) => (
+                  <tr key={pe}>
+                    <td className="py-2 pr-3">
+                      <p>{NOMES_PERMISSAO[pe][0]}</p>
+                      <p className="text-xs text-texto-suave">{NOMES_PERMISSAO[pe][1]}</p>
+                    </td>
+                    {PAPEIS_CONFIG.map((pa) => (
+                      <td key={pa} className="px-2 py-2 text-center">
+                        <input type="checkbox" name="permitida" value={`${pa}:${pe}`} defaultChecked={pode(pa, pe)}
+                               aria-label={`${NOMES_PERMISSAO[pe][0]}: ${papel(pa)}`} className="h-4 w-4" />
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </FormAcao>
+      </div>
+    </Secao>
+  );
+}
+
+/** Política de senha, 2FA e inatividade do escritório (backlog 18 e 22). */
+async function PoliticaSeguranca() {
+  let p: PoliticaSegurancaT;
+  try {
+    p = await api.politica();
+  } catch {
+    return null;
+  }
+  return (
+    <Secao titulo="Política de segurança">
+      <div className="px-4 py-3">
+        <FormAcao acao={salvarPolitica} rotulo="Salvar política" className="grid gap-3 sm:grid-cols-3">
+          <div>
+            <label className={rotuloCampo} htmlFor="ps-min">Senha com no mínimo (caracteres)</label>
+            <input id="ps-min" name="senhaMinima" type="number" min={8} max={64} defaultValue={p.senha_minima} className={campo} />
+          </div>
+          <div>
+            <label className={rotuloCampo} htmlFor="ps-val">Trocar a senha a cada (dias)</label>
+            <input id="ps-val" name="senhaValidadeDias" type="number" min={30} max={365} defaultValue={p.senha_validade_dias ?? ""} placeholder="Nunca" className={campo} />
+          </div>
+          <div>
+            <label className={rotuloCampo} htmlFor="ps-ina">Encerrar sessão parada há (minutos)</label>
+            <input id="ps-ina" name="inatividadeMinutos" type="number" min={5} max={480} defaultValue={p.inatividade_minutos ?? ""} placeholder="Não encerrar" className={campo} />
+          </div>
+          <label className="flex items-center gap-2 text-sm sm:col-span-3"><input type="checkbox" name="senhaVariada" defaultChecked={p.senha_variada} /> Senha precisa ter letras e números</label>
+          <label className="flex items-center gap-2 text-sm sm:col-span-3"><input type="checkbox" name="exigir2fa" defaultChecked={p.exigir_2fa} /> Verificação em duas etapas obrigatória para todos (quem não tiver é levado a ligar no próximo acesso)</label>
+          <p className="text-xs text-texto-suave sm:col-span-3">A regra de senha vale para as próximas trocas. Senha vencida leva a pessoa à tela &quot;Minha segurança&quot; até trocar.</p>
+        </FormAcao>
       </div>
     </Secao>
   );

@@ -34,6 +34,7 @@ export interface Sessao {
   u: string; // usuário
   e: string; // escritório
   exp: number; // epoch em segundos
+  i?: number; // emitido em (epoch em ms): sessões anteriores a um "encerrar sessões" deixam de valer
 }
 
 const VALIDADE_S = 12 * 60 * 60;
@@ -43,7 +44,7 @@ function assinar(carga: string): string {
 }
 
 export function emitirToken(usuarioId: string, escritorioId: string): string {
-  const sessao: Sessao = { u: usuarioId, e: escritorioId, exp: Math.floor(Date.now() / 1000) + VALIDADE_S };
+  const sessao: Sessao = { u: usuarioId, e: escritorioId, exp: Math.floor(Date.now() / 1000) + VALIDADE_S, i: Date.now() };
   const carga = Buffer.from(JSON.stringify(sessao)).toString('base64url');
   return `${carga}.${assinar(carga)}`;
 }

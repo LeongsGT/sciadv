@@ -3,7 +3,8 @@ import type pg from 'pg';
 import { BancoService } from '../banco/banco.service.js';
 import { hashCodigo, novoCodigoConvite } from '../auth/onboarding.controller.js';
 import { Contexto, ContextoGuard, type ContextoRequisicao, esquecerSessao } from '../auth/contexto.js';
-import { conferirSenha, gerarHashSenha } from '../auth/token.js';
+import { conferirSenha, emitirToken, gerarHashSenha } from '../auth/token.js';
+import { politicaDoEscritorio, validarSenha } from '../seguranca/senha.js';
 import { emSequencia } from '../sequencia.js';
 import { inteiro, texto, umDe } from '../validacao.js';
 
@@ -14,16 +15,16 @@ async function exigirSocio(c: pg.PoolClient) {
   if (papel !== 'socio_admin') throw new ForbiddenException('Somente sócio administrador pode fazer isso.');
 }
 
-function senhaNova(v: unknown): string {
-  if (typeof v !== 'string' || v.length < 8) throw new BadRequestException('A senha precisa ter pelo menos 8 caracteres.');
-  if (v.length > 200) throw new BadRequestException('Senha longa demais.');
-  return v;
-}
 
 @Controller()
 @UseGuards(ContextoGuard)
 export class UsuariosController {
   constructor(private readonly banco: BancoService) {}
+
+  /** Senha nova conferida contra a política do escritório (backlog 22). */
+  private async senhaNova(ctx: ContextoRequisicao, v: unknown) {
+    return validarSenha(v, await this.banco.comEscritorio(ctx, (c) => politicaDoEscritorio(c, ctx.escritorioId)));
+  }
 
   /** Usuários ativos do escritório (para escolher responsável e revisor). */
   @Get('usuarios')
@@ -61,7 +62,7 @@ export class UsuariosController {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new BadRequestException('E-mail inválido.');
     const papel = umDe(b.papel, 'o papel', PAPEIS)!;
     const comSenha = typeof b.senha === 'string' && b.senha !== '';
-    const hash = comSenha ? await gerarHashSenha(senhaNova(b.senha)) : null;
+    const hash = comSenha ? await gerarHashSenha(await this.senhaNova(ctx, b.senha)) : null;
     const codigo = comSenha ? null : novoCodigoConvite();
     return this.banco.comEscritorio(ctx, async (c) => {
       await exigirSocio(c);
@@ -118,27 +119,34 @@ export class UsuariosController {
   @Post('usuarios/:id/senha')
   @HttpCode(200)
   async redefinirSenha(@Contexto() ctx: ContextoRequisicao, @Param('id', ParseUUIDPipe) id: string, @Body() b: Record<string, unknown>) {
-    const hash = await gerarHashSenha(senhaNova(b.senha));
-    return this.banco.comEscritorio(ctx, async (c) => {
+    const hash = await gerarHashSenha(await this.senhaNova(ctx, b.senha));
+    const r = await this.banco.comEscritorio(ctx, async (c) => {
       await exigirSocio(c);
       await c.query('select auth.definir_senha($1, $2)', [id, hash]);
+      await c.query('select auth.encerrar_sessoes($1, $2)', [id, new Date()]);
       return { id };
     });
+    esquecerSessao(id);
+    return r;
   }
 
   /** Troca da própria senha, conferindo a atual. */
   @Post('auth/senha')
   @HttpCode(200)
   async trocarMinhaSenha(@Contexto() ctx: ContextoRequisicao, @Body() b: Record<string, unknown>) {
-    const nova = senhaNova(b.nova);
-    return this.banco.comEscritorio(ctx, async (c) => {
+    const nova = await this.senhaNova(ctx, b.nova);
+    await this.banco.comEscritorio(ctx, async (c) => {
       const atual = (await c.query<{ h: string | null }>('select auth.hash_minha_senha() h')).rows[0]?.h ?? null;
       if (!(await conferirSenha(typeof b.atual === 'string' ? b.atual : '', atual))) {
         throw new BadRequestException('A senha atual não confere.');
       }
+      if (typeof b.atual === 'string' && b.atual === nova) throw new BadRequestException('A senha nova precisa ser diferente da atual.');
       await c.query('select auth.definir_senha(app.usuario_atual(), $1)', [await gerarHashSenha(nova)]);
-      return { ok: true };
+      await c.query('select auth.encerrar_sessoes(app.usuario_atual(), $1)', [new Date()]);
     });
+    // A troca encerra as outras sessões; este dispositivo continua com um token novo.
+    esquecerSessao(ctx.usuarioId);
+    return { ok: true, token: emitirToken(ctx.usuarioId, ctx.escritorioId) };
   }
 
   /** Configurações do escritório. */

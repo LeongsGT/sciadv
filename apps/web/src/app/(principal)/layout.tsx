@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Avisador } from "@/components/avisador";
+import { ExigirSeguranca, Inatividade } from "@/components/seguranca";
 import { Suspense } from "react";
 import { sair } from "@/app/acoes";
 import { BarraComando } from "@/components/comando";
@@ -40,7 +41,7 @@ export default function LayoutPrincipal({ children }: { children: React.ReactNod
             ))}
           </Suspense>
           <Suspense fallback={null}>
-            <LinkFinanceiro />
+            <LinksPorPermissao />
           </Suspense>
         </nav>
         <div className="mt-auto hidden border-t border-borda p-3 md:block">
@@ -51,15 +52,35 @@ export default function LayoutPrincipal({ children }: { children: React.ReactNod
       </aside>
       <main className="min-w-0 flex-1 px-4 py-6 md:px-8">{children}</main>
       <Avisador />
+      <Suspense fallback={null}>
+        <Seguranca />
+      </Suspense>
     </div>
   );
 }
 
-/** Financeiro só aparece para sócio e coordenação. */
-async function LinkFinanceiro() {
+/** Financeiro e Auditoria só aparecem para quem tem a permissão (perfis em Configurações). */
+async function LinksPorPermissao() {
   const eu = await api.eu().catch(() => null);
-  if (!eu || (eu.papel !== "socio_admin" && eu.papel !== "coordenador")) return null;
-  return <NavLink href="/financeiro">Financeiro</NavLink>;
+  if (!eu) return null;
+  return (
+    <>
+      {eu.permissoes.includes("financeiro") && <NavLink href="/financeiro">Financeiro</NavLink>}
+      {eu.permissoes.includes("auditoria") && <NavLink href="/auditoria">Auditoria</NavLink>}
+    </>
+  );
+}
+
+/** Bloqueio por inatividade e pendências da política do escritório (senha vencida, 2FA obrigatório). */
+async function Seguranca() {
+  const eu = await api.eu().catch(() => null);
+  if (!eu) return null;
+  return (
+    <>
+      <Inatividade minutos={eu.inatividadeMinutos} />
+      <ExigirSeguranca pendente={eu.senhaVencida || eu.precisa2fa} />
+    </>
+  );
 }
 
 async function UsuarioAtual() {
@@ -70,6 +91,7 @@ async function UsuarioAtual() {
       <div>
         <p className="truncate text-sm font-medium">{eu.nome}</p>
         <p className="truncate text-xs text-texto-suave">{papelCurto(eu.papel)} · {eu.escritorio}</p>
+        <Link href="/seguranca" className="text-xs text-destaque hover:underline">Minha segurança</Link>
       </div>
       <form action={sair}>
         <button className="w-full rounded-md border border-borda px-2 py-1.5 text-xs hover:bg-fundo">Sair / trocar usuário</button>

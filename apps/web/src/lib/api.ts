@@ -83,21 +83,22 @@ export const apiPublica = {
 };
 
 /** Login: não usa sessão. Devolve o token ou lança ErroApi com a mensagem para a tela. */
-export async function entrarNaApi(email: string, senha: string): Promise<string> {
+export async function entrarNaApi(email: string, senha: string, codigo?: string): Promise<{ token?: string; precisaCodigo?: boolean }> {
   let resposta: Response;
   try {
     resposta = await fetch(`${apiUrl()}/auth/entrar`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ email, senha }),
+      body: JSON.stringify({ email, senha, codigo }),
       cache: 'no-store',
     });
   } catch {
     throw new ErroApi('O serviço de dados do SciAdv não respondeu. Feche e abra o SciAdv de novo.', 0);
   }
-  const json = (await resposta.json().catch(() => null)) as { token?: string; message?: string } | null;
+  const json = (await resposta.json().catch(() => null)) as { token?: string; precisaCodigo?: boolean; message?: string } | null;
+  if (resposta.ok && json?.precisaCodigo) return { precisaCodigo: true };
   if (!resposta.ok || !json?.token) throw new ErroApi(json?.message ?? 'Não foi possível entrar.', resposta.status);
-  return json.token;
+  return { token: json.token };
 }
 
 // ---------------------------------------------------------------------------
@@ -106,7 +107,20 @@ export async function entrarNaApi(email: string, senha: string): Promise<string>
 
 export type Papel = 'socio_admin' | 'coordenador' | 'associado' | 'estagiario';
 
-export interface Eu { id: string; nome: string; email: string; papel: Papel; escritorio: string }
+export type Permissao = 'financeiro' | 'dar_baixa' | 'triar_intimacoes' | 'excluir' | 'sigilo' | 'auditoria';
+export interface Eu {
+  id: string; nome: string; email: string; papel: Papel; escritorio: string;
+  permissoes: Permissao[]; totpAtivo: boolean; senhaVencida: boolean; precisa2fa: boolean; inatividadeMinutos: number | null;
+}
+export interface PoliticaSeguranca { senha_minima: number; senha_variada: boolean; senha_validade_dias: number | null; exigir_2fa: boolean; inatividade_minutos: number | null }
+export interface PermissaoPapel { papel: 'coordenador' | 'associado' | 'estagiario'; permissao: Permissao; permitido: boolean }
+export interface SegurancaPessoa { usuario_id: string; totp_ativo: boolean; senha_definida_em: string | null }
+export interface RegistroAuditoria {
+  id: string; criado_em: string; usuario_id: string | null; usuario: string | null; ip: string | null; tabela: string; registro_id: string;
+  operacao: 'INSERT' | 'UPDATE' | 'DELETE' | 'EVENTO'; campos_alterados: string[] | null; detalhe: Record<string, unknown> | null;
+  rotulo: string | null; processo_id: string | null;
+}
+export interface PaginaAuditoria { pagina: number; temMais: boolean; registros: RegistroAuditoria[] }
 export interface Usuario { id: string; nome: string; papel: Papel; eu: boolean }
 export interface TipoPrazo { id: string; codigo: string; nome: string; quantidade: number; unidade: string; area: string | null; base_legal: string | null; esteira_modelo_codigo: string | null }
 export interface Marco { tipo: string; limite_em: string; concluido: boolean }
@@ -438,7 +452,19 @@ export const api = {
   convidar: (id: string) => chamar<{ id: string; convite: { codigo: string; expiraEm: string } }>('POST', `/usuarios/${id}/convite`, {}),
   editarUsuario: (id: string, corpo: object) => chamar<{ id: string }>('PATCH', `/usuarios/${id}`, corpo),
   redefinirSenha: (id: string, senha: string) => chamar<{ id: string }>('POST', `/usuarios/${id}/senha`, { senha }),
-  trocarMinhaSenha: (atual: string, nova: string) => chamar<{ ok: true }>('POST', '/auth/senha', { atual, nova }),
+  trocarMinhaSenha: (atual: string, nova: string) => chamar<{ ok: true; token: string }>('POST', '/auth/senha', { atual, nova }),
+  preparar2fa: () => chamar<{ segredo: string; url: string }>('POST', '/seguranca/2fa/preparar', {}),
+  confirmar2fa: (codigo: string) => chamar<{ ok: true }>('POST', '/seguranca/2fa/confirmar', { codigo }),
+  desligar2fa: (codigo: string) => chamar<{ ok: true }>('POST', '/seguranca/2fa/desligar', { codigo }),
+  desligar2faDe: (id: string) => chamar<{ id: string }>('POST', `/usuarios/${id}/2fa/desligar`, {}),
+  encerrarSessoes: () => chamar<{ ok: true; token: string }>('POST', '/seguranca/sessoes/encerrar', {}),
+  encerrarSessoesDe: (id: string) => chamar<{ id: string }>('POST', `/usuarios/${id}/sessoes/encerrar`, {}),
+  segurancaEquipe: () => chamar<SegurancaPessoa[]>('GET', '/seguranca/equipe'),
+  politica: () => chamar<PoliticaSeguranca>('GET', '/seguranca/politica'),
+  salvarPolitica: (corpo: Record<string, unknown>) => chamar<{ ok: true }>('PUT', '/seguranca/politica', corpo),
+  permissoes: () => chamar<PermissaoPapel[]>('GET', '/seguranca/permissoes'),
+  salvarPermissoes: (permitidas: string[]) => chamar<{ ok: true }>('PUT', '/seguranca/permissoes', { permitidas }),
+  auditoria: (filtro: Record<string, string | undefined>) => chamar<PaginaAuditoria>('GET', `/auditoria?${new URLSearchParams(Object.entries(filtro).filter((x): x is [string, string] => !!x[1]))}`),
   editarEscritorio: (corpo: object) => chamar<{ ok: true }>('PATCH', '/escritorio', corpo),
   criarEvento: (corpo: object) => chamar<{ id: string }>('POST', '/agenda', corpo),
   cancelarEvento: (id: string) => chamar<{ id: string }>('POST', `/agenda/${id}/cancelar`, {}),

@@ -4,6 +4,7 @@ import { BancoService } from '../banco/banco.service.js';
 import { Contexto, ContextoGuard, type ContextoRequisicao } from '../auth/contexto.js';
 import { emSequencia } from '../sequencia.js';
 import { data, inteiro, texto, umDe, uuid } from '../validacao.js';
+import { exigirPermissao } from '../seguranca/senha.js';
 import { valorPorExtenso } from './extenso.js';
 
 const CATEGORIAS = ['honorarios', 'exito', 'reembolso', 'custas', 'pericia', 'deslocamento', 'copias', 'aluguel',
@@ -60,11 +61,10 @@ const SELECT_LANCAMENTO = `
 export class FinanceiroController {
   constructor(private readonly banco: BancoService) {}
 
-  /** Só sócio e coordenação mexem no financeiro (o banco também barra pela RLS). */
+  /** Só quem tem a permissão "financeiro" mexe no financeiro (o banco também barra pela RLS). */
   private comGestao<T>(ctx: ContextoRequisicao, fn: (c: pg.PoolClient) => Promise<T>) {
     return this.banco.comEscritorio(ctx, async (c) => {
-      const papel = (await c.query<{ papel: string }>('select app.papel_atual() papel')).rows[0]?.papel;
-      if (papel !== 'socio_admin' && papel !== 'coordenador') throw new ForbiddenException('O financeiro é restrito a sócios e coordenação.');
+      await exigirPermissao(c, 'financeiro', 'Você não tem permissão para o financeiro. Fale com o sócio administrador.');
       return fn(c);
     });
   }

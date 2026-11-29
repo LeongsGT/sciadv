@@ -5,6 +5,7 @@ import { BancoService } from '../banco/banco.service.js';
 import { emSequencia } from '../sequencia.js';
 import { Contexto, ContextoGuard, type ContextoRequisicao } from '../auth/contexto.js';
 import { data, texto, umDe, uuid } from '../validacao.js';
+import { exigirPermissao } from '../seguranca/senha.js';
 import { alertar, quemSouEu } from '../alertas/alertar.js';
 
 const AREAS = ['civel', 'trabalhista', 'previdenciario', 'tributario', 'criminal', 'familia',
@@ -299,6 +300,7 @@ export class ProcessosController {
   @Delete(':id/partes/:parteId')
   async removerParte(@Contexto() ctx: ContextoRequisicao, @Param('id', ParseUUIDPipe) id: string, @Param('parteId', ParseUUIDPipe) parteId: string) {
     return this.banco.comEscritorio(ctx, async (c) => {
+      await exigirPermissao(c, 'excluir', 'Você não tem permissão para excluir.');
       const parte = (await c.query<{ eh_cliente: boolean }>('select eh_cliente from app.processo_partes where id = $1 and processo_id = $2', [parteId, id])).rows[0];
       if (!parte) throw new NotFoundException('Parte não encontrada.');
       if (parte.eh_cliente) {
@@ -329,6 +331,7 @@ export class ProcessosController {
   @Delete(':id/relacionados/:outroId')
   async desrelacionar(@Contexto() ctx: ContextoRequisicao, @Param('id', ParseUUIDPipe) id: string, @Param('outroId', ParseUUIDPipe) outroId: string) {
     return this.banco.comEscritorio(ctx, async (c) => {
+      await exigirPermissao(c, 'excluir', 'Você não tem permissão para excluir.');
       await c.query('delete from app.processo_relacoes where (processo_id = $1 and relacionado_id = $2) or (processo_id = $2 and relacionado_id = $1)', [id, outroId]);
       return { id };
     });
@@ -344,8 +347,7 @@ export class ProcessosController {
     const sigiloso = b.sigiloso === true || b.sigiloso === 'true';
     const acessos = [...new Set((Array.isArray(b.acessos) ? b.acessos : []).map((x) => uuid(x, 'a pessoa')!).concat(ctx.usuarioId))];
     return this.banco.comEscritorio(ctx, async (c) => {
-      const papel = (await c.query<{ papel: string }>('select app.papel_atual() papel')).rows[0]?.papel;
-      if (papel !== 'socio_admin' && papel !== 'coordenador') throw new ForbiddenException('Somente sócio ou coordenação define o sigilo.');
+      await exigirPermissao(c, 'sigilo', 'Você não tem permissão para definir o sigilo.');
       if (!(await c.query('select 1 from app.processos where id = $1', [id])).rowCount) throw new NotFoundException('Processo não encontrado.');
       await c.query('delete from app.processo_acessos where processo_id = $1 and not (usuario_id = any($2::uuid[]))', [id, acessos]);
       for (const u of acessos) {

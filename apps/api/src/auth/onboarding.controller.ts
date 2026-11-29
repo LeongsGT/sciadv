@@ -2,6 +2,7 @@ import { createHash, randomInt, randomUUID } from 'node:crypto';
 import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpCode, HttpException, HttpStatus, Post } from '@nestjs/common';
 import { BancoService } from '../banco/banco.service.js';
 import { texto } from '../validacao.js';
+import { politicaPorEmail, validarSenha } from '../seguranca/senha.js';
 import { emitirToken, gerarHashSenha } from './token.js';
 
 /** Escritório de demonstração que vem com o app (db/dev/demo.sql). */
@@ -84,7 +85,8 @@ export class OnboardingController {
   async aceitarConvite(@Body() b: Record<string, unknown>) {
     const email = emailValido(b.email);
     const codigo = texto(b.codigo, 'o código do convite', { max: 20 })!;
-    const hash = await gerarHashSenha(senhaNova(b.senha));
+    const politica = await this.banco.semEscritorio((c) => politicaPorEmail(c, email));
+    const hash = await gerarHashSenha(validarSenha(b.senha, politica));
 
     const agora = Date.now();
     const t = this.tentativasConvite.get(email);

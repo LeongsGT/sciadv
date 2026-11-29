@@ -3,6 +3,7 @@ import type { Response } from 'express';
 import { BancoService } from '../banco/banco.service.js';
 import { Contexto, ContextoGuard, type ContextoRequisicao } from '../auth/contexto.js';
 import { guardarArquivo, lerArquivo } from '../arquivos.js';
+import { exigirPermissao } from '../seguranca/senha.js';
 import { texto, umDe, uuid } from '../validacao.js';
 
 const TIPOS = ['peca', 'decisao', 'procuracao', 'contrato', 'documento_pessoal', 'documento_cliente', 'outro'] as const;
@@ -63,6 +64,7 @@ export class DocumentosController {
   @Delete(':id')
   async excluir(@Contexto() ctx: ContextoRequisicao, @Param('id', ParseUUIDPipe) id: string) {
     return this.banco.comEscritorio(ctx, async (c) => {
+      await exigirPermissao(c, 'excluir', 'Você não tem permissão para excluir.');
       const d = await c.query<{ tipo: string }>('select tipo from app.documentos where id = $1 and excluido_em is null', [id]);
       if (!d.rows[0]) throw new NotFoundException('Documento não encontrado.');
       if (d.rows[0].tipo === 'comprovante_protocolo') {

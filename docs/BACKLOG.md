@@ -48,13 +48,13 @@ Prioridade: **P0**, sem isso não serve para um escritório; **P1**, essencial n
 
 ## Segurança e acesso
 
-16. **P0**: perfis de permissão configuráveis (quem vê financeiro, quem exclui, quem dá baixa).
-17. **P1**: autenticação em dois fatores (TOTP).
-18. **P1**: bloqueio por inatividade e encerramento de sessão em outros dispositivos.
+16. ✅ **P0**: perfis de permissão configuráveis (quem vê financeiro, quem exclui, quem dá baixa).
+17. ✅ **P1**: autenticação em dois fatores (TOTP).
+18. ✅ **P1**: bloqueio por inatividade e encerramento de sessão em outros dispositivos.
 19. ✅ **P1**: recuperação de senha pelo sócio administrador.
-20. **P1**: tela de auditoria (quem fez o quê, quando), lendo `audit.*`.
+20. ✅ **P1**: tela de auditoria (quem fez o quê, quando), lendo `audit.*`.
 21. **P2**: login com Google ou Microsoft.
-22. **P2**: política de senha do escritório (tamanho, troca periódica).
+22. ✅ **P2**: política de senha do escritório (tamanho, troca periódica).
 
 ## Clientes e contatos
 

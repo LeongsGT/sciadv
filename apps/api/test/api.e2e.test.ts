@@ -2,6 +2,7 @@
 // fluxos do dia a dia. Rodam em `pnpm test` e no CI antes de qualquer release.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Ambiente, cnj, DEMO } from './ambiente.js';
+import { codigoNoPasso, passoAtual } from '../src/seguranca/totp.js';
 
 const amb = new Ambiente();
 let helena = '';
@@ -900,6 +901,113 @@ describe('notificações e e-mail', () => {
     expect((await amb.req('GET', '/notificacoes/email', undefined, helena)).corpo.ultimo_teste_resultado).toMatch(/^Falhou/);
     await amb.req('PUT', '/notificacoes/email', { ...cfg, ativo: false }, helena);
   }, 60_000);
+});
+
+describe('segurança e acesso', () => {
+  const criarPessoa = async (email: string, papel = 'associado', senha = 'senha-e2e-123') => {
+    const r = await amb.req('POST', '/usuarios', { nome: `Pessoa ${email}`, email, papel, senha }, helena);
+    expect(r.status).toBe(201);
+    return { id: r.corpo.id as string, token: await amb.entrar(email, senha) };
+  };
+  const login = (email: string, senha: string, codigo?: string) => amb.req('POST', '/auth/entrar', { email, senha, codigo });
+
+  it('dois fatores: QR, confirmação, código no login, sem reuso, e o sócio desliga', async () => {
+    const email = 'dois.fatores.e2e@demo.sciadv.test';
+    const p = await criarPessoa(email);
+    const prep = await amb.req('POST', '/seguranca/2fa/preparar', {}, p.token);
+    expect(prep.corpo.url).toMatch(/^otpauth:\/\/totp\/.*secret=[A-Z2-7]{32}&issuer=SciAdv/);
+    const segredo = prep.corpo.segredo as string;
+    expect((await amb.req('POST', '/seguranca/2fa/confirmar', { codigo: '000000' === codigoNoPasso(segredo, passoAtual()) ? '111111' : '000000' }, p.token)).status).toBe(400);
+    expect((await amb.req('POST', '/seguranca/2fa/confirmar', { codigo: codigoNoPasso(segredo, passoAtual()) }, p.token)).status).toBe(200);
+    expect((await amb.req('GET', '/auth/eu', undefined, p.token)).corpo.totpAtivo).toBe(true);
+
+    expect((await login(email, 'senha-e2e-123')).corpo).toEqual({ precisaCodigo: true });
+    expect((await login(email, 'errada', codigoNoPasso(segredo, passoAtual() + 1))).status).toBe(401);
+    expect((await login(email, 'senha-e2e-123', codigoNoPasso(segredo, passoAtual()))).status).toBe(401); // já usado na confirmação
+    const ok = await login(email, 'senha-e2e-123', codigoNoPasso(segredo, passoAtual() + 1));
+    expect(ok.corpo.token).toBeTruthy();
+    expect((await login(email, 'senha-e2e-123', codigoNoPasso(segredo, passoAtual() + 1))).status).toBe(401); // reuso
+
+    expect((await amb.req('POST', `/usuarios/${p.id}/2fa/desligar`, {}, luisa)).status).toBe(403);
+    expect((await amb.req('POST', `/usuarios/${p.id}/2fa/desligar`, {}, helena)).status).toBe(200);
+    expect((await login(email, 'senha-e2e-123')).corpo.token).toBeTruthy();
+
+    const acessos = (await amb.req('GET', `/auditoria?tipo=acesso&pessoa=${p.id}`, undefined, helena)).corpo.registros as { detalhe: { acao: string } }[];
+    const acoes = acessos.map((a) => a.detalhe.acao);
+    expect(acoes).toEqual(expect.arrayContaining(['login', 'login_recusado', 'login_2fa_recusado', '2fa_ligado']));
+    const desligado = (await amb.req('GET', '/auditoria?tipo=acesso', undefined, helena)).corpo.registros as { detalhe: { acao: string }; usuario: string; rotulo: string }[];
+    expect(desligado.find((a) => a.detalhe.acao === '2fa_desligado')).toMatchObject({ usuario: 'Helena Andrade', rotulo: `Pessoa ${email}` });
+  });
+
+  it('encerrar sessões derruba os outros dispositivos e a troca de senha também', async () => {
+    const email = 'sessoes.e2e@demo.sciadv.test';
+    const p = await criarPessoa(email);
+    const outro = await amb.entrar(email, 'senha-e2e-123');
+    const r = await amb.req('POST', '/seguranca/sessoes/encerrar', {}, p.token);
+    expect(r.corpo.token).toBeTruthy();
+    const eu = (t: string) => amb.req('GET', '/auth/eu', undefined, t);
+    expect((await eu(outro)).status).toBe(401);
+    expect((await eu(outro)).corpo.message).toMatch(/encerrada/);
+    expect((await eu(p.token)).status).toBe(401);
+    expect((await eu(r.corpo.token)).status).toBe(200);
+
+    const troca = await amb.req('POST', '/auth/senha', { atual: 'senha-e2e-123', nova: 'senha-nova-456' }, r.corpo.token);
+    expect(troca.corpo.token).toBeTruthy();
+    expect((await eu(r.corpo.token)).status).toBe(401);
+    expect((await eu(troca.corpo.token)).status).toBe(200);
+
+    expect((await amb.req('POST', `/usuarios/${p.id}/sessoes/encerrar`, {}, luisa)).status).toBe(403);
+    expect((await amb.req('POST', `/usuarios/${p.id}/sessoes/encerrar`, {}, helena)).status).toBe(200);
+    expect((await eu(troca.corpo.token)).status).toBe(401);
+  });
+
+  it('política de senha e de 2FA do escritório', async () => {
+    expect((await amb.req('PUT', '/seguranca/politica', { senhaMinima: 12 }, luisa)).status).toBe(403);
+    expect((await amb.req('PUT', '/seguranca/politica', { senhaMinima: 4 }, helena)).status).toBe(400);
+    expect((await amb.req('PUT', '/seguranca/politica', { senhaMinima: 12, senhaVariada: true, senhaValidadeDias: 90, exigir2fa: true, inatividadeMinutos: 15 }, helena)).status).toBe(200);
+    const nova = (senha: string) => amb.req('POST', '/usuarios', { nome: 'Política E2E', email: `politica.${senha.length}.${senha[0]}@demo.sciadv.test`, papel: 'estagiario', senha }, helena);
+    expect((await nova('curta12')).corpo.message).toMatch(/12 caracteres/);
+    expect((await nova('somenteletrasaqui')).corpo.message).toMatch(/letras e números/);
+    expect((await nova('letras1e2numeros')).status).toBe(201);
+    const eu = (await amb.req('GET', '/auth/eu', undefined, luisa)).corpo;
+    expect(eu).toMatchObject({ precisa2fa: true, senhaVencida: false, inatividadeMinutos: 15 });
+    expect((await amb.req('GET', '/seguranca/politica', undefined, luisa)).corpo).toMatchObject({ senha_minima: 12, exigir_2fa: true });
+    expect((await amb.req('PUT', '/seguranca/politica', { senhaMinima: 8 }, helena)).status).toBe(200);
+    expect((await amb.req('GET', '/auth/eu', undefined, luisa)).corpo).toMatchObject({ precisa2fa: false, inatividadeMinutos: null });
+  });
+
+  it('perfis de permissão: o sócio libera e restringe por papel, e a auditoria registra', async () => {
+    const estagiario = (await criarPessoa('estagio.permissoes.e2e@demo.sciadv.test', 'estagiario')).token;
+    const padrao = (await amb.req('GET', '/seguranca/permissoes', undefined, luisa)).corpo as { papel: string; permissao: string; permitido: boolean }[];
+    expect(padrao.find((x) => x.papel === 'associado' && x.permissao === 'financeiro')?.permitido).toBe(false);
+    expect(padrao.find((x) => x.papel === 'coordenador' && x.permissao === 'financeiro')?.permitido).toBe(true);
+    expect((await amb.req('GET', '/financeiro/resumo', undefined, luisa)).status).toBe(403);
+    expect((await amb.req('GET', '/auditoria', undefined, luisa)).status).toBe(403);
+    expect((await amb.req('GET', '/auth/eu', undefined, rafael)).corpo.permissoes).toEqual(expect.arrayContaining(['financeiro', 'auditoria']));
+
+    const marcadas = padrao.filter((x) => x.permitido).map((x) => `${x.papel}:${x.permissao}`);
+    const liberar = [...marcadas, 'associado:financeiro'].filter((x) => x !== 'associado:dar_baixa');
+    expect((await amb.req('PUT', '/seguranca/permissoes', { permitidas: liberar }, luisa)).status).toBe(403);
+    expect((await amb.req('PUT', '/seguranca/permissoes', { permitidas: ['socio_admin:financeiro'] }, helena)).status).toBe(400);
+    expect((await amb.req('PUT', '/seguranca/permissoes', { permitidas: liberar }, helena)).status).toBe(200);
+    expect((await amb.req('GET', '/financeiro/resumo', undefined, luisa)).status).toBe(200);
+    expect((await amb.req('GET', '/auth/eu', undefined, luisa)).corpo.permissoes).toContain('financeiro');
+    const prazo = await amb.req('POST', '/prazos', {
+      processoId: DEMO.procHorizonte, descricao: 'Prazo permissão E2E', quantidade: 15, unidade: 'dias_uteis', dataPublicacao: '2026-11-20', responsavelId: DEMO.luisa,
+    }, helena);
+    const baixa = await amb.req('POST', `/prazos/${prazo.corpo.id}/baixa`, { modo: 'comprovante', arquivoNome: 'p.pdf', arquivoBase64: Buffer.from('%PDF-1.4 e2e').toString('base64') }, luisa);
+    expect(baixa.status).toBe(403);
+    expect((await amb.req('DELETE', `/processos/${DEMO.procHorizonte}/relacionados/${DEMO.procCumprimento}`, undefined, estagiario)).status).toBe(403);
+
+    expect((await amb.req('PUT', '/seguranca/permissoes', { permitidas: marcadas }, helena)).status).toBe(200);
+    expect((await amb.req('GET', '/financeiro/resumo', undefined, luisa)).status).toBe(403);
+    const trilha = (await amb.req('GET', '/auditoria?tipo=app.permissoes_papel', undefined, rafael)).corpo;
+    expect(trilha.registros.length).toBeGreaterThanOrEqual(2);
+    expect(trilha.registros[0]).toMatchObject({ usuario: 'Helena Andrade', tabela: 'app.permissoes_papel' });
+    const pag = (await amb.req('GET', '/auditoria?pagina=1', undefined, helena)).corpo;
+    expect(pag.registros).toHaveLength(50);
+    expect(pag.temMais).toBe(true);
+  });
 });
 
 describe('convite de usuário', () => {

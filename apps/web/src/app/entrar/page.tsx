@@ -38,9 +38,13 @@ export default function Entrar({ searchParams }: PageProps<"/entrar">) {
 }
 
 async function Aviso({ searchParams }: { searchParams: PageProps<"/entrar">["searchParams"] }) {
-  const { expirou } = await searchParams;
-  if (!expirou) return null;
-  return <p className="mb-3 rounded-md bg-atencao-fundo px-3 py-2 text-sm text-atencao">Sua sessão expirou. Entre de novo.</p>;
+  const { expirou, inativo } = await searchParams;
+  if (!expirou && !inativo) return null;
+  return (
+    <p className="mb-3 rounded-md bg-atencao-fundo px-3 py-2 text-sm text-atencao">
+      {inativo ? 'A sessão foi encerrada por inatividade, para proteger os dados do escritório. Entre de novo.' : 'Sua sessão expirou. Entre de novo.'}
+    </p>
+  );
 }
 
 /** Primeiro acesso, convite e contas de demonstração (enquanto estiverem ligadas). */

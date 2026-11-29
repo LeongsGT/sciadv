@@ -2,15 +2,15 @@ import Link from "next/link";
 import { ListaContratos } from "@/components/contratos";
 import { Secao } from "@/components/estado";
 import { FormContrato, FormLancamento, ListaLancamentos } from "@/components/financeiro";
-import { api, type Lancamento } from "@/lib/api";
+import { api, type Eu, type Lancamento } from "@/lib/api";
 import { dinheiro, hojeLocal } from "@/lib/formato";
 
-const gestao = (papel?: string) => papel === "socio_admin" || papel === "coordenador";
+const podeFinanceiro = (eu: Eu | null) => !!eu?.permissoes.includes("financeiro");
 
-/** Financeiro na ficha do cliente (só sócio e coordenação). */
+/** Financeiro na ficha do cliente (quem tem a permissão de financeiro). */
 export async function FinanceiroCliente({ pessoaId, processos }: { pessoaId: string; processos: { id: string; nome: string }[] }) {
   const eu = await api.eu().catch(() => null);
-  if (!gestao(eu?.papel)) return null;
+  if (!podeFinanceiro(eu)) return null;
   const [contratos, lancamentos] = await Promise.all([api.contratos(pessoaId), api.lancamentos({ pessoaId })]).catch(() => [null, null]);
   if (!contratos || !lancamentos) return null;
   const hoje = hojeLocal();
@@ -41,10 +41,10 @@ export async function FinanceiroCliente({ pessoaId, processos }: { pessoaId: str
   );
 }
 
-/** Despesas e honorários do processo (só sócio e coordenação). */
+/** Despesas e honorários do processo (quem tem a permissão de financeiro). */
 export async function FinanceiroProcesso({ processoId, clienteId }: { processoId: string; clienteId?: string | null }) {
   const eu = await api.eu().catch(() => null);
-  if (!gestao(eu?.papel)) return null;
+  if (!podeFinanceiro(eu)) return null;
   const lancamentos = await api.lancamentos({ processoId }).catch(() => null);
   if (!lancamentos) return null;
   const hoje = hojeLocal();
