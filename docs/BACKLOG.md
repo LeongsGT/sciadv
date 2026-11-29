@@ -60,13 +60,13 @@ Prioridade: **P0**, sem isso não serve para um escritório; **P1**, essencial n
 
 23. ✅ **P0**: cadastro de clientes (PF e PJ): CPF/CNPJ com validação, contatos, endereço e observações.
 24. ✅ **P0**: ficha do cliente com processos, prazos, financeiro, documentos e atendimentos.
-25. **P1**: partes contrárias, advogados adversos, peritos e testemunhas como contatos reutilizáveis.
+25. ✅ **P1**: partes contrárias, advogados adversos, peritos e testemunhas como contatos reutilizáveis.
 26. ✅ **P1**: busca de CEP automática.
 27. ✅ **P1**: registro de atendimentos (ligação, reunião, WhatsApp) com data e responsável.
-28. **P1**: aniversariantes do mês no painel.
-29. **P2**: importar clientes de planilha (CSV ou Excel).
-30. **P2**: conflito de interesses: avisar quando a parte contrária já foi cliente.
-31. **P2**: funil de captação (lead, proposta, contrato fechado).
+28. ✅ **P1**: aniversariantes do mês no painel.
+29. ✅ **P2**: importar clientes de planilha (CSV ou Excel).
+30. ✅ **P2**: conflito de interesses: avisar quando a parte contrária já foi cliente.
+31. ✅ **P2**: funil de captação (lead, proposta, contrato fechado).
 
 ## Processos
 

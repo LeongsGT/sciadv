@@ -6,6 +6,7 @@ import { emSequencia } from '../sequencia.js';
 import { Contexto, ContextoGuard, type ContextoRequisicao } from '../auth/contexto.js';
 import { data, texto, umDe, uuid } from '../validacao.js';
 import { exigirPermissao } from '../seguranca/senha.js';
+import { conflitos } from '../clientes/contatos.controller.js';
 import { alertar, quemSouEu } from '../alertas/alertar.js';
 
 const AREAS = ['civel', 'trabalhista', 'previdenciario', 'tributario', 'criminal', 'familia',
@@ -264,18 +265,27 @@ export class ProcessosController {
   async novaParte(@Contexto() ctx: ContextoRequisicao, @Param('id', ParseUUIDPipe) id: string, @Body() b: Record<string, unknown>) {
     const polo = umDe(b.polo, 'o polo', ['ativo', 'passivo', 'terceiro'] as const)!;
     const pessoaId = uuid(b.pessoaId, 'o cliente', { obrigatorio: false });
+    const contatoId = uuid(b.contatoId, 'o contato', { obrigatorio: false });
     const ehCliente = b.ehCliente === true || b.ehCliente === 'true' || b.ehCliente === 'on' || !!pessoaId;
     return this.banco.comEscritorio(ctx, async (c) => {
       if (!(await c.query('select 1 from app.processos where id = $1', [id])).rowCount) throw new NotFoundException('Processo não encontrado.');
-      let nome = texto(b.nome, 'o nome da parte', { obrigatorio: !pessoaId, max: 200 });
+      let nome = texto(b.nome, 'o nome da parte', { obrigatorio: !pessoaId && !contatoId, max: 200 });
+      let documento: string | null = typeof b.documento === 'string' && /^(\d{11}|\d{14})$/.test(b.documento.replace(/\D/g, '')) ? b.documento.replace(/\D/g, '') : null;
       if (pessoaId) {
         const pe = (await c.query<{ nome: string }>('select nome from app.pessoas where id = $1 and eh_cliente', [pessoaId])).rows[0];
         if (!pe) throw new NotFoundException('Cliente não encontrado.');
         nome = pe.nome;
+      } else if (contatoId && !ehCliente) {
+        // Parte contrária vinda dos contatos: fica ligada ao cadastro (backlog 25).
+        const pe = (await c.query<{ nome: string; documento: string | null }>('select nome, documento from app.pessoas where id = $1', [contatoId])).rows[0];
+        if (!pe) throw new NotFoundException('Contato não encontrado.');
+        nome = pe.nome;
+        documento = pe.documento;
+        if (polo !== 'terceiro') await c.query(`update app.pessoas set categorias = array(select distinct unnest(categorias || array['parte_contraria'])) where id = $1 and not eh_cliente`, [contatoId]);
       }
       const r = await c.query<{ id: string }>(
-        'insert into app.processo_partes (processo_id, pessoa_id, nome, polo, eh_cliente) values ($1, $2, $3, $4, $5) returning id',
-        [id, pessoaId, nome, polo, ehCliente]);
+        'insert into app.processo_partes (processo_id, pessoa_id, nome, polo, eh_cliente, documento) values ($1, $2, $3, $4, $5, $6) returning id',
+        [id, pessoaId ?? (ehCliente ? null : contatoId), nome, polo, ehCliente, documento]);
       return { id: r.rows[0]!.id };
     });
   }
@@ -458,7 +468,18 @@ export class ProcessosController {
         () => c.query(
           `select a.usuario_id id, u.nome from app.processo_acessos a join app.usuarios u on u.id = a.usuario_id where a.processo_id = $1 order by u.nome`, [id]),
       ]);
-      return { ...proc.rows[0], partes: partes.rows, prazos: prazos.rows, tarefas: tarefas.rows, andamentos: andamentos.rows, intimacoes: intimacoes.rows, documentos: documentos.rows,
+      // Envolvidos (advogado da outra parte, perito, testemunha...) e conflito de interesses (backlog 25 e 30).
+      const envolvidos = (await c.query(
+        `select pc.pessoa_id id, pe.nome, pc.papel, pc.observacao, pe.oab, pe.telefone, pe.email
+           from app.processo_contatos pc join app.pessoas pe on pe.id = pc.pessoa_id where pc.processo_id = $1 order by pc.papel, pe.nome`, [id])).rows;
+      const conflito: { parte: string; clientes: { id: string; nome: string }[] }[] = [];
+      for (const pt of partes.rows as { nome: string; eh_cliente: boolean; polo: string; pessoa_id: string | null }[]) {
+        if (pt.eh_cliente || pt.polo === 'terceiro') continue;
+        const doc = (await c.query<{ documento: string | null }>('select documento from app.processo_partes where processo_id = $1 and nome = $2 limit 1', [id, pt.nome])).rows[0]?.documento ?? null;
+        const r = await conflitos(c, pt.nome, doc, id);
+        if (r.clientes.length) conflito.push({ parte: pt.nome, clientes: r.clientes.map((x) => ({ id: x.id, nome: x.nome })) });
+      }
+      return { ...proc.rows[0], envolvidos, conflito, partes: partes.rows, prazos: prazos.rows, tarefas: tarefas.rows, andamentos: andamentos.rows, intimacoes: intimacoes.rows, documentos: documentos.rows,
         notas: notas.rows, eventos: eventos.rows, relacionados: relacionados.rows, acessos: acessos.rows };
     });
   }

@@ -8,6 +8,7 @@ import { FinanceiroCliente } from "@/components/financeiro-ficha";
 import { Carregando, ErroCarga, Secao, Vazio } from "@/components/estado";
 import { campo, FormAcao, rotuloCampo } from "@/components/formularios";
 import { api, type ClienteFicha, ErroApi } from "@/lib/api";
+import { AvisoConflito } from "@/components/processo-extras";
 import {
   canalAtendimento, cepBr, dataBr, dataCurta, dataLocal, diasAte, documentoBr, hojeLocal, hora, linkWhatsapp, rotuloDias,
   statusProcesso, telefoneBr, tomDias,
@@ -50,6 +51,10 @@ async function Conteudo({ params }: { params: PageProps<"/clientes/[id]">["param
 
   return (
     <>
+      <AvisoConflito itens={c.conflito.map((x) => ({
+        chave: x.processo_id,
+        texto: <>Aparece como parte contrária ({x.nome}) no processo <Link href={`/processos/${x.processo_id}`} className="font-mono underline">{x.numero_cnj}</Link>{x.status === "arquivado" ? " (encerrado)" : ""}.</>,
+      }))} />
       <header className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0">
           <h1 className="text-2xl font-semibold tracking-tight">

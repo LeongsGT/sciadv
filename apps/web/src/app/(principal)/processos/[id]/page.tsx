@@ -6,10 +6,10 @@ import { atualizarAndamentos, baixarPrazo, cancelarPrazo, criarPrazo, criarTaref
 import { BaixaPrazo, campo, FormAcao, NovoPrazo, rotuloCampo, SelectSalva } from "@/components/formularios";
 import { EnviarDocumento, ListaDocumentos } from "@/components/clientes";
 import { FinanceiroProcesso } from "@/components/financeiro-ficha";
-import { Gestao, LinhaDoTempo, Partes, Relacionados, RISCO } from "@/components/processo-extras";
+import { AvisoConflito, Envolvidos, Gestao, LinhaDoTempo, Partes, Relacionados, RISCO } from "@/components/processo-extras";
 import { explicarAndamento, linkWhatsappTexto, mensagemCliente } from "@/lib/whatsapp";
 import { Carregando, ErroCarga, Secao, Vazio } from "@/components/estado";
-import { api, ErroApi, type Eu, type ProcessoFicha, type TipoPrazo, type Usuario } from "@/lib/api";
+import { api, ErroApi, type Eu, type ContatoResumo, type ProcessoFicha, type TipoPrazo, type Usuario } from "@/lib/api";
 import { BotaoCronometro } from "@/components/cronometro";
 import {
   area, AREAS, dataBr, dataCurta, dataLocal, diasAte, dinheiro, hojeLocal, hora, marco, rotuloDias, statusPrazo, statusProcesso,
@@ -31,9 +31,9 @@ export default function FichaProcesso({ params }: PageProps<"/processos/[id]">) 
 
 async function Conteudo({ params }: { params: PageProps<"/processos/[id]">["params"] }) {
   const { id } = await params;
-  let p: ProcessoFicha, usuarios: Usuario[], tipos: TipoPrazo[], eu: Eu;
+  let p: ProcessoFicha, usuarios: Usuario[], tipos: TipoPrazo[], eu: Eu, contatos: ContatoResumo[];
   try {
-    [p, usuarios, tipos, eu] = await Promise.all([api.processo(id), api.usuarios(), api.tiposPrazo(), api.eu()]);
+    [p, usuarios, tipos, eu, contatos] = await Promise.all([api.processo(id), api.usuarios(), api.tiposPrazo(), api.eu(), api.contatos()]);
   } catch (erro) {
     if (erro instanceof ErroApi && erro.status === 404) notFound();
     if (erro instanceof ErroApi) return <ErroCarga mensagem={erro.message} />;
@@ -48,6 +48,11 @@ async function Conteudo({ params }: { params: PageProps<"/processos/[id]">["para
 
   return (
     <>
+      <AvisoConflito itens={p.conflito.map((x) => ({
+        chave: x.parte,
+        texto: <>A parte contrária <strong>{x.parte}</strong> parece ser cliente do escritório: {x.clientes.map((c, i) => (
+          <span key={c.id}>{i > 0 && ", "}<Link href={`/clientes/${c.id}`} className="underline">{c.nome}</Link></span>))}.</>,
+      }))} />
       <header>
         <p className="font-mono text-lg">{p.numero_cnj}</p>
         <h1 className="text-2xl font-semibold tracking-tight">
@@ -298,9 +303,10 @@ async function Conteudo({ params }: { params: PageProps<"/processos/[id]">["para
       </Suspense>
 
       <div className="grid gap-5 lg:grid-cols-2">
-        <Partes p={p} />
-        <Relacionados p={p} />
+        <Partes p={p} contatos={contatos.filter((c) => c.categorias.includes("parte_contraria"))} />
+        <Envolvidos p={p} contatos={contatos.filter((c) => !c.categorias.includes("parte_contraria") || c.categorias.length > 1)} />
       </div>
+      <Relacionados p={p} />
 
       <LinhaDoTempo p={p} />
 

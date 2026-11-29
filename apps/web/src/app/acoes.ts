@@ -755,7 +755,7 @@ export async function notaProcesso(_: Estado, fd: FormData): Promise<Estado> {
 
 export async function novaParte(_: Estado, fd: FormData): Promise<Estado> {
   return tentar(async () => {
-    await api.novaParte(txt(fd, 'id')!, { nome: txt(fd, 'nome'), polo: txt(fd, 'polo'), pessoaId: txt(fd, 'pessoaId'), ehCliente: fd.get('ehCliente') === 'on' });
+    await api.novaParte(txt(fd, 'id')!, { nome: txt(fd, 'nome'), polo: txt(fd, 'polo'), pessoaId: txt(fd, 'pessoaId'), contatoId: txt(fd, 'contatoId'), ehCliente: fd.get('ehCliente') === 'on' });
     refresh();
     return { ok: 'Parte incluída.' };
   });
@@ -1064,5 +1064,80 @@ export async function guardarDocumentoGerado(_: Estado, fd: FormData): Promise<E
     const r = await api.salvarModelo(txt(fd, 'modeloId')!, { pessoaId: txt(fd, 'pessoaId'), processoId: txt(fd, 'processoId') });
     refresh();
     return { ok: r.faltando.length ? 'Documento guardado em Word, com campos para completar à mão.' : 'Documento guardado em Word nos documentos.' };
+  });
+}
+
+// --- Contatos, importação e captação (backlog 25, 29, 31) -----------------------------
+
+const corpoContato = (fd: FormData) => ({
+  nome: txt(fd, 'nome'), documento: txt(fd, 'documento') ?? '', oab: txt(fd, 'oab') ?? '', email: txt(fd, 'email') ?? '',
+  telefone: txt(fd, 'telefone') ?? '', observacoes: txt(fd, 'observacoes') ?? '',
+  categorias: fd.getAll('categorias').filter((v): v is string => typeof v === 'string' && v !== ''),
+});
+
+export async function salvarContato(_: Estado, fd: FormData): Promise<Estado> {
+  const id = txt(fd, 'id');
+  let novo = '';
+  const r = await tentar(async () => {
+    if (id) await api.editarContato(id, corpoContato(fd));
+    else novo = (await api.criarContato(corpoContato(fd))).id;
+    refresh();
+    return { ok: 'Contato salvo.' };
+  });
+  if (novo) redirect(`/contatos/${novo}`);
+  return r;
+}
+
+export async function ligarContato(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    await api.ligarContato(txt(fd, 'processoId')!, {
+      papel: txt(fd, 'papel'), pessoaId: txt(fd, 'pessoaId'), nome: txt(fd, 'nome'), oab: txt(fd, 'oab') ?? '',
+      telefone: txt(fd, 'telefone') ?? '', observacao: txt(fd, 'observacao'),
+    });
+    refresh();
+    return { ok: 'Incluído.' };
+  });
+}
+
+export async function desligarContato(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    await api.desligarContato(txt(fd, 'processoId')!, txt(fd, 'pessoaId')!, txt(fd, 'papel')!);
+    refresh();
+    return null;
+  });
+}
+
+export async function importarClientes(arquivoNome: string, arquivoBase64: string, confirmar: boolean) {
+  try {
+    const r = await api.importarClientes({ arquivoNome, arquivoBase64, confirmar });
+    if (confirmar) refresh();
+    return r;
+  } catch (erro) {
+    return { erro: erro instanceof ErroApi ? erro.message : 'Não foi possível ler a planilha.' };
+  }
+}
+
+export async function novaOportunidade(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    await api.criarOportunidade({
+      titulo: txt(fd, 'titulo'), nome: txt(fd, 'nome'), telefone: txt(fd, 'telefone'), email: txt(fd, 'email'),
+      origem: txt(fd, 'origem'), area: txt(fd, 'area'), valorEstimado: txt(fd, 'valorEstimado'), proximoContato: txt(fd, 'proximoContato'),
+      observacoes: txt(fd, 'observacoes'), pessoaId: txt(fd, 'pessoaId'),
+    });
+    refresh();
+    return { ok: 'Oportunidade registrada.' };
+  });
+}
+
+export async function moverOportunidade(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    const etapa = txt(fd, 'etapa');
+    await api.editarOportunidade(txt(fd, 'id')!, {
+      ...(etapa ? { etapa } : {}),
+      ...(fd.has('motivoPerda') ? { motivoPerda: txt(fd, 'motivoPerda') } : {}),
+      ...(fd.has('proximoContato') ? { proximoContato: txt(fd, 'proximoContato') ?? '' } : {}),
+    });
+    refresh();
+    return { ok: etapa === 'fechado' ? 'Fechado: a pessoa agora é cliente.' : 'Atualizado.' };
   });
 }

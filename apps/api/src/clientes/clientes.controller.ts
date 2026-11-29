@@ -3,6 +3,7 @@ import { BancoService } from '../banco/banco.service.js';
 import { emSequencia } from '../sequencia.js';
 import { Contexto, ContextoGuard, type ContextoRequisicao } from '../auth/contexto.js';
 import { data, texto, umDe, uuid } from '../validacao.js';
+import { conflitos } from './contatos.controller.js';
 
 const UFS = ['AC', 'AL', 'AP', 'AM', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MT', 'MS', 'MG', 'PA', 'PB',
   'PR', 'PE', 'PI', 'RJ', 'RN', 'RS', 'RO', 'RR', 'SC', 'SE', 'SP', 'TO'] as const;
@@ -28,7 +29,7 @@ export function documentoValido(n: string): boolean {
 const digitos = (v: unknown) => (typeof v === 'string' ? v.replace(/\D/g, '') : '');
 
 /** Campos do cadastro presentes no corpo, já validados, como [coluna, valor]. */
-function camposCliente(b: Record<string, unknown>, criacao: boolean): [string, unknown][] {
+export function camposCliente(b: Record<string, unknown>, criacao: boolean): [string, unknown][] {
   const c: [string, unknown][] = [];
   const tem = (k: string) => criacao || k in b;
   if (tem('nome')) c.push(['nome', texto(b.nome, 'o nome', { max: 200 })]);
@@ -160,7 +161,9 @@ export class ClientesController {
             where a.pessoa_id = $1
             order by a.data_hora desc limit 100`, [id]),
       ]);
-      return { ...p.rows[0], processos: processos.rows, prazos: prazos.rows, documentos: documentos.rows, atendimentos: atendimentos.rows };
+      const conflito = await conflitos(c, p.rows[0].nome, p.rows[0].documento);
+      return { ...p.rows[0], processos: processos.rows, prazos: prazos.rows, documentos: documentos.rows, atendimentos: atendimentos.rows,
+        conflito: conflito.contrarias };
     });
   }
 

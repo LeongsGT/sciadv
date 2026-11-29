@@ -192,6 +192,7 @@ export interface Cockpit {
   audienciasHoje: { id: string; titulo: string; inicio: string; fim: string; modalidade: string | null; link_sala: string | null; endereco: string | null; numero_cnj: string | null }[];
   aguardandoRevisao: { id: string; titulo: string; data_interna: string | null; responsavel: string | null; numero_cnj: string | null }[];
   intimacoes: { pendentes: number; verificar: number };
+  aniversariantes: { id: string; nome: string; dia: string; d: number; idade: number; whatsapp: string | null; telefone: string | null; email: string | null }[];
 }
 
 export interface ProcessoResumo {
@@ -224,6 +225,8 @@ export interface ProcessoFicha {
   origem_campos: Record<string, string>; ultima_movimentacao_em: string | null;
   andamentos_consultados_em: string | null; andamentos_resultado: string | null;
   partes: { id: string; nome: string; polo: string; eh_cliente: boolean; pessoa_id: string | null; whatsapp?: string | null }[];
+  envolvidos: { id: string; nome: string; papel: string; observacao: string | null; oab: string | null; telefone: string | null; email: string | null }[];
+  conflito: { parte: string; clientes: { id: string; nome: string }[] }[];
   documentos: Documento[];
   prazos: PrazoFicha[];
   tarefas: TarefaResumo[];
@@ -251,7 +254,26 @@ export interface ClienteFicha {
   prazos: { id: string; descricao: string; data_vencimento: string; processo_id: string; numero_cnj: string; responsavel: string }[];
   documentos: Documento[];
   atendimentos: { id: string; canal: string; data_hora: string; resumo: string; processo_id: string | null; numero_cnj: string | null; atendido_por: string }[];
+  conflito: { processo_id: string; numero_cnj: string; nome: string; status: string }[];
 }
+export interface ContatoResumo { id: string; nome: string; documento: string | null; categorias: string[]; oab: string | null; email: string | null; telefone: string | null; processos: number }
+export interface ContatoFicha {
+  id: string; nome: string; documento: string | null; tipo: string; categorias: string[]; oab: string | null; email: string | null; telefone: string | null;
+  observacoes: string | null; eh_cliente: boolean; criado_em: string;
+  processos: { id: string; numero_cnj: string; classe: string | null; status: string; papel: string; clientes: string | null }[];
+  conflito: { clientes: { id: string; nome: string; ativo: boolean }[]; contrarias: { processo_id: string; numero_cnj: string; nome: string; status: string }[] };
+}
+export interface PreviaImportacao {
+  colunas: { titulo: string; campo: string | null; rotulo: string | null }[]; total: number; validas: number; importados: number;
+  linhas: { linha: number; nome: string; documento: string | null; erro: string | null }[];
+}
+export interface Oportunidade {
+  id: string; titulo: string; area: string | null; origem: string | null; etapa: 'lead' | 'proposta' | 'fechado' | 'perdido'; valor_estimado: string | null;
+  proximo_contato: string | null; observacoes: string | null; motivo_perda: string | null; criado_em: string; atualizado_em: string; fechado_em: string | null;
+  pessoa_id: string; pessoa: string; telefone: string | null; whatsapp: string | null; email: string | null; eh_cliente: boolean;
+  responsavel_id: string | null; responsavel: string | null;
+}
+export interface Funil { janela: number; itens: Oportunidade[]; fechados: number; perdidos: number; valor_fechado: string; porOrigem: { origem: string; total: number; fechados: number }[] }
 
 export interface SituacaoBackups {
   disponivel: boolean; pasta: string | null; pedidoPendente: boolean;
@@ -530,6 +552,16 @@ export const api = {
     chamar<PrestacaoContas>('GET', `/financeiro/prestacao/${pessoaId}?${new URLSearchParams({ ...(de ? { de } : {}), ...(ate ? { ate } : {}) })}`),
   editarEvento: (id: string, corpo: object) => chamar<{ id: string; alterados: number }>('PATCH', `/agenda/${id}`, corpo),
   salas: () => chamar<Sala[]>('GET', '/salas'),
+  contatos: (busca?: string, categoria?: string) => chamar<ContatoResumo[]>('GET', `/contatos?${consulta({ busca, categoria })}`),
+  contato: (id: string) => chamar<ContatoFicha>('GET', `/contatos/${id}`),
+  criarContato: (corpo: object) => chamar<{ id: string }>('POST', '/contatos', corpo),
+  editarContato: (id: string, corpo: object) => chamar<{ id: string }>('PATCH', `/contatos/${id}`, corpo),
+  ligarContato: (processoId: string, corpo: object) => chamar<{ id: string }>('POST', `/processos/${processoId}/contatos`, corpo),
+  desligarContato: (processoId: string, pessoaId: string, papel: string) => chamar<{ id: string }>('DELETE', `/processos/${processoId}/contatos/${pessoaId}/${papel}`),
+  importarClientes: (corpo: object) => chamar<PreviaImportacao>('POST', '/clientes/importar', corpo),
+  funil: () => chamar<Funil>('GET', '/funil'),
+  criarOportunidade: (corpo: object) => chamar<{ id: string; pessoaId: string }>('POST', '/funil', corpo),
+  editarOportunidade: (id: string, corpo: object) => chamar<{ id: string; pessoaId: string }>('PATCH', `/funil/${id}`, corpo),
   modelos: () => chamar<ModeloResumo[]>('GET', '/modelos'),
   modelo: (id: string) => chamar<Modelo>('GET', `/modelos/${id}`),
   camposModelo: () => chamar<GrupoCampos[]>('GET', '/modelos/campos'),

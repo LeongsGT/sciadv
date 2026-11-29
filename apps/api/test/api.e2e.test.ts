@@ -1298,6 +1298,110 @@ describe('documentos: modelos, Word e busca no texto', () => {
   });
 });
 
+describe('clientes e contatos', () => {
+  /** CPF válido a partir de 9 dígitos. */
+  const cpf = (base: string) => {
+    const dv = (s: string, p: number) => { const r = s.split('').reduce((t, d, i) => t + Number(d) * (p - i), 0) % 11; return r < 2 ? 0 : 11 - r; };
+    const d1 = dv(base, 10);
+    return `${base}${d1}${dv(base + d1, 11)}`;
+  };
+
+  it('contatos reutilizáveis: perito e advogado adverso ligados ao processo, parte contrária pelo cadastro', async () => {
+    expect((await amb.req('POST', '/contatos', { nome: 'Sem categoria' }, luisa)).status).toBe(400);
+    expect((await amb.req('POST', '/contatos', { nome: 'Dr. Adverso E2E', categorias: ['advogado_adverso'], oab: '12345SP' }, luisa)).status).toBe(400);
+    const adv = await amb.req('POST', '/contatos', { nome: 'Dr. Adverso E2E', categorias: ['advogado_adverso'], oab: '12345/sp', telefone: '(11) 98888-7777' }, luisa);
+    expect(adv.status).toBe(201);
+    expect((await amb.req('POST', `/processos/${DEMO.procHorizonte}/contatos`, { pessoaId: adv.corpo.id, papel: 'advogado_adverso' }, luisa)).status).toBe(201);
+    const perito = await amb.req('POST', `/processos/${DEMO.procHorizonte}/contatos`, { nome: 'Perita Contábil E2E', papel: 'perito', observacao: 'Laudo em 30 dias' }, luisa);
+    expect(perito.status).toBe(201);
+    const contraria = await amb.req('POST', '/contatos', { nome: 'Empresa Ré Reutilizável E2E', categorias: ['parte_contraria'], documento: '11.444.777/0001-61' }, luisa);
+    expect((await amb.req('POST', `/processos/${DEMO.procCumprimento}/partes`, { polo: 'passivo', contatoId: contraria.corpo.id }, luisa)).status).toBe(201);
+
+    const ficha = (await amb.req('GET', `/processos/${DEMO.procHorizonte}`, undefined, luisa)).corpo;
+    expect(ficha.envolvidos.map((e: { nome: string; papel: string }) => `${e.papel}:${e.nome}`)).toEqual(
+      expect.arrayContaining(['advogado_adverso:Dr. Adverso E2E', 'perito:Perita Contábil E2E']));
+    expect(ficha.envolvidos.find((e: { nome: string }) => e.nome === 'Dr. Adverso E2E').oab).toBe('12345/SP');
+
+    const lista = (await amb.req('GET', '/contatos?categoria=perito', undefined, luisa)).corpo as { nome: string; processos: number }[];
+    expect(lista.find((x) => x.nome === 'Perita Contábil E2E')?.processos).toBe(1);
+    const cf = (await amb.req('GET', `/contatos/${contraria.corpo.id}`, undefined, luisa)).corpo;
+    expect(cf.processos[0]).toMatchObject({ papel: 'parte (réu)' });
+    expect((await amb.req('GET', '/contatos?busca=reutilizavel', undefined, luisa)).corpo.some((x: { id: string }) => x.id === contraria.corpo.id)).toBe(true);
+    expect((await amb.req('DELETE', `/processos/${DEMO.procHorizonte}/contatos/${perito.corpo.id}/perito`, undefined, luisa)).status).toBe(200);
+  });
+
+  it('conflito de interesses: cliente que já é parte contrária, por nome sem acento/sufixo ou por CPF', async () => {
+    const doc = cpf('529982247');
+    const p = await amb.req('POST', '/processos', { numeroCnj: cnj(7400), cliente: 'Cliente Conflito E2E', parteContraria: 'José da Conceição Comércio LTDA' }, helena);
+    expect(p.status).toBe(201);
+    const novo = await amb.req('POST', '/clientes', { nome: 'Jose da Conceicao Comercio', documento: doc }, helena);
+    const ficha = (await amb.req('GET', `/clientes/${novo.corpo.id}`, undefined, helena)).corpo;
+    expect(ficha.conflito.map((x: { processo_id: string }) => x.processo_id)).toContain(p.corpo.id);
+    const proc = (await amb.req('GET', `/processos/${p.corpo.id}`, undefined, helena)).corpo;
+    expect(proc.conflito).toEqual([{ parte: 'José da Conceição Comércio LTDA', clientes: [{ id: novo.corpo.id, nome: 'Jose da Conceicao Comercio' }] }]);
+    const avulso = (await amb.req('GET', `/conflitos?nome=${encodeURIComponent('JOSÉ DA CONCEIÇÃO COMÉRCIO S/A')}`, undefined, helena)).corpo;
+    expect(avulso.clientes.map((x: { id: string }) => x.id)).toContain(novo.corpo.id);
+    expect(avulso.contrarias.map((x: { processo_id: string }) => x.processo_id)).toContain(p.corpo.id);
+    expect((await amb.req('GET', '/conflitos?nome=Ninguem%20Assim%20Existe', undefined, helena)).corpo).toEqual({ clientes: [], contrarias: [] });
+  });
+
+  it('aniversariantes do mês aparecem no Meu dia', async () => {
+    const hoje = (await amb.req('GET', '/cockpit', undefined, luisa)).corpo.hoje as string;
+    const nasc = `1980-${hoje.slice(5, 7)}-${hoje.slice(8, 10)}`;
+    await amb.req('POST', '/clientes', { nome: 'Aniversariante E2E', nascimento: nasc, whatsapp: '(31) 99999-0000' }, luisa);
+    const a = (await amb.req('GET', '/cockpit', undefined, luisa)).corpo.aniversariantes as { nome: string; idade: number; dia: string }[];
+    expect(a.find((x) => x.nome === 'Aniversariante E2E')).toMatchObject({ idade: Number(hoje.slice(0, 4)) - 1980, dia: `${hoje.slice(8, 10)}/${hoje.slice(5, 7)}` });
+  });
+
+  it('importar clientes de CSV (Excel em português) e de .xlsx, com prévia e erros por linha', async () => {
+    const d1 = cpf('111444777');
+    const csv = `Nome;CPF/CNPJ;E-mail;Celular;Data de Nascimento;Cidade;UF;Coluna Estranha\n`
+      + `Maria Importada E2E;${d1};maria@exemplo.com;(31) 98765-4321;15/03/1985;Belo Horizonte;mg;x\n`
+      + `"Silva; Pedro Importado E2E";;pedro@exemplo;;;;;\n`
+      + `Repetida E2E;${d1};;;;;;\n`
+      + `;;;;;;;\n`;
+    const enviar = (corpo: Record<string, unknown>) => amb.req('POST', '/clientes/importar', corpo, helena);
+    const previa = (await enviar({ arquivoNome: 'clientes.csv', arquivoBase64: Buffer.from(csv, 'latin1').toString('base64') })).corpo;
+    expect(previa.colunas.map((c: { rotulo: string | null }) => c.rotulo)).toEqual(['Nome', 'CPF/CNPJ', 'E-mail', 'Telefone', 'Nascimento', 'Cidade', 'UF', null]);
+    expect(previa).toMatchObject({ total: 3, validas: 1, importados: 0 });
+    expect(previa.linhas[1]).toMatchObject({ linha: 3, nome: 'Silva; Pedro Importado E2E', erro: 'E-mail inválido.' });
+    expect(previa.linhas[2].erro).toMatch(/repetido/);
+    const ok = (await enviar({ arquivoNome: 'clientes.csv', arquivoBase64: Buffer.from(csv, 'latin1').toString('base64'), confirmar: true })).corpo;
+    expect(ok.importados).toBe(1);
+    const maria = (await amb.req('GET', '/clientes?busca=Maria%20Importada', undefined, helena)).corpo[0];
+    expect(maria).toMatchObject({ documento: d1, uf: 'MG', telefone: '31987654321', cidade: 'Belo Horizonte' });
+    expect((await enviar({ arquivoNome: 'clientes.csv', arquivoBase64: Buffer.from(csv, 'latin1').toString('base64') })).corpo.linhas[0].erro).toMatch(/Já cadastrado/);
+
+    // .xlsx gerado pelo próprio SciAdv (mesmo formato do Excel), com data como número.
+    const { planilha } = await import('../src/relatorios/xlsx.js');
+    const xlsx = planilha({ aba: 'Clientes', titulo: 'ignorado', colunas: [{ nome: 'Nome' }, { nome: 'Nascimento' }, { nome: 'Profissão' }],
+      linhas: [['Xavier Planilha E2E', { data: '1990-07-04' }, 'Engenheiro']] });
+    // A planilha do SciAdv tem título na linha 1: tirando a linha 1, o cabeçalho é a linha 3; aqui testamos o erro amigável.
+    expect((await enviar({ arquivoNome: 'c.xlsx', arquivoBase64: xlsx.toString('base64') })).corpo.message).toMatch(/coluna do nome/);
+    const xlsx2 = planilha({ aba: 'Clientes', titulo: 'Nome', colunas: [{ nome: 'Xavier Planilha E2E' }], linhas: [] });
+    expect((await enviar({ arquivoNome: 'c.xlsx', arquivoBase64: xlsx2.toString('base64') })).corpo).toMatchObject({ total: 1, validas: 1, linhas: [{ nome: 'Xavier Planilha E2E', erro: null }] });
+    expect((await enviar({ arquivoNome: 'c.pdf', arquivoBase64: Buffer.from('x').toString('base64') })).corpo.message).toMatch(/xlsx/);
+  });
+
+  it('funil: lead vira proposta e, fechado, vira cliente; perdido pede motivo', async () => {
+    const r = await amb.req('POST', '/funil', { titulo: 'Revisional de contrato E2E', nome: 'Lead Captado E2E', telefone: '(31) 3333-4444', origem: 'indicacao', valorEstimado: '8.000,00', area: 'civel' }, luisa);
+    expect(r.status).toBe(201);
+    let f = (await amb.req('GET', '/funil', undefined, luisa)).corpo;
+    expect(f.itens.find((x: { id: string }) => x.id === r.corpo.id)).toMatchObject({ etapa: 'lead', pessoa: 'Lead Captado E2E', eh_cliente: false, valor_estimado: '8000.00' });
+    expect((await amb.req('GET', '/clientes?busca=Lead%20Captado', undefined, luisa)).corpo).toHaveLength(0);
+    await amb.req('PATCH', `/funil/${r.corpo.id}`, { etapa: 'proposta' }, luisa);
+    expect((await amb.req('PATCH', `/funil/${r.corpo.id}`, { etapa: 'perdido' }, luisa)).status).toBe(400);
+    await amb.req('PATCH', `/funil/${r.corpo.id}`, { etapa: 'fechado' }, luisa);
+    expect((await amb.req('GET', '/clientes?busca=Lead%20Captado', undefined, luisa)).corpo).toHaveLength(1);
+    const outro = await amb.req('POST', '/funil', { titulo: 'Consulta E2E', nome: 'Lead Perdido E2E', origem: 'site' }, luisa);
+    await amb.req('PATCH', `/funil/${outro.corpo.id}`, { etapa: 'perdido', motivoPerda: 'Achou caro' }, luisa);
+    f = (await amb.req('GET', '/funil', undefined, luisa)).corpo;
+    expect(f.fechados).toBeGreaterThanOrEqual(1);
+    expect(f.perdidos).toBeGreaterThanOrEqual(1);
+    expect(f.porOrigem.find((x: { origem: string }) => x.origem === 'indicacao')).toMatchObject({ fechados: 1 });
+  });
+});
+
 describe('convite de usuário', () => {
   it('sócia convida sem senha; código errado não entra; o certo define a senha uma única vez', async () => {
     const r = await amb.req('POST', '/usuarios', { nome: 'Convidada E2E', email: 'convidada.e2e@demo.sciadv.test', papel: 'estagiario' }, helena);

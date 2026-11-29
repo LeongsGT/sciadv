@@ -1,10 +1,11 @@
 import Link from "next/link";
 import {
-  definirSigilo, desrelacionarProcesso, editarPoloParte, encerrarProcesso, notaProcesso, novaParte, reativarProcesso, relacionarProcesso, removerParte,
+  definirSigilo, desligarContato, desrelacionarProcesso, editarPoloParte, encerrarProcesso, ligarContato, notaProcesso, novaParte, reativarProcesso,
+  relacionarProcesso, removerParte,
 } from "@/app/acoes";
 import { Secao, Vazio } from "@/components/estado";
 import { campo, FormAcao, rotuloCampo, SelectSalva } from "@/components/formularios";
-import type { ProcessoFicha, Usuario } from "@/lib/api";
+import type { ContatoResumo, ProcessoFicha, Usuario } from "@/lib/api";
 import { dataBr, dataLocal, dinheiro, hora, statusPrazo, tipoDocumento } from "@/lib/formato";
 
 const RESULTADO: Record<string, string> = {
@@ -56,7 +57,7 @@ export function LinhaDoTempo({ p }: { p: ProcessoFicha }) {
   );
 }
 
-export function Partes({ p }: { p: ProcessoFicha }) {
+export function Partes({ p, contatos = [] }: { p: ProcessoFicha; contatos?: ContatoResumo[] }) {
   return (
     <Secao titulo="Partes" contagem={p.partes.length}>
       <ul className="divide-y divide-borda">
@@ -87,8 +88,8 @@ export function Partes({ p }: { p: ProcessoFicha }) {
           <FormAcao acao={novaParte} rotulo="Incluir" limparAoSalvar className="grid gap-3 sm:grid-cols-3">
             <input type="hidden" name="id" value={p.id} />
             <div className="sm:col-span-2">
-              <label className={rotuloCampo} htmlFor="np-nome">Nome *</label>
-              <input id="np-nome" name="nome" required className={campo} />
+              <label className={rotuloCampo} htmlFor="np-nome">Nome</label>
+              <input id="np-nome" name="nome" className={campo} placeholder={contatos.length ? "Ou escolha abaixo dos contatos" : ""} />
             </div>
             <div>
               <label className={rotuloCampo} htmlFor="np-polo">Polo</label>
@@ -96,6 +97,15 @@ export function Partes({ p }: { p: ProcessoFicha }) {
                 {Object.entries(POLO).map(([v, r]) => <option key={v} value={v}>{r}</option>)}
               </select>
             </div>
+            {contatos.length > 0 && (
+              <div className="sm:col-span-3">
+                <label className={rotuloCampo} htmlFor="np-contato">Parte já cadastrada nos contatos</label>
+                <select id="np-contato" name="contatoId" defaultValue="" className={campo}>
+                  <option value="">—</option>
+                  {contatos.map((c) => <option key={c.id} value={c.id}>{c.nome}{c.processos ? ` (${c.processos} processo(s))` : ""}</option>)}
+                </select>
+              </div>
+            )}
             <label className="flex items-center gap-2 text-sm sm:col-span-3"><input type="checkbox" name="ehCliente" /> É cliente do escritório (litisconsorte)</label>
           </FormAcao>
         </div>
@@ -196,5 +206,71 @@ export function Gestao({ p, usuarios }: { p: ProcessoFicha; usuarios: Usuario[] 
         </p>
       )}
     </Secao>
+  );
+}
+
+const PAPEL_ENVOLVIDO: Record<string, string> = {
+  advogado_adverso: "Advogado(a) da outra parte", perito: "Perito(a)", testemunha: "Testemunha", correspondente: "Correspondente", outro: "Outro",
+};
+
+/** Envolvidos além das partes (backlog 25): advogado da outra parte, perito, testemunhas, correspondente. */
+export function Envolvidos({ p, contatos }: { p: ProcessoFicha; contatos: ContatoResumo[] }) {
+  return (
+    <Secao titulo="Envolvidos" contagem={p.envolvidos.length}>
+      {p.envolvidos.length === 0 ? <Vazio texto="Advogado da outra parte, perito, testemunhas e correspondentes aparecem aqui." /> : (
+        <ul className="divide-y divide-borda">
+          {p.envolvidos.map((e) => (
+            <li key={`${e.id}${e.papel}`} className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-sm">
+              <div className="min-w-0">
+                <Link href={`/contatos/${e.id}`} className="font-medium hover:underline">{e.nome}</Link>
+                <p className="text-xs text-texto-suave">
+                  {[PAPEL_ENVOLVIDO[e.papel] ?? e.papel, e.oab ? `OAB ${e.oab}` : null, e.telefone, e.email, e.observacao].filter(Boolean).join(" · ")}
+                </p>
+              </div>
+              <FormAcao acao={desligarContato} rotulo="Tirar" pendente="…" variante="secundario" className="flex items-center gap-2">
+                <input type="hidden" name="processoId" value={p.id} /><input type="hidden" name="pessoaId" value={e.id} /><input type="hidden" name="papel" value={e.papel} />
+              </FormAcao>
+            </li>
+          ))}
+        </ul>
+      )}
+      <details className="border-t border-borda px-4 py-3">
+        <summary className="cursor-pointer text-sm font-medium text-destaque">+ Envolvido</summary>
+        <div className="mt-3">
+          <FormAcao acao={ligarContato} rotulo="Incluir" limparAoSalvar className="grid gap-3 sm:grid-cols-3">
+            <input type="hidden" name="processoId" value={p.id} />
+            <div>
+              <label className={rotuloCampo} htmlFor="en-papel">Papel</label>
+              <select id="en-papel" name="papel" defaultValue="advogado_adverso" className={campo}>
+                {Object.entries(PAPEL_ENVOLVIDO).map(([v, r]) => <option key={v} value={v}>{r}</option>)}
+              </select>
+            </div>
+            <div className="sm:col-span-2">
+              <label className={rotuloCampo} htmlFor="en-contato">Contato cadastrado</label>
+              <select id="en-contato" name="pessoaId" defaultValue="" className={campo}>
+                <option value="">— novo (preencha abaixo)</option>
+                {contatos.map((c) => <option key={c.id} value={c.id}>{c.nome}{c.oab ? ` · OAB ${c.oab}` : ""}</option>)}
+              </select>
+            </div>
+            <div><label className={rotuloCampo} htmlFor="en-nome">Nome (novo)</label><input id="en-nome" name="nome" className={campo} /></div>
+            <div><label className={rotuloCampo} htmlFor="en-oab">OAB (advogado)</label><input id="en-oab" name="oab" placeholder="123456/MG" className={campo} /></div>
+            <div><label className={rotuloCampo} htmlFor="en-tel">Telefone</label><input id="en-tel" name="telefone" className={campo} /></div>
+            <div className="sm:col-span-3"><label className={rotuloCampo} htmlFor="en-obs">Observação</label><input id="en-obs" name="observacao" maxLength={300} placeholder="Ex.: laudo previsto para março" className={campo} /></div>
+          </FormAcao>
+        </div>
+      </details>
+    </Secao>
+  );
+}
+
+/** Aviso de conflito de interesses (backlog 30). */
+export function AvisoConflito({ itens }: { itens: { texto: React.ReactNode; chave: string }[] }) {
+  if (!itens.length) return null;
+  return (
+    <div role="alert" className="rounded-lg border border-atencao bg-atencao-fundo px-4 py-3 text-sm text-atencao">
+      <p className="font-medium">⚠ Possível conflito de interesses</p>
+      <ul className="mt-1 list-disc pl-5">{itens.map((i) => <li key={i.chave}>{i.texto}</li>)}</ul>
+      <p className="mt-1 text-xs">Confira se é a mesma pessoa antes de seguir. O aviso compara CPF/CNPJ e o nome sem acentos e sem LTDA, S/A etc.</p>
+    </div>
   );
 }

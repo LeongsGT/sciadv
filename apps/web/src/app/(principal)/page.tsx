@@ -5,6 +5,7 @@ import { dataCurta, dataLonga, diasAte, hora, marco, papel, rotuloDias, tomDias 
 import { Carregando, ErroCarga, Secao, Vazio } from "@/components/estado";
 import { cienteAlerta } from "@/app/acoes";
 import { FormAcao } from "@/components/formularios";
+import { linkWhatsappTexto } from "@/lib/whatsapp";
 
 export default function MeuDia() {
   return (
@@ -112,6 +113,29 @@ async function ConteudoMeuDia() {
             </ul>
           )}
         </Secao>
+
+        {dados.aniversariantes.length > 0 && (
+          <Secao titulo="Aniversariantes do mês" contagem={dados.aniversariantes.length}>
+            <ul className="divide-y divide-borda">
+              {dados.aniversariantes.map((a) => {
+                const hojeDia = Number(dados.hoje.slice(8, 10)) === a.d;
+                const contato = a.whatsapp ?? a.telefone;
+                const msg = `Olá, ${a.nome.split(" ")[0]}! Toda a equipe do escritório deseja um feliz aniversário, com muita saúde e conquistas.`;
+                return (
+                  <li key={a.id} className="flex items-center justify-between gap-2 px-4 py-2.5 text-sm">
+                    <div className="min-w-0">
+                      <Link href={`/clientes/${a.id}`} className={`hover:underline ${hojeDia ? "font-semibold" : ""}`}>{hojeDia ? "🎂 " : ""}{a.nome}</Link>
+                      <p className="text-xs text-texto-suave">{a.dia}{hojeDia ? " · hoje" : ""} · {a.idade} anos</p>
+                    </div>
+                    {contato && (
+                      <a href={linkWhatsappTexto(contato, msg)} target="_blank" rel="noreferrer" className="shrink-0 rounded-md border border-borda px-2.5 py-1 text-xs hover:bg-fundo">Parabenizar</a>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </Secao>
+        )}
       </div>
     </div>
   );

@@ -84,9 +84,18 @@ export class CockpitController {
              from app.intimacoes where status in ('pendente', 'verificar')`,
         ),
       ]);
+      // Aniversariantes do mês entre os clientes (backlog 28), do dia de hoje em diante primeiro.
+      const aniversariantes = await c.query(
+        `select id, nome, to_char(nascimento, 'DD/MM') dia, extract(day from nascimento)::int d,
+                (extract(year from $1::date) - extract(year from nascimento))::int idade, whatsapp, telefone, email
+           from app.pessoas
+          where eh_cliente and ativo and nascimento is not null and extract(month from nascimento) = extract(month from $1::date)
+          order by extract(day from nascimento) < extract(day from $1::date), extract(day from nascimento), nome
+          limit 50`, [eu.hoje]);
 
       return {
         usuario: { nome: eu.nome, papel: eu.papel, escritorio: eu.escritorio },
+        aniversariantes: aniversariantes.rows,
         hoje: eu.hoje,
         limitePrazos: limite,
         alertasCriticos: alertas.rows,
