@@ -192,7 +192,10 @@ async function Conteudo({ params }: { params: PageProps<"/processos/[id]">["para
               <dd>{p.partes.map((x) => `${x.nome} (${x.polo === "ativo" ? "autor" : x.polo === "passivo" ? "réu" : "terceiro"}${x.eh_cliente ? ", cliente" : ""})`).join("; ") || "—"}</dd>
               <dt className="text-texto-suave">Cadastro</dt><dd>{dataBr(p.criado_em)} · {p.origem}</dd>
             </dl>
-            <div className="mt-3"><BotaoCronometro processoId={p.id} rotulo="Cronometrar horas neste processo" /></div>
+            <div className="mt-3 flex flex-wrap items-center gap-3">
+              <BotaoCronometro processoId={p.id} rotulo="Cronometrar horas neste processo" />
+              <Link href={`/modelos/gerar?processoId=${p.id}`} className="text-xs text-destaque hover:underline">Gerar documento (procuração, contrato…)</Link>
+            </div>
             <details className="mt-3">
               <summary className="cursor-pointer text-sm text-destaque">Editar dados</summary>
               <div className="mt-3">

@@ -372,13 +372,21 @@ export interface PessoaEquipe {
   id: string; nome: string; email: string; papel: Papel; ativo: boolean; ultimo_acesso_em: string | null; eu: boolean;
   tem_senha: boolean; convite_expira_em: string | null;
 }
-export interface Escritorio { id: string; nome: string; cnpj: string | null; plano: string; fuso_horario: string; marcos_padrao: { tipo: string; dias_antes: number; hora_limite?: string }[]; escalonar_minutos: number }
+export interface Escritorio { id: string; nome: string; cnpj: string | null; cidade: string | null; uf: string | null; plano: string; fuso_horario: string; marcos_padrao: { tipo: string; dias_antes: number; hora_limite?: string }[]; escalonar_minutos: number }
 export interface EventoAgenda {
   id: string; tipo: string; titulo: string; inicio: string; fim: string; modalidade: string | null; endereco: string | null;
   link_sala: string | null; observacoes: string | null; processo_id: string | null; numero_cnj: string | null;
   participantes: { id: string; nome: string }[] | null;
   criado_por: string; data: string; hora_inicio: string; hora_fim: string;
   serie_id: string | null; recorrencia: string | null; sala_id: string | null; sala: string | null;
+}
+export interface ModeloResumo { id: string; nome: string; categoria: string; descricao: string | null; padrao: boolean; atualizado_em: string }
+export interface Modelo extends ModeloResumo { conteudo: string }
+export interface GrupoCampos { grupo: string; campos: [string, string][] }
+export interface ModeloGerado { texto: string; faltando: string[]; desconhecidos: string[]; modelo: string; categoria: string; arquivo: string }
+export interface ResultadoBusca {
+  id: string; nome_arquivo: string; tipo: string; descricao: string | null; mime_type: string; criado_em: string; processo_id: string | null;
+  pessoa_id: string | null; texto_status: string | null; numero_cnj: string | null; pessoa: string | null; trecho: string | null;
 }
 export interface Sala { id: string; nome: string; capacidade: number | null; ativa: boolean }
 export interface Disponibilidade {
@@ -522,6 +530,17 @@ export const api = {
     chamar<PrestacaoContas>('GET', `/financeiro/prestacao/${pessoaId}?${new URLSearchParams({ ...(de ? { de } : {}), ...(ate ? { ate } : {}) })}`),
   editarEvento: (id: string, corpo: object) => chamar<{ id: string; alterados: number }>('PATCH', `/agenda/${id}`, corpo),
   salas: () => chamar<Sala[]>('GET', '/salas'),
+  modelos: () => chamar<ModeloResumo[]>('GET', '/modelos'),
+  modelo: (id: string) => chamar<Modelo>('GET', `/modelos/${id}`),
+  camposModelo: () => chamar<GrupoCampos[]>('GET', '/modelos/campos'),
+  criarModelo: (corpo: object) => chamar<{ id: string }>('POST', '/modelos', corpo),
+  editarModelo: (id: string, corpo: object) => chamar<{ id: string }>('PATCH', `/modelos/${id}`, corpo),
+  duplicarModelo: (id: string) => chamar<{ id: string }>('POST', `/modelos/${id}/duplicar`, {}),
+  excluirModelo: (id: string) => chamar<{ id: string }>('DELETE', `/modelos/${id}`),
+  gerarModelo: (id: string, corpo: object) => chamar<ModeloGerado>('POST', `/modelos/${id}/gerar`, corpo),
+  salvarModelo: (id: string, corpo: object) => chamar<{ id: string; faltando: string[] }>('POST', `/modelos/${id}/salvar`, corpo),
+  buscarDocumentos: (f: { q: string; processoId?: string; pessoaId?: string }) =>
+    chamar<{ resultados: ResultadoBusca[]; pendentes: number }>('GET', `/documentos/busca?${consulta(f)}`),
   criarSala: (corpo: object) => chamar<{ id: string }>('POST', '/salas', corpo),
   editarSala: (id: string, corpo: object) => chamar<{ id: string }>('PATCH', `/salas/${id}`, corpo),
   disponibilidade: (f: { de: string; dias?: string; duracao?: string; participantes?: string; salaId?: string }) =>

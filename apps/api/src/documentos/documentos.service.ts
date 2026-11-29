@@ -1,0 +1,43 @@
+import { Injectable, Logger } from '@nestjs/common';
+import { lerArquivo } from '../arquivos.js';
+import { BancoService } from '../banco/banco.service.js';
+import { extrairTexto } from './texto.js';
+
+/**
+ * Extrai o texto dos documentos para a busca (backlog 78), fora da requisição de envio: chamado
+ * logo depois do envio e, para os antigos ou os que falharam por estar fora do ar, pelo vigia.
+ * Uma conexão por vez (banco embutido): lê, fecha, extrai, e só então grava.
+ */
+@Injectable()
+export class DocumentosService {
+  private readonly log = new Logger('Documentos');
+  private rodando = false;
+
+  async extrairPendentes(limite = 10): Promise<number> {
+    if (this.rodando) return 0;
+    this.rodando = true;
+    try {
+      const docs = await this.banco.comoSistema(async (c) => (await c.query<{ id: string; storage_key: string; mime_type: string; nome_arquivo: string }>(
+        `select id, storage_key, mime_type, nome_arquivo from app.documentos
+          where texto_status is null and excluido_em is null order by criado_em desc limit $1`, [limite])).rows);
+      for (const d of docs) {
+        let r: Awaited<ReturnType<typeof extrairTexto>>;
+        try {
+          r = await extrairTexto(lerArquivo(d.storage_key), d.mime_type, d.nome_arquivo);
+        } catch {
+          r = { status: 'erro', texto: null };
+        }
+        await this.banco.comoSistema((c) => c.query(
+          `update app.documentos set texto = $2, texto_status = $3, texto_extraido_em = now() where id = $1`, [d.id, r.texto, r.status]));
+      }
+      return docs.length;
+    } catch (erro) {
+      this.log.error(`Falha ao extrair texto: ${(erro as Error).message}`);
+      return 0;
+    } finally {
+      this.rodando = false;
+    }
+  }
+
+  constructor(private readonly banco: BancoService) {}
+}

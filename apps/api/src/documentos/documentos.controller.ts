@@ -1,10 +1,11 @@
-import { BadRequestException, Body, Controller, Delete, Get, NotFoundException, Param, ParseUUIDPipe, Post, Res, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, NotFoundException, Param, ParseUUIDPipe, Post, Query, Res, UseGuards } from '@nestjs/common';
 import type { Response } from 'express';
 import { BancoService } from '../banco/banco.service.js';
 import { Contexto, ContextoGuard, type ContextoRequisicao } from '../auth/contexto.js';
 import { guardarArquivo, lerArquivo } from '../arquivos.js';
 import { exigirPermissao } from '../seguranca/senha.js';
 import { texto, umDe, uuid } from '../validacao.js';
+import { DocumentosService } from './documentos.service.js';
 
 const TIPOS = ['peca', 'decisao', 'procuracao', 'contrato', 'documento_pessoal', 'documento_cliente', 'outro'] as const;
 // Abertos direto na janela (visualização); o resto vai como download.
@@ -13,7 +14,45 @@ const VISUALIZAVEIS = /^(application\/pdf|image\/(png|jpeg|gif|webp)|text\/plain
 @Controller('documentos')
 @UseGuards(ContextoGuard)
 export class DocumentosController {
-  constructor(private readonly banco: BancoService) {}
+  constructor(private readonly banco: BancoService, private readonly docs: DocumentosService) {}
+
+  /**
+   * Busca pelo nome, descrição e texto de dentro dos documentos (backlog 78), sem diferenciar
+   * acentos e maiúsculas; todas as palavras precisam aparecer. Respeita o sigilo (RLS).
+   */
+  @Get('busca')
+  async busca(@Contexto() ctx: ContextoRequisicao, @Query() q: Record<string, string | undefined>) {
+    const termo = (q.q ?? '').trim();
+    if (termo.length < 2) throw new BadRequestException('Digite ao menos 2 letras para buscar.');
+    const processoId = uuid(q.processoId, 'o processo', { obrigatorio: false });
+    const pessoaId = uuid(q.pessoaId, 'o cliente', { obrigatorio: false });
+    // Cada palavra vira prefixo (contest → contestação); aspas e símbolos saem.
+    const palavras = termo.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/[^\p{L}\p{N}\s]/gu, ' ').split(/\s+/).filter((x) => x.length > 1).slice(0, 8);
+    if (!palavras.length) throw new BadRequestException('Digite ao menos uma palavra.');
+    const consulta = palavras.map((x) => `${x}:*`).join(' & ');
+    return this.banco.comEscritorio(ctx, async (c) => {
+      const rows = (await c.query(
+        `select d.id, d.nome_arquivo, d.tipo::text tipo, d.descricao, d.mime_type, d.criado_em, d.processo_id, d.pessoa_id, d.texto_status,
+                app.cnj_formatar(pr.numero_cnj) numero_cnj, pe.nome pessoa,
+                ts_rank(d.busca, to_tsquery('simple', $1)) relevancia,
+                -- Trecho com o texto original; se a palavra só casa sem acento, mostra a versão sem acento.
+                case when position('[[' in h.original) > 0 then h.original
+                     else ts_headline('simple', app.sem_acento(left(d.texto, 200000)), to_tsquery('simple', $1), h.opcoes) end trecho
+           from app.documentos d
+           left join app.processos pr on pr.id = d.processo_id
+           left join app.pessoas pe on pe.id = d.pessoa_id
+           cross join lateral (select o.opcoes,
+                                      case when d.texto is null then null
+                                           else ts_headline('simple', left(d.texto, 200000), to_tsquery('simple', $1), o.opcoes) end original
+                                 from (select 'StartSel=[[, StopSel=]], MaxWords=30, MinWords=12, ShortWord=2, MaxFragments=2, FragmentDelimiter=" … "'::text opcoes) o) h
+          where d.excluido_em is null and d.busca @@ to_tsquery('simple', $1)
+            and ($2::uuid is null or d.processo_id = $2) and ($3::uuid is null or d.pessoa_id = $3)
+          order by relevancia desc, d.criado_em desc limit 50`, [consulta, processoId, pessoaId])).rows;
+      const pendentes = (await c.query<{ n: number }>(
+        "select count(*)::int n from app.documentos where texto_status is null and excluido_em is null")).rows[0]!.n;
+      return { resultados: rows, pendentes };
+    });
+  }
 
   /** Envio de documento para um processo, um cliente ou ambos. */
   @Post()
@@ -37,6 +76,10 @@ export class DocumentosController {
          values ($1, $2, $3, $4, $5, $6, $7, $8, $9, app.usuario_atual()) returning id`,
         [processoId, pessoaId, tipo, descricao, arq.nome, arq.chave, arq.mime, arq.tamanho, arq.sha256]);
       return { id: rows[0]!.id };
+    }).then((r) => {
+      // Texto para a busca, sem segurar a resposta do envio.
+      setImmediate(() => void this.docs.extrairPendentes(3));
+      return r;
     });
   }
 

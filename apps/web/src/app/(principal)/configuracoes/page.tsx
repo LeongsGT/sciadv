@@ -116,9 +116,17 @@ async function Conteudo() {
         <div className="px-4 py-3">
           {socio ? (
             <FormAcao acao={editarEscritorio} rotulo="Salvar" className="grid gap-3 sm:grid-cols-4">
-              <div className="sm:col-span-4">
+              <div className="sm:col-span-2">
                 <label className={rotuloCampo} htmlFor="nome">Nome do escritório</label>
                 <input id="nome" name="nome" defaultValue={escritorio.nome} className={campo} />
+              </div>
+              <div>
+                <label className={rotuloCampo} htmlFor="cidade">Cidade (para os documentos)</label>
+                <input id="cidade" name="cidade" defaultValue={escritorio.cidade ?? ""} placeholder="Belo Horizonte" className={campo} />
+              </div>
+              <div>
+                <label className={rotuloCampo} htmlFor="uf">UF</label>
+                <input id="uf" name="uf" maxLength={2} defaultValue={escritorio.uf ?? ""} placeholder="MG" className={`${campo} uppercase`} />
               </div>
               <p className="text-sm text-texto-suave sm:col-span-4">
                 Marcos internos criados para todo prazo fatal, em dias úteis antes do vencimento:

@@ -3,6 +3,7 @@ import { AndamentosService } from '../andamentos/andamentos.service.js';
 import { BancoService } from '../banco/banco.service.js';
 import { EmailService } from '../notificacoes/email.service.js';
 import { CapturaService } from '../captura/captura.service.js';
+import { DocumentosService } from '../documentos/documentos.service.js';
 
 // Padrão 5 minutos; SCIADV_VIGIA_INTERVALO_MS permite outro valor (ex.: testes).
 // Escalonamentos encadeados acumulam quem não deu ciência, sem repetir o texto original.
@@ -34,6 +35,7 @@ export class VigiaService implements OnApplicationBootstrap, OnModuleDestroy {
     private readonly captura: CapturaService,
     private readonly andamentos: AndamentosService,
     private readonly email: EmailService,
+    private readonly documentos: DocumentosService,
   ) {}
 
   private enviandoEmails = false;
@@ -55,6 +57,7 @@ export class VigiaService implements OnApplicationBootstrap, OnModuleDestroy {
         .catch((erro) => this.log.error(`Falha nos resumos por e-mail: ${(erro as Error).message}`))
         .finally(() => { this.enviandoEmails = false; });
     }
+    void this.documentos.extrairPendentes();
     if (!this.consultandoAndamentos) {
       this.consultandoAndamentos = true;
       this.andamentos.atualizarPendentes()

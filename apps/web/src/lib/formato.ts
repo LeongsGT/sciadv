@@ -139,3 +139,7 @@ export const tipoHonorario = rotulos({ fixo: 'Valor fixo', mensal: 'Mensal (part
 export const situacaoLancamento = rotulos({ aberto: 'Em aberto', vencido: 'Vencido', pago: 'Pago', cancelado: 'Cancelado' });
 export const tomSituacao = (s: string) =>
   s === 'pago' ? 'bg-ok/15 text-ok' : s === 'vencido' ? 'bg-critico-fundo text-critico' : s === 'cancelado' ? 'bg-fundo text-texto-suave line-through' : 'bg-fundo text-texto-suave';
+
+export const CATEGORIAS_MODELO: Record<string, string> = {
+  procuracao: 'Procuração', contrato: 'Contrato', peticao: 'Petição', declaracao: 'Declaração', notificacao: 'Notificação', outro: 'Outro',
+};

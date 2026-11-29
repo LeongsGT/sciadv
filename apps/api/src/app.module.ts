@@ -1,6 +1,8 @@
 import { Module } from '@nestjs/common';
 import { AgendaController, IcalController, SalasController } from './agenda/agenda.controller.js';
 import { TimesheetController } from './timesheet/timesheet.controller.js';
+import { ModelosController } from './modelos/modelos.controller.js';
+import { DocumentosService } from './documentos/documentos.service.js';
 import { AlertasController } from './alertas/alertas.controller.js';
 import { VigiaService } from './alertas/vigia.service.js';
 import { AndamentosService } from './andamentos/andamentos.service.js';
@@ -35,8 +37,8 @@ import { UsuariosController } from './usuarios/usuarios.controller.js';
   controllers: [
     SaudeController, AuthController, UsuariosController, CockpitController,
     ProcessosController, PrazosController, TarefasController, IntimacoesController, AgendaController, AlertasController, OabsController,
-    ClientesController, DocumentosController, BackupsController, OnboardingController, FinanceiroController, CalendarioController, EsteirasController, NomesController, FiltrosController, NotificacoesController, SegurancaController, RelatoriosController, SalasController, IcalController, TimesheetController,
+    ClientesController, DocumentosController, BackupsController, OnboardingController, FinanceiroController, CalendarioController, EsteirasController, NomesController, FiltrosController, NotificacoesController, SegurancaController, RelatoriosController, SalasController, IcalController, TimesheetController, ModelosController,
   ],
-  providers: [CalendarioService, VigiaService, CapturaService, AndamentosService, EmailService],
+  providers: [CalendarioService, VigiaService, CapturaService, AndamentosService, EmailService, DocumentosService],
 })
 export class AppModule {}

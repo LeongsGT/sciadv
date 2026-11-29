@@ -1192,6 +1192,112 @@ describe('timesheet e cronômetro', () => {
   });
 });
 
+describe('documentos: modelos, Word e busca no texto', () => {
+  /** PDF mínimo e válido com uma linha de texto (Helvetica), com a tabela xref certa. */
+  const pdfComTexto = (texto: string) => {
+    const conteudo = `BT /F1 12 Tf 72 720 Td (${texto}) Tj ET`;
+    const objetos = [
+      '<< /Type /Catalog /Pages 2 0 R >>',
+      '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+      '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>',
+      `<< /Length ${conteudo.length} >>\nstream\n${conteudo}\nendstream`,
+      '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>',
+    ];
+    let saida = '%PDF-1.4\n';
+    const offsets: number[] = [];
+    objetos.forEach((o, i) => { offsets.push(Buffer.byteLength(saida, 'latin1')); saida += `${i + 1} 0 obj\n${o}\nendobj\n`; });
+    const xref = Buffer.byteLength(saida, 'latin1');
+    saida += `xref\n0 ${objetos.length + 1}\n0000000000 65535 f \n${offsets.map((o) => `${String(o).padStart(10, '0')} 00000 n \n`).join('')}`;
+    saida += `trailer\n<< /Size ${objetos.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+    return Buffer.from(saida, 'latin1');
+  };
+  const buscar = async (q: string, token = helena) => (await amb.req('GET', `/documentos/busca?q=${encodeURIComponent(q)}`, undefined, token)).corpo as
+    { resultados: { id: string; nome_arquivo: string; trecho: string | null; numero_cnj: string | null }[]; pendentes: number };
+  const esperar = async (cond: () => Promise<boolean>) => {
+    for (let i = 0; i < 40; i++) { if (await cond()) return true; await new Promise((r) => setTimeout(r, 250)); }
+    return false;
+  };
+
+  it('modelos padrão, campos, criação, duplicação e padrão protegido', async () => {
+    const lista = (await amb.req('GET', '/modelos', undefined, luisa)).corpo as { id: string; nome: string; padrao: boolean }[];
+    expect(lista.filter((m) => m.padrao).map((m) => m.nome)).toEqual(expect.arrayContaining([
+      'Procuração ad judicia et extra', 'Contrato de prestação de serviços advocatícios', 'Declaração de hipossuficiência', 'Substabelecimento com reserva de poderes']));
+    expect((await amb.req('GET', '/modelos/campos', undefined, luisa)).corpo.flatMap((g: { campos: string[][] }) => g.campos.map((c) => c[0]))).toContain('cliente.qualificacao');
+    const proc = lista.find((m) => m.nome === 'Procuração ad judicia et extra')!;
+    expect((await amb.req('PATCH', `/modelos/${proc.id}`, { nome: 'x', categoria: 'outro', conteudo: 'texto qualquer aqui' }, helena)).status).toBe(404);
+    const copia = await amb.req('POST', `/modelos/${proc.id}/duplicar`, {}, luisa);
+    expect(copia.status).toBe(201);
+    expect((await amb.req('GET', `/modelos/${copia.corpo.id}`, undefined, luisa)).corpo).toMatchObject({ nome: 'Procuração ad judicia et extra (cópia)', padrao: false });
+    const novo = await amb.req('POST', '/modelos', { nome: 'Notificação E2E', categoria: 'notificacao', conteudo: 'Prezado {{cliente.nome}}, processo {{processo.numero}}. {{campo.inexistente}}' }, luisa);
+    expect(novo.status).toBe(201);
+    expect((await amb.req('POST', '/modelos', { nome: 'notificação e2e', categoria: 'outro', conteudo: 'outro texto aqui' }, luisa)).status).toBe(400);
+    const g = (await amb.req('POST', `/modelos/${novo.corpo.id}/gerar`, { processoId: DEMO.procHorizonte }, luisa)).corpo;
+    expect(g.texto).toMatch(/^Prezado Construtora Horizonte Ltda\., processo \d{7}-\d{2}\.\d{4}/);
+    expect(g.desconhecidos).toEqual(['campo.inexistente']);
+    expect((await amb.req('DELETE', `/modelos/${proc.id}`, undefined, helena)).status).toBe(404);
+    expect((await amb.req('DELETE', `/modelos/${novo.corpo.id}`, undefined, luisa)).status).toBe(200);
+  });
+
+  it('procuração e contrato preenchidos pelo cadastro, com o que falta apontado', async () => {
+    const lista = (await amb.req('GET', '/modelos', undefined, helena)).corpo as { id: string; nome: string }[];
+    const id = (n: string) => lista.find((m) => m.nome === n)!.id;
+    const ficha = (await amb.req('GET', `/processos/${DEMO.procHorizonte}`, undefined, helena)).corpo;
+    const pessoaId = ficha.partes.find((x: { eh_cliente: boolean; pessoa_id: string | null }) => x.eh_cliente && x.pessoa_id).pessoa_id as string;
+
+    const p = (await amb.req('POST', `/modelos/${id('Procuração ad judicia et extra')}/gerar`, { processoId: DEMO.procHorizonte }, helena)).corpo;
+    expect(p.texto).toContain('**Construtora Horizonte Ltda.**, pessoa jurídica de direito privado');
+    expect(p.texto).toContain('Helena Andrade, advogado(a), inscrito(a) na OAB/MG nº 123.456');
+    expect(p.texto).toMatch(/FINALIDADE ESPECÍFICA:\*\* Processo nº \d{7}-/);
+
+    await amb.req('POST', '/financeiro/contratos', { pessoaId, tipo: 'misto', descricao: 'Defesa na ação de cobrança', valor: '5.000,00', percentualExito: '20' }, helena);
+    const c = (await amb.req('POST', `/modelos/${id('Contrato de prestação de serviços advocatícios')}/gerar`, { pessoaId }, helena)).corpo;
+    expect(c.texto).toContain('Defesa na ação de cobrança');
+    expect(c.texto).toContain('o valor de R$ 5.000,00 (cinco mil reais), acrescido de 20% (20 por cento) sobre o proveito econômico obtido');
+    expect(c.faltando).toContain('escritorio.cidade');
+    expect(c.texto).toContain('comarca de [preencher: cidade/uf do escritório]');
+    expect(c.arquivo).toBe('Contrato de prestação de serviços advocatícios - Construtora Horizonte Ltda.');
+
+    // Salvar gera o Word nos documentos do cliente e do processo, já pesquisável.
+    const s = await amb.req('POST', `/modelos/${id('Procuração ad judicia et extra')}/salvar`, { processoId: DEMO.procHorizonte }, helena);
+    expect(s.status).toBe(201);
+    const arq = await fetch(`${amb.api}/documentos/${s.corpo.id}/arquivo`, { headers: { authorization: `Bearer ${helena}` } });
+    expect(arq.headers.get('content-type')).toMatch(/wordprocessingml/);
+    const bin = Buffer.from(await arq.arrayBuffer());
+    expect(bin.subarray(0, 2).toString()).toBe('PK');
+    expect(bin.toString('utf8')).toContain('Construtora Horizonte Ltda.');
+    expect(bin.toString('utf8')).toContain('<w:jc w:val="center"/>');
+    expect((await buscar('outorgante horizonte')).resultados.some((r) => r.id === s.corpo.id)).toBe(true);
+    const baixar = await fetch(`${amb.api}/modelos/${id('Declaração de hipossuficiência')}/docx?pessoaId=${pessoaId}`, { headers: { authorization: `Bearer ${helena}` } });
+    expect(baixar.status).toBe(200);
+    expect(baixar.headers.get('content-disposition')).toMatch(/Declara%C3%A7%C3%A3o/);
+  });
+
+  it('busca acha o texto de dentro do PDF e do Word, sem acento, e respeita o sigilo', async () => {
+    const pdf = pdfComTexto('Contestacao trabalhista sobre horas extras do reclamante Zebedeu');
+    const env = await amb.req('POST', '/documentos', {
+      processoId: DEMO.procHorizonte, tipo: 'peca', arquivoNome: 'contestacao.pdf', mime: 'application/pdf', arquivoBase64: pdf.toString('base64'),
+    }, helena);
+    expect(env.status).toBe(201);
+    expect(await esperar(async () => (await buscar('zebedeu')).resultados.length > 0)).toBe(true);
+    const r = (await buscar('horas  EXTRAS zebed')).resultados[0]!;
+    expect(r).toMatchObject({ id: env.corpo.id, nome_arquivo: 'contestacao.pdf' });
+    expect(r.trecho).toMatch(/\[\[Zebedeu\]\]/);
+    expect((await buscar('zebedeu inexistentepalavra')).resultados).toHaveLength(0);
+    expect((await amb.req('GET', '/documentos/busca?q=a', undefined, helena)).status).toBe(400);
+
+    // Sigilo: some da busca de quem não tem acesso ao processo.
+    expect((await buscar('zebedeu', luisa)).resultados.length).toBe(1);
+    await amb.req('POST', `/processos/${DEMO.procHorizonte}/sigilo`, { sigiloso: true, acessos: [] }, helena);
+    expect((await buscar('zebedeu', luisa)).resultados).toHaveLength(0);
+    await amb.req('POST', `/processos/${DEMO.procHorizonte}/sigilo`, { sigiloso: false, acessos: [] }, helena);
+
+    // PDF só com imagem fica marcado como sem texto (precisaria de OCR).
+    const vazio = pdfComTexto('');
+    const env2 = await amb.req('POST', '/documentos', { processoId: DEMO.procHorizonte, tipo: 'outro', arquivoNome: 'digitalizado.pdf', mime: 'application/pdf', arquivoBase64: vazio.toString('base64') }, helena);
+    expect(await esperar(async () => (await buscar('digitalizado')).resultados.some((x) => x.id === env2.corpo.id))).toBe(true);
+  });
+});
+
 describe('convite de usuário', () => {
   it('sócia convida sem senha; código errado não entra; o certo define a senha uma única vez', async () => {
     const r = await amb.req('POST', '/usuarios', { nome: 'Convidada E2E', email: 'convidada.e2e@demo.sciadv.test', papel: 'estagiario' }, helena);

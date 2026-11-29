@@ -271,6 +271,7 @@ export async function editarEscritorio(_: Estado, fd: FormData): Promise<Estado>
     await api.editarEscritorio({
       nome: txt(fd, 'nome'), minuta: txt(fd, 'minuta'), revisao: txt(fd, 'revisao'),
       protocolo: txt(fd, 'protocolo'), horaProtocolo: txt(fd, 'horaProtocolo'), escalonarMinutos: txt(fd, 'escalonarMinutos'),
+      cidade: txt(fd, 'cidade') ?? '', uf: txt(fd, 'uf') ?? '',
     });
     refresh();
     return { ok: 'Configurações salvas. Valem para os próximos prazos criados.' };
@@ -1015,5 +1016,53 @@ export async function excluirApontamento(_: Estado, fd: FormData): Promise<Estad
     await api.excluirApontamento(txt(fd, 'id')!);
     refresh();
     return null;
+  });
+}
+
+// --- Modelos de documentos (backlog 76, 77) ---------------------------------------
+
+const corpoModelo = (fd: FormData) => ({
+  nome: txt(fd, 'nome'), categoria: txt(fd, 'categoria'), descricao: txt(fd, 'descricao'), conteudo: (fd.get('conteudo') as string) ?? '',
+});
+
+export async function salvarModelo(_: Estado, fd: FormData): Promise<Estado> {
+  const id = txt(fd, 'id');
+  let novo = '';
+  const r = await tentar(async () => {
+    if (id) await api.editarModelo(id, corpoModelo(fd));
+    else novo = (await api.criarModelo(corpoModelo(fd))).id;
+    refresh();
+    return { ok: 'Modelo salvo.' };
+  });
+  if (novo) redirect(`/modelos/${novo}`);
+  return r;
+}
+
+export async function duplicarModelo(_: Estado, fd: FormData): Promise<Estado> {
+  let novo = '';
+  const r = await tentar(async () => { novo = (await api.duplicarModelo(txt(fd, 'id')!)).id; });
+  if (novo) redirect(`/modelos/${novo}`);
+  return r;
+}
+
+export async function excluirModelo(_: Estado, fd: FormData): Promise<Estado> {
+  const r = await tentar(async () => { await api.excluirModelo(txt(fd, 'id')!); });
+  if (r?.erro) return r;
+  redirect('/modelos');
+}
+
+export async function previaModelo(modeloId: string, origem: { pessoaId?: string; processoId?: string; contratoId?: string }) {
+  try {
+    return await api.gerarModelo(modeloId, origem);
+  } catch (erro) {
+    return { erro: erro instanceof ErroApi ? erro.message : 'Não foi possível gerar.' };
+  }
+}
+
+export async function guardarDocumentoGerado(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    const r = await api.salvarModelo(txt(fd, 'modeloId')!, { pessoaId: txt(fd, 'pessoaId'), processoId: txt(fd, 'processoId') });
+    refresh();
+    return { ok: r.faltando.length ? 'Documento guardado em Word, com campos para completar à mão.' : 'Documento guardado em Word nos documentos.' };
   });
 }

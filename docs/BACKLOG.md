@@ -129,9 +129,9 @@ Prioridade: **P0**, sem isso não serve para um escritório; **P1**, essencial n
 ## Documentos
 
 75. ✅ **P0**: anexar documentos ao processo e ao cliente, com pasta, versão e visualização de PDF.
-76. **P1**: modelos de peças e contratos com campos automáticos ({{cliente.nome}}, {{processo.numero}}).
-77. **P1**: geração de procuração e contrato de honorários a partir do cliente.
-78. **P1**: busca dentro dos documentos (texto do PDF).
+76. ✅ **P1**: modelos de peças e contratos com campos automáticos ({{cliente.nome}}, {{processo.numero}}).
+77. ✅ **P1**: geração de procuração e contrato de honorários a partir do cliente.
+78. ✅ **P1**: busca dentro dos documentos (texto do PDF).
 79. **P2**: assinatura eletrônica dos contratos.
 80. **P2**: OCR de documentos digitalizados.
 

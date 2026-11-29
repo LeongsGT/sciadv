@@ -17,6 +17,7 @@ const navegacao = [
   { href: "/prazos", rotulo: "Prazos" },
   { href: "/tarefas", rotulo: "Tarefas" },
   { href: "/agenda", rotulo: "Agenda" },
+  { href: "/documentos", rotulo: "Documentos" },
   { href: "/timesheet", rotulo: "Horas" },
   { href: "/relatorios", rotulo: "Relatórios" },
   { href: "/configuracoes", rotulo: "Configurações" },
