@@ -45,6 +45,10 @@ export function Mensagem({ estado }: { estado: Estado }) {
  * quando a API recusa (CPF inválido, data errada...), e a pessoa perde o que digitou.
  * Aqui o formulário só é limpo quando a ação deu certo e "limpar" foi pedido.
  */
+const RITO_PRAZO: Record<string, string> = {
+  juizado_especial: 'Juizado Especial', juizado_fazenda: 'Juizado da Fazenda / Federal', trabalhista: 'Trabalhista', penal: 'Penal',
+};
+
 export function useEnvio(acao: Acao, { limpar = false, aoSalvar }: { limpar?: boolean; aoSalvar?: () => void } = {}) {
   const ref = useRef<HTMLFormElement>(null);
   const [estado, despachar, ocupado] = useActionState(async (e: Estado, fd: FormData) => {
@@ -202,17 +206,25 @@ export function NovoPrazo({ acao, processoId, intimacaoId, dataInicial, tipos, u
             <select id="unidade" name="unidade" value={unidadeSel} onChange={(e) => setUnidade(e.target.value)} className={campo}>
               <option value="dias_uteis">dias úteis</option>
               <option value="dias_corridos">dias corridos</option>
+              <option value="horas">horas</option>
             </select>
           </div>
         </div>
         <div className="grid grid-cols-2 gap-2">
-          <div>
-            <label className={rotuloCampo} htmlFor="referencia">A data é de</label>
-            <select id="referencia" name="referencia" defaultValue="disponibilizacao" className={campo}>
-              <option value="disponibilizacao">disponibilização no Diário</option>
-              <option value="publicacao">publicação / ciência</option>
-            </select>
-          </div>
+          {unidadeSel === 'horas' ? (
+            <div>
+              <label className={rotuloCampo} htmlFor="hora">Hora da intimação</label>
+              <input id="hora" name="hora" type="time" required className={campo} />
+            </div>
+          ) : (
+            <div>
+              <label className={rotuloCampo} htmlFor="referencia">A data é de</label>
+              <select id="referencia" name="referencia" defaultValue="disponibilizacao" className={campo}>
+                <option value="disponibilizacao">disponibilização no Diário</option>
+                <option value="publicacao">publicação / ciência</option>
+              </select>
+            </div>
+          )}
           <div>
             <label className={rotuloCampo} htmlFor="data">Data</label>
             <input id="data" name="data" type="date" required defaultValue={dataInicial} className={campo} />
@@ -254,10 +266,14 @@ export function NovoPrazo({ acao, processoId, intimacaoId, dataInicial, tipos, u
       {calculo && (
         <div className="rounded-md border border-borda bg-fundo p-3 text-sm">
           <p>
-            Publicação <strong>{br(calculo.dataPublicacao)}</strong> · contagem a partir de <strong>{br(calculo.inicioContagem)}</strong> ·{' '}
-            {calculo.quantidadeEfetiva} {calculo.unidade === 'dias_uteis' ? 'dias úteis' : 'dias corridos'}
+            {calculo.unidade === 'horas'
+              ? <>Intimação em <strong>{br(calculo.dataPublicacao)}</strong> · {calculo.quantidadeEfetiva} horas, minuto a minuto</>
+              : <>Publicação <strong>{br(calculo.dataPublicacao)}</strong> · contagem a partir de <strong>{br(calculo.inicioContagem)}</strong> ·{' '}
+                {calculo.quantidadeEfetiva} {calculo.unidade === 'dias_uteis' ? 'dias úteis' : 'dias corridos'}</>}
+            {calculo.rito && calculo.rito !== 'comum' && <> · rito: {RITO_PRAZO[calculo.rito] ?? calculo.rito}</>}
           </p>
-          <p className="mt-1 text-base">Vencimento fatal: <strong className="text-critico">{br(calculo.vencimento)}</strong></p>
+          <p className="mt-1 text-base">Vencimento fatal: <strong className="text-critico">{br(calculo.vencimento)}{calculo.horaVencimento ? ` às ${calculo.horaVencimento}` : ''}</strong></p>
+          {(calculo.avisos ?? []).map((a) => <p key={a} className="mt-1 rounded bg-atencao-fundo px-2 py-1 text-atencao">{a}</p>)}
           {calculo.marcos.length > 0 && (
             <p className="mt-1 text-texto-suave">
               Marcos internos: {calculo.marcos.map((m) => `${nomeMarco[m.tipo] ?? m.tipo} ${br(m.data)}${m.horaLimite ? ` ${m.horaLimite}` : ''}`).join(' · ')}

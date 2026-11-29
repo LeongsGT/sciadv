@@ -79,8 +79,8 @@ Prioridade: **P0**, sem isso não serve para um escritório; **P1**, essencial n
 38. ✅ **P1**: múltiplas partes e polos, com edição na ficha.
 39. ✅ **P1**: processo sigiloso interno com lista de quem acessa (o banco já suporta).
 40. ✅ **P1**: arquivar ou encerrar o processo, com motivo e resultado (ganho, perdido, acordo).
-41. **P2**: casos (consultivo, administrativo) sem número CNJ.
-42. **P2**: resumo automático dos andamentos com IA.
+41. ✅ **P2**: casos (consultivo, administrativo) sem número CNJ.
+42. ✅ **P2**: resumo automático dos andamentos com IA.
 43. ✅ **P2**: valor provisionado e risco (provável, possível, remoto) para relatório de contingência.
 
 ## Intimações e publicações
@@ -92,18 +92,18 @@ Prioridade: **P0**, sem isso não serve para um escritório; **P1**, essencial n
 48. ✅ **P1**: destaque de intimação com audiência, criando o compromisso na agenda com um clique.
 49. ✅ **P1**: contagem de intimações por dia e alerta de captura falhando.
 50. **P2**: leitura do inteiro teor em PDF quando o tribunal disponibiliza.
-51. **P2**: classificação da intimação com IA (decisão, despacho, sentença, audiência).
+51. ✅ **P2**: classificação da intimação com IA (decisão, despacho, sentença, audiência).
 
 ## Prazos
 
 52. ✅ **P0**: feriados municipais e estaduais por comarca (cadastrados pelo escritório, com fonte; o SciAdv não inventa feriados locais).
 53. ✅ **P0**: suspensões de expediente por portaria do tribunal (cadastro rápido e importação).
 54. ✅ **P1**: dupla conferência do prazo (quem calculou e quem conferiu).
-55. **P1**: prazos de Juizado e Fazenda com regras próprias, e validação das regras com Legal Ops.
+55. ✅ **P1**: prazos de Juizado e Fazenda com regras próprias, e validação das regras com Legal Ops. (Regras no motor; a validação jurídica com casos reais continua pendente.)
 56. ✅ **P1**: tela "Prazos" com filtros (hoje, semana, por responsável, vencidos).
 57. ✅ **P1**: reabrir um prazo baixado por engano (gestor, com justificativa).
 58. ✅ **P1**: calculadora de prazos avulsa, sem processo.
-59. **P2**: prazos em horas e prazos processuais penais.
+59. ✅ **P2**: prazos em horas e prazos processuais penais.
 
 ## Tarefas
 

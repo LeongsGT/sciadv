@@ -64,7 +64,7 @@ export async function criarProcesso(_: Estado, fd: FormData): Promise<Estado> {
       numeroCnj: txt(fd, 'numeroCnj'), classe: txt(fd, 'classe'), assunto: txt(fd, 'assunto'),
       area: txt(fd, 'area'), fase: txt(fd, 'fase'), valorCausa: txt(fd, 'valorCausa'),
       responsavelId: txt(fd, 'responsavelId'), clienteId: txt(fd, 'clienteId'), cliente: txt(fd, 'cliente'), poloCliente: txt(fd, 'poloCliente'),
-      parteContraria: txt(fd, 'parteContraria'), comarca: txt(fd, 'comarca'),
+      parteContraria: txt(fd, 'parteContraria'), comarca: txt(fd, 'comarca'), tipoCaso: txt(fd, 'tipoCaso'), rito: txt(fd, 'rito'),
     }));
   });
   if (r?.erro) return r;
@@ -78,6 +78,7 @@ export async function editarProcesso(_: Estado, fd: FormData): Promise<Estado> {
       fase: txt(fd, 'fase') ?? null, valorCausa: txt(fd, 'valorCausa') ?? null, comarca: txt(fd, 'comarca') ?? null,
       ...(fd.has('orgaoJulgador') ? { orgaoJulgador: txt(fd, 'orgaoJulgador') ?? null } : {}),
       ...(fd.has('juiz') ? { juiz: txt(fd, 'juiz') ?? null } : {}),
+      ...(fd.has('rito') ? { rito: txt(fd, 'rito') } : {}),
       responsavelId: txt(fd, 'responsavelId'), status: txt(fd, 'status'),
       ...(fd.has('etiquetas') ? { etiquetas: txt(fd, 'etiquetas') ?? '' } : {}),
       ...(fd.has('risco') ? { risco: txt(fd, 'risco') ?? null } : {}),
@@ -95,11 +96,12 @@ function corpoPrazo(fd: FormData) {
     processoId: txt(fd, 'processoId'), intimacaoId: txt(fd, 'intimacaoId'), tipoPrazoId: txt(fd, 'tipoPrazoId'),
     descricao: txt(fd, 'descricao'), quantidade: txt(fd, 'quantidade'), unidade: txt(fd, 'unidade'),
     emDobro: fd.get('emDobro') === 'on', motivoDobro: txt(fd, 'motivoDobro'),
-    dataDisponibilizacao: fd.get('referencia') === 'publicacao' ? undefined : txt(fd, 'data'),
-    dataPublicacao: fd.get('referencia') === 'publicacao' ? txt(fd, 'data') : undefined,
+    dataDisponibilizacao: fd.get('unidade') === 'horas' || fd.get('referencia') === 'publicacao' ? undefined : txt(fd, 'data'),
+    dataPublicacao: fd.get('unidade') !== 'horas' && fd.get('referencia') === 'publicacao' ? txt(fd, 'data') : undefined,
+    dataHoraIntimacao: fd.get('unidade') === 'horas' ? `${txt(fd, 'data') ?? ''}T${txt(fd, 'hora') ?? ''}` : undefined,
     responsavelId: txt(fd, 'responsavelId'), criarEsteira: fd.get('criarEsteira') === 'on',
     dataVencimentoAjustada: txt(fd, 'dataVencimentoAjustada'), justificativaAjuste: txt(fd, 'justificativaAjuste'),
-    tribunalId: txt(fd, 'tribunalId'), comarca: txt(fd, 'comarca'),
+    tribunalId: txt(fd, 'tribunalId'), comarca: txt(fd, 'comarca'), rito: txt(fd, 'rito'),
   };
 }
 
@@ -1139,5 +1141,35 @@ export async function moverOportunidade(_: Estado, fd: FormData): Promise<Estado
     });
     refresh();
     return { ok: etapa === 'fechado' ? 'Fechado: a pessoa agora é cliente.' : 'Atualizado.' };
+  });
+}
+
+// --- Assistente de IA (backlog 42 e 51) -----------------------------------------------
+
+export async function salvarIa(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    await api.salvarIa({ chave: txt(fd, 'chave') ?? '', ativo: fd.get('ativo') === 'on', classificarComIa: fd.get('classificarComIa') === 'on' });
+    refresh();
+    return { ok: 'Assistente salvo.' };
+  });
+}
+
+export async function testarIa(): Promise<Estado> {
+  return tentar(async () => ({ ok: (await api.testarIa()).mensagem }));
+}
+
+export async function removerIa(): Promise<Estado> {
+  return tentar(async () => {
+    await api.removerIa();
+    refresh();
+    return { ok: 'Chave removida. O assistente está desligado.' };
+  });
+}
+
+export async function resumirProcesso(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    await api.resumirProcesso(txt(fd, 'id')!);
+    refresh();
+    return { ok: 'Resumo atualizado.' };
   });
 }

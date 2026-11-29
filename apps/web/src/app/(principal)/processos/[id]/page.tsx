@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { atualizarAndamentos, baixarPrazo, cancelarPrazo, criarPrazo, criarTarefa, editarProcesso, editarTarefa } from "@/app/acoes";
+import { atualizarAndamentos, baixarPrazo, cancelarPrazo, criarPrazo, criarTarefa, editarProcesso, editarTarefa, resumirProcesso } from "@/app/acoes";
 import { BaixaPrazo, campo, FormAcao, NovoPrazo, rotuloCampo, SelectSalva } from "@/components/formularios";
 import { EnviarDocumento, ListaDocumentos } from "@/components/clientes";
 import { FinanceiroProcesso } from "@/components/financeiro-ficha";
@@ -17,6 +17,11 @@ import {
 } from "@/lib/formato";
 
 export const metadata: Metadata = { title: "Processo" };
+
+const RITOS: Record<string, string> = {
+  comum: "Comum (CPC)", juizado_especial: "Juizado Especial Cível", juizado_fazenda: "Juizado da Fazenda Pública / Federal", trabalhista: "Trabalhista (CLT)", penal: "Penal (CPP)",
+};
+const TIPOS_CASO: Record<string, string> = { consultivo: "Consultivo", administrativo: "Administrativo", extrajudicial: "Extrajudicial" };
 
 export default function FichaProcesso({ params }: PageProps<"/processos/[id]">) {
   return (
@@ -99,7 +104,7 @@ async function Conteudo({ params }: { params: PageProps<"/processos/[id]">["para
                     </div>
                     <div className="flex shrink-0 items-center gap-2 sm:flex-col sm:items-end sm:gap-0.5">
                       <span className={`rounded-md px-2 py-0.5 text-xs font-medium ${tomDias(dias)}`}>{rotuloDias(dias)}</span>
-                      <span className="text-xs text-texto-suave">fatal {dataBr(pz.data_vencimento)}</span>
+                      <span className="text-xs text-texto-suave">fatal {dataBr(pz.data_vencimento)}{pz.hora_vencimento ? ` às ${pz.hora_vencimento.slice(0, 5)}` : ""}</span>
                     </div>
                   </div>
                   <details className="mt-2">
@@ -193,6 +198,8 @@ async function Conteudo({ params }: { params: PageProps<"/processos/[id]">["para
               <dt className="text-texto-suave">Órgão julgador</dt><dd>{p.orgao_julgador ?? "—"}<DoTribunal campo="orgao_julgador" p={p} /></dd>
               <dt className="text-texto-suave">Juiz</dt><dd>{p.juiz ?? "—"}</dd>
               <dt className="text-texto-suave">Valor da causa</dt><dd>{dinheiro(p.valor_causa)}</dd>
+              <dt className="text-texto-suave">{p.tipo_caso === "judicial" ? "Rito" : "Tipo"}</dt>
+              <dd>{p.tipo_caso === "judicial" ? RITOS[p.rito] ?? p.rito : TIPOS_CASO[p.tipo_caso] ?? p.tipo_caso}</dd>
               <dt className="text-texto-suave">Partes</dt>
               <dd>{p.partes.map((x) => `${x.nome} (${x.polo === "ativo" ? "autor" : x.polo === "passivo" ? "réu" : "terceiro"}${x.eh_cliente ? ", cliente" : ""})`).join("; ") || "—"}</dd>
               <dt className="text-texto-suave">Cadastro</dt><dd>{dataBr(p.criado_em)} · {p.origem}</dd>
@@ -217,6 +224,12 @@ async function Conteudo({ params }: { params: PageProps<"/processos/[id]">["para
                   </div>
                   <div><label className={rotuloCampo} htmlFor="e-comarca">Comarca</label><input id="e-comarca" name="comarca" defaultValue={p.comarca ?? ""} className={campo} /></div>
                   <div><label className={rotuloCampo} htmlFor="e-vara">Vara / órgão julgador</label><input id="e-vara" name="orgaoJulgador" defaultValue={p.orgao_julgador ?? ""} className={campo} /></div>
+                  <div>
+                    <label className={rotuloCampo} htmlFor="e-rito">Rito (regras de prazo)</label>
+                    <select id="e-rito" name="rito" defaultValue={p.rito} className={campo}>
+                      {Object.entries(RITOS).map(([v, r]) => <option key={v} value={v}>{r}</option>)}
+                    </select>
+                  </div>
                   <div><label className={rotuloCampo} htmlFor="e-juiz">Juiz</label><input id="e-juiz" name="juiz" defaultValue={p.juiz ?? ""} placeholder="Para os indicadores de êxito" className={campo} /></div>
                   <div><label className={rotuloCampo} htmlFor="e-fase">Fase</label><input id="e-fase" name="fase" defaultValue={p.fase ?? ""} className={campo} /></div>
                   <div><label className={rotuloCampo} htmlFor="e-valor">Valor da causa (R$)</label><input id="e-valor" name="valorCausa" defaultValue={p.valor_causa ? String(p.valor_causa).replace(".", ",") : ""} className={campo} /></div>
@@ -301,6 +314,28 @@ async function Conteudo({ params }: { params: PageProps<"/processos/[id]">["para
       <Suspense fallback={null}>
         <FinanceiroProcesso processoId={p.id} clienteId={clientes.find((x) => x.pessoa_id)?.pessoa_id} />
       </Suspense>
+
+      {p.ia_ligada && (
+        <Secao titulo="Resumo do assistente">
+          <div className="px-4 py-3 text-sm">
+            {p.resumo_ia ? (
+              <>
+                <p className="whitespace-pre-wrap leading-relaxed">{p.resumo_ia}</p>
+                <p className="mt-2 text-xs text-texto-suave">
+                  Gerado em {dataBr(p.resumo_ia_em)} às {hora(p.resumo_ia_em!)} a partir dos andamentos e intimações. Confira nos autos antes de agir.
+                </p>
+              </>
+            ) : (
+              <p className="text-texto-suave">Um resumo de em que pé o processo está, feito pelo assistente de IA a partir dos andamentos e das intimações do Diário.</p>
+            )}
+            <div className="mt-3">
+              <FormAcao acao={resumirProcesso} rotulo={p.resumo_ia ? "Atualizar resumo" : "Resumir o processo"} pendente="Resumindo…" variante="secundario" className="flex flex-wrap items-center gap-2">
+                <input type="hidden" name="id" value={p.id} />
+              </FormAcao>
+            </div>
+          </div>
+        </Secao>
+      )}
 
       <div className="grid gap-5 lg:grid-cols-2">
         <Partes p={p} contatos={contatos.filter((c) => c.categorias.includes("parte_contraria"))} />

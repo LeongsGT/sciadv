@@ -1402,6 +1402,106 @@ describe('clientes e contatos', () => {
   });
 });
 
+describe('processos e prazos: ritos, horas, casos, classificação e IA', () => {
+  it('rito do processo muda a contagem: Juizado sem dobro, penal em dias corridos', async () => {
+    const p = await amb.req('POST', '/processos', { numeroCnj: cnj(7500), cliente: 'Cliente Juizado E2E', rito: 'juizado_especial' }, helena);
+    expect(p.status).toBe(201);
+    const calc = (await amb.req('POST', '/prazos/calcular', { processoId: p.corpo.id, quantidade: 10, unidade: 'dias_uteis', emDobro: true, dataPublicacao: '2026-03-02' }, helena)).corpo;
+    expect(calc).toMatchObject({ rito: 'juizado_especial', quantidadeEfetiva: 10 });
+    expect(calc.avisos[0]).toMatch(/Juizado Especial não há prazo em dobro/);
+    expect((await amb.req('PATCH', `/processos/${p.corpo.id}`, { rito: 'penal' }, helena)).status).toBe(200);
+    const penal = (await amb.req('POST', '/prazos/calcular', { processoId: p.corpo.id, quantidade: 5, unidade: 'dias_uteis', dataPublicacao: '2026-03-06' }, helena)).corpo;
+    expect(penal).toMatchObject({ rito: 'penal', unidade: 'dias_corridos', inicioContagem: '2026-03-09', vencimento: '2026-03-13' });
+    expect((await amb.req('PATCH', `/processos/${p.corpo.id}`, { rito: 'eleitoral' }, helena)).status).toBe(400);
+    expect((await amb.req('GET', `/processos/${p.corpo.id}`, undefined, helena)).corpo.rito).toBe('penal');
+  });
+
+  it('prazo em horas: vencimento com hora, sem marcos e sem recálculo', async () => {
+    const semHora = await amb.req('POST', '/prazos', { processoId: DEMO.procHorizonte, descricao: 'x', quantidade: 48, unidade: 'horas', dataPublicacao: '2026-03-02' }, helena);
+    expect(semHora.corpo.message).toMatch(/data e a hora/);
+    const r = await amb.req('POST', '/prazos', {
+      processoId: DEMO.procHorizonte, descricao: 'Manifestação em 48 horas E2E', quantidade: 48, unidade: 'horas', dataHoraIntimacao: '2026-12-02T15:30',
+    }, helena);
+    expect(r.status).toBe(201);
+    expect(r.corpo.vencimento).toBe('2026-12-04');
+    const pz = (await amb.req('GET', `/processos/${DEMO.procHorizonte}`, undefined, helena)).corpo.prazos.find((x: { id: string }) => x.id === r.corpo.id);
+    expect(pz).toMatchObject({ hora_vencimento: '15:30:00', unidade: 'horas' });
+    expect((await amb.req('POST', `/prazos/${r.corpo.id}/recalcular`, {}, helena)).corpo.message).toMatch(/horas/);
+    await amb.req('POST', `/prazos/${r.corpo.id}/cancelar`, {}, helena);
+  });
+
+  it('caso sem número CNJ: consultivo e administrativo com número interno, sem captura', async () => {
+    expect((await amb.req('POST', '/processos', { tipoCaso: 'consultivo', cliente: 'Cliente Consultivo E2E' }, helena)).corpo.message).toMatch(/Descreva o caso/);
+    const a = await amb.req('POST', '/processos', { tipoCaso: 'consultivo', assunto: 'Parecer sobre reorganização societária', cliente: 'Cliente Consultivo E2E', area: 'empresarial' }, helena);
+    const b = await amb.req('POST', '/processos', { tipoCaso: 'administrativo', classe: 'Processo administrativo no PROCON', cliente: 'Cliente Consultivo E2E' }, helena);
+    expect(a.status).toBe(201);
+    const fa = (await amb.req('GET', `/processos/${a.corpo.id}`, undefined, helena)).corpo;
+    const fb = (await amb.req('GET', `/processos/${b.corpo.id}`, undefined, helena)).corpo;
+    expect(fa.numero_cnj).toMatch(/^Caso \d+\/\d{4}$/);
+    expect(Number(fb.numero_cnj.match(/^Caso (\d+)/)[1])).toBe(Number(fa.numero_cnj.match(/^Caso (\d+)/)[1]) + 1);
+    expect(fa).toMatchObject({ tipo_caso: 'consultivo', tribunal: null });
+    // Prazo e busca funcionam como num processo.
+    const prazo = await amb.req('POST', '/prazos', { processoId: a.corpo.id, descricao: 'Entregar parecer E2E', quantidade: 10, unidade: 'dias_corridos', dataPublicacao: '2026-03-02' }, helena);
+    expect(prazo.status).toBe(201);
+    expect((await amb.req('GET', '/processos', undefined, helena)).corpo.some((x: { numero_cnj: string }) => x.numero_cnj === fa.numero_cnj)).toBe(true);
+    expect((await amb.req('POST', '/processos', { cliente: 'x' }, helena)).status).toBe(400);
+  });
+
+  it('intimações recebem a classificação automática por regras', async () => {
+    const { classificarPorRegras } = await import('../src/intimacoes/classificar.js');
+    expect(classificarPorRegras('Vistos. JULGO PROCEDENTE o pedido para condenar...')).toBe('sentenca');
+    expect(classificarPorRegras('ACÓRDÃO. Vistos, relatados e discutidos estes autos')).toBe('acordao');
+    expect(classificarPorRegras('Designo audiência de conciliação para o dia 10/04')).toBe('audiencia');
+    expect(classificarPorRegras('Defiro a tutela de urgência requerida')).toBe('decisao');
+    expect(classificarPorRegras('Intime-se o autor para, no prazo de 15 dias, manifestar-se sobre a contestação')).toBe('manifestacao');
+    expect(classificarPorRegras('Cite-se o réu')).toBe('citacao');
+    expect(classificarPorRegras('Conclusos. Cumpra-se.')).toBe('despacho');
+    expect(classificarPorRegras('Texto qualquer sem pistas')).toBe('outro');
+    let lista: { classificacao: string | null; classificacao_origem: string | null }[] = [];
+    for (let i = 0; i < 20; i++) {
+      lista = (await amb.req('GET', '/intimacoes', undefined, helena)).corpo;
+      if (lista.length && lista.every((x) => x.classificacao)) break;
+      await new Promise((r) => setTimeout(r, 500));
+    }
+    expect(lista.length).toBeGreaterThan(0);
+    expect(lista.every((x) => x.classificacao && x.classificacao_origem === 'regras')).toBe(true);
+  });
+
+  it('assistente de IA: só o sócio cadastra a chave, teste e resumo pela API da Anthropic (falsa)', async () => {
+    expect((await amb.req('GET', '/ia/config', undefined, luisa)).corpo).toMatchObject({ ligada: false, configurada: false });
+    expect((await amb.req('POST', `/processos/${DEMO.procHorizonte}/resumo-ia`, {}, luisa)).corpo.message).toMatch(/não está ligado/);
+    const chave = 'sk-ant-api03-chave-de-teste-e2e-1234567890ABCD';
+    expect((await amb.req('PUT', '/ia/config', { chave, ativo: true }, rafael)).status).toBe(400);
+    expect((await amb.req('PUT', '/ia/config', { chave: 'abc', ativo: true }, helena)).status).toBe(400);
+    expect((await amb.req('PUT', '/ia/config', { chave, ativo: true }, helena)).status).toBe(200);
+    expect((await amb.req('GET', '/ia/config', undefined, helena)).corpo).toMatchObject({ ligada: true, configurada: true, chaveFinal: 'ABCD' });
+    expect((await amb.req('GET', '/ia/config', undefined, luisa)).corpo).toMatchObject({ ligada: true, configurada: false, chaveFinal: null });
+
+    amb.anthropic.length = 0;
+    expect((await amb.req('POST', '/ia/testar', {}, luisa)).status).toBe(403);
+    expect((await amb.req('POST', '/ia/testar', {}, helena)).status).toBe(200);
+    const pedido = amb.anthropic.at(-1)!;
+    expect(pedido.chave).toBe(chave);
+    expect(pedido.beta).toContain('server-side-fallback-2026-07-01');
+    expect(pedido.corpo).toMatchObject({ model: 'claude-opus-5-5', fallbacks: 'default', output_config: { effort: 'low' } });
+
+    const r = await amb.req('POST', `/processos/${DEMO.procHorizonte}/resumo-ia`, {}, luisa);
+    expect(r.status).toBe(200);
+    expect(r.corpo.resumo).toMatch(/^Resumo de teste: Processo /);
+    expect(String(amb.anthropic.at(-1)!.corpo.messages)).not.toContain('Nota interna');
+    expect((await amb.req('GET', `/processos/${DEMO.procHorizonte}`, undefined, luisa)).corpo).toMatchObject({ resumo_ia: r.corpo.resumo, ia_ligada: true });
+
+    amb.anthropicModo = 'recusa';
+    expect((await amb.req('POST', `/processos/${DEMO.procHorizonte}/resumo-ia`, {}, luisa)).corpo.message).toMatch(/não respondeu/);
+    amb.anthropicModo = 'chave_invalida';
+    expect((await amb.req('POST', '/ia/testar', {}, helena)).corpo.message).toMatch(/chave da API da Anthropic foi recusada/);
+    amb.anthropicModo = 'ok';
+    expect((await amb.req('DELETE', '/ia/config', undefined, rafael)).status).toBe(400);
+    expect((await amb.req('DELETE', '/ia/config', undefined, helena)).status).toBe(200);
+    expect((await amb.req('GET', '/ia/config', undefined, luisa)).corpo.ligada).toBe(false);
+  });
+});
+
 describe('convite de usuário', () => {
   it('sócia convida sem senha; código errado não entra; o certo define a senha uma única vez', async () => {
     const r = await amb.req('POST', '/usuarios', { nome: 'Convidada E2E', email: 'convidada.e2e@demo.sciadv.test', papel: 'estagiario' }, helena);

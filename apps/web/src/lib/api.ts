@@ -205,6 +205,7 @@ export interface PrazoFicha {
   id: string; descricao: string; quantidade: number; unidade: string; em_dobro: boolean; data_publicacao: string | null;
   data_inicio_contagem: string; data_vencimento: string; status: string; justificativa_baixa: string | null;
   baixado_em: string | null; responsavel: string; baixado_por: string | null; comprovante: string | null; marcos: Marco[] | null;
+  hora_vencimento?: string | null;
 }
 
 export interface TarefaResumo {
@@ -216,6 +217,7 @@ export interface ProcessoFicha {
   id: string; numero_cnj: string; classe: string | null; assunto: string | null; area: string | null; fase: string | null;
   valor_causa: string | null; status: string; sigiloso_interno: boolean; responsavel_id: string | null; tribunal: string | null;
   responsavel: string | null; origem: string; criado_em: string; orgao_julgador: string | null; juiz: string | null; comarca: string | null;
+  rito: string; tipo_caso: string; resumo_ia: string | null; resumo_ia_em: string | null; ia_ligada: boolean;
   tags: string[]; resultado: string | null; encerrado_em: string | null; motivo_encerramento: string | null; risco: string | null;
   valor_provisionado: string | null;
   notas: { id: string; corpo: string; criado_em: string; autor: string }[];
@@ -378,13 +380,14 @@ export interface IntimacaoResumo {
   id: string; data_disponibilizacao: string; data_publicacao: string | null; orgao: string | null; tipo_comunicacao: string | null;
   status: string; criterio_match: string; acao: string | null; resumo: string; processo_id: string | null; numero_cnj: string | null;
   triada_por: string | null; triada_em: string | null; nome_monitorado?: string | null;
+  classificacao?: string | null; classificacao_origem?: string | null;
 }
 
 export interface Intimacao extends Omit<IntimacaoResumo, 'resumo'> { teor: string; classe: string | null; sugestao: SugestaoIntimacao; responsavel_id: string | null }
 
 export interface CalculoPrazo {
   dataDisponibilizacao: string | null; dataPublicacao: string; inicioContagem: string; vencimento: string;
-  quantidadeEfetiva: number; unidade: string;
+  quantidadeEfetiva: number; unidade: string; rito?: string; avisos?: string[]; horaVencimento?: string;
   diasExcluidos: { data: string; motivo: string; descricao?: string }[];
   prorrogacoes: { de: string; para: string; motivo: string; descricao?: string }[];
   marcos: { tipo: string; data: string; horaLimite?: string }[];
@@ -410,6 +413,7 @@ export interface ResultadoBusca {
   id: string; nome_arquivo: string; tipo: string; descricao: string | null; mime_type: string; criado_em: string; processo_id: string | null;
   pessoa_id: string | null; texto_status: string | null; numero_cnj: string | null; pessoa: string | null; trecho: string | null;
 }
+export interface ConfigIa { ligada: boolean; configurada: boolean; ativo: boolean; classificarComIa: boolean; chaveFinal: string | null; atualizadoEm: string | null }
 export interface Sala { id: string; nome: string; capacidade: number | null; ativa: boolean }
 export interface Disponibilidade {
   duracao: number;
@@ -552,6 +556,11 @@ export const api = {
     chamar<PrestacaoContas>('GET', `/financeiro/prestacao/${pessoaId}?${new URLSearchParams({ ...(de ? { de } : {}), ...(ate ? { ate } : {}) })}`),
   editarEvento: (id: string, corpo: object) => chamar<{ id: string; alterados: number }>('PATCH', `/agenda/${id}`, corpo),
   salas: () => chamar<Sala[]>('GET', '/salas'),
+  configIa: () => chamar<ConfigIa>('GET', '/ia/config'),
+  salvarIa: (corpo: object) => chamar<{ ok: true }>('PUT', '/ia/config', corpo),
+  removerIa: () => chamar<{ ok: true }>('DELETE', '/ia/config'),
+  testarIa: () => chamar<{ mensagem: string }>('POST', '/ia/testar', {}),
+  resumirProcesso: (id: string) => chamar<{ resumo: string; em: string }>('POST', `/processos/${id}/resumo-ia`, {}),
   contatos: (busca?: string, categoria?: string) => chamar<ContatoResumo[]>('GET', `/contatos?${consulta({ busca, categoria })}`),
   contato: (id: string) => chamar<ContatoFicha>('GET', `/contatos/${id}`),
   criarContato: (corpo: object) => chamar<{ id: string }>('POST', '/contatos', corpo),

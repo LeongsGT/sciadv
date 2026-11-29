@@ -1,6 +1,6 @@
 import { BadRequestException, Body, Controller, Get, HttpCode, NotFoundException, Param, ParseUUIDPipe, Post, Query, UseGuards } from '@nestjs/common';
 import type pg from 'pg';
-import { calcularMarcos, calcularPrazo, type EventoCalendario, type MarcoInterno, type ResultadoPrazo, type Unidade } from '@sciadv/prazos';
+import { calcularMarcos, calcularPrazo, calcularPrazoHoras, type EventoCalendario, type MarcoInterno, type ResultadoPrazo, type Rito, type Unidade } from '@sciadv/prazos';
 import { BancoService } from '../banco/banco.service.js';
 import { CalendarioService } from '../calendario/calendario.service.js';
 import { Contexto, ContextoGuard, type ContextoRequisicao, exigirGestor } from '../auth/contexto.js';
@@ -9,10 +9,14 @@ import { alertar, quemSouEu } from '../alertas/alertar.js';
 import { exigirPermissao } from '../seguranca/senha.js';
 import { data, inteiro, texto, umDe, uuid } from '../validacao.js';
 
-const UNIDADES = ['dias_uteis', 'dias_corridos'] as const;
+const UNIDADES = ['dias_uteis', 'dias_corridos', 'horas'] as const;
+const RITOS = ['comum', 'juizado_especial', 'juizado_fazenda', 'trabalhista', 'penal'] as const;
+
+/** Resultado do motor; no prazo em horas, a unidade é 'horas' e há a hora do vencimento. */
+type Resultado = Omit<ResultadoPrazo, 'unidade'> & { unidade: Unidade; horaVencimento?: string };
 
 interface Calculo {
-  resultado: ResultadoPrazo;
+  resultado: Resultado;
   marcos: { tipo: string; data: string; horaLimite?: string; diasUteisAntes: number }[];
   eventos: EventoCalendario[];
 }
@@ -26,12 +30,17 @@ export class PrazosController {
   ) {}
 
   private async calcular(c: pg.PoolClient, b: Record<string, unknown>): Promise<Calculo> {
-    const quantidade = inteiro(b.quantidade, 'A quantidade de dias');
+    const quantidade = inteiro(b.quantidade, 'A quantidade');
     const unidade = umDe(b.unidade, 'a unidade', UNIDADES) as Unidade;
     const emDobro = b.emDobro === true || b.emDobro === 'true' || b.emDobro === 'on';
+    const horaIntimacao = typeof b.dataHoraIntimacao === 'string' ? b.dataHoraIntimacao.slice(0, 16) : '';
     const disp = data(b.dataDisponibilizacao, 'a data de disponibilização', { obrigatorio: false });
-    const publ = data(b.dataPublicacao, 'a data de publicação', { obrigatorio: false });
+    const publ = unidade === 'horas' ? (horaIntimacao.slice(0, 10) || null) : data(b.dataPublicacao, 'a data de publicação', { obrigatorio: false });
+    if (unidade === 'horas' && !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(horaIntimacao)) {
+      throw new BadRequestException('No prazo em horas, informe a data e a hora da intimação.');
+    }
     if (!disp && !publ) throw new BadRequestException('Informe a data de disponibilização no Diário ou a data de publicação.');
+    let rito: Rito = (umDe(b.rito, 'o rito', RITOS, { obrigatorio: false }) as Rito | null) ?? 'comum';
 
     const tribunalInformado = Number(b.tribunalId);
     let tribunalId: number | null = Number.isInteger(tribunalInformado) && tribunalInformado > 0 ? tribunalInformado : null;
@@ -39,9 +48,10 @@ export class PrazosController {
     let comarca: string | null = typeof b.comarca === 'string' && b.comarca.trim() ? b.comarca.trim() : null;
     const processoId = uuid(b.processoId, 'o processo', { obrigatorio: false });
     if (processoId) {
-      const p = await c.query<{ tribunal_id: number | null; comarca_id: number | null; comarca: string | null }>(
-        'select tribunal_id, comarca_id, comarca from app.processos where id = $1', [processoId]);
+      const p = await c.query<{ tribunal_id: number | null; comarca_id: number | null; comarca: string | null; rito: Rito }>(
+        'select tribunal_id, comarca_id, comarca, rito from app.processos where id = $1', [processoId]);
       if (!p.rows[0]) throw new NotFoundException('Processo não encontrado.');
+      if (!b.rito) rito = p.rows[0].rito;
       tribunalId = p.rows[0].tribunal_id;
       comarcaId = p.rows[0].comarca_id;
       comarca = p.rows[0].comarca;
@@ -54,11 +64,20 @@ export class PrazosController {
       tipo: m.tipo, diasUteisAntes: m.dias_antes, ...(m.hora_limite ? { horaLimite: m.hora_limite } : {}),
     }));
 
-    let resultado: ResultadoPrazo;
+    let resultado: Resultado;
     try {
+      if (unidade === 'horas') {
+        const h = calcularPrazoHoras({ inicio: horaIntimacao, horas: quantidade, eventos });
+        resultado = {
+          dataDisponibilizacao: null, dataPublicacao: horaIntimacao.slice(0, 10), inicioContagem: horaIntimacao.slice(0, 10),
+          vencimento: h.vencimentoData, horaVencimento: h.vencimentoHora, quantidadeEfetiva: quantidade, unidade: 'horas',
+          diasExcluidos: [], prorrogacoes: [], rito, avisos: h.avisos, versaoMotor: h.versaoMotor,
+        };
+        return { resultado, marcos: [], eventos };
+      }
       resultado = calcularPrazo({
         ...(disp ? { dataDisponibilizacao: disp } : { dataPublicacao: publ! }),
-        quantidade, unidade, emDobro, eventos,
+        quantidade, unidade, emDobro, rito, eventos,
       });
     } catch (erro) {
       throw new BadRequestException((erro as Error).message);
@@ -154,6 +173,7 @@ export class PrazosController {
            from app.prazos where id = $1`, [id])).rows[0];
       if (!p) throw new NotFoundException('Prazo não encontrado.');
       if (p.status !== 'aberto') throw new BadRequestException('Só prazos em aberto são recalculados.');
+      if (p.unidade === 'horas') throw new BadRequestException('Prazo em horas não é recalculado pelo calendário.');
       if (!p.data_disponibilizacao && !p.data_publicacao) {
         throw new BadRequestException('Este prazo foi cadastrado sem a data de publicação, então não dá para recalcular automaticamente. Confira e, se preciso, cancele e cadastre de novo.');
       }
@@ -226,14 +246,14 @@ export class PrazosController {
       const { rows } = await c.query<{ id: string }>(
         `insert into app.prazos (processo_id, intimacao_id, tipo_prazo_id, descricao, quantidade, unidade, em_dobro, motivo_dobro,
                                  data_disponibilizacao, data_publicacao, data_inicio_contagem, vencimento_calculado,
-                                 data_vencimento, justificativa_ajuste, memoria_calculo, versao_motor, responsavel_id, criado_por)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, app.usuario_atual())
+                                 data_vencimento, justificativa_ajuste, memoria_calculo, versao_motor, responsavel_id, criado_por, hora_vencimento)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, app.usuario_atual(), $18)
          returning id`,
         [processoId, intimacaoId, tipoPrazoId, descricao, Number(b.quantidade), resultado.unidade,
           resultado.quantidadeEfetiva > Number(b.quantidade), motivoDobro,
           resultado.dataDisponibilizacao, resultado.dataPublicacao, resultado.inicioContagem, resultado.vencimento,
           vencimento, ajuste && ajuste !== resultado.vencimento ? justificativaAjuste : null,
-          JSON.stringify({ ...resultado, marcos }), resultado.versaoMotor, responsavelId],
+          JSON.stringify({ ...resultado, marcos }), resultado.versaoMotor, responsavelId, resultado.horaVencimento ?? null],
       );
       const prazoId = rows[0]!.id;
 
@@ -267,7 +287,7 @@ export class PrazosController {
   }
 
   private async criarEsteira(c: pg.PoolClient, prazoId: string, processoId: string, tipoPrazoId: string,
-                             responsavelId: string, resultado: ResultadoPrazo, vencimento: string,
+                             responsavelId: string, resultado: Resultado, vencimento: string,
                              eventos: EventoCalendario[]) {
     const modelo = await c.query<{ id: string }>(
       `select m.id from app.esteira_modelos m join app.tipos_prazo t on t.esteira_modelo_codigo = m.codigo

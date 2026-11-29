@@ -2,7 +2,7 @@ import { hostname } from "node:os";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { cancelarRestauracao, capturarNome, salvarConfigEmail, salvarPreferencias, testarEmail, capturarOab, convidarDeNovo, criarNomeMonitorado, criarOab, editarNomeMonitorado, excluirNomeMonitorado, pedirBackup, restaurarBackup, criarUsuario, editarEscritorio, editarOab, editarUsuario, redefinirSenha, desligar2faDe, encerrarSessoesDe, salvarPermissoes, salvarPolitica, criarSala, editarSala } from "@/app/acoes";
+import { cancelarRestauracao, capturarNome, salvarConfigEmail, salvarPreferencias, testarEmail, capturarOab, convidarDeNovo, criarNomeMonitorado, criarOab, editarNomeMonitorado, excluirNomeMonitorado, pedirBackup, restaurarBackup, criarUsuario, editarEscritorio, editarOab, editarUsuario, redefinirSenha, desligar2faDe, encerrarSessoesDe, salvarPermissoes, salvarPolitica, criarSala, editarSala, removerIa, salvarIa, testarIa } from "@/app/acoes";
 import { AssinaturaAgenda } from "@/components/assinatura-agenda";
 import { campo, FormAcao, rotuloCampo, SelectSalva } from "@/components/formularios";
 import { Carregando, ErroCarga, Secao } from "@/components/estado";
@@ -265,6 +265,11 @@ async function Conteudo() {
       <Suspense fallback={null}>
         <AgendaExterna />
       </Suspense>
+      {gestor && (
+        <Suspense fallback={null}>
+          <AssistenteIa socio={socio} />
+        </Suspense>
+      )}
       <Suspense fallback={null}>
         <Salas gestor={gestor} />
       </Suspense>
@@ -673,6 +678,46 @@ async function Salas({ gestor }: { gestor: boolean }) {
           </FormAcao>
         ) : (
           <p className="text-xs text-texto-suave">Reserve a sala ao criar o compromisso. Só sócio e coordenação cadastram salas.</p>
+        )}
+      </div>
+    </Secao>
+  );
+}
+
+/** Assistente de IA do escritório (backlog 42 e 51): chave da Anthropic, liga e desliga, teste. */
+async function AssistenteIa({ socio }: { socio: boolean }) {
+  const cfg = await api.configIa().catch(() => null);
+  if (!cfg) return null;
+  return (
+    <Secao titulo="Assistente de IA">
+      <div className="flex flex-col gap-3 px-4 py-3 text-sm">
+        <p className="text-texto-suave">
+          Resume os andamentos de cada processo e classifica as intimações que as regras automáticas não reconhecem. Usa o modelo Claude
+          com a chave da API da Anthropic do escritório (criada em console.anthropic.com); o custo é cobrado pela Anthropic, por uso.
+          Só saem do escritório os andamentos e as intimações do Diário, que já são públicos; notas internas, clientes e documentos não são enviados.
+        </p>
+        <p>
+          {cfg.configurada
+            ? <>Situação: <strong>{cfg.ativo ? "ligado" : "desligado"}</strong>{cfg.chaveFinal ? ` · chave terminada em …${cfg.chaveFinal}` : ""}{cfg.classificarComIa ? " · classificando intimações" : ""}</>
+            : "Ainda não configurado."}
+        </p>
+        {socio ? (
+          <FormAcao acao={salvarIa} rotulo="Salvar" className="grid gap-3 sm:grid-cols-2">
+            <div className="sm:col-span-2">
+              <label className={rotuloCampo} htmlFor="ia-chave">Chave da API da Anthropic {cfg.configurada ? "(em branco: mantém a atual)" : "*"}</label>
+              <input id="ia-chave" name="chave" type="password" autoComplete="off" placeholder="sk-ant-..." required={!cfg.configurada} className={`${campo} font-mono`} />
+            </div>
+            <label className="flex items-center gap-2"><input type="checkbox" name="ativo" defaultChecked={cfg.configurada ? cfg.ativo : true} /> Assistente ligado</label>
+            <label className="flex items-center gap-2"><input type="checkbox" name="classificarComIa" defaultChecked={cfg.classificarComIa} /> Classificar intimações que as regras não reconhecem</label>
+          </FormAcao>
+        ) : (
+          <p className="text-xs text-texto-suave">Só o sócio administrador cadastra a chave.</p>
+        )}
+        {cfg.configurada && (
+          <div className="flex flex-wrap gap-2">
+            <FormAcao acao={testarIa} rotulo="Testar conexão" pendente="Testando…" variante="secundario" className="flex flex-wrap items-center gap-2">{null}</FormAcao>
+            {socio && <FormAcao acao={removerIa} rotulo="Remover chave" pendente="Removendo…" variante="perigo" className="flex flex-wrap items-center gap-2">{null}</FormAcao>}
+          </div>
         )}
       </div>
     </Secao>

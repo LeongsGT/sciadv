@@ -35,9 +35,29 @@ async function Formulario({ searchParams }: { searchParams: PageProps<"/processo
   const eu = usuarios.find((u) => u.eu);
   return (
     <FormAcao acao={criarProcesso} rotulo="Cadastrar processo" pendente="Cadastrando…" className="grid gap-4 sm:grid-cols-2">
+      <div>
+        <label className={rotuloCampo} htmlFor="tipoCaso">Tipo</label>
+        <select id="tipoCaso" name="tipoCaso" defaultValue="judicial" className={campo}>
+          <option value="judicial">Processo judicial (com número CNJ)</option>
+          <option value="consultivo">Consultivo (parecer, contrato, orientação)</option>
+          <option value="administrativo">Administrativo (PROCON, INSS, órgão público)</option>
+          <option value="extrajudicial">Extrajudicial (notificação, acordo, cobrança)</option>
+        </select>
+      </div>
+      <div>
+        <label className={rotuloCampo} htmlFor="rito">Rito (regras de prazo)</label>
+        <select id="rito" name="rito" defaultValue="comum" className={campo}>
+          <option value="comum">Comum (CPC)</option>
+          <option value="juizado_especial">Juizado Especial Cível</option>
+          <option value="juizado_fazenda">Juizado da Fazenda Pública / Federal</option>
+          <option value="trabalhista">Trabalhista (CLT)</option>
+          <option value="penal">Penal (CPP)</option>
+        </select>
+      </div>
       <div className="sm:col-span-2">
-        <label className={rotuloCampo} htmlFor="numeroCnj">Número CNJ *</label>
-        <input id="numeroCnj" name="numeroCnj" required placeholder="0000000-00.0000.0.00.0000" defaultValue={typeof cnj === "string" ? cnj : undefined} className={`${campo} font-mono`} />
+        <label className={rotuloCampo} htmlFor="numeroCnj">Número CNJ (só processo judicial)</label>
+        <input id="numeroCnj" name="numeroCnj" placeholder="0000000-00.0000.0.00.0000" defaultValue={typeof cnj === "string" ? cnj : undefined} className={`${campo} font-mono`} />
+        <p className="mt-1 text-xs text-texto-suave">Casos sem processo judicial recebem um número interno (ex.: Caso 12/2026). Descreva o caso em Classe ou Assunto.</p>
       </div>
       <EscolhaCliente clientes={clientes.map((c) => ({ id: c.id, nome: c.nome }))} inicial={typeof cliente === "string" ? cliente : ""} />
       <div>

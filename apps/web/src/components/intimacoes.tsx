@@ -5,7 +5,7 @@ import { useState, useTransition } from "react";
 import { triarLote, type Estado } from "@/app/acoes";
 import { Mensagem } from "@/components/formularios";
 import type { IntimacaoResumo } from "@/lib/api";
-import { dataBr } from "@/lib/formato";
+import { dataBr, CLASSIFICACAO_INTIMACAO, tomClassificacao } from "@/lib/formato";
 
 /** Caixa "Para triar" com seleção para arquivar várias de uma vez (backlog 46). */
 export function CaixaParaTriar({ itens }: { itens: IntimacaoResumo[] }) {
@@ -50,6 +50,11 @@ export function CaixaParaTriar({ itens }: { itens: IntimacaoResumo[] }) {
               <div className="flex flex-wrap items-center gap-2 text-xs text-texto-suave">
                 <span>{dataBr(i.data_disponibilizacao)}</span>
                 {i.numero_cnj && <span className="font-mono">{i.numero_cnj}</span>}
+                {i.classificacao && CLASSIFICACAO_INTIMACAO[i.classificacao] && (
+                  <span className={`rounded px-1.5 py-0.5 ${tomClassificacao(i.classificacao)}`} title={i.classificacao_origem === "ia" ? "Classificada pelo assistente de IA" : "Classificada automaticamente pelo texto"}>
+                    {CLASSIFICACAO_INTIMACAO[i.classificacao]}
+                  </span>
+                )}
                 {i.status === "verificar" && <span className="rounded bg-atencao-fundo px-1.5 py-0.5 text-atencao">verificar: possível homônimo</span>}
                 {!i.processo_id && i.status !== "verificar" && <span className="rounded bg-atencao-fundo px-1.5 py-0.5 text-atencao">fora da carteira</span>}
                 {i.nome_monitorado && <span className="rounded bg-fundo px-1.5 py-0.5">pelo nome: {i.nome_monitorado}</span>}

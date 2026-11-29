@@ -18,7 +18,7 @@ export class IntimacoesController {
     return this.banco.comEscritorio(ctx, async (c) =>
       (await c.query(
         `select i.id, i.data_disponibilizacao, i.data_publicacao, i.orgao, i.tipo_comunicacao, i.status,
-                i.criterio_match, i.acao, left(i.teor, 220) resumo, i.processo_id, nm.nome nome_monitorado,
+                i.criterio_match, i.acao, i.classificacao, i.classificacao_origem, left(i.teor, 220) resumo, i.processo_id, nm.nome nome_monitorado,
                 coalesce(app.cnj_formatar(pr.numero_cnj), app.cnj_formatar(i.numero_cnj)) numero_cnj,
                 u.nome triada_por, i.triada_em
            from app.intimacoes i
@@ -58,7 +58,7 @@ export class IntimacoesController {
     return this.banco.comEscritorio(ctx, async (c) => {
       const { rows } = await c.query(
         `select i.id, i.data_disponibilizacao, i.data_publicacao, i.orgao, i.tipo_comunicacao, i.status,
-                i.criterio_match, i.acao, i.teor, i.processo_id, i.triada_em,
+                i.criterio_match, i.acao, i.classificacao, i.classificacao_origem, i.teor, i.processo_id, i.triada_em,
                 coalesce(app.cnj_formatar(pr.numero_cnj), app.cnj_formatar(i.numero_cnj)) numero_cnj,
                 pr.classe, u.nome triada_por, pr.orgao_julgador, i.numero_cnj numero_cru, pr.responsavel_id
            from app.intimacoes i

@@ -33,19 +33,32 @@ function valor(v: unknown): number | null {
 }
 
 const RISCOS = ['provavel', 'possivel', 'remoto'] as const;
+const RITOS = ['comum', 'juizado_especial', 'juizado_fazenda', 'trabalhista', 'penal'] as const;
+const TIPOS_CASO = ['judicial', 'consultivo', 'administrativo', 'extrajudicial'] as const;
+
+/** Número interno de caso sem CNJ (segmento 0, que não existe no Judiciário), com dígito verificador. */
+function numeroDeCaso(sequencial: number, ano: string): string {
+  const nnnnnnn = String(sequencial).padStart(7, '0');
+  const dv = 98n - (BigInt(`${nnnnnnn}${ano}0000000` + '00') % 97n);
+  return `${nnnnnnn}${String(dv).padStart(2, '0')}${ano}0000000`;
+}
 const RESULTADOS = ['procedente', 'parcialmente_procedente', 'improcedente', 'acordo', 'extinto_sem_merito', 'desistencia', 'outro'] as const;
 
 interface DadosProcesso {
   numero: string; classe: string | null; assunto: string | null; area: string | null; fase: string | null; comarca: string | null;
   responsavel: string; clienteId: string | null; cliente: string | null; polo: string; contraria: string | null;
-  valorCausa: number | null; tags: string[];
+  valorCausa: number | null; tags: string[]; rito: string; tipoCaso: string;
 }
 
 /** Valida os campos do cadastro (tela ou importação). */
 function lerProcesso(b: Record<string, unknown>, usuarioPadrao: string): DadosProcesso {
   const clienteId = uuid(b.clienteId, 'o cliente', { obrigatorio: false });
+  const tipoCaso = umDe(b.tipoCaso, 'o tipo de caso', TIPOS_CASO, { obrigatorio: false }) ?? 'judicial';
   return {
-    numero: numeroCnj(b.numeroCnj),
+    // Caso sem processo judicial (consultivo, administrativo...): o número interno nasce no cadastro.
+    numero: tipoCaso === 'judicial' ? numeroCnj(b.numeroCnj) : '',
+    tipoCaso,
+    rito: umDe(b.rito, 'o rito', RITOS, { obrigatorio: false }) ?? 'comum',
     classe: texto(b.classe, 'a classe', { obrigatorio: false, max: 200 }),
     assunto: texto(b.assunto, 'o assunto', { obrigatorio: false, max: 300 }),
     area: umDe(b.area, 'a área', AREAS, { obrigatorio: false }),
@@ -72,13 +85,23 @@ function lerEtiquetas(v: unknown): string[] {
 
 /** Grava processo, cliente (cadastrado ou novo), parte contrária e liga as intimações que já chegaram. */
 async function inserirProcesso(c: pg.PoolClient, d: DadosProcesso, origem: 'manual' | 'csv' | 'oab'): Promise<{ id: string }> {
-  const tribunal = await c.query<{ id: number }>(
-    'select id from ref.tribunais where segmento_j = $1 and codigo_tr = $2', [d.numero.slice(13, 14), d.numero.slice(14, 16)]);
+  if (d.tipoCaso !== 'judicial') {
+    if (!d.classe && !d.assunto) throw new BadRequestException('Descreva o caso (assunto ou tipo de serviço).');
+    const ano = (await c.query<{ ano: string }>(
+      `select to_char(now() at time zone fuso_horario, 'YYYY') ano from app.escritorios where id = app.tenant_atual()`)).rows[0]!.ano;
+    const ultimo = (await c.query<{ n: number }>(
+      `select coalesce(max(substr(numero_cnj, 1, 7)::int), 0)::int n from app.processos
+        where substr(numero_cnj, 14, 1) = '0' and substr(numero_cnj, 10, 4) = $1`, [ano])).rows[0]!.n;
+    d.numero = numeroDeCaso(ultimo + 1, ano);
+  }
+  const tribunal = d.tipoCaso === 'judicial' ? await c.query<{ id: number }>(
+    'select id from ref.tribunais where segmento_j = $1 and codigo_tr = $2', [d.numero.slice(13, 14), d.numero.slice(14, 16)]) : { rows: [] };
   const { rows } = await c.query<{ id: string }>(
     `insert into app.processos (numero_cnj, tribunal_id, classe, assunto, area, fase, valor_causa,
-                                responsavel_id, comarca, tags, origem, criado_por)
-     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, app.usuario_atual()) returning id`,
-    [d.numero, tribunal.rows[0]?.id ?? null, d.classe, d.assunto, d.area, d.fase, d.valorCausa, d.responsavel, d.comarca, d.tags, origem]);
+                                responsavel_id, comarca, tags, origem, criado_por, rito, tipo_caso, monitorado)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, app.usuario_atual(), $12, $13, $14) returning id`,
+    [d.numero, tribunal.rows[0]?.id ?? null, d.classe, d.assunto, d.area, d.fase, d.valorCausa, d.responsavel, d.comarca, d.tags, origem,
+      d.rito, d.tipoCaso, d.tipoCaso === 'judicial']);
   const id = rows[0]!.id;
   const cadastrado = d.clienteId
     ? (await c.query<{ id: string; nome: string }>('select id, nome from app.pessoas where id = $1 and eh_cliente', [d.clienteId])).rows[0]
@@ -160,7 +183,7 @@ export class ProcessosController {
     const dados = lerProcesso(b, ctx.usuarioId);
     const criado = await this.banco.comEscritorio(ctx, (c) => inserirProcesso(c, dados, 'manual'));
     // Classe, assunto, órgão e andamentos chegam do DataJud em segundo plano, sem segurar o cadastro.
-    this.andamentos.atualizar(criado.id).catch((erro) => this.log.error(`DataJud: ${(erro as Error).message}`));
+    if (dados.tipoCaso === 'judicial') this.andamentos.atualizar(criado.id).catch((erro) => this.log.error(`DataJud: ${(erro as Error).message}`));
     return criado;
   }
 
@@ -411,7 +434,7 @@ export class ProcessosController {
       const proc = await c.query(
         `select pr.id, app.cnj_formatar(pr.numero_cnj) numero_cnj, pr.classe, pr.assunto, pr.area, pr.fase,
                 pr.valor_causa, pr.status, pr.sigiloso_interno, pr.responsavel_id, pr.tribunal_id, pr.comarca_id,
-                pr.orgao_julgador, pr.juiz, pr.comarca, pr.origem, pr.origem_campos, pr.tags, pr.resultado, pr.encerrado_em::text encerrado_em,
+                pr.orgao_julgador, pr.juiz, pr.comarca, pr.rito, pr.tipo_caso, pr.resumo_ia, pr.resumo_ia_em, app.ia_configurada() ia_ligada, pr.origem, pr.origem_campos, pr.tags, pr.resultado, pr.encerrado_em::text encerrado_em,
                 pr.motivo_encerramento, pr.risco, pr.valor_provisionado, pr.criado_em, pr.ultima_movimentacao_em,
                 pr.andamentos_consultados_em, pr.andamentos_resultado, t.sigla tribunal, u.nome responsavel
            from app.processos pr
@@ -427,7 +450,7 @@ export class ProcessosController {
           left join app.pessoas pe on pe.id = pp.pessoa_id where pp.processo_id = $1 order by pp.eh_cliente desc, pp.polo`, [id]),
         () => c.query(
           `select p.id, p.descricao, p.quantidade, p.unidade, p.em_dobro, p.data_publicacao, p.data_inicio_contagem,
-                  p.data_vencimento, p.status, p.justificativa_baixa, p.baixado_em, p.memoria_calculo,
+                  p.data_vencimento, p.hora_vencimento::text hora_vencimento, p.status, p.justificativa_baixa, p.baixado_em, p.memoria_calculo,
                   u.nome responsavel, b.nome baixado_por, d.nome_arquivo comprovante,
                   (select json_agg(json_build_object('tipo', m.tipo, 'limite_em', m.limite_em, 'concluido', m.concluido_em is not null)
                                    order by m.limite_em)
@@ -495,6 +518,7 @@ export class ProcessosController {
     if ('comarca' in b) campos.push(['comarca', texto(b.comarca, 'a comarca', { obrigatorio: false, max: 120 })]);
     if ('orgaoJulgador' in b) campos.push(['orgao_julgador', texto(b.orgaoJulgador, 'a vara', { obrigatorio: false, max: 200 })]);
     if ('juiz' in b) campos.push(['juiz', texto(b.juiz, 'o juiz', { obrigatorio: false, max: 200 })]);
+    if ('rito' in b) campos.push(['rito', umDe(b.rito, 'o rito', RITOS)]);
     if ('etiquetas' in b) campos.push(['tags', lerEtiquetas(b.etiquetas)]);
     if ('risco' in b) campos.push(['risco', umDe(b.risco, 'o risco', RISCOS, { obrigatorio: false })]);
     if ('valorProvisionado' in b) campos.push(['valor_provisionado', valor(b.valorProvisionado)]);

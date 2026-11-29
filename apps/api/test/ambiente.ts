@@ -70,6 +70,11 @@ export class Ambiente {
   /** Quando verdadeiro, o DJEN falso responde 500 (para testar falhas seguidas da captura). */
   djenFalhar = false;
   djenUltimaUrl = '';
+  /** Pedidos recebidos pela API da Anthropic falsa (cabeçalhos e corpo). */
+  anthropic: { beta: string; chave: string; corpo: Record<string, unknown> }[] = [];
+  /** Resposta da API falsa: 'ok' (texto conforme o pedido), 'recusa' ou 'chave_invalida'. */
+  anthropicModo: 'ok' | 'recusa' | 'chave_invalida' = 'ok';
+  private anthropicServidor?: Server;
   /** Mensagens recebidas pelo SMTP falso (texto bruto de cada DATA). */
   emails: { de: string; para: string[]; dados: string }[] = [];
   private smtp?: import('node:net').Server;
@@ -79,6 +84,33 @@ export class Ambiente {
     this.smtp = this.criarSmtp();
     await new Promise<void>((r) => this.smtp!.listen(portaSmtp, '127.0.0.1', () => r()));
     this.portaSmtp = portaSmtp;
+    const portaAnthropic = await portaLivre();
+    this.anthropicServidor = createServer((req, res) => {
+      let bruto = '';
+      req.on('data', (d) => { bruto += d; });
+      req.on('end', () => {
+        const corpo = JSON.parse(bruto || '{}') as { system?: string; messages?: { content: string }[]; model?: string };
+        this.anthropic.push({ beta: String(req.headers['anthropic-beta'] ?? ''), chave: String(req.headers['x-api-key'] ?? String(req.headers.authorization ?? '').replace(/^Bearer /, '')), corpo });
+        if (this.anthropicModo === 'chave_invalida') {
+          res.writeHead(401, { 'content-type': 'application/json' });
+          res.end(JSON.stringify({ type: 'error', error: { type: 'authentication_error', message: 'invalid x-api-key' } }));
+          return;
+        }
+        const sistema = String(corpo.system ?? '');
+        const texto = sistema.startsWith('Classifique') ? 'decisao'
+          : sistema.includes('apenas com a palavra OK') ? 'OK'
+            : `Resumo de teste: ${String(corpo.messages?.[0]?.content ?? '').split('\n')[0]}`;
+        res.writeHead(200, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({
+          id: 'msg_teste', type: 'message', role: 'assistant', model: corpo.model,
+          content: this.anthropicModo === 'recusa' ? [] : [{ type: 'text', text: texto }],
+          stop_reason: this.anthropicModo === 'recusa' ? 'refusal' : 'end_turn', stop_sequence: null,
+          usage: { input_tokens: 10, output_tokens: 5 },
+        }));
+      });
+    });
+    await new Promise<void>((r) => this.anthropicServidor!.listen(portaAnthropic, '127.0.0.1', () => r()));
+    this.portaAnthropic = portaAnthropic;
 
     this.datajud = createServer((req, res) => {
       let corpo = '';
@@ -138,12 +170,14 @@ export class Ambiente {
       SCIADV_DATAJUD_URL: `http://127.0.0.1:${portaDatajud}`, SCIADV_DATAJUD_PAUSA_MS: '50',
       SCIADV_ANDAMENTOS_AUTOMATICO: 'desligado', SCIADV_DJEN_PAUSA_MS: '10', SCIADV_EMAIL_FIM_DE_SEMANA: 'sim',
       SCIADV_BACKUP_DIR: this.pastaBackups,
+      ANTHROPIC_BASE_URL: `http://127.0.0.1:${this.portaAnthropic}`, ANTHROPIC_API_KEY: '', ANTHROPIC_AUTH_TOKEN: '',
     });
     this.api = `http://127.0.0.1:${portaApi}`;
     await esperar(async () => (await fetch(`${this.api}/saude`)).ok, 60_000, 'a API');
   }
 
   portaSmtp = 0;
+  portaAnthropic = 0;
 
   /** SMTP mínimo: aceita tudo e guarda a mensagem (sem TLS nem autenticação). */
   private criarSmtp() {
@@ -179,6 +213,7 @@ export class Ambiente {
     for (const p of this.processos) p.kill();
     await new Promise<void>((r) => (this.djen ? this.djen.close(() => r()) : r()));
     await new Promise<void>((r) => (this.datajud ? this.datajud.close(() => r()) : r()));
+    await new Promise<void>((r) => (this.anthropicServidor ? this.anthropicServidor.close(() => r()) : r()));
   }
 
   registros() {

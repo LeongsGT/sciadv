@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import { Carregando, ErroCarga, Vazio } from "@/components/estado";
 import { CaixaParaTriar } from "@/components/intimacoes";
 import { api, ErroApi, type EstatisticasIntimacoes, type IntimacaoResumo } from "@/lib/api";
-import { acaoTriagem, dataBr, dataLocal, hora } from "@/lib/formato";
+import { acaoTriagem, dataBr, dataLocal, hora, CLASSIFICACAO_INTIMACAO, tomClassificacao } from "@/lib/formato";
 
 export const metadata: Metadata = { title: "Intimações" };
 
@@ -52,6 +52,11 @@ async function Caixa({ searchParams }: { searchParams: PageProps<"/intimacoes">[
                   <div className="flex flex-wrap items-center gap-2 text-xs text-texto-suave">
                     <span>{dataBr(i.data_disponibilizacao)}</span>
                     {i.numero_cnj && <span className="font-mono">{i.numero_cnj}</span>}
+                    {i.classificacao && CLASSIFICACAO_INTIMACAO[i.classificacao] && (
+                  <span className={`rounded px-1.5 py-0.5 ${tomClassificacao(i.classificacao)}`} title={i.classificacao_origem === "ia" ? "Classificada pelo assistente de IA" : "Classificada automaticamente pelo texto"}>
+                    {CLASSIFICACAO_INTIMACAO[i.classificacao]}
+                  </span>
+                )}
                     {i.status === "verificar" && <span className="rounded bg-atencao-fundo px-1.5 py-0.5 text-atencao">verificar: possível homônimo</span>}
                     {!i.processo_id && i.status !== "verificar" && !triadas && <span className="rounded bg-atencao-fundo px-1.5 py-0.5 text-atencao">fora da carteira</span>}
                     {triadas && <span>{acaoTriagem(i.acao)} · {i.triada_por}</span>}

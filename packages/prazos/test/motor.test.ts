@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { calcularMarcos, calcularPrazo, type EventoCalendario } from '../src/index.js';
+import { calcularMarcos, calcularPrazo, type EventoCalendario , calcularPrazoHoras } from '../src/index.js';
 
 // Casos iniciais escritos à mão. A suíte de 300+ casos validada por Legal Ops (PRD, M5)
 // deve entrar em test/casos/*.json e ser lida por um teste parametrizado.
@@ -120,5 +120,47 @@ describe('calcularMarcos', () => {
   it('marco anterior ao início da contagem vai para o próprio início', () => {
     const r = calcularPrazo({ dataDisponibilizacao: '2026-03-02', quantidade: 2, unidade: 'dias_uteis', eventos: [] });
     expect(calcularMarcos(r, [{ tipo: 'minuta', diasUteisAntes: 4 }], [])).toEqual([{ tipo: 'minuta', data: r.inicioContagem }]);
+  });
+});
+
+describe('ritos (backlog 55)', () => {
+  const recesso = [{ descricao: 'Recesso forense', efeito: 'suspensao_prazos' as const, dataInicio: '2026-12-20', dataFim: '2027-01-20' }];
+
+  it('Juizado não aceita prazo em dobro e avisa', () => {
+    const r = calcularPrazo({ dataPublicacao: '2026-03-02', quantidade: 10, unidade: 'dias_uteis', emDobro: true, rito: 'juizado_especial', eventos: [] });
+    expect(r.quantidadeEfetiva).toBe(10);
+    expect(r.avisos[0]).toMatch(/Juizado Especial não há prazo em dobro/);
+    const f = calcularPrazo({ dataPublicacao: '2026-03-02', quantidade: 10, unidade: 'dias_uteis', emDobro: true, rito: 'juizado_fazenda', eventos: [] });
+    expect(f.quantidadeEfetiva).toBe(10);
+    expect(f.avisos[0]).toMatch(/Fazenda/);
+  });
+
+  it('comum e trabalhista mantêm o dobro e o recesso', () => {
+    const r = calcularPrazo({ dataPublicacao: '2026-12-17', quantidade: 5, unidade: 'dias_uteis', emDobro: true, rito: 'trabalhista', eventos: recesso });
+    expect(r.quantidadeEfetiva).toBe(10);
+    expect(r.diasExcluidos.some((d) => d.motivo === 'suspensao_prazos')).toBe(true);
+  });
+
+  it('penal conta dias corridos, começa no dia útil seguinte e o recesso não suspende', () => {
+    // intimação na sexta 06/03/2026: começa segunda 09/03 (Súmula 310), 5 dias corridos → sexta 13/03
+    const r = calcularPrazo({ dataPublicacao: '2026-03-06', quantidade: 5, unidade: 'dias_uteis', rito: 'penal', eventos: [] });
+    expect(r).toMatchObject({ inicioContagem: '2026-03-09', vencimento: '2026-03-13', unidade: 'dias_corridos' });
+    // durante o recesso o prazo corre; vence 26/12 (sábado, no recesso) → primeiro dia útil depois do recesso
+    const p = calcularPrazo({ dataPublicacao: '2026-12-18', quantidade: 5, unidade: 'dias_corridos', rito: 'penal', eventos: recesso });
+    expect(p.inicioContagem).toBe('2026-12-21');
+    expect(p.diasExcluidos).toHaveLength(0);
+    expect(p.prorrogacoes[0]).toMatchObject({ de: '2026-12-25' });
+    expect(p.vencimento).toBe('2027-01-21');
+  });
+});
+
+describe('prazo em horas (backlog 59)', () => {
+  it('conta minuto a minuto a partir da intimação', () => {
+    expect(calcularPrazoHoras({ inicio: '2026-03-02T15:30', horas: 48, eventos: [] })).toMatchObject({ vencimentoData: '2026-03-04', vencimentoHora: '15:30', avisos: [] });
+    const fds = calcularPrazoHoras({ inicio: '2026-03-06T10:00', horas: 24, eventos: [] });
+    expect(fds).toMatchObject({ vencimentoData: '2026-03-07', vencimentoHora: '10:00' });
+    expect(fds.avisos[0]).toMatch(/sem expediente/);
+    expect(() => calcularPrazoHoras({ inicio: '2026-03-06', horas: 24, eventos: [] })).toThrow(/hora/);
+    expect(() => calcularPrazoHoras({ inicio: '2026-03-06T10:00', horas: 0, eventos: [] })).toThrow(/horas/);
   });
 });

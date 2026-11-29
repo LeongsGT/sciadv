@@ -143,3 +143,12 @@ export const tomSituacao = (s: string) =>
 export const CATEGORIAS_MODELO: Record<string, string> = {
   procuracao: 'Procuração', contrato: 'Contrato', peticao: 'Petição', declaracao: 'Declaração', notificacao: 'Notificação', outro: 'Outro',
 };
+
+/** Classificação automática da intimação (backlog 51). */
+export const CLASSIFICACAO_INTIMACAO: Record<string, string> = {
+  sentenca: 'Sentença', acordao: 'Acórdão', decisao: 'Decisão', despacho: 'Despacho', audiencia: 'Audiência',
+  pauta: 'Pauta de julgamento', citacao: 'Citação', manifestacao: 'Para se manifestar',
+};
+export const tomClassificacao = (c: string) =>
+  c === 'sentenca' || c === 'acordao' || c === 'decisao' ? 'bg-critico-fundo text-critico'
+    : c === 'audiencia' || c === 'pauta' || c === 'citacao' || c === 'manifestacao' ? 'bg-atencao-fundo text-atencao' : 'bg-fundo';
