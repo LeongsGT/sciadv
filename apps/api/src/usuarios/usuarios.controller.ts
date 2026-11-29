@@ -2,7 +2,7 @@ import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpCod
 import type pg from 'pg';
 import { BancoService } from '../banco/banco.service.js';
 import { hashCodigo, novoCodigoConvite } from '../auth/onboarding.controller.js';
-import { Contexto, ContextoGuard, type ContextoRequisicao } from '../auth/contexto.js';
+import { Contexto, ContextoGuard, type ContextoRequisicao, esquecerSessao } from '../auth/contexto.js';
 import { conferirSenha, gerarHashSenha } from '../auth/token.js';
 import { emSequencia } from '../sequencia.js';
 import { inteiro, texto, umDe } from '../validacao.js';
@@ -103,6 +103,7 @@ export class UsuariosController {
       if ('ativo' in b) {
         const ativo = b.ativo === true || b.ativo === 'true';
         await c.query('update app.usuarios set ativo = $2 where id = $1', [id, ativo]);
+        esquecerSessao(id);
         if (!ativo) {
           await c.query(
             `update app.tarefas set responsavel_id = null

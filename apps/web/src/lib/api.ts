@@ -188,6 +188,38 @@ export interface SituacaoBackups {
   restauracaoPendente: { arquivo: string; pedidoEm: string } | null;
 }
 
+export interface Lancamento {
+  id: string; natureza: 'receita' | 'despesa'; categoria: string; descricao: string; valor: string; vencimento: string;
+  pago_em: string | null; valor_pago: string | null; forma_pagamento: string | null; pessoa_id: string | null; pessoa: string | null;
+  processo_id: string | null; numero_cnj: string | null; contrato_id: string | null; parcela: number | null; parcelas: number | null;
+  reembolsavel: boolean; reembolso_de_id: string | null; observacoes: string | null;
+  situacao: 'aberto' | 'vencido' | 'pago' | 'cancelado'; criado_por: string;
+}
+interface Totais { previsto: string; realizado: string; pendente: string }
+export interface ResumoFinanceiro {
+  periodo: { de: string; ate: string; hoje: string };
+  receitas: Totais; despesas: Totais; saldo: number;
+  atrasado: { receber: { total: string; quantidade: number }; pagar: { total: string; quantidade: number } };
+  categorias: { natureza: string; categoria: string; previsto: string; realizado: string }[];
+  devedores: { pessoa_id: string; nome: string; total: string; quantidade: number; mais_antigo: string }[];
+  proximos: Lancamento[];
+}
+export interface ContratoHonorarios {
+  id: string; tipo: string; descricao: string; valor: string | null; percentual_exito: string | null; assinado_em: string | null;
+  status: string; observacoes: string | null; pessoa_id: string; pessoa: string; processo_id: string | null; numero_cnj: string | null;
+  lancado: string; recebido: string; parcelas_abertas: number;
+}
+export interface Recibo {
+  id: string; descricao: string; valor_pago: string; pago_em: string; forma_pagamento: string | null; pagador: string | null;
+  pagador_documento: string | null; numero_cnj: string | null; escritorio: string; escritorio_cnpj: string | null;
+  emitido_por: string | null; valor_extenso: string;
+}
+export interface PrestacaoContas {
+  pessoa: { id: string; nome: string; documento: string | null; escritorio: string; escritorio_cnpj: string | null };
+  de: string | null; ate: string | null; itens: Lancamento[];
+  totais: { despesasCobradas: number; cobradoCliente: number; pagoCliente: number; emAberto: number };
+}
+
 export interface TarefaQuadro extends TarefaResumo {
   descricao: string | null; responsavel_id: string | null; revisor_id: string | null; processo_id: string | null;
   numero_cnj: string | null; prazo: string | null; data_vencimento: string | null;
@@ -280,6 +312,19 @@ export const api = {
   pedirBackup: () => chamar<{ ok: true }>('POST', '/backups', {}),
   restaurarBackup: (nome: string) => chamar<{ ok: true }>('POST', `/backups/${encodeURIComponent(nome)}/restaurar`, {}),
   cancelarRestauracao: () => chamar<{ ok: true }>('POST', '/backups/restaurar/cancelar', {}),
+  resumoFinanceiro: (mes?: string) => chamar<ResumoFinanceiro>('GET', `/financeiro/resumo${mes ? `?mes=${mes}` : ''}`),
+  lancamentos: (filtro: Record<string, string | undefined>) =>
+    chamar<Lancamento[]>('GET', `/financeiro/lancamentos?${new URLSearchParams(Object.entries(filtro).filter((e): e is [string, string] => !!e[1]))}`),
+  criarLancamento: (corpo: object) => chamar<{ ids: string[] }>('POST', '/financeiro/lancamentos', corpo),
+  baixarLancamento: (id: string, corpo: object) => chamar<{ id: string }>('POST', `/financeiro/lancamentos/${id}/baixa`, corpo),
+  estornarLancamento: (id: string) => chamar<{ id: string }>('POST', `/financeiro/lancamentos/${id}/estorno`, {}),
+  cancelarLancamento: (id: string) => chamar<{ id: string }>('POST', `/financeiro/lancamentos/${id}/cancelar`, {}),
+  contratos: (pessoaId?: string) => chamar<ContratoHonorarios[]>('GET', `/financeiro/contratos${pessoaId ? `?pessoaId=${pessoaId}` : ''}`),
+  criarContrato: (corpo: object) => chamar<{ id: string }>('POST', '/financeiro/contratos', corpo),
+  mudarContrato: (id: string, status: string) => chamar<{ id: string }>('PATCH', `/financeiro/contratos/${id}`, { status }),
+  recibo: (id: string) => chamar<Recibo>('GET', `/financeiro/recibo/${id}`),
+  prestacao: (pessoaId: string, de?: string, ate?: string) =>
+    chamar<PrestacaoContas>('GET', `/financeiro/prestacao/${pessoaId}?${new URLSearchParams({ ...(de ? { de } : {}), ...(ate ? { ate } : {}) })}`),
   editarEvento: (id: string, corpo: object) => chamar<{ id: string }>('PATCH', `/agenda/${id}`, corpo),
   criarUsuario: (corpo: object) => chamar<{ id: string; convite?: { codigo: string; expiraEm: string } }>('POST', '/usuarios', corpo),
   convidar: (id: string) => chamar<{ id: string; convite: { codigo: string; expiraEm: string } }>('POST', `/usuarios/${id}/convite`, {}),

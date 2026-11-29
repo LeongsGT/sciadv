@@ -327,11 +327,11 @@ function criarJanela(urlWeb) {
   // Documentos do próprio SciAdv (PDF, imagem) abrem numa janela do app, com o visualizador de PDF.
   janela.webContents.setWindowOpenHandler(({ url }) => {
     const alvo = new URL(url);
-    if (alvo.origin === origem && alvo.pathname.startsWith('/documentos/')) {
+    if (alvo.origin === origem && /^\/(documentos|imprimir)\//.test(alvo.pathname)) {
       return {
         action: 'allow',
         overrideBrowserWindowOptions: {
-          width: 1000, height: 820, autoHideMenuBar: true, backgroundColor: '#111112', title: 'Documento · SciAdv',
+          width: 1000, height: 820, autoHideMenuBar: true, backgroundColor: '#111112', title: 'SciAdv',
           webPreferences: { contextIsolation: true, sandbox: true, plugins: true, spellcheck: false },
         },
       };

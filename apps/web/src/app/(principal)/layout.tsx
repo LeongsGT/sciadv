@@ -37,6 +37,9 @@ export default function LayoutPrincipal({ children }: { children: React.ReactNod
               <NavLink key={item.href} href={item.href}>{item.rotulo}</NavLink>
             ))}
           </Suspense>
+          <Suspense fallback={null}>
+            <LinkFinanceiro />
+          </Suspense>
         </nav>
         <div className="mt-auto hidden border-t border-borda p-3 md:block">
           <Suspense fallback={<p className="text-xs text-texto-suave">…</p>}>
@@ -47,6 +50,13 @@ export default function LayoutPrincipal({ children }: { children: React.ReactNod
       <main className="min-w-0 flex-1 px-4 py-6 md:px-8">{children}</main>
     </div>
   );
+}
+
+/** Financeiro só aparece para sócio e coordenação. */
+async function LinkFinanceiro() {
+  const eu = await api.eu().catch(() => null);
+  if (!eu || (eu.papel !== "socio_admin" && eu.papel !== "coordenador")) return null;
+  return <NavLink href="/financeiro">Financeiro</NavLink>;
 }
 
 async function UsuarioAtual() {

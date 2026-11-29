@@ -5,6 +5,7 @@ import { Suspense } from "react";
 import { atualizarAndamentos, baixarPrazo, cancelarPrazo, criarPrazo, criarTarefa, editarProcesso, editarTarefa } from "@/app/acoes";
 import { BaixaPrazo, campo, FormAcao, NovoPrazo, rotuloCampo, SelectSalva } from "@/components/formularios";
 import { EnviarDocumento, ListaDocumentos } from "@/components/clientes";
+import { FinanceiroProcesso } from "@/components/financeiro-ficha";
 import { Carregando, ErroCarga, Secao, Vazio } from "@/components/estado";
 import { api, ErroApi, type Eu, type ProcessoFicha, type TipoPrazo, type Usuario } from "@/lib/api";
 import {
@@ -254,6 +255,10 @@ async function Conteudo({ params }: { params: PageProps<"/processos/[id]">["para
           <div className="mt-3"><EnviarDocumento processoId={p.id} tipoPadrao="peca" /></div>
         </details>
       </Secao>
+
+      <Suspense fallback={null}>
+        <FinanceiroProcesso processoId={p.id} clienteId={clientes.find((x) => x.pessoa_id)?.pessoa_id} />
+      </Suspense>
 
       <Andamentos p={p} />
     </>

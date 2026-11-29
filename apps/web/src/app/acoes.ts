@@ -480,3 +480,63 @@ export async function convidarDeNovo(_: Estado, fd: FormData): Promise<Estado> {
     return { ok: `Novo código: ${convite.codigo} (vale até ${new Date(convite.expiraEm).toLocaleDateString('pt-BR')}). O anterior deixou de valer.` };
   });
 }
+
+// --- Financeiro ----------------------------------------------------------------
+
+export async function criarLancamento(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    const r = await api.criarLancamento({
+      natureza: txt(fd, 'natureza'), categoria: txt(fd, 'categoria'), descricao: txt(fd, 'descricao'), valor: txt(fd, 'valor'),
+      vencimento: txt(fd, 'vencimento'), parcelas: txt(fd, 'parcelas'), pessoaId: txt(fd, 'pessoaId'), processoId: txt(fd, 'processoId'),
+      reembolsavel: fd.get('reembolsavel') === 'on', jaPago: fd.get('jaPago') === 'on', formaPagamento: txt(fd, 'formaPagamento'),
+      observacoes: txt(fd, 'observacoes'),
+    });
+    refresh();
+    const n = r.ids.length;
+    return { ok: n > 1 ? `${n} parcelas lançadas.` : fd.get('reembolsavel') === 'on' ? 'Despesa lançada e cobrança ao cliente criada.' : 'Lançado.' };
+  });
+}
+
+export async function baixarLancamento(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    await api.baixarLancamento(txt(fd, 'id')!, { pagoEm: txt(fd, 'pagoEm'), valorPago: txt(fd, 'valorPago'), formaPagamento: txt(fd, 'formaPagamento') });
+    refresh();
+    return { ok: 'Baixa registrada.' };
+  });
+}
+
+export async function estornarLancamento(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    await api.estornarLancamento(txt(fd, 'id')!);
+    refresh();
+    return { ok: 'Baixa estornada.' };
+  });
+}
+
+export async function cancelarLancamento(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    await api.cancelarLancamento(txt(fd, 'id')!);
+    refresh();
+    return { ok: 'Lançamento cancelado.' };
+  });
+}
+
+export async function criarContrato(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    await api.criarContrato({
+      pessoaId: txt(fd, 'pessoaId'), processoId: txt(fd, 'processoId'), tipo: txt(fd, 'tipo'), descricao: txt(fd, 'descricao'),
+      valor: txt(fd, 'valor'), percentualExito: txt(fd, 'percentualExito'), assinadoEm: txt(fd, 'assinadoEm'),
+      parcelas: txt(fd, 'parcelas'), primeiroVencimento: txt(fd, 'primeiroVencimento'), observacoes: txt(fd, 'observacoes'),
+    });
+    refresh();
+    return { ok: txt(fd, 'parcelas') ? 'Contrato cadastrado e parcelas lançadas em Contas a receber.' : 'Contrato cadastrado.' };
+  });
+}
+
+export async function mudarContrato(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    await api.mudarContrato(txt(fd, 'id')!, txt(fd, 'status')!);
+    refresh();
+    return { ok: 'Contrato atualizado.' };
+  });
+}

@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { editarCliente, registrarAtendimento } from "@/app/acoes";
 import { EnviarDocumento, FormCliente, ListaDocumentos } from "@/components/clientes";
+import { FinanceiroCliente } from "@/components/financeiro-ficha";
 import { Carregando, ErroCarga, Secao, Vazio } from "@/components/estado";
 import { campo, FormAcao, rotuloCampo } from "@/components/formularios";
 import { api, type ClienteFicha, ErroApi } from "@/lib/api";
@@ -137,6 +138,10 @@ async function Conteudo({ params }: { params: PageProps<"/clientes/[id]">["param
           </ul>
         )}
       </Secao>
+
+      <Suspense fallback={null}>
+        <FinanceiroCliente pessoaId={c.id} processos={c.processos.map((p) => ({ id: p.id, nome: p.numero_cnj }))} />
+      </Suspense>
 
       <Secao titulo="Documentos" contagem={c.documentos.length}>
         <ListaDocumentos documentos={c.documentos} mostrarProcesso />

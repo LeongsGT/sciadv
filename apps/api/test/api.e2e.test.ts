@@ -242,8 +242,14 @@ describe('equipe e senhas', () => {
     expect((await amb.req('POST', '/auth/senha', { atual: 'senha-inicial', nova: 'nova-senha-1' }, t)).status).toBe(200);
     await expect(amb.entrar(novo.email, 'senha-inicial')).rejects.toThrow();
     await amb.entrar(novo.email, 'nova-senha-1');
+    const sessaoAberta = await amb.entrar(novo.email, 'nova-senha-1');
+    expect((await amb.req('GET', '/processos', undefined, sessaoAberta)).status).toBe(200);
     await amb.req('PATCH', `/usuarios/${r.corpo.id}`, { ativo: false }, helena);
     await expect(amb.entrar(novo.email, 'nova-senha-1')).rejects.toThrow();
+    // A sessão que já estava aberta para de valer na hora, não só quando vence.
+    const depois = await amb.req('GET', '/processos', undefined, sessaoAberta);
+    expect(depois.status).toBe(401);
+    expect(depois.corpo.message).toMatch(/desativado/);
     expect((await amb.req('PATCH', `/usuarios/${DEMO.helena}`, { ativo: false }, helena)).status).toBe(400);
   });
 });
@@ -431,6 +437,81 @@ describe('backups e segurança do login', () => {
     expect(bloqueado.corpo.message).toMatch(/Muitas tentativas/);
     expect((await amb.req('POST', '/auth/entrar', { email: 'PEDRO@demo.sciadv.test', senha: 'sciadv123' })).status).toBe(429);
     await amb.entrar('rafael@demo.sciadv.test');
+  });
+});
+
+describe('financeiro', () => {
+  const cliente = '5c1ad000-0000-4000-8000-00000000c002'; // Marcos Pereira
+  const hoje = new Date(Date.now() - 3 * 3600_000).toISOString().slice(0, 10);
+
+  it('associada não acessa; parcelas dividem os centavos; despesa reembolsável vira cobrança', async () => {
+    expect((await amb.req('GET', '/financeiro/resumo', undefined, luisa)).status).toBe(403);
+    expect((await amb.req('POST', '/financeiro/lancamentos', { natureza: 'receita', categoria: 'honorarios', descricao: 'x', valor: 10, vencimento: hoje }, luisa)).status).toBe(403);
+
+    const r = await amb.req('POST', '/financeiro/lancamentos', {
+      natureza: 'receita', categoria: 'honorarios', descricao: 'Honorários iniciais', valor: '1.000,00', vencimento: '2027-01-31', parcelas: 3, pessoaId: cliente,
+    }, rafael);
+    expect(r.status).toBe(201);
+    expect(r.corpo.ids).toHaveLength(3);
+    const lista = (await amb.req('GET', `/financeiro/lancamentos?pessoaId=${cliente}`, undefined, rafael)).corpo as { descricao: string; valor: string; vencimento: string }[];
+    const parcelas = lista.filter((l) => l.descricao.startsWith('Honorários iniciais')).sort((a, b) => a.vencimento.localeCompare(b.vencimento));
+    expect(parcelas.map((l) => [l.valor, l.vencimento])).toEqual([['333.33', '2027-01-31'], ['333.33', '2027-02-28'], ['333.34', '2027-03-31']]);
+
+    const d = await amb.req('POST', '/financeiro/lancamentos', {
+      natureza: 'despesa', categoria: 'custas', descricao: 'Custas de apelação', valor: '250,50', vencimento: hoje, pessoaId: cliente,
+      processoId: DEMO.procMarcos, reembolsavel: true, jaPago: true, formaPagamento: 'pix',
+    }, rafael);
+    expect(d.status).toBe(201);
+    const reembolso = (await amb.req('GET', `/financeiro/lancamentos?processoId=${DEMO.procMarcos}`, undefined, rafael)).corpo
+      .find((l: { descricao: string }) => l.descricao === 'Reembolso: Custas de apelação');
+    expect(reembolso).toMatchObject({ natureza: 'receita', valor: '250.50', descricao: 'Reembolso: Custas de apelação', situacao: 'aberto' });
+    expect((await amb.req('POST', '/financeiro/lancamentos', { natureza: 'despesa', categoria: 'custas', descricao: 'x', valor: 1, vencimento: hoje, reembolsavel: true }, rafael)).status).toBe(400);
+  });
+
+  it('baixa, recibo por extenso, estorno e cancelamento com as travas certas', async () => {
+    const r = await amb.req('POST', '/financeiro/lancamentos', { natureza: 'receita', categoria: 'exito', descricao: 'Êxito acordo', valor: 1234.5, vencimento: '2026-11-10', pessoaId: cliente }, helena);
+    const id = r.corpo.ids[0];
+    const lista = async () => (await amb.req('GET', '/financeiro/lancamentos?natureza=receita&situacao=vencido', undefined, helena)).corpo as { id: string }[];
+    expect((await lista()).some((l) => l.id === id)).toBe(true);
+    expect((await amb.req('GET', `/financeiro/recibo/${id}`, undefined, helena)).status).toBe(400);
+
+    expect((await amb.req('POST', `/financeiro/lancamentos/${id}/baixa`, { pagoEm: '2026-11-20', formaPagamento: 'pix' }, helena)).status).toBe(200);
+    expect((await amb.req('POST', `/financeiro/lancamentos/${id}/baixa`, { pagoEm: '2026-11-20' }, helena)).status).toBe(400);
+    expect((await amb.req('PATCH', `/financeiro/lancamentos/${id}`, { valor: 10 }, helena)).status).toBe(400);
+    expect((await amb.req('POST', `/financeiro/lancamentos/${id}/cancelar`, {}, helena)).status).toBe(400);
+    const recibo = (await amb.req('GET', `/financeiro/recibo/${id}`, undefined, helena)).corpo;
+    expect(recibo).toMatchObject({ pagador: 'Marcos Pereira', valor_pago: '1234.50', pago_em: '2026-11-20',
+      valor_extenso: 'mil, duzentos e trinta e quatro reais e cinquenta centavos' });
+
+    expect((await amb.req('POST', `/financeiro/lancamentos/${id}/estorno`, {}, helena)).status).toBe(200);
+    expect((await amb.req('POST', `/financeiro/lancamentos/${id}/cancelar`, {}, helena)).status).toBe(200);
+    expect((await lista()).some((l) => l.id === id)).toBe(false);
+  });
+
+  it('contrato mensal gera as mensalidades; cancelar o contrato cancela as abertas; resumo e prestação de contas', async () => {
+    const c = await amb.req('POST', '/financeiro/contratos', {
+      pessoaId: cliente, processoId: DEMO.procMarcos, tipo: 'mensal', descricao: 'Mensalidade de acompanhamento', valor: '800',
+      parcelas: 4, primeiroVencimento: '2026-11-05',
+    }, helena);
+    expect(c.status).toBe(201);
+    expect((await amb.req('POST', '/financeiro/contratos', { pessoaId: cliente, tipo: 'exito', descricao: 'Só êxito' }, helena)).status).toBe(400);
+    expect((await amb.req('POST', '/financeiro/contratos', { pessoaId: cliente, tipo: 'exito', descricao: 'Só êxito', percentualExito: '20' }, helena)).status).toBe(201);
+
+    const contratos = (await amb.req('GET', `/financeiro/contratos?pessoaId=${cliente}`, undefined, helena)).corpo;
+    expect(contratos.find((x: { id: string }) => x.id === c.corpo.id)).toMatchObject({ lancado: '3200.00', parcelas_abertas: 4 });
+
+    const resumo = (await amb.req('GET', '/financeiro/resumo?mes=2026-11', undefined, rafael)).corpo;
+    expect(resumo.periodo).toMatchObject({ de: '2026-11-01', ate: '2026-11-30' });
+    expect(Number(resumo.atrasado.receber.total)).toBeGreaterThanOrEqual(800);
+    expect(resumo.devedores.some((d: { nome: string }) => d.nome === 'Marcos Pereira')).toBe(true);
+
+    const prest = (await amb.req('GET', `/financeiro/prestacao/${cliente}`, undefined, helena)).corpo;
+    expect(prest.totais.despesasCobradas).toBe(737.82); // 250,50 deste teste + 487,32 da demonstração
+    expect(prest.itens.length).toBeGreaterThan(5);
+
+    expect((await amb.req('PATCH', `/financeiro/contratos/${c.corpo.id}`, { status: 'cancelado' }, helena)).status).toBe(200);
+    const depois = (await amb.req('GET', `/financeiro/contratos?pessoaId=${cliente}`, undefined, helena)).corpo;
+    expect(depois.find((x: { id: string }) => x.id === c.corpo.id)).toMatchObject({ status: 'cancelado', lancado: '0', parcelas_abertas: 0 });
   });
 });
 

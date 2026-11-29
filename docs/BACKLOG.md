@@ -137,12 +137,12 @@ Prioridade: **P0**, sem isso não serve para um escritório; **P1**, essencial n
 
 ## Financeiro
 
-81. **P0**: contratos de honorários (fixo, êxito, mensal, por ato) vinculados ao cliente e ao processo.
-82. **P0**: contas a receber com parcelas, vencimento, baixa e inadimplência.
-83. **P1**: despesas do processo (custas, cópias, deslocamento) reembolsáveis pelo cliente.
-84. **P1**: contas a pagar do escritório e fluxo de caixa.
+81. ✅ **P0**: contratos de honorários (fixo, êxito, mensal, por ato) vinculados ao cliente e ao processo.
+82. ✅ **P0**: contas a receber com parcelas, vencimento, baixa e inadimplência.
+83. ✅ **P1**: despesas do processo (custas, cópias, deslocamento) reembolsáveis pelo cliente.
+84. ✅ **P1**: contas a pagar do escritório e fluxo de caixa.
 85. **P1**: timesheet por advogado, cliente e processo.
-86. **P1**: recibo e relatório de prestação de contas em PDF.
+86. ✅ **P1**: recibo e relatório de prestação de contas em PDF.
 87. **P2**: emissão de boleto e PIX por integração (Asaas, Inter etc.).
 88. **P2**: divisão de honorários entre sócios e correspondentes.
 89. **P2**: nota fiscal de serviço.
@@ -159,7 +159,7 @@ Prioridade: **P0**, sem isso não serve para um escritório; **P1**, essencial n
 
 95. **P1**: painel do sócio: produtividade por advogado, prazos cumpridos no prazo e carteira por área.
 96. **P1**: relatório de processos por cliente (PDF e Excel).
-97. **P1**: relatório financeiro mensal (recebido, a receber, inadimplência).
+97. ✅ **P1**: relatório financeiro mensal (recebido, a receber, inadimplência).
 98. **P2**: indicadores de êxito por área, vara e juiz.
 
 ## Qualidade e uso

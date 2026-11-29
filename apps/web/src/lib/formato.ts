@@ -123,3 +123,19 @@ export const canalAtendimento = rotulos({
 
 /** Link do WhatsApp (abre no navegador do sistema). */
 export const linkWhatsapp = (t: string) => `https://wa.me/55${t.replace(/\D/g, '').replace(/^55(?=\d{10,11}$)/, '')}`;
+
+export const CATEGORIAS_RECEITA = ['honorarios', 'exito', 'reembolso', 'outros'];
+export const CATEGORIAS_DESPESA = ['custas', 'pericia', 'deslocamento', 'copias', 'aluguel', 'salarios', 'impostos', 'sistemas', 'outros'];
+export const categoriaFinanceira = rotulos({
+  honorarios: 'Honorários', exito: 'Êxito', reembolso: 'Reembolso de despesas', custas: 'Custas processuais', pericia: 'Perícia',
+  deslocamento: 'Deslocamento', copias: 'Cópias e cartório', aluguel: 'Aluguel e condomínio', salarios: 'Salários e pró-labore',
+  impostos: 'Impostos', sistemas: 'Sistemas e assinaturas', outros: 'Outros',
+});
+export const FORMAS_PAGAMENTO = ['pix', 'transferencia', 'boleto', 'dinheiro', 'cartao', 'cheque', 'outro'];
+export const formaPagamento = rotulos({
+  pix: 'PIX', transferencia: 'Transferência', boleto: 'Boleto', dinheiro: 'Dinheiro', cartao: 'Cartão', cheque: 'Cheque', outro: 'Outro',
+});
+export const tipoHonorario = rotulos({ fixo: 'Valor fixo', mensal: 'Mensal (partido)', exito: 'Só êxito', por_ato: 'Por ato', misto: 'Fixo + êxito' });
+export const situacaoLancamento = rotulos({ aberto: 'Em aberto', vencido: 'Vencido', pago: 'Pago', cancelado: 'Cancelado' });
+export const tomSituacao = (s: string) =>
+  s === 'pago' ? 'bg-ok/15 text-ok' : s === 'vencido' ? 'bg-critico-fundo text-critico' : s === 'cancelado' ? 'bg-fundo text-texto-suave line-through' : 'bg-fundo text-texto-suave';
