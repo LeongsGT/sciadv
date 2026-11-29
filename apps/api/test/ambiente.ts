@@ -67,6 +67,9 @@ export class Ambiente {
   /** Publicações que o DJEN falso devolve para qualquer OAB. */
   djenItens: ItemDjenFalso[] = [];
   djenConsultas = 0;
+  /** Quando verdadeiro, o DJEN falso responde 500 (para testar falhas seguidas da captura). */
+  djenFalhar = false;
+  djenUltimaUrl = '';
 
   async iniciar() {
     const [portaDb, portaApi, portaDjen, portaDatajud] = [await portaLivre(), await portaLivre(), await portaLivre(), await portaLivre()];
@@ -92,6 +95,12 @@ export class Ambiente {
 
     this.djen = createServer((req, res) => {
       this.djenConsultas++;
+      this.djenUltimaUrl = req.url ?? '';
+      if (this.djenFalhar) {
+        res.writeHead(500, { 'content-type': 'application/json' });
+        res.end('{"erro":"indisponivel"}');
+        return;
+      }
       const url = new URL(req.url ?? '/', 'http://x');
       const pagina = Number(url.searchParams.get('pagina') ?? 1);
       const itens = pagina === 1 ? this.djenItens.map((i) => ({
@@ -121,7 +130,7 @@ export class Ambiente {
       SCIADV_DJEN_URL: `http://127.0.0.1:${portaDjen}/comunicacao`, SCIADV_VIGIA_INTERVALO_MS: '1500',
       SCIADV_CAPTURA: 'desligada', NODE_ENV: 'test',
       SCIADV_DATAJUD_URL: `http://127.0.0.1:${portaDatajud}`, SCIADV_DATAJUD_PAUSA_MS: '50',
-      SCIADV_ANDAMENTOS_AUTOMATICO: 'desligado',
+      SCIADV_ANDAMENTOS_AUTOMATICO: 'desligado', SCIADV_DJEN_PAUSA_MS: '10',
       SCIADV_BACKUP_DIR: this.pastaBackups,
     });
     this.api = `http://127.0.0.1:${portaApi}`;

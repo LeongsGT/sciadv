@@ -628,6 +628,166 @@ describe('tarefas: checklist, comentários, recorrência e esteira editável', (
   });
 });
 
+describe('intimações: nome monitorado, sugestões, lote, audiência e saúde da captura', () => {
+  let nomeId = '';
+  const numCarteira = cnj(9401);
+  const numFora = cnj(9402);
+
+  it('captura por nome: da carteira entra pendente; fora dela, verificar (homônimo)', async () => {
+    const p = await amb.req('POST', '/processos', { numeroCnj: numCarteira, cliente: 'Cliente Nome E2E' }, helena);
+    expect(p.status).toBe(201);
+    expect((await amb.req('POST', '/nomes-monitorados', { tipo: 'advogado', nome: 'Helena' }, helena)).status).toBe(400);
+    expect((await amb.req('POST', '/nomes-monitorados', { tipo: 'advogado', nome: 'Helena Andrade' }, luisa)).status).toBe(403);
+    const n = await amb.req('POST', '/nomes-monitorados', { tipo: 'advogado', nome: 'Helena Andrade' }, helena);
+    expect(n.status).toBe(201);
+    nomeId = n.corpo.id;
+    amb.djenItens = [
+      { id: 990001, numero_processo: numCarteira, texto: 'Intime-se a parte autora para, no prazo de 15 (quinze) dias, apresentar réplica à contestação.', data_disponibilizacao: '2026-11-26' },
+      { id: 990002, numero_processo: numFora, texto: 'Designo audiência de conciliação para o dia 15/12/2026, às 14h30, por videoconferência.', data_disponibilizacao: '2026-11-26' },
+    ];
+    const r = await amb.req('POST', `/nomes-monitorados/${nomeId}/capturar`, {}, helena);
+    expect(r.corpo).toMatchObject({ recebidas: 2, novas: 2 });
+    expect(amb.djenUltimaUrl).toContain('nomeAdvogado=Helena+Andrade');
+    const caixa = (await amb.req('GET', '/intimacoes', undefined, helena)).corpo as { numero_cnj: string; status: string; nome_monitorado: string }[];
+    const daCarteira = caixa.find((i) => i.numero_cnj?.replace(/\D/g, '') === numCarteira)!;
+    const fora = caixa.find((i) => i.numero_cnj?.replace(/\D/g, '') === numFora)!;
+    expect(daCarteira).toMatchObject({ status: 'pendente', nome_monitorado: 'Helena Andrade' });
+    expect(fora.status).toBe('verificar');
+  });
+
+  it('o detalhe traz a sugestão de prazo e de audiência; agendar cria o compromisso e dá por triada', async () => {
+    const caixa = (await amb.req('GET', '/intimacoes', undefined, helena)).corpo as { id: string; numero_cnj: string }[];
+    const idReplica = caixa.find((i) => i.numero_cnj?.replace(/\D/g, '') === numCarteira)!.id;
+    const det = (await amb.req('GET', `/intimacoes/${idReplica}`, undefined, helena)).corpo;
+    expect(det.sugestao.prazo).toMatchObject({ tipoCodigo: 'replica', tipoNome: 'Réplica', quantidade: 15, diasDoTexto: true });
+
+    const idAud = caixa.find((i) => i.numero_cnj?.replace(/\D/g, '') === numFora)!.id;
+    const detAud = (await amb.req('GET', `/intimacoes/${idAud}`, undefined, helena)).corpo;
+    expect(detAud.sugestao.audiencia).toMatchObject({ data: '2026-12-15', hora: '14:30', virtual: true });
+    expect((await amb.req('POST', `/intimacoes/${idAud}/audiencia`, { titulo: 'Audiência', data: '2026-12-15', horaInicio: '14:30' }, helena)).status).toBe(400);
+
+    const procFora = await amb.req('POST', '/processos', { numeroCnj: numFora, cliente: 'Cliente Audiência E2E', responsavelId: DEMO.luisa }, helena);
+    expect((await amb.req('GET', `/intimacoes/${idAud}`, undefined, helena)).corpo.status).toBe('pendente'); // cadastro vinculou
+    const ag = await amb.req('POST', `/intimacoes/${idAud}/audiencia`, { titulo: 'Audiência de conciliação', data: '2026-12-15', horaInicio: '14:30', modalidade: 'virtual' }, helena);
+    expect(ag.status).toBe(201);
+    expect((await amb.req('GET', `/intimacoes/${idAud}`, undefined, helena)).corpo).toMatchObject({ status: 'triada', acao: 'audiencia_agendada' });
+    const ficha = (await amb.req('GET', `/processos/${procFora.corpo.id}`, undefined, helena)).corpo;
+    expect(ficha.eventos[0]).toMatchObject({ titulo: 'Audiência de conciliação', tipo: 'audiencia' });
+    expect((await alertasDe(luisa)).some((a) => a.tipo === 'audiencia_agendada')).toBe(true);
+  });
+
+  it('triagem em lote e estatísticas; 3 falhas seguidas avisam a gestão', async () => {
+    amb.djenItens = [
+      { id: 990011, numero_processo: cnj(9411), texto: 'Ciência às partes.', data_disponibilizacao: '2026-11-27' },
+      { id: 990012, numero_processo: cnj(9412), texto: 'Ciência às partes.', data_disponibilizacao: '2026-11-27' },
+    ];
+    await amb.req('POST', `/nomes-monitorados/${nomeId}/capturar`, {}, helena);
+    const caixa = (await amb.req('GET', '/intimacoes', undefined, helena)).corpo as { id: string; numero_cnj: string }[];
+    const ids = caixa.filter((i) => [cnj(9411), cnj(9412)].includes(i.numero_cnj?.replace(/\D/g, ''))).map((i) => i.id);
+    expect(ids).toHaveLength(2);
+    const lote = await amb.req('POST', '/intimacoes/triar-lote', { ids, acao: 'nao_e_do_escritorio' }, helena);
+    expect(lote.corpo.triadas).toBe(2);
+
+    amb.djenFalhar = true;
+    for (let i = 0; i < 3; i++) await amb.req('POST', `/nomes-monitorados/${nomeId}/capturar`, {}, helena);
+    amb.djenFalhar = false;
+    expect((await alertasDe(rafael)).some((a) => a.tipo === 'captura_falhando')).toBe(true);
+    const est = (await amb.req('GET', '/intimacoes/estatisticas', undefined, helena)).corpo;
+    expect(est.dias).toHaveLength(14);
+    expect(est.fontes.find((f: { rotulo: string }) => f.rotulo === 'Helena Andrade')).toMatchObject({ falhas_seguidas: 3 });
+    await amb.req('POST', `/nomes-monitorados/${nomeId}/capturar`, {}, helena);
+    expect((await amb.req('GET', '/nomes-monitorados', undefined, helena)).corpo[0].falhas_seguidas).toBe(0);
+  });
+});
+
+describe('processos: importação, carteira da OAB, notas, partes, relações, sigilo, encerramento', () => {
+  it('importação de planilha: simula, aponta erros por linha e importa as válidas', async () => {
+    const linhas = [
+      { numeroCnj: cnj(9501), cliente: 'Importado Um', parteContraria: 'Banco X', poloCliente: 'passivo', responsavel: 'luisa@demo.sciadv.test', etiquetas: 'bancário, revisional' },
+      { numeroCnj: '123', cliente: 'Número ruim' },
+      { numeroCnj: cnj(9502), cliente: 'Importado Dois', responsavel: 'Ninguém Desconhecido' },
+      { numeroCnj: cnj(9501), cliente: 'Repetido' },
+      { numeroCnj: cnj(9503), cliente: 'Importado Três', area: 'trabalhista', comarca: 'Uberaba' },
+    ];
+    const sim = (await amb.req('POST', '/processos/importar', { linhas, simular: true }, helena)).corpo;
+    expect(sim).toMatchObject({ simulado: true, importados: 0, erros: 3 });
+    const r = (await amb.req('POST', '/processos/importar', { linhas }, helena)).corpo;
+    expect(r).toMatchObject({ importados: 2, erros: 3 });
+    expect(r.resultados.find((x: { linha: number }) => x.linha === 3).erro).toMatch(/Ninguém Desconhecido/);
+    expect(r.resultados.find((x: { linha: number }) => x.linha === 4).erro).toMatch(/repetido/);
+    const lista = (await amb.req('GET', '/processos?etiqueta=bancário', undefined, helena)).corpo as { numero_cnj: string; responsavel: string; tags: string[] }[];
+    expect(lista).toHaveLength(1);
+    expect(lista[0]).toMatchObject({ responsavel: 'Luísa Martins', tags: ['bancário', 'revisional'] });
+    expect((await amb.req('POST', '/processos/importar', { linhas: [linhas[0]] }, helena)).corpo.resultados[0].erro).toMatch(/já está cadastrado/);
+  });
+
+  it('carteira pela OAB agrupa por processo e marca o que já está cadastrado', async () => {
+    const oab = ((await amb.req('GET', '/oabs', undefined, helena)).corpo as { id: string }[])[0]!;
+    amb.djenItens = [
+      { id: 990101, numero_processo: cnj(9601), texto: 'a', data_disponibilizacao: '2026-10-01' },
+      { id: 990102, numero_processo: cnj(9601), texto: 'b', data_disponibilizacao: '2026-11-01' },
+      { id: 990103, numero_processo: cnj(9501), texto: 'c', data_disponibilizacao: '2026-11-05' },
+    ];
+    const r = (await amb.req('GET', `/oabs/${oab.id}/carteira`, undefined, helena)).corpo;
+    expect(amb.djenUltimaUrl).toContain('numeroOab=');
+    const novo = r.processos.find((p: { numeroCnj: string }) => p.numeroCnj === cnj(9601));
+    expect(novo).toMatchObject({ publicacoes: 2, ultima: '2026-11-01', jaCadastrado: false });
+    expect(r.processos.find((p: { numeroCnj: string }) => p.numeroCnj === cnj(9501)).jaCadastrado).toBe(true);
+  });
+
+  it('notas com menção, partes, relacionados, filtros salvos', async () => {
+    const lista = (await amb.req('GET', '/processos?busca=Importado Um', undefined, helena)).corpo as { id: string }[];
+    const id = lista[0]!.id;
+    const nota = await amb.req('POST', `/processos/${id}/notas`, { corpo: '@Rafael o cliente quer acordo, ver proposta.' }, helena);
+    expect(nota.corpo.mencoes).toBe(1);
+    expect((await alertasDe(rafael)).some((a) => a.tipo === 'mencao' && a.titulo.includes('citou você no processo'))).toBe(true);
+
+    const parte = await amb.req('POST', `/processos/${id}/partes`, { nome: 'Testemunha Fulana', polo: 'terceiro' }, helena);
+    expect(parte.status).toBe(201);
+    let ficha = (await amb.req('GET', `/processos/${id}`, undefined, helena)).corpo;
+    const cliente = ficha.partes.find((x: { eh_cliente: boolean }) => x.eh_cliente);
+    expect((await amb.req('DELETE', `/processos/${id}/partes/${cliente.id}`, undefined, helena)).status).toBe(400);
+    expect((await amb.req('PATCH', `/processos/${id}/partes/${parte.corpo.id}`, { polo: 'ativo' }, helena)).status).toBe(200);
+    expect((await amb.req('DELETE', `/processos/${id}/partes/${parte.corpo.id}`, undefined, helena)).status).toBe(200);
+
+    expect((await amb.req('POST', `/processos/${id}/relacionados`, { numeroCnj: cnj(9999), tipo: 'recurso' }, helena)).status).toBe(404);
+    expect((await amb.req('POST', `/processos/${id}/relacionados`, { numeroCnj: cnj(9503), tipo: 'apenso' }, helena)).status).toBe(201);
+    ficha = (await amb.req('GET', `/processos/${id}`, undefined, helena)).corpo;
+    expect(ficha.notas[0].autor).toBe('Helena Andrade');
+    expect(ficha.relacionados[0]).toMatchObject({ tipo: 'apenso', numero_cnj: expect.any(String) });
+    const outro = (await amb.req('GET', `/processos/${ficha.relacionados[0].id}`, undefined, helena)).corpo;
+    expect(outro.relacionados[0].id).toBe(id);
+
+    const f = await amb.req('POST', '/filtros', { nome: 'Bancários', consulta: 'etiqueta=banc%C3%A1rio&status=ativo' }, helena);
+    expect(f.status).toBe(201);
+    expect((await amb.req('POST', '/filtros', { nome: 'Ruim', consulta: '<script>' }, helena)).status).toBe(400);
+    expect((await amb.req('GET', '/filtros', undefined, helena)).corpo.map((x: { nome: string }) => x.nome)).toEqual(['Bancários']);
+    expect((await amb.req('GET', '/filtros', undefined, luisa)).corpo).toEqual([]);
+  });
+
+  it('sigilo: só quem está na lista enxerga; encerramento exige baixar prazos e grava o resultado', async () => {
+    const id = ((await amb.req('GET', '/processos?busca=Importado Dois', undefined, helena)).corpo as { id: string }[])[0]?.id
+      ?? ((await amb.req('GET', '/processos?busca=Importado Três', undefined, helena)).corpo as { id: string }[])[0]!.id;
+    expect((await amb.req('POST', `/processos/${id}/sigilo`, { sigiloso: true, acessos: [] }, luisa)).status).toBe(403);
+    expect((await amb.req('POST', `/processos/${id}/sigilo`, { sigiloso: true, acessos: [DEMO.rafael] }, helena)).status).toBe(200);
+    expect((await amb.req('GET', `/processos/${id}`, undefined, luisa)).status).toBe(404);
+    expect((await amb.req('GET', `/processos/${id}`, undefined, rafael)).status).toBe(200);
+    expect((await amb.req('GET', `/processos/${id}`, undefined, helena)).corpo.acessos.map((a: { nome: string }) => a.nome).sort()).toEqual(['Helena Andrade', 'Rafael Costa']);
+    await amb.req('POST', `/processos/${id}/sigilo`, { sigiloso: false, acessos: [] }, helena);
+    expect((await amb.req('GET', `/processos/${id}`, undefined, luisa)).status).toBe(200);
+
+    await amb.req('POST', '/prazos', { processoId: id, descricao: 'Prazo antes de encerrar', quantidade: 5, unidade: 'dias_uteis', dataDisponibilizacao: '2027-02-01' }, helena);
+    expect((await amb.req('POST', `/processos/${id}/encerrar`, { resultado: 'acordo' }, helena)).status).toBe(400);
+    const enc = await amb.req('POST', `/processos/${id}/encerrar`, { resultado: 'acordo', motivo: 'Acordo homologado', mesmoComPrazos: true, encerradoEm: '2027-02-10' }, helena);
+    expect(enc.status).toBe(200);
+    const ficha = (await amb.req('GET', `/processos/${id}`, undefined, helena)).corpo;
+    expect(ficha).toMatchObject({ status: 'arquivado', resultado: 'acordo', encerrado_em: '2027-02-10' });
+    expect((await amb.req('PATCH', `/processos/${id}`, { risco: 'remoto', valorProvisionado: '1.500,00' }, helena)).status).toBe(200);
+    expect((await amb.req('GET', '/processos?status=arquivado&risco=remoto', undefined, helena)).corpo.some((p: { id: string }) => p.id === id)).toBe(true);
+    expect((await amb.req('POST', `/processos/${id}/reativar`, {}, helena)).status).toBe(200);
+  });
+});
+
 describe('convite de usuário', () => {
   it('sócia convida sem senha; código errado não entra; o certo define a senha uma única vez', async () => {
     const r = await amb.req('POST', '/usuarios', { nome: 'Convidada E2E', email: 'convidada.e2e@demo.sciadv.test', papel: 'estagiario' }, helena);

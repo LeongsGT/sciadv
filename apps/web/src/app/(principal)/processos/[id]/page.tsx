@@ -6,6 +6,7 @@ import { atualizarAndamentos, baixarPrazo, cancelarPrazo, criarPrazo, criarTaref
 import { BaixaPrazo, campo, FormAcao, NovoPrazo, rotuloCampo, SelectSalva } from "@/components/formularios";
 import { EnviarDocumento, ListaDocumentos } from "@/components/clientes";
 import { FinanceiroProcesso } from "@/components/financeiro-ficha";
+import { Gestao, LinhaDoTempo, Partes, Relacionados, RISCO } from "@/components/processo-extras";
 import { Carregando, ErroCarga, Secao, Vazio } from "@/components/estado";
 import { api, ErroApi, type Eu, type ProcessoFicha, type TipoPrazo, type Usuario } from "@/lib/api";
 import {
@@ -56,7 +57,13 @@ async function Conteudo({ params }: { params: PageProps<"/processos/[id]">["para
           {[p.tribunal, p.classe, area(p.area) !== "—" ? area(p.area) : null, p.fase, `responsável: ${p.responsavel ?? "—"}`]
             .filter(Boolean).join(" · ")}
           {p.status !== "ativo" && ` · ${statusProcesso(p.status)}`}
+          {p.sigiloso_interno && <span className="ml-2 text-atencao">🔒 sigiloso</span>}
         </p>
+        {p.tags.length > 0 && (
+          <div className="mt-1 flex flex-wrap gap-1">
+            {p.tags.map((t) => <Link key={t} href={`/processos?etiqueta=${encodeURIComponent(t)}`} className="rounded bg-fundo px-1.5 py-0.5 text-xs text-texto-suave hover:underline">#{t}</Link>)}
+          </div>
+        )}
       </header>
 
       <Secao titulo="Prazos em aberto" contagem={abertos.length}>
@@ -211,6 +218,25 @@ async function Conteudo({ params }: { params: PageProps<"/processos/[id]">["para
                       {["ativo", "suspenso", "arquivado"].map((s) => <option key={s} value={s}>{statusProcesso(s)}</option>)}
                     </select>
                   </div>
+                  <div className="sm:col-span-2">
+                    <label className={rotuloCampo} htmlFor="e-tags">Etiquetas (separadas por vírgula)</label>
+                    <input id="e-tags" name="etiquetas" defaultValue={p.tags.join(", ")} placeholder="Ex.: bancário, urgente, revisional" className={campo} />
+                  </div>
+                  {gestor && (
+                    <>
+                      <div>
+                        <label className={rotuloCampo} htmlFor="e-risco">Risco de perda</label>
+                        <select id="e-risco" name="risco" defaultValue={p.risco ?? ""} className={campo}>
+                          <option value="">Não avaliado</option>
+                          {Object.entries(RISCO).map(([v, r]) => <option key={v} value={v}>{r}</option>)}
+                        </select>
+                      </div>
+                      <div>
+                        <label className={rotuloCampo} htmlFor="e-prov">Valor provisionado (R$)</label>
+                        <input id="e-prov" name="valorProvisionado" inputMode="decimal" defaultValue={p.valor_provisionado ? String(p.valor_provisionado).replace(".", ",") : ""} className={campo} />
+                      </div>
+                    </>
+                  )}
                 </FormAcao>
               </div>
             </details>
@@ -262,7 +288,16 @@ async function Conteudo({ params }: { params: PageProps<"/processos/[id]">["para
         <FinanceiroProcesso processoId={p.id} clienteId={clientes.find((x) => x.pessoa_id)?.pessoa_id} />
       </Suspense>
 
+      <div className="grid gap-5 lg:grid-cols-2">
+        <Partes p={p} />
+        <Relacionados p={p} />
+      </div>
+
+      <LinhaDoTempo p={p} />
+
       <Andamentos p={p} />
+
+      {gestor && <Gestao p={p} usuarios={usuarios} />}
     </>
   );
 }

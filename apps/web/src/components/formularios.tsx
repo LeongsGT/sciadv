@@ -132,15 +132,18 @@ export function intervalosExcluidos(dias: CalculoPrazo['diasExcluidos']): string
  * Criação de prazo: escolhe o tipo, informa a data do Diário, vê o cálculo (vencimento,
  * marcos e dias excluídos) e confirma. O cálculo final é refeito no servidor ao salvar.
  */
-export function NovoPrazo({ acao, processoId, intimacaoId, dataInicial, tipos, usuarios, euId }: {
+export function NovoPrazo({ acao, processoId, intimacaoId, dataInicial, tipos, usuarios, euId, sugestao }: {
   acao: Acao; processoId: string; intimacaoId?: string; dataInicial?: string;
   tipos: TipoPrazo[]; usuarios: Usuario[]; euId: string;
+  /** Sugestão lida do teor da intimação: já vem escolhida, a pessoa confere. */
+  sugestao?: { tipoPrazoId: string; quantidade: number; unidade: string } | null;
 }) {
-  const [tipoId, setTipoId] = useState('');
+  const tipoSugerido = sugestao ? tipos.find((t) => t.id === sugestao.tipoPrazoId) : undefined;
+  const [tipoId, setTipoId] = useState(tipoSugerido?.id ?? '');
   const tipo = tipos.find((t) => t.id === tipoId);
-  const [quantidade, setQuantidade] = useState('15');
-  const [unidadeSel, setUnidade] = useState('dias_uteis');
-  const [descricao, setDescricao] = useState('');
+  const [quantidade, setQuantidade] = useState(String(sugestao?.quantidade ?? 15));
+  const [unidadeSel, setUnidade] = useState(sugestao?.unidade === 'dias_corridos' ? 'dias_corridos' : 'dias_uteis');
+  const [descricao, setDescricao] = useState(tipoSugerido?.nome ?? '');
   const [emDobro, setEmDobro] = useState(false);
   const [calculo, setCalculo] = useState<CalculoPrazo | null>(null);
   const [erroCalculo, setErroCalculo] = useState<string | null>(null);

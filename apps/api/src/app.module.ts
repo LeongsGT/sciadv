@@ -7,6 +7,7 @@ import { BackupsController } from './backups/backups.controller.js';
 import { AuthController } from './auth/auth.controller.js';
 import { OnboardingController } from './auth/onboarding.controller.js';
 import { CapturaService } from './captura/captura.service.js';
+import { NomesController } from './captura/nomes.controller.js';
 import { OabsController } from './captura/oabs.controller.js';
 import { BancoModule } from './banco/banco.module.js';
 import { CalendarioController } from './calendario/calendario.controller.js';
@@ -17,6 +18,7 @@ import { DocumentosController } from './documentos/documentos.controller.js';
 import { FinanceiroController } from './financeiro/financeiro.controller.js';
 import { IntimacoesController } from './intimacoes/intimacoes.controller.js';
 import { PrazosController } from './prazos/prazos.controller.js';
+import { FiltrosController } from './processos/filtros.controller.js';
 import { ProcessosController } from './processos/processos.controller.js';
 import { SaudeController } from './saude/saude.controller.js';
 import { EsteirasController } from './tarefas/esteiras.controller.js';
@@ -28,7 +30,7 @@ import { UsuariosController } from './usuarios/usuarios.controller.js';
   controllers: [
     SaudeController, AuthController, UsuariosController, CockpitController,
     ProcessosController, PrazosController, TarefasController, IntimacoesController, AgendaController, AlertasController, OabsController,
-    ClientesController, DocumentosController, BackupsController, OnboardingController, FinanceiroController, CalendarioController, EsteirasController,
+    ClientesController, DocumentosController, BackupsController, OnboardingController, FinanceiroController, CalendarioController, EsteirasController, NomesController, FiltrosController,
   ],
   providers: [CalendarioService, VigiaService, CapturaService, AndamentosService],
 })

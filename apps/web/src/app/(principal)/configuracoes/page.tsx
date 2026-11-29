@@ -1,10 +1,11 @@
 import { hostname } from "node:os";
 import type { Metadata } from "next";
+import Link from "next/link";
 import { Suspense } from "react";
-import { cancelarRestauracao, capturarOab, convidarDeNovo, criarOab, pedirBackup, restaurarBackup, criarUsuario, editarEscritorio, editarOab, editarUsuario, redefinirSenha, trocarMinhaSenha } from "@/app/acoes";
+import { cancelarRestauracao, capturarNome, capturarOab, convidarDeNovo, criarNomeMonitorado, criarOab, editarNomeMonitorado, excluirNomeMonitorado, pedirBackup, restaurarBackup, criarUsuario, editarEscritorio, editarOab, editarUsuario, redefinirSenha, trocarMinhaSenha } from "@/app/acoes";
 import { campo, FormAcao, rotuloCampo, SelectSalva } from "@/components/formularios";
 import { Carregando, ErroCarga, Secao } from "@/components/estado";
-import { api, ErroApi, type Escritorio, type Eu, type Oab, type PessoaEquipe, type SituacaoBackups } from "@/lib/api";
+import { api, ErroApi, type Escritorio, type Eu, type Oab, type NomeMonitorado, type PessoaEquipe, type SituacaoBackups } from "@/lib/api";
 import { dataBr, dataCurta, dataLocal, hora, papel, tamanhoArquivo } from "@/lib/formato";
 
 export const metadata: Metadata = { title: "Configurações" };
@@ -83,6 +84,7 @@ async function Conteudo() {
                   <FormAcao acao={capturarOab} rotulo="Buscar agora" pendente="Buscando no DJEN…" variante="secundario" className="flex max-w-xs flex-col items-end gap-1">
                     <input type="hidden" name="id" value={o.id} />
                   </FormAcao>
+                  {gestor && <Link href={`/processos/importar?oab=${o.id}`} className="rounded-md border border-borda px-3 py-2 text-sm hover:bg-fundo">Importar processos</Link>}
                 </div>
               </li>
             ))}
@@ -117,6 +119,10 @@ async function Conteudo() {
           </details>
         )}
       </Secao>
+
+      <Suspense fallback={null}>
+        <NomesMonitorados gestor={gestor} />
+      </Suspense>
 
       <Secao titulo="Escritório">
         <div className="px-4 py-3">
@@ -318,6 +324,75 @@ async function Backups({ socio }: { socio: boolean }) {
             </li>
           ))}
         </ul>
+      )}
+    </Secao>
+  );
+}
+
+/** Nomes monitorados no DJEN (backlog 44): advogado sem OAB, sociedade e clientes como parte. */
+async function NomesMonitorados({ gestor }: { gestor: boolean }) {
+  let nomes: NomeMonitorado[];
+  try {
+    nomes = await api.nomesMonitorados();
+  } catch {
+    return null;
+  }
+  return (
+    <Secao titulo="Nomes monitorados no DJEN" contagem={nomes.length}>
+      <p className="px-4 pt-3 text-sm text-texto-suave">
+        Busca pelo nome do advogado ou da sociedade, ou pelo nome de um cliente como parte. Como nomes se repetem, o que chega só
+        pelo nome entra em &quot;verificar: possível homônimo&quot;, a menos que o processo já seja da carteira ou cite uma OAB do escritório.
+      </p>
+      {nomes.length === 0 ? <p className="px-4 py-3 text-sm text-texto-suave">Nenhum nome monitorado.</p> : (
+        <ul className="divide-y divide-borda">
+          {nomes.map((n) => (
+            <li key={n.id} className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-start sm:justify-between">
+              <div className="min-w-0">
+                <p className="text-sm font-medium">{n.nome} <span className="text-xs font-normal text-texto-suave">· {n.tipo === "advogado" ? "advogado(a) / sociedade" : "parte"}</span></p>
+                <p className="text-xs text-texto-suave">
+                  {n.ultima_captura_em ? `última busca ${dataCurta(n.ultima_captura_em)} ${hora(n.ultima_captura_em)}` : "nunca buscado"}
+                  {` · ${n.intimacoes} intimação(ões)`}{n.falhas_seguidas ? ` · ${n.falhas_seguidas} falha(s) seguida(s)` : ""}
+                </p>
+                {n.ultima_captura_resultado && <p className="text-xs text-texto-suave">{n.ultima_captura_resultado}</p>}
+              </div>
+              <div className="flex shrink-0 flex-wrap items-start gap-2">
+                {gestor && (
+                  <SelectSalva acao={editarNomeMonitorado} id={n.id} nome="monitorar" rotulo="Monitoramento" valor={String(n.monitorar)}
+                               opcoes={[{ valor: "true", rotulo: "Monitoramento ligado" }, { valor: "false", rotulo: "Desligado" }]} />
+                )}
+                <FormAcao acao={capturarNome} rotulo="Buscar agora" pendente="Buscando no DJEN…" variante="secundario" className="flex max-w-xs flex-col items-end gap-1">
+                  <input type="hidden" name="id" value={n.id} />
+                </FormAcao>
+                {gestor && (
+                  <details className="text-xs">
+                    <summary className="cursor-pointer text-texto-suave hover:text-critico">Remover</summary>
+                    <div className="mt-1"><FormAcao acao={excluirNomeMonitorado} rotulo="Confirmar" variante="perigo"><input type="hidden" name="id" value={n.id} /></FormAcao></div>
+                  </details>
+                )}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      {gestor && (
+        <details className="border-t border-borda px-4 py-3">
+          <summary className="cursor-pointer text-sm font-medium text-destaque">+ Monitorar um nome</summary>
+          <div className="mt-3">
+            <FormAcao acao={criarNomeMonitorado} rotulo="Cadastrar" limparAoSalvar className="grid gap-3 sm:grid-cols-4">
+              <div>
+                <label className={rotuloCampo} htmlFor="nm-tipo">Buscar como</label>
+                <select id="nm-tipo" name="tipo" defaultValue="advogado" className={campo}>
+                  <option value="advogado">Advogado(a) ou sociedade</option>
+                  <option value="parte">Parte (cliente)</option>
+                </select>
+              </div>
+              <div className="sm:col-span-3">
+                <label className={rotuloCampo} htmlFor="nm-nome">Nome completo *</label>
+                <input id="nm-nome" name="nome" required minLength={5} placeholder="Ex.: Silva & Souza Sociedade de Advogados" className={campo} />
+              </div>
+            </FormAcao>
+          </div>
+        </details>
       )}
     </Secao>
   );

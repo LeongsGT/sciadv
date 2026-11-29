@@ -70,27 +70,27 @@ Prioridade: **P0**, sem isso não serve para um escritório; **P1**, essencial n
 
 ## Processos
 
-32. **P0**: importar a carteira por OAB (DJEN e DataJud), sugerindo os processos encontrados.
-33. **P0**: importar processos de planilha.
-34. **P1**: linha do tempo unificada: andamentos, intimações, prazos, tarefas, documentos e notas.
-35. **P1**: notas internas no processo, com menção a colegas (@nome) gerando alerta.
-36. **P1**: etiquetas (tags) e filtros salvos na lista de processos.
-37. **P1**: processos relacionados (recurso, incidente, apenso) ligados entre si.
-38. **P1**: múltiplas partes e polos, com edição na ficha.
-39. **P1**: processo sigiloso interno com lista de quem acessa (o banco já suporta).
-40. **P1**: arquivar ou encerrar o processo, com motivo e resultado (ganho, perdido, acordo).
+32. ✅ **P0**: importar a carteira por OAB (DJEN e DataJud), sugerindo os processos encontrados.
+33. ✅ **P0**: importar processos de planilha.
+34. ✅ **P1**: linha do tempo unificada: andamentos, intimações, prazos, tarefas, documentos e notas.
+35. ✅ **P1**: notas internas no processo, com menção a colegas (@nome) gerando alerta.
+36. ✅ **P1**: etiquetas (tags) e filtros salvos na lista de processos.
+37. ✅ **P1**: processos relacionados (recurso, incidente, apenso) ligados entre si.
+38. ✅ **P1**: múltiplas partes e polos, com edição na ficha.
+39. ✅ **P1**: processo sigiloso interno com lista de quem acessa (o banco já suporta).
+40. ✅ **P1**: arquivar ou encerrar o processo, com motivo e resultado (ganho, perdido, acordo).
 41. **P2**: casos (consultivo, administrativo) sem número CNJ.
 42. **P2**: resumo automático dos andamentos com IA.
-43. **P2**: valor provisionado e risco (provável, possível, remoto) para relatório de contingência.
+43. ✅ **P2**: valor provisionado e risco (provável, possível, remoto) para relatório de contingência.
 
 ## Intimações e publicações
 
-44. **P0**: captura por nome do advogado e da sociedade, além da OAB.
+44. ✅ **P0**: captura por nome do advogado e da sociedade, além da OAB.
 45. **P1**: diários estaduais que ainda não estão no DJEN (fonte complementar).
-46. **P1**: triagem em lote: marcar várias como ciência ou não relacionadas.
-47. **P1**: sugestão automática de prazo pelo teor ("15 dias", "contrarrazões"), já preenchendo o tipo.
-48. **P1**: destaque de intimação com audiência, criando o compromisso na agenda com um clique.
-49. **P1**: contagem de intimações por dia e alerta de captura falhando.
+46. ✅ **P1**: triagem em lote: marcar várias como ciência ou não relacionadas.
+47. ✅ **P1**: sugestão automática de prazo pelo teor ("15 dias", "contrarrazões"), já preenchendo o tipo.
+48. ✅ **P1**: destaque de intimação com audiência, criando o compromisso na agenda com um clique.
+49. ✅ **P1**: contagem de intimações por dia e alerta de captura falhando.
 50. **P2**: leitura do inteiro teor em PDF quando o tribunal disponibiliza.
 51. **P2**: classificação da intimação com IA (decisão, despacho, sentença, audiência).
 

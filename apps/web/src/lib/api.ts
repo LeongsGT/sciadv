@@ -130,7 +130,7 @@ export interface Cockpit {
 export interface ProcessoResumo {
   id: string; numero_cnj: string; classe: string | null; area: string | null; fase: string | null; status: string;
   sigiloso_interno: boolean; tribunal: string | null; responsavel: string | null; clientes: string | null;
-  prazos_abertos: number; proximo_vencimento: string | null;
+  prazos_abertos: number; proximo_vencimento: string | null; tags: string[]; risco: string | null; resultado: string | null; comarca: string | null;
 }
 
 export interface PrazoFicha {
@@ -148,6 +148,12 @@ export interface ProcessoFicha {
   id: string; numero_cnj: string; classe: string | null; assunto: string | null; area: string | null; fase: string | null;
   valor_causa: string | null; status: string; sigiloso_interno: boolean; responsavel_id: string | null; tribunal: string | null;
   responsavel: string | null; origem: string; criado_em: string; orgao_julgador: string | null; comarca: string | null;
+  tags: string[]; resultado: string | null; encerrado_em: string | null; motivo_encerramento: string | null; risco: string | null;
+  valor_provisionado: string | null;
+  notas: { id: string; corpo: string; criado_em: string; autor: string }[];
+  eventos: { id: string; tipo: string; titulo: string; inicio: string; cancelado_em: string | null }[];
+  relacionados: { tipo: string; id: string; numero_cnj: string; classe: string | null; status: string; direto: boolean }[];
+  acessos: { id: string; nome: string }[];
   origem_campos: Record<string, string>; ultima_movimentacao_em: string | null;
   andamentos_consultados_em: string | null; andamentos_resultado: string | null;
   partes: { id: string; nome: string; polo: string; eh_cliente: boolean; pessoa_id: string | null }[];
@@ -244,6 +250,27 @@ export interface TarefaDetalhe {
   comentarios: { id: string; corpo: string; criado_em: string; autor: string; meu: boolean }[];
 }
 
+export interface NomeMonitorado {
+  id: string; tipo: 'advogado' | 'parte'; nome: string; monitorar: boolean; ultima_captura_em: string | null;
+  ultima_captura_resultado: string | null; falhas_seguidas: number; intimacoes: number;
+}
+export interface CarteiraOab {
+  oab: string; de: string; ate: string; publicacoes: number;
+  processos: { numeroCnj: string; tribunal: string | null; orgao: string | null; publicacoes: number; ultima: string; partes: string[]; jaCadastrado: boolean }[];
+}
+export interface ResultadoImportacao {
+  simulado: boolean; importados: number; erros: number;
+  resultados: { linha: number; numeroCnj: string; ok: boolean; erro?: string; id?: string }[];
+}
+export interface EstatisticasIntimacoes {
+  dias: { dia: string; recebidas: number }[];
+  fontes: { tipo: 'oab' | 'nome'; rotulo: string; monitorar: boolean; ultima_captura_em: string | null; ultima_captura_resultado: string | null; falhas_seguidas: number }[];
+}
+export interface SugestaoIntimacao {
+  prazo: { tipoCodigo: string; tipoPrazoId: string; tipoNome: string; quantidade: number; unidade: string; diasDoTexto: boolean; trecho: string } | null;
+  audiencia: { data: string; hora: string | null; titulo: string; virtual: boolean; trecho: string } | null;
+}
+
 export interface TarefaQuadro extends TarefaResumo {
   descricao: string | null; responsavel_id: string | null; revisor_id: string | null; processo_id: string | null;
   numero_cnj: string | null; prazo: string | null; data_vencimento: string | null;
@@ -252,10 +279,10 @@ export interface TarefaQuadro extends TarefaResumo {
 export interface IntimacaoResumo {
   id: string; data_disponibilizacao: string; data_publicacao: string | null; orgao: string | null; tipo_comunicacao: string | null;
   status: string; criterio_match: string; acao: string | null; resumo: string; processo_id: string | null; numero_cnj: string | null;
-  triada_por: string | null; triada_em: string | null;
+  triada_por: string | null; triada_em: string | null; nome_monitorado?: string | null;
 }
 
-export interface Intimacao extends Omit<IntimacaoResumo, 'resumo'> { teor: string; classe: string | null }
+export interface Intimacao extends Omit<IntimacaoResumo, 'resumo'> { teor: string; classe: string | null; sugestao: SugestaoIntimacao; responsavel_id: string | null }
 
 export interface CalculoPrazo {
   dataDisponibilizacao: string | null; dataPublicacao: string; inicioContagem: string; vencimento: string;
@@ -303,6 +330,9 @@ export const api = {
   usuarios: () => chamar<Usuario[]>('GET', '/usuarios'),
   tiposPrazo: () => chamar<TipoPrazo[]>('GET', '/tipos-prazo'),
   processos: (busca?: string) => chamar<ProcessoResumo[]>('GET', `/processos${busca ? `?busca=${encodeURIComponent(busca)}` : ''}`),
+  /** Lista com filtros (busca, status, etiqueta, area, responsavelId, risco); status=todos traz encerrados. */
+  processosFiltrados: (filtro: Record<string, string | undefined>) =>
+    chamar<ProcessoResumo[]>('GET', `/processos?${new URLSearchParams(Object.entries(filtro).filter((e): e is [string, string] => !!e[1]))}`),
   processo: (id: string) => chamar<ProcessoFicha>('GET', `/processos/${id}`),
   tarefas: (escopo: 'minhas' | 'todas') => chamar<TarefaQuadro[]>('GET', `/tarefas?escopo=${escopo}`),
   intimacoes: (caixa: 'pendentes' | 'triadas') => chamar<IntimacaoResumo[]>('GET', `/intimacoes?caixa=${caixa}`),
@@ -322,6 +352,29 @@ export const api = {
   criarEventoCalendario: (corpo: object) => chamar<{ id: string; afetados: PrazoAfetado[] }>('POST', '/calendario/eventos', corpo),
   importarCalendario: (corpo: object) => chamar<{ importados: number; afetados: PrazoAfetado[] }>('POST', '/calendario/importar', corpo),
   excluirEventoCalendario: (id: string) => chamar<{ id: string }>('DELETE', `/calendario/eventos/${id}`),
+  nomesMonitorados: () => chamar<NomeMonitorado[]>('GET', '/nomes-monitorados'),
+  criarNomeMonitorado: (corpo: object) => chamar<{ id: string }>('POST', '/nomes-monitorados', corpo),
+  editarNomeMonitorado: (id: string, monitorar: boolean) => chamar<{ id: string }>('PATCH', `/nomes-monitorados/${id}`, { monitorar }),
+  excluirNomeMonitorado: (id: string) => chamar<{ id: string }>('DELETE', `/nomes-monitorados/${id}`),
+  capturarNome: (id: string) => chamar<{ recebidas: number; novas: number; mensagem: string }>('POST', `/nomes-monitorados/${id}/capturar`, {}),
+  carteiraOab: (id: string) => chamar<CarteiraOab>('GET', `/oabs/${id}/carteira`),
+  importarProcessos: (linhas: object[], simular: boolean, origem: 'oab' | 'csv') =>
+    chamar<ResultadoImportacao>('POST', '/processos/importar', { linhas, simular, origem }),
+  estatisticasIntimacoes: () => chamar<EstatisticasIntimacoes>('GET', '/intimacoes/estatisticas'),
+  triarLote: (ids: string[], acao: string) => chamar<{ triadas: number }>('POST', '/intimacoes/triar-lote', { ids, acao }),
+  agendarAudiencia: (id: string, corpo: object) => chamar<{ id: string }>('POST', `/intimacoes/${id}/audiencia`, corpo),
+  notaProcesso: (id: string, corpo: string) => chamar<{ id: string; mencoes: number }>('POST', `/processos/${id}/notas`, { corpo }),
+  novaParte: (id: string, corpo: object) => chamar<{ id: string }>('POST', `/processos/${id}/partes`, corpo),
+  editarParte: (id: string, parteId: string, corpo: object) => chamar<{ id: string }>('PATCH', `/processos/${id}/partes/${parteId}`, corpo),
+  removerParte: (id: string, parteId: string) => chamar<{ id: string }>('DELETE', `/processos/${id}/partes/${parteId}`),
+  relacionar: (id: string, corpo: object) => chamar<{ id: string }>('POST', `/processos/${id}/relacionados`, corpo),
+  desrelacionar: (id: string, outroId: string) => chamar<{ id: string }>('DELETE', `/processos/${id}/relacionados/${outroId}`),
+  sigilo: (id: string, sigiloso: boolean, acessos: string[]) => chamar<{ id: string }>('POST', `/processos/${id}/sigilo`, { sigiloso, acessos }),
+  encerrarProcesso: (id: string, corpo: object) => chamar<{ id: string }>('POST', `/processos/${id}/encerrar`, corpo),
+  reativarProcesso: (id: string) => chamar<{ id: string }>('POST', `/processos/${id}/reativar`, {}),
+  filtrosSalvos: () => chamar<{ id: string; nome: string; consulta: string }[]>('GET', '/filtros?tela=processos'),
+  salvarFiltro: (nome: string, consulta: string) => chamar<{ id: string }>('POST', '/filtros', { nome, consulta, tela: 'processos' }),
+  excluirFiltro: (id: string) => chamar<{ id: string }>('DELETE', `/filtros/${id}`),
   tribunais: () => chamar<{ id: number; sigla: string; nome: string }[]>('GET', '/tribunais'),
   modelosEsteira: () => chamar<ModeloEsteira[]>('GET', '/esteiras/modelos'),
   salvarEsteira: (id: string, etapas: object[]) => chamar<{ id: string }>('PUT', `/esteiras/modelos/${id}/etapas`, { etapas }),

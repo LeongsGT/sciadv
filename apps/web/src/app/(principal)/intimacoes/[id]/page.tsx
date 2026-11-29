@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { criarPrazo, triarIntimacao } from "@/app/acoes";
+import { agendarAudiencia, criarPrazo, triarIntimacao } from "@/app/acoes";
 import { campo, FormAcao, NovoPrazo, rotuloCampo } from "@/components/formularios";
 import { Carregando, ErroCarga, Secao } from "@/components/estado";
 import { api, ErroApi, type Eu, type Intimacao, type ProcessoResumo, type TipoPrazo, type Usuario } from "@/lib/api";
@@ -71,8 +71,53 @@ async function Conteudo({ params }: { params: PageProps<"/intimacoes/[id]">["par
                 Processo: <Link className="text-destaque hover:underline" href={`/processos/${i.processo_id}`}>{i.numero_cnj}</Link>
                 {i.classe && ` · ${i.classe}`}
               </p>
-              <NovoPrazo acao={criarPrazo} processoId={i.processo_id} intimacaoId={i.id}
+              {i.sugestao?.prazo && (
+                <p className="mb-3 rounded-md bg-fundo px-3 py-2 text-xs">
+                  <strong>Sugestão pelo teor:</strong> {i.sugestao.prazo.tipoNome}, {i.sugestao.prazo.quantidade} dia(s)
+                  {i.sugestao.prazo.diasDoTexto ? " (citados no texto)" : " (padrão do tipo)"}. Confira antes de salvar.
+                  <span className="mt-1 block text-texto-suave">“{i.sugestao.prazo.trecho}”</span>
+                </p>
+              )}
+              <NovoPrazo acao={criarPrazo} processoId={i.processo_id} intimacaoId={i.id} sugestao={i.sugestao?.prazo ?? null}
                          dataInicial={i.data_disponibilizacao.slice(0, 10)} tipos={tipos} usuarios={usuarios} euId={eu.id} />
+            </div>
+          </Secao>
+        )}
+
+        {pendente && i.sugestao?.audiencia && (
+          <Secao titulo="Audiência no texto">
+            <div className="px-4 py-3">
+              <p className="mb-2 text-xs text-texto-suave">Trecho: “{i.sugestao.audiencia.trecho}”</p>
+              {!i.processo_id ? (
+                <p className="text-sm text-atencao">Vincule a intimação a um processo para agendar.</p>
+              ) : (
+                <FormAcao acao={agendarAudiencia} rotulo="Agendar audiência" pendente="Agendando…" className="grid gap-2 sm:grid-cols-2">
+                  <input type="hidden" name="id" value={i.id} />
+                  <div className="sm:col-span-2">
+                    <label className={rotuloCampo} htmlFor="aud-titulo">Título</label>
+                    <input id="aud-titulo" name="titulo" required defaultValue={i.sugestao.audiencia.titulo} className={campo} />
+                  </div>
+                  <div>
+                    <label className={rotuloCampo} htmlFor="aud-data">Data</label>
+                    <input id="aud-data" name="data" type="date" required defaultValue={i.sugestao.audiencia.data} className={campo} />
+                  </div>
+                  <div>
+                    <label className={rotuloCampo} htmlFor="aud-hora">Hora</label>
+                    <input id="aud-hora" name="horaInicio" type="time" required defaultValue={i.sugestao.audiencia.hora ?? ""} className={campo} />
+                  </div>
+                  <div>
+                    <label className={rotuloCampo} htmlFor="aud-mod">Modalidade</label>
+                    <select id="aud-mod" name="modalidade" defaultValue={i.sugestao.audiencia.virtual ? "virtual" : "presencial"} className={campo}>
+                      <option value="presencial">Presencial</option><option value="virtual">Virtual</option><option value="hibrida">Híbrida</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className={rotuloCampo} htmlFor="aud-link">Link (virtual)</label>
+                    <input id="aud-link" name="linkSala" type="url" placeholder="https://" className={campo} />
+                  </div>
+                  <p className="text-xs text-texto-suave sm:col-span-2">Confira data e hora no teor. O responsável pelo processo é avisado e entra como participante.</p>
+                </FormAcao>
+              )}
             </div>
           </Secao>
         )}

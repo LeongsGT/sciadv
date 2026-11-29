@@ -54,6 +54,21 @@ export class OabsController {
     });
   }
 
+  /** Carteira (backlog 32): processos com publicação desta OAB nos últimos 90 dias, para escolher o que cadastrar. */
+  @Get(':id/carteira')
+  async carteira(@Contexto() ctx: ContextoRequisicao, @Param('id', ParseUUIDPipe) id: string) {
+    const existe = await this.banco.comEscritorio(ctx, async (c) => (await c.query('select 1 from app.oabs where id = $1', [id])).rowCount);
+    if (!existe) throw new NotFoundException('OAB não encontrada.');
+    try {
+      const r = await this.captura.carteiraPorOab(id, ctx.escritorioId);
+      if (!r) throw new NotFoundException('OAB não encontrada.');
+      return r;
+    } catch (erro) {
+      if (erro instanceof NotFoundException) throw erro;
+      throw new BadRequestException(`Não foi possível consultar o DJEN agora: ${(erro as Error).message}`);
+    }
+  }
+
   /** "Buscar agora": consulta o DJEN para esta OAB (últimos 7 dias). */
   @Post(':id/capturar')
   @HttpCode(200)

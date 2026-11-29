@@ -2,8 +2,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { Carregando, ErroCarga, Vazio } from "@/components/estado";
-import { api, ErroApi, type IntimacaoResumo } from "@/lib/api";
-import { acaoTriagem, dataBr } from "@/lib/formato";
+import { CaixaParaTriar } from "@/components/intimacoes";
+import { api, ErroApi, type EstatisticasIntimacoes, type IntimacaoResumo } from "@/lib/api";
+import { acaoTriagem, dataBr, dataLocal, hora } from "@/lib/formato";
 
 export const metadata: Metadata = { title: "Intimações" };
 
@@ -39,7 +40,8 @@ async function Caixa({ searchParams }: { searchParams: PageProps<"/intimacoes">[
       </div>
       {!triadas && <p className="text-sm text-texto-suave">Abra cada intimação para criar o prazo, vincular ao processo ou arquivar como ciência. A meta é zerar a caixa todo dia.</p>}
 
-      <div className="overflow-hidden rounded-lg border border-borda bg-superficie">
+      {!triadas && itens.length > 0 && <CaixaParaTriar itens={itens} />}
+      {(triadas || itens.length === 0) && <div className="overflow-hidden rounded-lg border border-borda bg-superficie">
         {itens.length === 0 ? (
           <Vazio texto={triadas ? "Nenhuma intimação triada ainda." : "Caixa zerada. Nenhuma intimação para triar."} />
         ) : (
@@ -61,7 +63,53 @@ async function Caixa({ searchParams }: { searchParams: PageProps<"/intimacoes">[
             ))}
           </ul>
         )}
-      </div>
+      </div>}
+      <Suspense fallback={null}>
+        <SaudeCaptura />
+      </Suspense>
     </>
+  );
+}
+
+/** Recebidas por dia (14 dias) e situação de cada OAB e nome monitorado (backlog 49). */
+async function SaudeCaptura() {
+  let e: EstatisticasIntimacoes;
+  try {
+    e = await api.estatisticasIntimacoes();
+  } catch {
+    return null;
+  }
+  const maximo = Math.max(1, ...e.dias.map((d) => d.recebidas));
+  return (
+    <div className="grid gap-4 lg:grid-cols-2">
+      <section className="rounded-lg border border-borda bg-superficie p-4">
+        <h2 className="text-sm font-semibold">Recebidas nos últimos 14 dias</h2>
+        <div className="mt-3 flex h-24 items-end gap-1" role="img" aria-label={`Intimações por dia: ${e.dias.map((d) => `${dataBr(d.dia)} ${d.recebidas}`).join(", ")}`}>
+          {e.dias.map((d) => (
+            <div key={d.dia} className="flex flex-1 flex-col items-center gap-1" title={`${dataBr(d.dia)}: ${d.recebidas}`}>
+              <div className="w-full rounded-t bg-destaque/70" style={{ height: `${Math.max(2, (d.recebidas / maximo) * 80)}px` }} />
+              <span className="text-[9px] text-texto-suave">{d.dia.slice(8)}</span>
+            </div>
+          ))}
+        </div>
+      </section>
+      <section className="rounded-lg border border-borda bg-superficie p-4">
+        <h2 className="text-sm font-semibold">Captura do DJEN</h2>
+        {e.fontes.length === 0 ? <p className="mt-2 text-sm text-texto-suave">Nenhuma OAB ou nome monitorado. Cadastre em Configurações.</p> : (
+          <ul className="mt-2 flex flex-col gap-1.5 text-sm">
+            {e.fontes.map((f) => (
+              <li key={`${f.tipo}-${f.rotulo}`} className="flex flex-wrap items-baseline gap-x-2">
+                <span className={`h-2 w-2 shrink-0 rounded-full ${!f.monitorar ? "bg-texto-suave" : f.falhas_seguidas ? "bg-critico" : f.ultima_captura_em ? "bg-ok" : "bg-atencao"}`} />
+                <span className="font-medium">{f.tipo === "oab" ? `OAB ${f.rotulo}` : f.rotulo}</span>
+                <span className="text-xs text-texto-suave">
+                  {!f.monitorar ? "pausada" : f.falhas_seguidas ? `${f.falhas_seguidas} falha(s) seguida(s)` : f.ultima_captura_em ? `última busca ${dataBr(dataLocal(f.ultima_captura_em))} ${hora(f.ultima_captura_em)}` : "ainda não buscada"}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+        <Link href="/configuracoes" className="mt-2 inline-block text-xs text-destaque hover:underline">Gerenciar OABs e nomes</Link>
+      </section>
+    </div>
   );
 }

@@ -67,6 +67,9 @@ export async function editarProcesso(_: Estado, fd: FormData): Promise<Estado> {
       classe: txt(fd, 'classe') ?? null, assunto: txt(fd, 'assunto') ?? null, area: txt(fd, 'area') ?? null,
       fase: txt(fd, 'fase') ?? null, valorCausa: txt(fd, 'valorCausa') ?? null, comarca: txt(fd, 'comarca') ?? null,
       responsavelId: txt(fd, 'responsavelId'), status: txt(fd, 'status'),
+      ...(fd.has('etiquetas') ? { etiquetas: txt(fd, 'etiquetas') ?? '' } : {}),
+      ...(fd.has('risco') ? { risco: txt(fd, 'risco') ?? null } : {}),
+      ...(fd.has('valorProvisionado') ? { valorProvisionado: txt(fd, 'valorProvisionado') ?? null } : {}),
     });
     refresh();
     return { ok: 'Dados do processo salvos.' };
@@ -645,4 +648,172 @@ export async function comentarTarefa(id: string, corpo: string): Promise<string 
     if (erro instanceof ErroApi) return erro.message;
     throw erro;
   }
+}
+
+// --- Intimações: nomes monitorados, lote, audiência ------------------------------
+
+export async function criarNomeMonitorado(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    await api.criarNomeMonitorado({ tipo: txt(fd, 'tipo'), nome: txt(fd, 'nome') });
+    refresh();
+    return { ok: 'Nome cadastrado. Use "Buscar agora" para trazer as publicações dos últimos 7 dias.' };
+  });
+}
+
+export async function editarNomeMonitorado(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    await api.editarNomeMonitorado(txt(fd, 'id')!, fd.get('monitorar') === 'true');
+    refresh();
+    return null;
+  });
+}
+
+export async function excluirNomeMonitorado(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    await api.excluirNomeMonitorado(txt(fd, 'id')!);
+    refresh();
+    return { ok: 'Nome removido.' };
+  });
+}
+
+export async function capturarNome(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    const r = await api.capturarNome(txt(fd, 'id')!);
+    refresh();
+    return r.mensagem.startsWith('Falha') ? { erro: r.mensagem } : { ok: r.mensagem };
+  });
+}
+
+/** Triagem em lote: devolve a mensagem para a barra de seleção. */
+export async function triarLote(ids: string[], acao: 'ciencia' | 'nao_e_do_escritorio'): Promise<Estado> {
+  return tentar(async () => {
+    const r = await api.triarLote(ids, acao);
+    refresh();
+    return { ok: `${r.triadas} intimação(ões) arquivada(s).` };
+  });
+}
+
+export async function agendarAudiencia(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    await api.agendarAudiencia(txt(fd, 'id')!, {
+      titulo: txt(fd, 'titulo'), data: txt(fd, 'data'), horaInicio: txt(fd, 'horaInicio'), modalidade: txt(fd, 'modalidade'), linkSala: txt(fd, 'linkSala'),
+    });
+    refresh();
+    return { ok: 'Audiência na agenda; a intimação foi dada por triada.' };
+  });
+}
+
+// --- Processos: importação, notas, partes, relações, sigilo, encerramento ----------
+
+export async function consultarCarteira(oabId: string) {
+  try {
+    return { carteira: await api.carteiraOab(oabId) };
+  } catch (erro) {
+    if (erro instanceof ErroApi) return { erro: erro.message };
+    throw erro;
+  }
+}
+
+export async function importarProcessos(linhas: object[], simular: boolean, origem: 'oab' | 'csv') {
+  try {
+    const r = await api.importarProcessos(linhas, simular, origem);
+    if (!simular) refresh();
+    return { resultado: r };
+  } catch (erro) {
+    if (erro instanceof ErroApi) return { erro: erro.message };
+    throw erro;
+  }
+}
+
+export async function notaProcesso(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    const r = await api.notaProcesso(txt(fd, 'id')!, txt(fd, 'corpo') ?? '');
+    refresh();
+    return { ok: r.mencoes ? `Nota registrada; ${r.mencoes} pessoa(s) avisada(s).` : 'Nota registrada.' };
+  });
+}
+
+export async function novaParte(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    await api.novaParte(txt(fd, 'id')!, { nome: txt(fd, 'nome'), polo: txt(fd, 'polo'), pessoaId: txt(fd, 'pessoaId'), ehCliente: fd.get('ehCliente') === 'on' });
+    refresh();
+    return { ok: 'Parte incluída.' };
+  });
+}
+
+export async function removerParte(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    await api.removerParte(txt(fd, 'id')!, txt(fd, 'parteId')!);
+    refresh();
+    return { ok: 'Parte removida.' };
+  });
+}
+
+/** Seletor de polo da parte: o id vem como "processo|parte". */
+export async function editarPoloParte(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    const [processoId, parteId] = (txt(fd, 'id') ?? '').split('|');
+    await api.editarParte(processoId!, parteId!, { polo: txt(fd, 'polo') });
+    refresh();
+    return null;
+  });
+}
+
+export async function relacionarProcesso(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    await api.relacionar(txt(fd, 'id')!, { numeroCnj: txt(fd, 'numeroCnj'), tipo: txt(fd, 'tipo') });
+    refresh();
+    return { ok: 'Processos relacionados.' };
+  });
+}
+
+export async function desrelacionarProcesso(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    await api.desrelacionar(txt(fd, 'id')!, txt(fd, 'outroId')!);
+    refresh();
+    return { ok: 'Relação removida.' };
+  });
+}
+
+export async function definirSigilo(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    const acessos = fd.getAll('acessos').map(String);
+    await api.sigilo(txt(fd, 'id')!, fd.get('sigiloso') === 'on', acessos);
+    refresh();
+    return { ok: fd.get('sigiloso') === 'on' ? 'Sigilo ligado: só as pessoas marcadas enxergam este processo.' : 'Sigilo desligado.' };
+  });
+}
+
+export async function encerrarProcesso(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    await api.encerrarProcesso(txt(fd, 'id')!, {
+      resultado: txt(fd, 'resultado'), motivo: txt(fd, 'motivo'), encerradoEm: txt(fd, 'encerradoEm'), mesmoComPrazos: fd.get('mesmoComPrazos') === 'on',
+    });
+    refresh();
+    return { ok: 'Processo encerrado.' };
+  });
+}
+
+export async function reativarProcesso(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    await api.reativarProcesso(txt(fd, 'id')!);
+    refresh();
+    return { ok: 'Processo reativado.' };
+  });
+}
+
+export async function salvarFiltro(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    await api.salvarFiltro(txt(fd, 'nome') ?? '', txt(fd, 'consulta') ?? '');
+    refresh();
+    return { ok: 'Filtro salvo.' };
+  });
+}
+
+export async function excluirFiltro(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    await api.excluirFiltro(txt(fd, 'id')!);
+    refresh();
+    return null;
+  });
 }
