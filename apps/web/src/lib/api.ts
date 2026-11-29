@@ -17,7 +17,7 @@ export class ErroApi extends Error {
   }
 }
 
-async function chamar<T>(metodo: 'GET' | 'POST' | 'PATCH', caminho: string, corpo?: unknown): Promise<T> {
+async function chamar<T>(metodo: 'GET' | 'POST' | 'PATCH' | 'DELETE', caminho: string, corpo?: unknown): Promise<T> {
   // Leituras são sempre do momento da requisição. Sem isto, o build pré-renderiza a
   // página e grava no HTML o resultado (ou o erro) da chamada feita durante o build.
   if (metodo === 'GET') await connection();
@@ -42,6 +42,17 @@ async function chamar<T>(metodo: 'GET' | 'POST' | 'PATCH', caminho: string, corp
     throw new ErroApi(msg ?? `Erro ${resposta.status}`, resposta.status);
   }
   return json as T;
+}
+
+/** Arquivo de documento, repassado da API com a sessão do usuário (rota /documentos/[id]). */
+export async function baixarDocumento(id: string): Promise<Response> {
+  const token = (await cookies()).get(COOKIE_SESSAO)?.value;
+  if (!token) return new Response('Sessão expirada. Entre de novo no SciAdv.', { status: 401 });
+  try {
+    return await fetch(`${apiUrl()}/documentos/${encodeURIComponent(id)}/arquivo`, { headers: { authorization: `Bearer ${token}` }, cache: 'no-store' });
+  } catch {
+    return new Response('O serviço de dados do SciAdv não respondeu.', { status: 503 });
+  }
 }
 
 /** Login: não usa sessão. Devolve o token ou lança ErroApi com a mensagem para a tela. */
@@ -112,11 +123,34 @@ export interface ProcessoFicha {
   responsavel: string | null; origem: string; criado_em: string; orgao_julgador: string | null;
   origem_campos: Record<string, string>; ultima_movimentacao_em: string | null;
   andamentos_consultados_em: string | null; andamentos_resultado: string | null;
-  partes: { id: string; nome: string; polo: string; eh_cliente: boolean }[];
+  partes: { id: string; nome: string; polo: string; eh_cliente: boolean; pessoa_id: string | null }[];
+  documentos: Documento[];
   prazos: PrazoFicha[];
   tarefas: TarefaResumo[];
   andamentos: { id: string; data_hora: string; descricao: string; complemento: string | null; eh_decisao: boolean }[];
   intimacoes: { id: string; data_disponibilizacao: string; tipo_comunicacao: string | null; status: string; resumo: string }[];
+}
+
+export interface Documento {
+  id: string; tipo: string; nome_arquivo: string; descricao: string | null; mime_type: string; tamanho_bytes: string | number;
+  criado_em: string; enviado_por: string; processo_id?: string | null; numero_cnj?: string | null;
+}
+
+export interface ClienteResumo {
+  id: string; tipo: 'fisica' | 'juridica'; nome: string; documento: string | null; email: string | null; telefone: string | null;
+  whatsapp: string | null; cidade: string | null; uf: string | null; ativo: boolean; processos_ativos: number; prazos_abertos: number;
+}
+
+export interface ClienteFicha {
+  id: string; tipo: 'fisica' | 'juridica'; nome: string; documento: string | null; email: string | null; telefone: string | null;
+  whatsapp: string | null; rg: string | null; nascimento: string | null; nacionalidade: string | null; estado_civil: string | null;
+  profissao: string | null; representante: string | null; cep: string | null; logradouro: string | null; numero: string | null;
+  complemento: string | null; bairro: string | null; cidade: string | null; uf: string | null; observacoes: string | null;
+  ativo: boolean; criado_em: string; criado_por_nome: string | null;
+  processos: { id: string; numero_cnj: string; classe: string | null; status: string; area: string | null; polo: string; tribunal: string | null; responsavel: string | null; parte_contraria: string | null }[];
+  prazos: { id: string; descricao: string; data_vencimento: string; processo_id: string; numero_cnj: string; responsavel: string }[];
+  documentos: Documento[];
+  atendimentos: { id: string; canal: string; data_hora: string; resumo: string; processo_id: string | null; numero_cnj: string | null; atendido_por: string }[];
 }
 
 export interface TarefaQuadro extends TarefaResumo {
@@ -195,6 +229,15 @@ export const api = {
   escritorio: () => chamar<Escritorio>('GET', '/escritorio'),
   agenda: (de?: string, escopo?: 'minha' | 'todos', ate?: string) =>
     chamar<Agenda>('GET', `/agenda?${new URLSearchParams({ ...(de ? { de } : {}), ...(ate ? { ate } : {}), ...(escopo ? { escopo } : {}) })}`),
+  clientes: (busca?: string, inativos = false) =>
+    chamar<ClienteResumo[]>('GET', `/clientes?${new URLSearchParams({ ...(busca ? { busca } : {}), ...(inativos ? { inativos: 'sim' } : {}) })}`),
+  cliente: (id: string) => chamar<ClienteFicha>('GET', `/clientes/${id}`),
+  criarCliente: (corpo: object) => chamar<{ id: string }>('POST', '/clientes', corpo),
+  editarCliente: (id: string, corpo: object) => chamar<{ id: string }>('PATCH', `/clientes/${id}`, corpo),
+  registrarAtendimento: (id: string, corpo: object) => chamar<{ id: string }>('POST', `/clientes/${id}/atendimentos`, corpo),
+  cep: (cep: string) => chamar<{ encontrado: boolean; logradouro?: string; bairro?: string; cidade?: string; uf?: string }>('GET', `/cep/${cep}`),
+  enviarDocumento: (corpo: object) => chamar<{ id: string }>('POST', '/documentos', corpo),
+  excluirDocumento: (id: string) => chamar<{ id: string }>('DELETE', `/documentos/${id}`),
   editarEvento: (id: string, corpo: object) => chamar<{ id: string }>('PATCH', `/agenda/${id}`, corpo),
   criarUsuario: (corpo: object) => chamar<{ id: string }>('POST', '/usuarios', corpo),
   editarUsuario: (id: string, corpo: object) => chamar<{ id: string }>('PATCH', `/usuarios/${id}`, corpo),

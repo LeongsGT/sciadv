@@ -173,8 +173,19 @@ function criarJanela(urlWeb) {
   const origem = new URL(urlWeb).origin;
 
   // Links externos (ex.: sala da audiência) abrem no navegador do sistema, nunca dentro do app.
+  // Documentos do próprio SciAdv (PDF, imagem) abrem numa janela do app, com o visualizador de PDF.
   janela.webContents.setWindowOpenHandler(({ url }) => {
-    if (/^https?:\/\//.test(url) && new URL(url).origin !== origem) shell.openExternal(url);
+    const alvo = new URL(url);
+    if (alvo.origin === origem && alvo.pathname.startsWith('/documentos/')) {
+      return {
+        action: 'allow',
+        overrideBrowserWindowOptions: {
+          width: 1000, height: 820, autoHideMenuBar: true, backgroundColor: '#111112', title: 'Documento · SciAdv',
+          webPreferences: { contextIsolation: true, sandbox: true, plugins: true, spellcheck: false },
+        },
+      };
+    }
+    if (/^https?:\/\//.test(url) && alvo.origin !== origem) shell.openExternal(url);
     return { action: 'deny' };
   });
   janela.webContents.on('will-navigate', (evento, url) => {

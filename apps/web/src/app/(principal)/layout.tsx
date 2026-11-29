@@ -9,6 +9,7 @@ import { papelCurto } from "@/lib/formato";
 const navegacao = [
   { href: "/", rotulo: "Meu dia" },
   { href: "/intimacoes", rotulo: "Intimações" },
+  { href: "/clientes", rotulo: "Clientes" },
   { href: "/processos", rotulo: "Processos" },
   { href: "/tarefas", rotulo: "Tarefas" },
   { href: "/agenda", rotulo: "Agenda" },

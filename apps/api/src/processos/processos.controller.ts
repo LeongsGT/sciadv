@@ -76,7 +76,8 @@ export class ProcessosController {
     const area = umDe(b.area, 'a área', AREAS, { obrigatorio: false });
     const fase = texto(b.fase, 'a fase', { obrigatorio: false, max: 100 });
     const responsavel = uuid(b.responsavelId, 'o responsável', { obrigatorio: false }) ?? ctx.usuarioId;
-    const cliente = texto(b.cliente, 'o nome do cliente', { max: 200 });
+    const clienteId = uuid(b.clienteId, 'o cliente', { obrigatorio: false });
+    const cliente = clienteId ? null : texto(b.cliente, 'o nome do cliente (ou escolha um cadastrado)', { max: 200 });
     const polo = umDe(b.poloCliente, 'o polo do cliente', POLOS, { obrigatorio: false }) ?? 'ativo';
     const contraria = texto(b.parteContraria, 'a parte contrária', { obrigatorio: false, max: 200 });
 
@@ -93,7 +94,11 @@ export class ProcessosController {
       );
       const id = rows[0]!.id;
 
-      const pessoa = await c.query<{ id: string }>(
+      const cadastrado = clienteId
+        ? (await c.query<{ id: string; nome: string }>('select id, nome from app.pessoas where id = $1 and eh_cliente', [clienteId])).rows[0]
+        : undefined;
+      if (clienteId && !cadastrado) throw new NotFoundException('Cliente não encontrado.');
+      const pessoa = cadastrado ? { rows: [cadastrado] } : await c.query<{ id: string }>(
         `with existente as (select id from app.pessoas where lower(nome) = lower($1) and eh_cliente limit 1),
               nova as (insert into app.pessoas (tipo, nome, eh_cliente)
                        select $2, $1, true where not exists (select 1 from existente) returning id)
@@ -102,7 +107,7 @@ export class ProcessosController {
       );
       await c.query(
         `insert into app.processo_partes (processo_id, pessoa_id, nome, polo, eh_cliente) values ($1, $2, $3, $4, true)`,
-        [id, pessoa.rows[0]!.id, cliente, polo],
+        [id, pessoa.rows[0]!.id, cadastrado?.nome ?? cliente, polo],
       );
       // Intimações que já chegaram para este número (ex.: capturadas no DJEN antes do cadastro).
       await c.query(
@@ -149,8 +154,8 @@ export class ProcessosController {
       );
       if (!proc.rows[0]) throw new NotFoundException('Processo não encontrado.');
 
-      const [partes, prazos, tarefas, andamentos, intimacoes] = await emSequencia([
-        () => c.query('select id, nome, polo, eh_cliente from app.processo_partes where processo_id = $1 order by eh_cliente desc, polo', [id]),
+      const [partes, prazos, tarefas, andamentos, intimacoes, documentos] = await emSequencia([
+        () => c.query('select id, nome, polo, eh_cliente, pessoa_id from app.processo_partes where processo_id = $1 order by eh_cliente desc, polo', [id]),
         () => c.query(
           `select p.id, p.descricao, p.quantidade, p.unidade, p.em_dobro, p.data_publicacao, p.data_inicio_contagem,
                   p.data_vencimento, p.status, p.justificativa_baixa, p.baixado_em, p.memoria_calculo,
@@ -178,8 +183,12 @@ export class ProcessosController {
         ),
         () => c.query('select id, data_hora, descricao, complemento, eh_decisao from app.andamentos where processo_id = $1 order by data_hora desc limit 200', [id]),
         () => c.query('select id, data_disponibilizacao, tipo_comunicacao, status, left(teor, 160) resumo from app.intimacoes where processo_id = $1 order by data_disponibilizacao desc', [id]),
+        () => c.query(
+          `select d.id, d.tipo, d.nome_arquivo, d.descricao, d.mime_type, d.tamanho_bytes, d.criado_em, u.nome enviado_por
+             from app.documentos d join app.usuarios u on u.id = d.enviado_por
+            where d.processo_id = $1 and d.excluido_em is null order by d.criado_em desc`, [id]),
       ]);
-      return { ...proc.rows[0], partes: partes.rows, prazos: prazos.rows, tarefas: tarefas.rows, andamentos: andamentos.rows, intimacoes: intimacoes.rows };
+      return { ...proc.rows[0], partes: partes.rows, prazos: prazos.rows, tarefas: tarefas.rows, andamentos: andamentos.rows, intimacoes: intimacoes.rows, documentos: documentos.rows };
     });
   }
 

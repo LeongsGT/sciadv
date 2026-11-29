@@ -8,7 +8,9 @@ import { CapturaService } from './captura/captura.service.js';
 import { OabsController } from './captura/oabs.controller.js';
 import { BancoModule } from './banco/banco.module.js';
 import { CalendarioService } from './calendario/calendario.service.js';
+import { ClientesController } from './clientes/clientes.controller.js';
 import { CockpitController } from './cockpit/cockpit.controller.js';
+import { DocumentosController } from './documentos/documentos.controller.js';
 import { IntimacoesController } from './intimacoes/intimacoes.controller.js';
 import { PrazosController } from './prazos/prazos.controller.js';
 import { ProcessosController } from './processos/processos.controller.js';
@@ -21,6 +23,7 @@ import { UsuariosController } from './usuarios/usuarios.controller.js';
   controllers: [
     SaudeController, AuthController, UsuariosController, CockpitController,
     ProcessosController, PrazosController, TarefasController, IntimacoesController, AgendaController, AlertasController, OabsController,
+    ClientesController, DocumentosController,
   ],
   providers: [CalendarioService, VigiaService, CapturaService, AndamentosService],
 })

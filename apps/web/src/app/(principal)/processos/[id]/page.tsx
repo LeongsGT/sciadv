@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { atualizarAndamentos, baixarPrazo, cancelarPrazo, criarPrazo, criarTarefa, editarProcesso, editarTarefa } from "@/app/acoes";
 import { BaixaPrazo, campo, FormAcao, NovoPrazo, rotuloCampo, SelectSalva } from "@/components/formularios";
+import { EnviarDocumento, ListaDocumentos } from "@/components/clientes";
 import { Carregando, ErroCarga, Secao, Vazio } from "@/components/estado";
 import { api, ErroApi, type Eu, type ProcessoFicha, type TipoPrazo, type Usuario } from "@/lib/api";
 import {
@@ -45,7 +46,11 @@ async function Conteudo({ params }: { params: PageProps<"/processos/[id]">["para
     <>
       <header>
         <p className="font-mono text-lg">{p.numero_cnj}</p>
-        <h1 className="text-2xl font-semibold tracking-tight">{clientes.map((c) => c.nome).join(", ") || "Processo"}</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">
+          {clientes.length ? clientes.map((c, i) => (
+            <span key={c.id}>{i > 0 && ", "}{c.pessoa_id ? <Link href={`/clientes/${c.pessoa_id}`} className="hover:underline">{c.nome}</Link> : c.nome}</span>
+          )) : "Processo"}
+        </h1>
         <p className="text-sm text-texto-suave">
           {[p.tribunal, p.classe, area(p.area) !== "—" ? area(p.area) : null, p.fase, `responsável: ${p.responsavel ?? "—"}`]
             .filter(Boolean).join(" · ")}
@@ -241,6 +246,14 @@ async function Conteudo({ params }: { params: PageProps<"/processos/[id]">["para
           </ul>
         </Secao>
       )}
+
+      <Secao titulo="Documentos" contagem={p.documentos.length}>
+        <ListaDocumentos documentos={p.documentos} />
+        <details className="border-t border-borda px-4 py-3">
+          <summary className="cursor-pointer text-sm font-medium text-destaque">+ Enviar documento</summary>
+          <div className="mt-3"><EnviarDocumento processoId={p.id} tipoPadrao="peca" /></div>
+        </details>
+      </Secao>
 
       <Andamentos p={p} />
     </>

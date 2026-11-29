@@ -53,7 +53,7 @@ export async function criarProcesso(_: Estado, fd: FormData): Promise<Estado> {
     ({ id } = await api.criarProcesso({
       numeroCnj: txt(fd, 'numeroCnj'), classe: txt(fd, 'classe'), assunto: txt(fd, 'assunto'),
       area: txt(fd, 'area'), fase: txt(fd, 'fase'), valorCausa: txt(fd, 'valorCausa'),
-      responsavelId: txt(fd, 'responsavelId'), cliente: txt(fd, 'cliente'), poloCliente: txt(fd, 'poloCliente'),
+      responsavelId: txt(fd, 'responsavelId'), clienteId: txt(fd, 'clienteId'), cliente: txt(fd, 'cliente'), poloCliente: txt(fd, 'poloCliente'),
       parteContraria: txt(fd, 'parteContraria'),
     }));
   });
@@ -271,15 +271,19 @@ export async function marcarLidos(): Promise<Estado> {
 
 // --- Barra de comando ----------------------------------------------------------
 
-export interface ResultadoBusca { tipo: 'processo' | 'tarefa'; titulo: string; detalhe: string; href: string }
+export interface ResultadoBusca { tipo: 'cliente' | 'processo' | 'tarefa'; titulo: string; detalhe: string; href: string }
 
 export async function buscarGlobal(termo: string): Promise<ResultadoBusca[]> {
   const t = termo.trim();
   if (t.length < 2) return [];
   try {
-    const [processos, tarefas] = await Promise.all([api.processos(t), api.tarefas('todas')]);
+    const [clientes, processos, tarefas] = await Promise.all([api.clientes(t), api.processos(t), api.tarefas('todas')]);
     const minusculo = t.toLowerCase();
     return [
+      ...clientes.slice(0, 5).map((c) => ({
+        tipo: 'cliente' as const, titulo: c.nome,
+        detalhe: [c.processos_ativos ? `${c.processos_ativos} processo(s)` : null, c.cidade].filter(Boolean).join(' · '), href: `/clientes/${c.id}`,
+      })),
       ...processos.slice(0, 6).map((p) => ({
         tipo: 'processo' as const, titulo: p.numero_cnj,
         detalhe: [p.clientes, p.classe, p.tribunal].filter(Boolean).join(' · '), href: `/processos/${p.id}`,
@@ -327,5 +331,80 @@ export async function capturarOab(_: Estado, fd: FormData): Promise<Estado> {
     const r = await api.capturarOab(txt(fd, 'id')!);
     refresh();
     return r.mensagem.startsWith('Falha') ? { erro: r.mensagem } : { ok: r.mensagem };
+  });
+}
+
+// --- Clientes ------------------------------------------------------------------
+
+const CAMPOS_CLIENTE = ['nome', 'tipo', 'documento', 'email', 'telefone', 'whatsapp', 'rg', 'nascimento', 'nacionalidade',
+  'estadoCivil', 'profissao', 'representante', 'cep', 'logradouro', 'numero', 'complemento', 'bairro', 'cidade', 'uf', 'observacoes'];
+
+/** Campos do formulário; na edição, vazio vira null (para apagar o que havia). */
+const corpoCliente = (fd: FormData, edicao: boolean) =>
+  Object.fromEntries(CAMPOS_CLIENTE.filter((c) => fd.has(c)).map((c) => [c, txt(fd, c) ?? (edicao ? null : undefined)]));
+
+export async function criarCliente(_: Estado, fd: FormData): Promise<Estado> {
+  let id = '';
+  const r = await tentar(async () => {
+    ({ id } = await api.criarCliente(corpoCliente(fd, false)));
+  });
+  if (r?.erro) return r;
+  redirect(`/clientes/${id}`);
+}
+
+export async function editarCliente(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    const corpo: Record<string, unknown> = corpoCliente(fd, true);
+    if (fd.has('ativo')) corpo.ativo = fd.get('ativo') === 'true';
+    await api.editarCliente(txt(fd, 'id')!, corpo);
+    refresh();
+    return { ok: 'Cadastro salvo.' };
+  });
+}
+
+export async function registrarAtendimento(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    await api.registrarAtendimento(txt(fd, 'id')!, {
+      canal: txt(fd, 'canal'), resumo: txt(fd, 'resumo'), processoId: txt(fd, 'processoId'), dataHora: txt(fd, 'dataHora'),
+    });
+    refresh();
+    return { ok: 'Atendimento registrado.' };
+  });
+}
+
+/** Endereço pelo CEP; sem resultado, devolve null e a pessoa digita. */
+export async function buscarCep(cep: string) {
+  const n = cep.replace(/\D/g, '');
+  if (n.length !== 8) return null;
+  try {
+    const r = await api.cep(n);
+    return r.encontrado ? r : null;
+  } catch {
+    return null;
+  }
+}
+
+// --- Documentos ----------------------------------------------------------------
+
+export async function enviarDocumento(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    const arquivos = fd.getAll('arquivo').filter((a): a is File => a instanceof File && a.size > 0);
+    if (!arquivos.length) return { erro: 'Escolha o arquivo.' };
+    for (const arquivo of arquivos) {
+      await api.enviarDocumento({
+        processoId: txt(fd, 'processoId'), pessoaId: txt(fd, 'pessoaId'), tipo: txt(fd, 'tipo'), descricao: txt(fd, 'descricao'),
+        arquivoNome: arquivo.name, mime: arquivo.type, arquivoBase64: Buffer.from(await arquivo.arrayBuffer()).toString('base64'),
+      });
+    }
+    refresh();
+    return { ok: arquivos.length > 1 ? `${arquivos.length} documentos enviados.` : 'Documento enviado.' };
+  });
+}
+
+export async function excluirDocumento(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    await api.excluirDocumento(txt(fd, 'id')!);
+    refresh();
+    return { ok: 'Documento excluído.' };
   });
 }

@@ -85,3 +85,41 @@ export const acaoTriagem = rotulos({
 });
 export const motivoExclusao = rotulos({ fim_de_semana: 'fim de semana', dia_nao_util: 'feriado', suspensao_prazos: 'suspensão de prazos' });
 export const prioridade = rotulos({ '1': 'Urgente', '2': 'Normal', '3': 'Baixa', '4': 'Quando der' });
+
+/** 12345678901 → 123.456.789-01; 14 dígitos → 12.345.678/0001-90. */
+export function documentoBr(d: string | null | undefined): string {
+  if (!d) return '—';
+  if (d.length === 11) return d.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4');
+  if (d.length === 14) return d.replace(/(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})/, '$1.$2.$3/$4-$5');
+  return d;
+}
+
+/** 34999990000 → (34) 99999-0000. */
+export function telefoneBr(t: string | null | undefined): string {
+  if (!t) return '—';
+  const d = t.replace(/\D/g, '').replace(/^55(?=\d{10,11}$)/, '');
+  if (d.length === 11) return d.replace(/(\d{2})(\d{5})(\d{4})/, '($1) $2-$3');
+  if (d.length === 10) return d.replace(/(\d{2})(\d{4})(\d{4})/, '($1) $2-$3');
+  return t;
+}
+
+export const cepBr = (c: string | null | undefined) => (c && c.length === 8 ? `${c.slice(0, 5)}-${c.slice(5)}` : c || '—');
+
+export function tamanhoArquivo(bytes: string | number): string {
+  const n = Number(bytes);
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${Math.round(n / 1024)} KB`;
+  return `${(n / 1024 / 1024).toFixed(1).replace('.', ',')} MB`;
+}
+
+export const tipoDocumento = rotulos({
+  peca: 'Peça', decisao: 'Decisão', procuracao: 'Procuração', contrato: 'Contrato', documento_pessoal: 'Documento pessoal',
+  documento_cliente: 'Documento do cliente', comprovante_protocolo: 'Comprovante de protocolo', outro: 'Outro',
+});
+
+export const canalAtendimento = rotulos({
+  presencial: 'Presencial', telefone: 'Telefone', whatsapp: 'WhatsApp', email: 'E-mail', videochamada: 'Videochamada', outro: 'Outro',
+});
+
+/** Link do WhatsApp (abre no navegador do sistema). */
+export const linkWhatsapp = (t: string) => `https://wa.me/55${t.replace(/\D/g, '').replace(/^55(?=\d{10,11}$)/, '')}`;

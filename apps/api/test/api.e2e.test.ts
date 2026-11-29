@@ -325,3 +325,72 @@ describe('andamentos pelo DataJud', () => {
     expect((await amb.req('POST', '/processos/5c1ad000-0000-4000-8000-00000000ffff/andamentos', undefined, luisa)).status).toBe(404);
   });
 });
+
+describe('clientes', () => {
+  let clienteId = '';
+
+  it('valida CPF/CNPJ, não duplica e deduz o tipo de pessoa', async () => {
+    expect((await amb.req('POST', '/clientes', { nome: 'CPF Errado', documento: '123.456.789-00' }, luisa)).status).toBe(400);
+    expect((await amb.req('POST', '/clientes', { nome: 'Repetido', documento: '111.111.111-11' }, luisa)).status).toBe(400);
+    expect((await amb.req('POST', '/clientes', { nome: 'Sem DDD', telefone: '9999-1234' }, luisa)).status).toBe(400);
+    const r = await amb.req('POST', '/clientes', {
+      nome: 'Comercial Alfa Ltda', documento: '11.222.333/0001-81', email: 'Contato@Alfa.com.br',
+      whatsapp: '(34) 99999-0000', cep: '38010-000', cidade: 'Uberaba', uf: 'mg', representante: 'Joana Alfa',
+    }, luisa);
+    expect(r.status).toBe(201);
+    clienteId = r.corpo.id;
+    expect((await amb.req('POST', '/clientes', { nome: 'Outra', documento: '11222333000181' }, luisa)).status).toBe(400);
+    const lista = (await amb.req('GET', '/clientes?busca=11.222', undefined, luisa)).corpo;
+    expect(lista).toHaveLength(1);
+    expect(lista[0]).toMatchObject({ tipo: 'juridica', email: 'contato@alfa.com.br', whatsapp: '34999990000', uf: 'MG' });
+  });
+
+  it('processo com cliente cadastrado, ficha com processos, prazos, documentos e atendimentos', async () => {
+    const p = await amb.req('POST', '/processos', { numeroCnj: cnj(9201), clienteId, poloCliente: 'passivo', parteContraria: 'Fulano' }, luisa);
+    expect(p.status).toBe(201);
+    const at = await amb.req('POST', `/clientes/${clienteId}/atendimentos`, { canal: 'whatsapp', resumo: 'Cliente enviou a citação.', processoId: p.corpo.id }, luisa);
+    expect(at.status).toBe(201);
+
+    const editado = await amb.req('PATCH', `/clientes/${clienteId}`, { nome: 'Comercial Alfa S.A.' }, luisa);
+    expect(editado.status).toBe(200);
+    const f = (await amb.req('GET', `/clientes/${clienteId}`, undefined, luisa)).corpo;
+    expect(f.nome).toBe('Comercial Alfa S.A.');
+    expect(f.processos).toHaveLength(1);
+    expect(f.processos[0]).toMatchObject({ polo: 'passivo', parte_contraria: 'Fulano' });
+    expect(f.atendimentos[0]).toMatchObject({ canal: 'whatsapp', atendido_por: 'Luísa Martins' });
+    const proc = (await amb.req('GET', `/processos/${p.corpo.id}`, undefined, luisa)).corpo;
+    expect(proc.partes.find((x: { eh_cliente: boolean }) => x.eh_cliente)).toMatchObject({ nome: 'Comercial Alfa S.A.', pessoa_id: clienteId });
+  });
+
+  it('documentos: envia, baixa só quem enxerga, exclui de forma reversível e protege o comprovante', async () => {
+    const conteudo = Buffer.from('%PDF-1.4 procuração de teste');
+    const r = await amb.req('POST', '/documentos', {
+      pessoaId: clienteId, tipo: 'procuracao', descricao: 'Procuração ad judicia',
+      arquivoNome: 'procuração.pdf', mime: 'application/pdf', arquivoBase64: conteudo.toString('base64'),
+    }, luisa);
+    expect(r.status).toBe(201);
+    expect((await amb.req('POST', '/documentos', { tipo: 'outro', arquivoNome: 'x.txt', arquivoBase64: 'eA==' }, luisa)).status).toBe(400);
+
+    const baixar = (token: string) => fetch(`${amb.api}/documentos/${r.corpo.id}/arquivo`, { headers: { authorization: `Bearer ${token}` } });
+    const resp = await baixar(luisa);
+    expect(resp.status).toBe(200);
+    expect(resp.headers.get('content-type')).toBe('application/pdf');
+    expect(resp.headers.get('content-disposition')).toBe("inline; filename*=UTF-8''procura%C3%A7%C3%A3o.pdf");
+    expect(Buffer.from(await resp.arrayBuffer()).equals(conteudo)).toBe(true);
+
+    const ficha = (await amb.req('GET', `/clientes/${clienteId}`, undefined, helena)).corpo;
+    expect(ficha.documentos.map((d: { descricao: string }) => d.descricao)).toContain('Procuração ad judicia');
+
+    expect((await amb.req('DELETE', `/documentos/${r.corpo.id}`, undefined, luisa)).status).toBe(200);
+    expect((await baixar(luisa)).status).toBe(404);
+    expect((await amb.req('GET', `/clientes/${clienteId}`, undefined, luisa)).corpo.documentos).toHaveLength(0);
+
+    // O teste de prazos deu baixa com recibo.pdf no processo Horizonte.
+    const procs = (await amb.req('GET', `/processos/${DEMO.procHorizonte}`, undefined, helena)).corpo;
+    const recibo = procs.documentos.find((d: { tipo: string; nome_arquivo: string }) => d.tipo === 'comprovante_protocolo' && d.nome_arquivo === 'recibo.pdf');
+    expect(recibo).toBeDefined();
+    const recusa = await amb.req('DELETE', `/documentos/${recibo.id}`, undefined, helena);
+    expect(recusa.status).toBe(400);
+    expect(recusa.corpo.message).toMatch(/prova da baixa/);
+  });
+});

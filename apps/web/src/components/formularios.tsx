@@ -15,10 +15,13 @@ export const botaoPrimario = `${botaoBase} bg-destaque text-superficie`;
 export const botaoSecundario = `${botaoBase} border border-borda bg-superficie hover:bg-fundo`;
 export const botaoPerigo = `${botaoBase} border border-critico/50 text-critico hover:bg-critico-fundo`;
 
-export function BotaoEnviar({ rotulo, pendente = 'Salvando…', variante = 'primario' }: {
+export function BotaoEnviar({ rotulo, pendente = 'Salvando…', variante = 'primario', ocupado }: {
   rotulo: string; pendente?: string; variante?: 'primario' | 'secundario' | 'perigo';
+  /** Estado de envio vindo de fora (formulários com onSubmit); sem ele, usa o do <form action>. */
+  ocupado?: boolean;
 }) {
-  const { pending } = useFormStatus();
+  const status = useFormStatus();
+  const pending = ocupado ?? status.pending;
   const classe = variante === 'primario' ? botaoPrimario : variante === 'perigo' ? botaoPerigo : botaoSecundario;
   return (
     <button type="submit" disabled={pending} className={classe}>
@@ -36,22 +39,42 @@ export function Mensagem({ estado }: { estado: Estado }) {
   );
 }
 
+/**
+ * Envio de formulário para uma Server Action SEM o reset automático do React 19.
+ * Com <form action>, o React limpa os campos não controlados ao fim de toda ação, inclusive
+ * quando a API recusa (CPF inválido, data errada...), e a pessoa perde o que digitou.
+ * Aqui o formulário só é limpo quando a ação deu certo e "limpar" foi pedido.
+ */
+export function useEnvio(acao: Acao, { limpar = false, aoSalvar }: { limpar?: boolean; aoSalvar?: () => void } = {}) {
+  const ref = useRef<HTMLFormElement>(null);
+  const [estado, despachar, ocupado] = useActionState(async (e: Estado, fd: FormData) => {
+    const r = await acao(e, fd);
+    if (r?.ok) {
+      if (limpar) ref.current?.reset();
+      aoSalvar?.();
+    }
+    return r;
+  }, null);
+  const [, iniciar] = useTransition();
+  const aoEnviar = (ev: React.FormEvent<HTMLFormElement>) => {
+    ev.preventDefault();
+    const fd = new FormData(ev.currentTarget, (ev.nativeEvent as SubmitEvent).submitter);
+    iniciar(() => despachar(fd));
+  };
+  return { ref, estado, ocupado, aoEnviar };
+}
+
 /** Formulário ligado a uma Server Action, com estado de envio e mensagem de retorno. */
 export function FormAcao({ acao, children, rotulo, pendente, variante, className = 'flex flex-col gap-3', limparAoSalvar = false }: {
   acao: Acao; children: React.ReactNode; rotulo: string; pendente?: string;
   variante?: 'primario' | 'secundario' | 'perigo'; className?: string; limparAoSalvar?: boolean;
 }) {
-  const ref = useRef<HTMLFormElement>(null);
-  const [estado, formAcao] = useActionState(async (e: Estado, fd: FormData) => {
-    const r = await acao(e, fd);
-    if (limparAoSalvar && r?.ok) ref.current?.reset();
-    return r;
-  }, null);
+  const { ref, estado, ocupado, aoEnviar } = useEnvio(acao, { limpar: limparAoSalvar });
   return (
-    <form ref={ref} action={formAcao} className={className}>
+    <form ref={ref} onSubmit={aoEnviar} className={className}>
       {children}
       <div className="flex flex-wrap items-center gap-3">
-        <BotaoEnviar rotulo={rotulo} pendente={pendente} variante={variante} />
+        <BotaoEnviar rotulo={rotulo} pendente={pendente} variante={variante} ocupado={ocupado} />
         <Mensagem estado={estado} />
       </div>
     </form>
@@ -123,8 +146,7 @@ export function NovoPrazo({ acao, processoId, intimacaoId, dataInicial, tipos, u
   const [erroCalculo, setErroCalculo] = useState<string | null>(null);
   const [calculando, iniciarCalculo] = useTransition();
   const [ajustar, setAjustar] = useState(false);
-  const form = useRef<HTMLFormElement>(null);
-  const [estado, formAcao] = useActionState(acao, null);
+  const { ref: form, estado, aoEnviar } = useEnvio(acao);
 
   const escolherTipo = (id: string) => {
     setTipoId(id);
@@ -148,7 +170,7 @@ export function NovoPrazo({ acao, processoId, intimacaoId, dataInicial, tipos, u
   };
 
   return (
-    <form ref={form} action={formAcao} onChange={() => setCalculo(null)} className="flex flex-col gap-3">
+    <form ref={form} onSubmit={aoEnviar} onChange={() => setCalculo(null)} className="flex flex-col gap-3">
       <input type="hidden" name="processoId" value={processoId} />
       {intimacaoId && <input type="hidden" name="intimacaoId" value={intimacaoId} />}
 
@@ -322,5 +344,24 @@ export function ContasDemo({ contas }: { contas: { nome: string; email: string; 
         </li>
       ))}
     </ul>
+  );
+}
+
+/** No cadastro de processo: cliente já cadastrado (lista) ou um nome novo (cria o cadastro básico). */
+export function EscolhaCliente({ clientes, inicial = '' }: { clientes: { id: string; nome: string }[]; inicial?: string }) {
+  const [escolhido, setEscolhido] = useState(clientes.some((c) => c.id === inicial) ? inicial : '');
+  return (
+    <div className="flex flex-col gap-2">
+      <div>
+        <label className={rotuloCampo} htmlFor="clienteId">Cliente *</label>
+        <select id="clienteId" name="clienteId" value={escolhido} onChange={(e) => setEscolhido(e.target.value)} className={campo}>
+          <option value="">+ Cliente novo (digite o nome abaixo)</option>
+          {clientes.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
+        </select>
+      </div>
+      {!escolhido && (
+        <input id="cliente" name="cliente" required aria-label="Nome do cliente novo" placeholder="Nome do cliente novo" className={campo} />
+      )}
+    </div>
   );
 }

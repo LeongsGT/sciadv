@@ -1,18 +1,14 @@
-import { createHash, randomUUID } from 'node:crypto';
-import { mkdirSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { BadRequestException, Body, Controller, NotFoundException, Param, ParseUUIDPipe, Post, UseGuards } from '@nestjs/common';
 import type pg from 'pg';
 import { calcularMarcos, calcularPrazo, type EventoCalendario, type MarcoInterno, type ResultadoPrazo, type Unidade } from '@sciadv/prazos';
 import { BancoService } from '../banco/banco.service.js';
 import { CalendarioService } from '../calendario/calendario.service.js';
 import { Contexto, ContextoGuard, type ContextoRequisicao, exigirGestor } from '../auth/contexto.js';
-import { config } from '../config.js';
+import { guardarArquivo } from '../arquivos.js';
 import { alertar, quemSouEu } from '../alertas/alertar.js';
 import { data, inteiro, texto, umDe, uuid } from '../validacao.js';
 
 const UNIDADES = ['dias_uteis', 'dias_corridos'] as const;
-const LIMITE_ARQUIVO = 50 * 1024 * 1024;
 
 interface Calculo {
   resultado: ResultadoPrazo;
@@ -191,22 +187,11 @@ export class PrazosController {
       if (p.rows[0].status !== 'aberto') throw new BadRequestException('Este prazo já foi baixado ou cancelado.');
 
       if (modo === 'comprovante') {
-        const nome = texto(b.arquivoNome, 'o arquivo do comprovante', { max: 200 })!;
-        const base64 = typeof b.arquivoBase64 === 'string' ? b.arquivoBase64 : '';
-        const conteudo = Buffer.from(base64, 'base64');
-        if (conteudo.length === 0) throw new BadRequestException('Anexe o comprovante de protocolo.');
-        if (conteudo.length > LIMITE_ARQUIVO) throw new BadRequestException('O comprovante pode ter no máximo 50 MB.');
-
-        const pasta = join(config.pastaArquivos, ctx.escritorioId);
-        mkdirSync(pasta, { recursive: true });
-        const chave = `${ctx.escritorioId}/${randomUUID()}-${nome.replace(/[^\w.\- ]/g, '_')}`;
-        writeFileSync(join(config.pastaArquivos, chave), conteudo);
-
+        const arq = guardarArquivo(ctx.escritorioId, b, 'o comprovante de protocolo');
         const doc = await c.query<{ id: string }>(
           `insert into app.documentos (processo_id, tipo, nome_arquivo, storage_key, mime_type, tamanho_bytes, sha256, enviado_por)
            values ($1, 'comprovante_protocolo', $2, $3, $4, $5, $6, app.usuario_atual()) returning id`,
-          [p.rows[0].processo_id, nome, chave, texto(b.mime, 'o tipo do arquivo', { obrigatorio: false }) ?? 'application/octet-stream',
-            conteudo.length, createHash('sha256').update(conteudo).digest('hex')]);
+          [p.rows[0].processo_id, arq.nome, arq.chave, arq.mime, arq.tamanho, arq.sha256]);
         await c.query(`update app.prazos set status = 'cumprido', comprovante_id = $2 where id = $1`, [id, doc.rows[0]!.id]);
       } else {
         const papel = (await c.query<{ papel: string }>('select app.papel_atual() papel')).rows[0]?.papel;

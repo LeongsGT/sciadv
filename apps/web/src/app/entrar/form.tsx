@@ -1,13 +1,13 @@
 'use client';
 
-import { useActionState } from 'react';
 import { entrar } from '@/app/acoes';
-import { BotaoEnviar, campo, Mensagem, rotuloCampo } from '@/components/formularios';
+import { BotaoEnviar, campo, Mensagem, rotuloCampo, useEnvio } from '@/components/formularios';
 
 export function EntrarForm() {
-  const [estado, acao] = useActionState(entrar, null);
+  // Senha errada não apaga o e-mail digitado (sem o reset automático do <form action>).
+  const { ref, estado, ocupado, aoEnviar } = useEnvio(entrar);
   return (
-    <form action={acao} className="flex flex-col gap-3">
+    <form ref={ref} onSubmit={aoEnviar} className="flex flex-col gap-3">
       <div>
         <label className={rotuloCampo} htmlFor="email">E-mail</label>
         <input id="email" name="email" type="email" autoComplete="username" required autoFocus className={campo} />
@@ -17,7 +17,7 @@ export function EntrarForm() {
         <input id="senha" name="senha" type="password" autoComplete="current-password" required className={campo} />
       </div>
       <Mensagem estado={estado} />
-      <BotaoEnviar rotulo="Entrar" pendente="Entrando…" />
+      <BotaoEnviar rotulo="Entrar" pendente="Entrando…" ocupado={ocupado} />
     </form>
   );
 }

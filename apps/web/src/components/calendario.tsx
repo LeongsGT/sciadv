@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useActionState, useEffect, useMemo, useRef, useState } from "react";
 import { cancelarEvento, criarEvento, type Estado } from "@/app/acoes";
-import { BotaoEnviar, campo, Mensagem, rotuloCampo } from "@/components/formularios";
+import { BotaoEnviar, campo, Mensagem, rotuloCampo, useEnvio } from "@/components/formularios";
 import type { Agenda, EventoAgenda, ProcessoResumo, Usuario } from "@/lib/api";
 import {
   conflitos, COOKIE_VISAO, DIAS_SEMANA, deslocar, diaDaSemana, gradeDoMes, inicioDaSemana, type ItemCalendario, MESES, paraHora,
@@ -409,11 +409,7 @@ function Formulario({ dialogo, fechar, usuarios, processos, euId, eventos }: {
   const [inicio, setInicio] = useState(ev?.hora_inicio ?? (dialogo.modo === "novo" ? dialogo.inicio : undefined) ?? "14:00");
   const [fim, setFim] = useState(ev?.hora_fim ?? (dialogo.modo === "novo" ? dialogo.fim : undefined) ?? "");
   const [participantes, setParticipantes] = useState<string[]>(ev?.participantes?.map((p) => p.id) ?? [euId]);
-  const [estado, acao] = useActionState(async (e: Estado, fd: FormData) => {
-    const r = await criarEvento(e, fd);
-    if (r?.ok) fechar();
-    return r;
-  }, null);
+  const { ref, estado, ocupado, aoEnviar } = useEnvio(criarEvento, { aoSalvar: fechar });
 
   // Conflito com outros compromissos do período que tenham algum participante em comum.
   const choque = useMemo(() => {
@@ -429,7 +425,7 @@ function Formulario({ dialogo, fechar, usuarios, processos, euId, eventos }: {
   }, [data, inicio, fim, participantes, eventos, ev?.id]);
 
   return (
-    <form action={acao}>
+    <form ref={ref} onSubmit={aoEnviar}>
       <Cabecalho titulo={ev ? "Editar compromisso" : "Novo compromisso"} fechar={fechar} />
       <div className="grid max-h-[70vh] gap-3 overflow-y-auto px-5 py-4 sm:grid-cols-4">
         {ev && <input type="hidden" name="id" value={ev.id} />}
@@ -500,7 +496,7 @@ function Formulario({ dialogo, fechar, usuarios, processos, euId, eventos }: {
         )}
       </div>
       <footer className="flex flex-wrap items-center gap-3 border-t border-borda px-5 py-3">
-        <BotaoEnviar rotulo={ev ? "Salvar" : "Agendar"} pendente="Salvando…" />
+        <BotaoEnviar rotulo={ev ? "Salvar" : "Agendar"} pendente="Salvando…" ocupado={ocupado} />
         <button type="button" onClick={fechar} className="rounded-md px-3 py-2 text-sm text-texto-suave hover:bg-fundo">Cancelar</button>
         <Mensagem estado={estado} />
       </footer>

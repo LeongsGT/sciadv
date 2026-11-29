@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { criarProcesso } from "@/app/acoes";
-import { campo, FormAcao, rotuloCampo } from "@/components/formularios";
+import { campo, EscolhaCliente, FormAcao, rotuloCampo } from "@/components/formularios";
 import { Carregando } from "@/components/estado";
 import { api } from "@/lib/api";
 import { area, AREAS } from "@/lib/formato";
@@ -30,8 +30,8 @@ export default function NovoProcesso({ searchParams }: PageProps<"/processos/nov
 }
 
 async function Formulario({ searchParams }: { searchParams: PageProps<"/processos/novo">["searchParams"] }) {
-  const { cnj } = await searchParams;
-  const usuarios = await api.usuarios();
+  const { cnj, cliente } = await searchParams;
+  const [usuarios, clientes] = await Promise.all([api.usuarios(), api.clientes()]);
   const eu = usuarios.find((u) => u.eu);
   return (
     <FormAcao acao={criarProcesso} rotulo="Cadastrar processo" pendente="Cadastrando…" className="grid gap-4 sm:grid-cols-2">
@@ -39,10 +39,7 @@ async function Formulario({ searchParams }: { searchParams: PageProps<"/processo
         <label className={rotuloCampo} htmlFor="numeroCnj">Número CNJ *</label>
         <input id="numeroCnj" name="numeroCnj" required placeholder="0000000-00.0000.0.00.0000" defaultValue={typeof cnj === "string" ? cnj : undefined} className={`${campo} font-mono`} />
       </div>
-      <div>
-        <label className={rotuloCampo} htmlFor="cliente">Cliente *</label>
-        <input id="cliente" name="cliente" required placeholder="Nome do cliente" className={campo} />
-      </div>
+      <EscolhaCliente clientes={clientes.map((c) => ({ id: c.id, nome: c.nome }))} inicial={typeof cliente === "string" ? cliente : ""} />
       <div>
         <label className={rotuloCampo} htmlFor="poloCliente">O cliente é</label>
         <select id="poloCliente" name="poloCliente" defaultValue="ativo" className={campo}>

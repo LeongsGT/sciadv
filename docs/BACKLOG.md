@@ -58,11 +58,11 @@ Prioridade: **P0**, sem isso não serve para um escritório; **P1**, essencial n
 
 ## Clientes e contatos
 
-23. **P0**: cadastro de clientes (PF e PJ): CPF/CNPJ com validação, contatos, endereço e observações.
-24. **P0**: ficha do cliente com processos, prazos, financeiro, documentos e atendimentos.
+23. ✅ **P0**: cadastro de clientes (PF e PJ): CPF/CNPJ com validação, contatos, endereço e observações.
+24. ✅ **P0**: ficha do cliente com processos, prazos, financeiro, documentos e atendimentos.
 25. **P1**: partes contrárias, advogados adversos, peritos e testemunhas como contatos reutilizáveis.
-26. **P1**: busca de CEP automática.
-27. **P1**: registro de atendimentos (ligação, reunião, WhatsApp) com data e responsável.
+26. ✅ **P1**: busca de CEP automática.
+27. ✅ **P1**: registro de atendimentos (ligação, reunião, WhatsApp) com data e responsável.
 28. **P1**: aniversariantes do mês no painel.
 29. **P2**: importar clientes de planilha (CSV ou Excel).
 30. **P2**: conflito de interesses: avisar quando a parte contrária já foi cliente.
@@ -116,10 +116,10 @@ Prioridade: **P0**, sem isso não serve para um escritório; **P1**, essencial n
 
 ## Agenda
 
-66. **P0**: calendário com visões de dia, semana, mês e ano, eventos sobrepostos lado a lado, linha do "agora" e atalhos de teclado. **[SLP]** CalendarView
-67. **P0**: clicar no horário para criar e clicar no evento para ver, editar ou cancelar. **[SLP]** EventEditorModal
-68. **P0**: prazos fatais e tarefas com data no calendário.
-69. **P1**: aviso de conflito de horário entre participantes. **[SLP]** conflicts.ts
+66. ✅ **P0**: calendário com visões de dia, semana, mês e ano, eventos sobrepostos lado a lado, linha do "agora" e atalhos de teclado. **[SLP]** CalendarView
+67. ✅ **P0**: clicar no horário para criar e clicar no evento para ver, editar ou cancelar. **[SLP]** EventEditorModal
+68. ✅ **P0**: prazos fatais e tarefas com data no calendário.
+69. ✅ **P1**: aviso de conflito de horário entre participantes. **[SLP]** conflicts.ts
 70. **P1**: lembretes (1 dia antes, 2 horas antes) com som e notificação do Windows. **[SLP]** AlertSoundSelector
 71. **P1**: sincronização com Google Agenda e Outlook. **[SLP]** GoogleSyncWidget
 72. **P1**: compromissos recorrentes. **[SLP]** shiftSeries
@@ -128,7 +128,7 @@ Prioridade: **P0**, sem isso não serve para um escritório; **P1**, essencial n
 
 ## Documentos
 
-75. **P0**: anexar documentos ao processo e ao cliente, com pasta, versão e visualização de PDF.
+75. ✅ **P0**: anexar documentos ao processo e ao cliente, com pasta, versão e visualização de PDF.
 76. **P1**: modelos de peças e contratos com campos automáticos ({{cliente.nome}}, {{processo.numero}}).
 77. **P1**: geração de procuração e contrato de honorários a partir do cliente.
 78. **P1**: busca dentro dos documentos (texto do PDF).

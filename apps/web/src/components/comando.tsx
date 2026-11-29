@@ -7,6 +7,8 @@ import { buscarGlobal, type ResultadoBusca } from '@/app/acoes';
 const ATALHOS: ResultadoBusca[] = [
   { tipo: 'processo', titulo: 'Meu dia', detalhe: 'ir para', href: '/' },
   { tipo: 'processo', titulo: 'Intimações para triar', detalhe: 'ir para', href: '/intimacoes' },
+  { tipo: 'cliente', titulo: 'Clientes', detalhe: 'ir para', href: '/clientes' },
+  { tipo: 'cliente', titulo: 'Novo cliente', detalhe: 'criar', href: '/clientes/novo' },
   { tipo: 'processo', titulo: 'Processos', detalhe: 'ir para', href: '/processos' },
   { tipo: 'processo', titulo: 'Novo processo', detalhe: 'criar', href: '/processos/novo' },
   { tipo: 'tarefa', titulo: 'Tarefas', detalhe: 'ir para', href: '/tarefas' },
