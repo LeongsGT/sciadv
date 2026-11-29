@@ -146,10 +146,12 @@ export interface EventoAgenda {
   id: string; tipo: string; titulo: string; inicio: string; fim: string; modalidade: string | null; endereco: string | null;
   link_sala: string | null; observacoes: string | null; processo_id: string | null; numero_cnj: string | null;
   participantes: { id: string; nome: string }[] | null;
+  criado_por: string; data: string; hora_inicio: string; hora_fim: string;
 }
+export interface PrazoAgenda { id: string; descricao: string; data_vencimento: string; processo_id: string; numero_cnj: string; responsavel: string }
+export interface TarefaAgenda { id: string; titulo: string; status: string; data: string; processo_id: string | null; numero_cnj: string | null; responsavel: string | null }
 export interface Agenda {
-  de: string; ate: string; eventos: EventoAgenda[];
-  prazos: { id: string; descricao: string; data_vencimento: string; processo_id: string; numero_cnj: string; responsavel: string }[];
+  de: string; ate: string; eventos: EventoAgenda[]; prazos: PrazoAgenda[]; tarefas: TarefaAgenda[];
 }
 
 export interface Alerta {
@@ -191,8 +193,9 @@ export const api = {
 
   equipe: () => chamar<PessoaEquipe[]>('GET', '/equipe'),
   escritorio: () => chamar<Escritorio>('GET', '/escritorio'),
-  agenda: (de?: string, escopo?: 'minha' | 'todos') =>
-    chamar<Agenda>('GET', `/agenda?${new URLSearchParams({ ...(de ? { de } : {}), ...(escopo ? { escopo } : {}) })}`),
+  agenda: (de?: string, escopo?: 'minha' | 'todos', ate?: string) =>
+    chamar<Agenda>('GET', `/agenda?${new URLSearchParams({ ...(de ? { de } : {}), ...(ate ? { ate } : {}), ...(escopo ? { escopo } : {}) })}`),
+  editarEvento: (id: string, corpo: object) => chamar<{ id: string }>('PATCH', `/agenda/${id}`, corpo),
   criarUsuario: (corpo: object) => chamar<{ id: string }>('POST', '/usuarios', corpo),
   editarUsuario: (id: string, corpo: object) => chamar<{ id: string }>('PATCH', `/usuarios/${id}`, corpo),
   redefinirSenha: (id: string, senha: string) => chamar<{ id: string }>('POST', `/usuarios/${id}/senha`, { senha }),

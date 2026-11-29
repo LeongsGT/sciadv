@@ -201,6 +201,34 @@ describe('agenda', () => {
     expect(ev.participantes).toHaveLength(2);
     expect((await amb.req('POST', '/agenda', { tipo: 'reuniao', titulo: 'x', data: '2026-12-03', horaInicio: '10:00', linkSala: 'http://x' }, luisa)).status).toBe(400);
   });
+
+  it('calendário: horas no fuso, edição com troca de participantes, tarefas com data e período limitado', async () => {
+    const r = await amb.req('POST', '/agenda', { tipo: 'reuniao', titulo: 'Reunião E2E', data: '2026-12-07', horaInicio: '09:30', horaFim: '10:15' }, rafael);
+    const id = r.corpo.id as string;
+    const mes = async () => (await amb.req('GET', '/agenda?de=2026-11-29&ate=2027-01-09', undefined, rafael)).corpo;
+    let ev = (await mes()).eventos.find((e: { id: string }) => e.id === id);
+    expect(ev).toMatchObject({ data: '2026-12-07', hora_inicio: '09:30', hora_fim: '10:15', criado_por: DEMO.rafael });
+    expect(ev.participantes.map((p: { id: string }) => p.id)).toEqual([DEMO.rafael]);
+
+    const editado = await amb.req('PATCH', `/agenda/${id}`, {
+      tipo: 'pericia', titulo: 'Perícia E2E', data: '2026-12-08', horaInicio: '23:00', participantes: [DEMO.helena, DEMO.luisa],
+    }, rafael);
+    expect(editado.status).toBe(200);
+    ev = (await mes()).eventos.find((e: { id: string }) => e.id === id);
+    expect(ev).toMatchObject({ tipo: 'pericia', titulo: 'Perícia E2E', data: '2026-12-08', hora_inicio: '23:00', hora_fim: '00:00' });
+    expect(ev.participantes).toHaveLength(2);
+    expect((await amb.req('GET', '/agenda?de=2026-11-29&ate=2027-01-09&escopo=minha', undefined, luisa)).corpo.eventos.some((e: { id: string }) => e.id === id)).toBe(true);
+
+    expect((await amb.req('PATCH', `/agenda/${id}`, { tipo: 'reuniao', titulo: 'x', data: '2026-12-08', horaInicio: '10:00', horaFim: '09:00' }, rafael)).status).toBe(400);
+    expect((await amb.req('GET', '/agenda?de=2026-01-01&ate=2027-12-31', undefined, rafael)).status).toBe(400);
+
+    const t = await amb.req('POST', '/tarefas', { titulo: 'Tarefa com data E2E', dataInterna: '2026-12-09', responsavelId: DEMO.rafael }, rafael);
+    expect(t.status).toBe(201);
+    expect((await mes()).tarefas.some((x: { titulo: string; data: string }) => x.titulo === 'Tarefa com data E2E' && x.data === '2026-12-09')).toBe(true);
+
+    await amb.req('POST', `/agenda/${id}/cancelar`, {}, rafael);
+    expect((await amb.req('PATCH', `/agenda/${id}`, { tipo: 'reuniao', titulo: 'x', data: '2026-12-08', horaInicio: '10:00' }, rafael)).status).toBe(404);
+  });
 });
 
 describe('equipe e senhas', () => {

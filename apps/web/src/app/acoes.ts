@@ -176,17 +176,22 @@ export async function triarIntimacao(_: Estado, fd: FormData): Promise<Estado> {
 
 // --- Agenda --------------------------------------------------------------------
 
+const corpoEvento = (fd: FormData) => ({
+  tipo: txt(fd, 'tipo'), titulo: txt(fd, 'titulo'), data: txt(fd, 'data'),
+  horaInicio: txt(fd, 'horaInicio'), horaFim: txt(fd, 'horaFim'), modalidade: txt(fd, 'modalidade'),
+  linkSala: txt(fd, 'linkSala'), endereco: txt(fd, 'endereco'), observacoes: txt(fd, 'observacoes'),
+  processoId: txt(fd, 'processoId'),
+  participantes: fd.getAll('participantes').filter((v): v is string => typeof v === 'string' && v !== ''),
+});
+
+/** Cria ou, com "id" no formulário, edita o compromisso. */
 export async function criarEvento(_: Estado, fd: FormData): Promise<Estado> {
   return tentar(async () => {
-    await api.criarEvento({
-      tipo: txt(fd, 'tipo'), titulo: txt(fd, 'titulo'), data: txt(fd, 'data'),
-      horaInicio: txt(fd, 'horaInicio'), horaFim: txt(fd, 'horaFim'), modalidade: txt(fd, 'modalidade'),
-      linkSala: txt(fd, 'linkSala'), endereco: txt(fd, 'endereco'), observacoes: txt(fd, 'observacoes'),
-      processoId: txt(fd, 'processoId'),
-      participantes: fd.getAll('participantes').filter((v): v is string => typeof v === 'string' && v !== ''),
-    });
+    const id = txt(fd, 'id');
+    if (id) await api.editarEvento(id, corpoEvento(fd));
+    else await api.criarEvento(corpoEvento(fd));
     refresh();
-    return { ok: 'Compromisso agendado.' };
+    return { ok: id ? 'Compromisso atualizado.' : 'Compromisso agendado.' };
   });
 }
 
