@@ -3,7 +3,7 @@
 import { refresh } from 'next/cache';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
-import { api, COOKIE_SESSAO, entrarNaApi, ErroApi, type CalculoPrazo } from '@/lib/api';
+import { api, apiPublica, COOKIE_SESSAO, entrarNaApi, ErroApi, type CalculoPrazo } from '@/lib/api';
 
 // Ações dos formulários. Cada uma devolve { erro } para mostrar na tela ou redireciona.
 // A autorização é sempre conferida pela API (sessão) e pelo banco (RLS e travas).
@@ -216,9 +216,11 @@ export async function trocarMinhaSenha(_: Estado, fd: FormData): Promise<Estado>
 
 export async function criarUsuario(_: Estado, fd: FormData): Promise<Estado> {
   return tentar(async () => {
-    await api.criarUsuario({ nome: txt(fd, 'nome'), email: txt(fd, 'email'), papel: txt(fd, 'papel'), senha: fd.get('senha') });
+    const r = await api.criarUsuario({ nome: txt(fd, 'nome'), email: txt(fd, 'email'), papel: txt(fd, 'papel'), senha: txt(fd, 'senha') });
     refresh();
-    return { ok: 'Pessoa cadastrada. Passe o e-mail e a senha inicial para ela.' };
+    return r.convite
+      ? { ok: `Pessoa cadastrada. Código de convite: ${r.convite.codigo} (vale até ${new Date(r.convite.expiraEm).toLocaleDateString('pt-BR')}). Envie para ela: na tela de entrada, "Recebi um convite".` }
+      : { ok: 'Pessoa cadastrada. Passe o e-mail e a senha inicial para ela.' };
   });
 }
 
@@ -433,5 +435,48 @@ export async function cancelarRestauracao(): Promise<Estado> {
     await api.cancelarRestauracao();
     refresh();
     return { ok: 'Restauração cancelada.' };
+  });
+}
+
+// --- Primeiro acesso e convites -------------------------------------------------
+
+async function abrirSessao(token: string) {
+  (await cookies()).set(COOKIE_SESSAO, token, { httpOnly: true, sameSite: 'lax', path: '/', maxAge: 12 * 60 * 60 });
+}
+
+export async function criarEscritorio(_: Estado, fd: FormData): Promise<Estado> {
+  const senha = (fd.get('senha') as string) ?? '';
+  if (senha !== fd.get('confirmacao')) return { erro: 'A confirmação não bate com a senha.' };
+  let token: string;
+  try {
+    ({ token } = await apiPublica.criarEscritorio({
+      escritorio: txt(fd, 'escritorio'), cnpj: txt(fd, 'cnpj'), nome: txt(fd, 'nome'), email: txt(fd, 'email'), senha,
+      desativarDemonstracao: fd.get('desativarDemonstracao') === 'on',
+    }));
+  } catch (erro) {
+    return { erro: erro instanceof ErroApi ? erro.message : 'Não foi possível criar o escritório.' };
+  }
+  await abrirSessao(token);
+  redirect('/?bemvindo=1');
+}
+
+export async function aceitarConvite(_: Estado, fd: FormData): Promise<Estado> {
+  const senha = (fd.get('senha') as string) ?? '';
+  if (senha !== fd.get('confirmacao')) return { erro: 'A confirmação não bate com a senha.' };
+  let token: string;
+  try {
+    ({ token } = await apiPublica.aceitarConvite({ email: txt(fd, 'email'), codigo: txt(fd, 'codigo'), senha }));
+  } catch (erro) {
+    return { erro: erro instanceof ErroApi ? erro.message : 'Não foi possível usar o convite.' };
+  }
+  await abrirSessao(token);
+  redirect('/');
+}
+
+export async function convidarDeNovo(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    const { convite } = await api.convidar(txt(fd, 'id')!);
+    refresh();
+    return { ok: `Novo código: ${convite.codigo} (vale até ${new Date(convite.expiraEm).toLocaleDateString('pt-BR')}). O anterior deixou de valer.` };
   });
 }

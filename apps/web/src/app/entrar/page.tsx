@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import Link from "next/link";
 import { ContasDemo } from "@/components/formularios";
+import { apiPublica } from "@/lib/api";
 import { EntrarForm } from "./form";
 
 export const metadata: Metadata = { title: "Entrar" };
@@ -27,12 +29,9 @@ export default function Entrar({ searchParams }: PageProps<"/entrar">) {
           </Suspense>
           <EntrarForm />
         </div>
-        <div className="mt-4 rounded-lg border border-borda bg-superficie p-3">
-          <p className="mb-2 px-2 text-xs text-texto-suave">
-            Escritório de demonstração. Clique numa pessoa para preencher (senha <span className="font-mono">sciadv123</span>):
-          </p>
-          <ContasDemo contas={CONTAS_DEMO} />
-        </div>
+        <Suspense>
+          <Acessos />
+        </Suspense>
       </div>
     </div>
   );
@@ -42,4 +41,25 @@ async function Aviso({ searchParams }: { searchParams: PageProps<"/entrar">["sea
   const { expirou } = await searchParams;
   if (!expirou) return null;
   return <p className="mb-3 rounded-md bg-atencao-fundo px-3 py-2 text-sm text-atencao">Sua sessão expirou. Entre de novo.</p>;
+}
+
+/** Primeiro acesso, convite e contas de demonstração (enquanto estiverem ligadas). */
+async function Acessos() {
+  const s = await apiPublica.situacao().catch(() => null);
+  return (
+    <>
+      <div className="mt-3 flex flex-wrap justify-center gap-x-4 gap-y-1 text-sm">
+        <Link href="/convite" className="text-destaque hover:underline">Recebi um convite</Link>
+        {s?.podeCriarEscritorio && <Link href="/comecar" className="text-destaque hover:underline">Primeiro acesso: criar o escritório</Link>}
+      </div>
+      {s?.demonstracaoAtiva && (
+        <div className="mt-4 rounded-lg border border-borda bg-superficie p-3">
+          <p className="mb-2 px-2 text-xs text-texto-suave">
+            Escritório de demonstração. Clique numa pessoa para preencher (senha <span className="font-mono">sciadv123</span>):
+          </p>
+          <ContasDemo contas={CONTAS_DEMO} />
+        </div>
+      )}
+    </>
+  );
 }

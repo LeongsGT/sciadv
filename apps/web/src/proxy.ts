@@ -5,7 +5,9 @@ import { type NextRequest, NextResponse } from 'next/server';
 export function proxy(req: NextRequest) {
   const temSessao = req.cookies.has('sciadv_sessao');
   const naEntrada = req.nextUrl.pathname === '/entrar';
-  if (!temSessao && !naEntrada) return NextResponse.redirect(new URL('/entrar', req.url));
+  // Primeiro acesso (criar o escritório) e convite são as outras telas abertas sem sessão.
+  const publica = naEntrada || req.nextUrl.pathname === '/comecar' || req.nextUrl.pathname === '/convite';
+  if (!temSessao && !publica) return NextResponse.redirect(new URL('/entrar', req.url));
   if (temSessao && naEntrada && !req.nextUrl.searchParams.has('expirou')) {
     return NextResponse.redirect(new URL('/', req.url));
   }

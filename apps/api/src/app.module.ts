@@ -5,6 +5,7 @@ import { VigiaService } from './alertas/vigia.service.js';
 import { AndamentosService } from './andamentos/andamentos.service.js';
 import { BackupsController } from './backups/backups.controller.js';
 import { AuthController } from './auth/auth.controller.js';
+import { OnboardingController } from './auth/onboarding.controller.js';
 import { CapturaService } from './captura/captura.service.js';
 import { OabsController } from './captura/oabs.controller.js';
 import { BancoModule } from './banco/banco.module.js';
@@ -24,7 +25,7 @@ import { UsuariosController } from './usuarios/usuarios.controller.js';
   controllers: [
     SaudeController, AuthController, UsuariosController, CockpitController,
     ProcessosController, PrazosController, TarefasController, IntimacoesController, AgendaController, AlertasController, OabsController,
-    ClientesController, DocumentosController, BackupsController,
+    ClientesController, DocumentosController, BackupsController, OnboardingController,
   ],
   providers: [CalendarioService, VigiaService, CapturaService, AndamentosService],
 })

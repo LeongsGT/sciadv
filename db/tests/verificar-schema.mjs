@@ -203,8 +203,12 @@ try {
   await aplicarSql(antigo, ['seeds']);
   await antigo.exec((await import('node:fs')).readFileSync(new URL('../dev/demo.sql', import.meta.url), 'utf8'));
   const aplicados = await aplicarPendentes(antigo);
-  ok(aplicados.length === 7 && ['dev/demo_clientes.sql', 'migrations/0013_gestao_senhas.sql', 'migrations/0014_captura_djen.sql', 'migrations/0015_andamentos_datajud.sql', 'migrations/0016_clientes_documentos.sql',
-      'dev/demo_senhas.sql', 'dev/demo_oabs_sem_captura.sql'].every((x) => aplicados.includes(x)),
+  // Esperado: toda migração posterior à 0012 e todo arquivo de dev/ além do demo.sql original.
+  const esperados = [
+    ...fs.readdirSync(new URL('../migrations', import.meta.url)).filter((x) => x >= '0013').map((x) => `migrations/${x}`),
+    ...fs.readdirSync(new URL('../dev', import.meta.url)).filter((x) => x.endsWith('.sql') && x !== 'demo.sql').map((x) => `dev/${x}`),
+  ];
+  ok(aplicados.length === esperados.length && esperados.every((x) => aplicados.includes(x)),
     `banco da v0.2.1 recebe só o que falta (${aplicados.join(', ') || 'nada'})`);
   const segunda = await aplicarPendentes(antigo);
   ok(segunda.length === 0, 'segunda abertura não reaplica nada');

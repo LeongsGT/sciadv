@@ -1,6 +1,7 @@
 import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpCode, NotFoundException, Param, ParseUUIDPipe, Patch, Post, UnauthorizedException, UseGuards } from '@nestjs/common';
 import type pg from 'pg';
 import { BancoService } from '../banco/banco.service.js';
+import { hashCodigo, novoCodigoConvite } from '../auth/onboarding.controller.js';
 import { Contexto, ContextoGuard, type ContextoRequisicao } from '../auth/contexto.js';
 import { conferirSenha, gerarHashSenha } from '../auth/token.js';
 import { emSequencia } from '../sequencia.js';
@@ -40,28 +41,51 @@ export class UsuariosController {
   async equipe(@Contexto() ctx: ContextoRequisicao) {
     return this.banco.comEscritorio(ctx, async (c) =>
       (await c.query(
-        `select id, nome, email, papel, ativo, ultimo_acesso_em, id = app.usuario_atual() as eu
-           from app.usuarios order by ativo desc, nome`,
+        `select u.id, u.nome, u.email, u.papel, u.ativo, u.ultimo_acesso_em, u.id = app.usuario_atual() as eu,
+                cv.tem_senha, case when not cv.tem_senha and cv.usado_em is null then cv.expira_em end convite_expira_em
+           from app.usuarios u
+           left join auth.convites_do_escritorio() cv on cv.usuario_id = u.id
+          order by u.ativo desc, u.nome`,
       )).rows,
     );
   }
 
-  /** Cadastro de pessoa da equipe com senha inicial (sócio administrador). */
+  /**
+   * Cadastro de pessoa da equipe (sócio administrador). Com senha inicial, já entra;
+   * sem senha, recebe um código de convite (7 dias) e define a própria senha no primeiro acesso.
+   */
   @Post('usuarios')
   async criar(@Contexto() ctx: ContextoRequisicao, @Body() b: Record<string, unknown>) {
     const nome = texto(b.nome, 'o nome', { max: 200 })!;
     const email = texto(b.email, 'o e-mail', { max: 200 })!.toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new BadRequestException('E-mail inválido.');
     const papel = umDe(b.papel, 'o papel', PAPEIS)!;
-    const senha = senhaNova(b.senha);
-    const hash = await gerarHashSenha(senha);
+    const comSenha = typeof b.senha === 'string' && b.senha !== '';
+    const hash = comSenha ? await gerarHashSenha(senhaNova(b.senha)) : null;
+    const codigo = comSenha ? null : novoCodigoConvite();
     return this.banco.comEscritorio(ctx, async (c) => {
       await exigirSocio(c);
       const { rows } = await c.query<{ id: string }>(
         `insert into app.usuarios (nome, email, papel, convidado_por) values ($1, $2, $3, app.usuario_atual()) returning id`,
         [nome, email, papel]);
-      await c.query('select auth.definir_senha($1, $2)', [rows[0]!.id, hash]);
-      return { id: rows[0]!.id };
+      const id = rows[0]!.id;
+      if (hash) {
+        await c.query('select auth.definir_senha($1, $2)', [id, hash]);
+        return { id };
+      }
+      const expira = (await c.query<{ e: Date }>('select auth.registrar_convite($1, $2) e', [id, hashCodigo(codigo!)])).rows[0]!.e;
+      return { id, convite: { codigo, expiraEm: expira } };
+    });
+  }
+
+  /** Novo código de convite (o anterior deixa de valer). Serve também para quem esqueceu a senha. */
+  @Post('usuarios/:id/convite')
+  async convidar(@Contexto() ctx: ContextoRequisicao, @Param('id', ParseUUIDPipe) id: string) {
+    const codigo = novoCodigoConvite();
+    return this.banco.comEscritorio(ctx, async (c) => {
+      await exigirSocio(c);
+      const expira = (await c.query<{ e: Date }>('select auth.registrar_convite($1, $2) e', [id, hashCodigo(codigo)])).rows[0]!.e;
+      return { id, convite: { codigo, expiraEm: expira } };
     });
   }
 

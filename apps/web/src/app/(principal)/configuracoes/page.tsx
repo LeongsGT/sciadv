@@ -1,7 +1,7 @@
 import { hostname } from "node:os";
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { cancelarRestauracao, capturarOab, criarOab, pedirBackup, restaurarBackup, criarUsuario, editarEscritorio, editarOab, editarUsuario, redefinirSenha, trocarMinhaSenha } from "@/app/acoes";
+import { cancelarRestauracao, capturarOab, convidarDeNovo, criarOab, pedirBackup, restaurarBackup, criarUsuario, editarEscritorio, editarOab, editarUsuario, redefinirSenha, trocarMinhaSenha } from "@/app/acoes";
 import { campo, FormAcao, rotuloCampo, SelectSalva } from "@/components/formularios";
 import { Carregando, ErroCarga, Secao } from "@/components/estado";
 import { api, ErroApi, type Escritorio, type Eu, type Oab, type PessoaEquipe, type SituacaoBackups } from "@/lib/api";
@@ -169,6 +169,11 @@ async function Conteudo() {
               <div className="min-w-0">
                 <p className="text-sm font-medium">{p.nome}{p.eu ? " (você)" : ""}{!p.ativo && " · desativado"}</p>
                 <p className="text-xs text-texto-suave">{p.email} · último acesso {p.ultimo_acesso_em ? dataBr(p.ultimo_acesso_em) : "nunca"}</p>
+                {p.ativo && !p.tem_senha && (
+                  <p className="mt-0.5 text-xs text-atencao">
+                    {p.convite_expira_em ? `Convite pendente, vale até ${dataBr(dataLocal(p.convite_expira_em))}` : "Ainda sem senha: gere um convite"}
+                  </p>
+                )}
               </div>
               {socio && !p.eu ? (
                 <div className="flex flex-wrap items-start gap-2">
@@ -176,6 +181,15 @@ async function Conteudo() {
                                opcoes={PAPEIS.map((x) => ({ valor: x, rotulo: papel(x) }))} />
                   <SelectSalva acao={editarUsuario} id={p.id} nome="ativo" rotulo="Situação" valor={String(p.ativo)}
                                opcoes={[{ valor: "true", rotulo: "Ativo" }, { valor: "false", rotulo: "Desativado" }]} />
+                  <details>
+                    <summary className="cursor-pointer text-xs text-destaque">{p.tem_senha ? "Novo convite" : "Gerar convite"}</summary>
+                    <div className="mt-2 w-72">
+                      <FormAcao acao={convidarDeNovo} rotulo="Gerar código" pendente="Gerando…" variante="secundario">
+                        <input type="hidden" name="id" value={p.id} />
+                        <p className="text-xs text-texto-suave">A pessoa entra com o e-mail e o código (tela de entrada → &quot;Recebi um convite&quot;) e cria a própria senha. Serve também para quem esqueceu a senha.</p>
+                      </FormAcao>
+                    </div>
+                  </details>
                   <details>
                     <summary className="cursor-pointer text-xs text-destaque">Nova senha</summary>
                     <div className="mt-2 w-64">
@@ -212,8 +226,8 @@ async function Conteudo() {
                   </select>
                 </div>
                 <div>
-                  <label className={rotuloCampo} htmlFor="n-senha">Senha inicial (mínimo 8) *</label>
-                  <input id="n-senha" name="senha" type="text" minLength={8} required className={campo} />
+                  <label className={rotuloCampo} htmlFor="n-senha">Senha inicial (opcional)</label>
+                  <input id="n-senha" name="senha" type="text" minLength={8} placeholder="Em branco: gera um código de convite" className={campo} />
                 </div>
               </FormAcao>
             </div>

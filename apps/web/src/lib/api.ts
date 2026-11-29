@@ -55,6 +55,33 @@ export async function baixarDocumento(id: string): Promise<Response> {
   }
 }
 
+/** Chamadas sem sessão (primeiro acesso e convite). */
+async function publico<T>(metodo: 'GET' | 'POST', caminho: string, corpo?: unknown): Promise<T> {
+  if (metodo === 'GET') await connection();
+  let resposta: Response;
+  try {
+    resposta = await fetch(`${apiUrl()}${caminho}`, {
+      method: metodo, cache: 'no-store',
+      headers: corpo !== undefined ? { 'content-type': 'application/json' } : {},
+      body: corpo !== undefined ? JSON.stringify(corpo) : undefined,
+    });
+  } catch {
+    throw new ErroApi('O serviço de dados do SciAdv não respondeu. Feche e abra o SciAdv de novo.', 0);
+  }
+  const json = (await resposta.json().catch(() => null)) as { message?: string | string[] } | null;
+  if (!resposta.ok) {
+    const msg = Array.isArray(json?.message) ? json.message.join(' ') : json?.message;
+    throw new ErroApi(msg ?? `Erro ${resposta.status}`, resposta.status);
+  }
+  return json as T;
+}
+
+export const apiPublica = {
+  situacao: () => publico<{ podeCriarEscritorio: boolean; demonstracaoAtiva: boolean }>('GET', '/onboarding/situacao'),
+  criarEscritorio: (corpo: object) => publico<{ token: string }>('POST', '/onboarding/escritorio', corpo),
+  aceitarConvite: (corpo: object) => publico<{ token: string }>('POST', '/auth/convite', corpo),
+};
+
 /** Login: não usa sessão. Devolve o token ou lança ErroApi com a mensagem para a tela. */
 export async function entrarNaApi(email: string, senha: string): Promise<string> {
   let resposta: Response;
@@ -182,7 +209,10 @@ export interface CalculoPrazo {
   marcos: { tipo: string; data: string; horaLimite?: string }[];
 }
 
-export interface PessoaEquipe { id: string; nome: string; email: string; papel: Papel; ativo: boolean; ultimo_acesso_em: string | null; eu: boolean }
+export interface PessoaEquipe {
+  id: string; nome: string; email: string; papel: Papel; ativo: boolean; ultimo_acesso_em: string | null; eu: boolean;
+  tem_senha: boolean; convite_expira_em: string | null;
+}
 export interface Escritorio { id: string; nome: string; cnpj: string | null; plano: string; fuso_horario: string; marcos_padrao: { tipo: string; dias_antes: number; hora_limite?: string }[]; escalonar_minutos: number }
 export interface EventoAgenda {
   id: string; tipo: string; titulo: string; inicio: string; fim: string; modalidade: string | null; endereco: string | null;
@@ -251,7 +281,8 @@ export const api = {
   restaurarBackup: (nome: string) => chamar<{ ok: true }>('POST', `/backups/${encodeURIComponent(nome)}/restaurar`, {}),
   cancelarRestauracao: () => chamar<{ ok: true }>('POST', '/backups/restaurar/cancelar', {}),
   editarEvento: (id: string, corpo: object) => chamar<{ id: string }>('PATCH', `/agenda/${id}`, corpo),
-  criarUsuario: (corpo: object) => chamar<{ id: string }>('POST', '/usuarios', corpo),
+  criarUsuario: (corpo: object) => chamar<{ id: string; convite?: { codigo: string; expiraEm: string } }>('POST', '/usuarios', corpo),
+  convidar: (id: string) => chamar<{ id: string; convite: { codigo: string; expiraEm: string } }>('POST', `/usuarios/${id}/convite`, {}),
   editarUsuario: (id: string, corpo: object) => chamar<{ id: string }>('PATCH', `/usuarios/${id}`, corpo),
   redefinirSenha: (id: string, senha: string) => chamar<{ id: string }>('POST', `/usuarios/${id}/senha`, { senha }),
   trocarMinhaSenha: (atual: string, nova: string) => chamar<{ ok: true }>('POST', '/auth/senha', { atual, nova }),

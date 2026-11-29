@@ -433,3 +433,46 @@ describe('backups e segurança do login', () => {
     await amb.entrar('rafael@demo.sciadv.test');
   });
 });
+
+describe('convite de usuário', () => {
+  it('sócia convida sem senha; código errado não entra; o certo define a senha uma única vez', async () => {
+    const r = await amb.req('POST', '/usuarios', { nome: 'Convidada E2E', email: 'convidada.e2e@demo.sciadv.test', papel: 'estagiario' }, helena);
+    expect(r.status).toBe(201);
+    const { codigo } = r.corpo.convite as { codigo: string };
+    expect(codigo).toMatch(/^[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$/);
+    const equipe = (await amb.req('GET', '/equipe', undefined, helena)).corpo as { email: string; tem_senha: boolean; convite_expira_em: string | null }[];
+    expect(equipe.find((p) => p.email === 'convidada.e2e@demo.sciadv.test')).toMatchObject({ tem_senha: false });
+    expect(equipe.find((p) => p.email === 'convidada.e2e@demo.sciadv.test')!.convite_expira_em).not.toBeNull();
+    await expect(amb.entrar('convidada.e2e@demo.sciadv.test', 'qualquer-coisa')).rejects.toThrow();
+
+    expect((await amb.req('POST', '/auth/convite', { email: 'convidada.e2e@demo.sciadv.test', codigo: 'AAAA-BBBB', senha: 'minha-senha-1' })).status).toBe(400);
+    expect((await amb.req('POST', '/auth/convite', { email: 'convidada.e2e@demo.sciadv.test', codigo, senha: 'curta' })).status).toBe(400);
+    const ok = await amb.req('POST', '/auth/convite', { email: 'Convidada.E2E@demo.sciadv.test', codigo: codigo.toLowerCase().replace('-', ' '), senha: 'minha-senha-1' });
+    expect(ok.status).toBe(200);
+    expect((await amb.req('GET', '/auth/eu', undefined, ok.corpo.token)).corpo.nome).toBe('Convidada E2E');
+    expect((await amb.req('POST', '/auth/convite', { email: 'convidada.e2e@demo.sciadv.test', codigo, senha: 'outra-senha-2' })).status).toBe(400);
+    await amb.entrar('convidada.e2e@demo.sciadv.test', 'minha-senha-1');
+
+    expect((await amb.req('POST', `/usuarios/${DEMO.pedro}/convite`, {}, luisa)).status).toBe(403);
+  });
+});
+
+// Por último: criar o escritório de verdade desliga as contas de demonstração.
+describe('primeiro acesso', () => {
+  it('cria o escritório real uma única vez, isolado da demonstração, e desliga as contas demo', async () => {
+    expect((await amb.req('GET', '/onboarding/situacao')).corpo).toEqual({ podeCriarEscritorio: true, demonstracaoAtiva: true });
+    const r = await amb.req('POST', '/onboarding/escritorio', {
+      escritorio: 'Silva & Souza Advocacia', nome: 'Carla Silva', email: 'carla@silvasouza.test', senha: 'senha-forte-1',
+    });
+    expect(r.status).toBe(201);
+    const eu = (await amb.req('GET', '/auth/eu', undefined, r.corpo.token)).corpo;
+    expect(eu).toMatchObject({ nome: 'Carla Silva', papel: 'socio_admin' });
+    expect((await amb.req('GET', '/processos', undefined, r.corpo.token)).corpo).toEqual([]);
+    expect((await amb.req('GET', '/clientes', undefined, r.corpo.token)).corpo).toEqual([]);
+
+    expect((await amb.req('GET', '/onboarding/situacao')).corpo).toEqual({ podeCriarEscritorio: false, demonstracaoAtiva: false });
+    expect((await amb.req('POST', '/onboarding/escritorio', { escritorio: 'Outro', nome: 'X', email: 'x@x.test', senha: 'senha-forte-2' })).status).toBe(403);
+    await expect(amb.entrar('rafael@demo.sciadv.test')).rejects.toThrow();
+    await amb.entrar('carla@silvasouza.test', 'senha-forte-1');
+  });
+});
