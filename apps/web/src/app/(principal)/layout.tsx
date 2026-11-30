@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Avisador } from "@/components/avisador";
 import { ExigirSeguranca, Inatividade } from "@/components/seguranca";
 import { CronometroAtivo } from "@/components/cronometro";
+import { Ajuda, BotaoAjuda } from "@/components/ajuda";
 import { Suspense } from "react";
 import { sair } from "@/app/acoes";
 import { BarraComando } from "@/components/comando";
@@ -85,6 +86,7 @@ async function Seguranca() {
   return (
     <>
       <Inatividade minutos={eu.inatividadeMinutos} />
+      <Ajuda mostrarTour={!eu.tourConcluido && !eu.senhaVencida && !eu.precisa2fa} />
       <ExigirSeguranca pendente={eu.senhaVencida || eu.precisa2fa} />
     </>
   );
@@ -98,9 +100,10 @@ async function UsuarioAtual() {
       <div>
         <p className="truncate text-sm font-medium">{eu.nome}</p>
         <p className="truncate text-xs text-texto-suave">{papelCurto(eu.papel)} · {eu.escritorio}</p>
-        <span className="flex gap-3">
+        <span className="flex flex-wrap gap-x-3 gap-y-0.5 whitespace-nowrap">
           <Link href="/seguranca" className="text-xs text-destaque hover:underline">Minha segurança</Link>
           <Link href="/sobre" className="text-xs text-destaque hover:underline">Sobre</Link>
+          <BotaoAjuda />
         </span>
       </div>
       <form action={sair}>

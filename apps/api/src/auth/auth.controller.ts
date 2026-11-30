@@ -103,7 +103,8 @@ export class AuthController {
         `select u.id, u.nome, u.email, u.papel, e.nome escritorio,
                 array(select p from unnest($1::text[]) p where app.pode(p)) permissoes,
                 s.totp_ativo "totpAtivo", s.senha_vencida "senhaVencida", s.precisa_2fa "precisa2fa",
-                s.inatividade_minutos "inatividadeMinutos"
+                s.inatividade_minutos "inatividadeMinutos",
+                exists (select 1 from app.preferencias_usuario pu where pu.usuario_id = u.id and pu.tour_concluido_em is not null) "tourConcluido"
            from app.usuarios u join app.escritorios e on e.id = u.escritorio_id
            cross join auth.minha_seguranca() s
           where u.id = app.usuario_atual() and u.ativo`, [PERMISSOES]);

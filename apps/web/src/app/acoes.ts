@@ -1184,3 +1184,14 @@ export async function registrarErro(dados: { mensagem: string; url: string; dige
     // sem API não há onde registrar; a tela de erro continua aparecendo
   }
 }
+
+// --- Tour de primeiro uso (backlog 100) ------------------------------------------------
+
+export async function concluirTour() {
+  try { await api.marcarTour(false); } catch { /* sem API: volta a aparecer na próxima vez */ }
+}
+
+export async function refazerTour() {
+  try { await api.marcarTour(true); } catch { /* idem */ }
+  refresh();
+}

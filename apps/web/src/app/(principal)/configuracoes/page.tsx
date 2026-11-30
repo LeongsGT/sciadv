@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { cancelarRestauracao, capturarNome, salvarConfigEmail, salvarPreferencias, testarEmail, capturarOab, convidarDeNovo, criarNomeMonitorado, criarOab, editarNomeMonitorado, excluirNomeMonitorado, pedirBackup, restaurarBackup, criarUsuario, editarEscritorio, editarOab, editarUsuario, redefinirSenha, desligar2faDe, encerrarSessoesDe, salvarPermissoes, salvarPolitica, criarSala, editarSala, removerIa, salvarIa, testarIa } from "@/app/acoes";
 import { AssinaturaAgenda } from "@/components/assinatura-agenda";
+import { Aparencia } from "@/components/aparencia";
 import { campo, FormAcao, rotuloCampo, SelectSalva } from "@/components/formularios";
 import { Carregando, ErroCarga, Secao } from "@/components/estado";
 import { api, ErroApi, type Escritorio, type Eu, type Oab, type ConfigEmail, type NomeMonitorado, type PermissaoPapel, type Permissao, type PoliticaSeguranca as PoliticaSegurancaT, type SegurancaPessoa, type PessoaEquipe, type PreferenciasNotificacao, type SituacaoBackups } from "@/lib/api";
@@ -44,6 +45,10 @@ async function Conteudo() {
         <p className="text-sm">{eu.nome} · {eu.email} · {papel(eu.papel)}{eu.totpAtivo ? " · verificação em duas etapas ligada" : ""}</p>
         <Link href="/seguranca" className="rounded-md border border-borda px-3 py-1.5 text-sm hover:bg-fundo">Senha, duas etapas e sessões</Link>
       </div>
+
+      <Secao titulo="Aparência">
+        <Aparencia />
+      </Secao>
 
       <Secao titulo="OABs monitoradas no DJEN" contagem={oabs.length}>
         <p className="px-4 pt-3 text-sm text-texto-suave">

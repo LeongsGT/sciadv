@@ -1562,6 +1562,17 @@ describe('infraestrutura: anexos cifrados, exportação e registro de erros', ()
   });
 });
 
+describe('qualidade e uso', () => {
+  it('tour de primeiro uso fica marcado por pessoa e pode ser refeito', async () => {
+    expect((await amb.req('GET', '/auth/eu', undefined, rafael)).corpo.tourConcluido).toBe(false);
+    expect((await amb.req('POST', '/notificacoes/tour', {}, rafael)).status).toBe(200);
+    expect((await amb.req('GET', '/auth/eu', undefined, rafael)).corpo.tourConcluido).toBe(true);
+    expect((await amb.req('GET', '/auth/eu', undefined, luisa)).corpo.tourConcluido).toBe(false);
+    await amb.req('POST', '/notificacoes/tour', { refazer: true }, rafael);
+    expect((await amb.req('GET', '/auth/eu', undefined, rafael)).corpo.tourConcluido).toBe(false);
+  });
+});
+
 describe('convite de usuário', () => {
   it('sócia convida sem senha; código errado não entra; o certo define a senha uma única vez', async () => {
     const r = await amb.req('POST', '/usuarios', { nome: 'Convidada E2E', email: 'convidada.e2e@demo.sciadv.test', papel: 'estagiario' }, helena);

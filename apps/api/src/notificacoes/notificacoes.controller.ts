@@ -89,6 +89,19 @@ export class NotificacoesController {
     });
   }
 
+  /** Tour de primeiro uso (backlog 100): concluído ou pulado; refazer apaga a marca. */
+  @Post('tour')
+  @HttpCode(200)
+  async tour(@Contexto() ctx: ContextoRequisicao, @Body() b: Record<string, unknown>) {
+    const refazer = b.refazer === true;
+    return this.banco.comEscritorio(ctx, async (c) => {
+      await c.query(
+        `insert into app.preferencias_usuario (usuario_id, tour_concluido_em) values (app.usuario_atual(), $1)
+         on conflict (usuario_id) do update set tour_concluido_em = $1`, [refazer ? null : new Date()]);
+      return { ok: true };
+    });
+  }
+
   // --- E-mail do escritório ----------------------------------------------------------
 
   @Get('email')

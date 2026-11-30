@@ -164,8 +164,8 @@ Prioridade: **P0**, sem isso não serve para um escritório; **P1**, essencial n
 
 ## Qualidade e uso
 
-99. **P1**: tema claro, além do escuro, e tamanho de fonte ajustável.
-100. **P1**: tour de primeiro uso e ajuda contextual em cada tela.
+99. ✅ **P1**: tema claro, além do escuro, e tamanho de fonte ajustável.
+100. ✅ **P1**: tour de primeiro uso e ajuda contextual em cada tela.
 
 ## Ordem sugerida
 

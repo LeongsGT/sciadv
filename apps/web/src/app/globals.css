@@ -1,6 +1,19 @@
 @import "tailwindcss";
 
-/* Tokens de cor. Claro por padrão, escuro pelo sistema. */
+/* "dark:" segue o tema escolhido em Aparência; em "Igual ao Windows", segue o sistema. */
+@custom-variant dark {
+  &:where([data-tema="escuro"], [data-tema="escuro"] *) {
+    @slot;
+  }
+  @media (prefers-color-scheme: dark) {
+    &:where(:root:not([data-tema="claro"]) *) {
+      @slot;
+    }
+  }
+}
+
+/* Tokens de cor. Claro por padrão; escuro pelo sistema ou escolhido em Configurações → Aparência
+   (data-tema no <html>: "claro", "escuro" ou ausente = seguir o Windows). */
 :root {
   --fundo: #f7f7f5;
   --superficie: #ffffff;
@@ -16,7 +29,7 @@
 }
 
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-tema="claro"]) {
     --fundo: #111112;
     --superficie: #18181a;
     --borda: #2a2a2d;
@@ -30,6 +43,26 @@
     --ok: #7bc47f;
   }
 }
+
+:root[data-tema="escuro"] {
+  --fundo: #111112;
+  --superficie: #18181a;
+  --borda: #2a2a2d;
+  --texto: #ececea;
+  --texto-suave: #9a9a95;
+  --destaque: #7c9cf5;
+  --critico: #ff7b72;
+  --critico-fundo: #3a1714;
+  --atencao: #f2b45a;
+  --atencao-fundo: #33240c;
+  --ok: #7bc47f;
+  color-scheme: dark;
+}
+:root[data-tema="claro"] { color-scheme: light; }
+
+/* Tamanho da letra (Configurações → Aparência): tudo em rem acompanha. */
+:root[data-fonte="grande"] { font-size: 112.5%; }
+:root[data-fonte="maior"] { font-size: 125%; }
 
 @theme inline {
   --color-fundo: var(--fundo);

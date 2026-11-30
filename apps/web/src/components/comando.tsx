@@ -71,7 +71,7 @@ export function BarraComando() {
 
   return (
     <>
-      <button type="button" onClick={abrir}
+      <button type="button" onClick={abrir} data-busca aria-keyshortcuts="Control+K"
               className="mx-2 mb-2 hidden items-center justify-between rounded-md border border-borda px-3 py-1.5 text-left text-xs text-texto-suave hover:bg-fundo md:flex">
         Buscar… <kbd className="font-mono">Ctrl K</kbd>
       </button>

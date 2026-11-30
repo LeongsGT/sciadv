@@ -186,6 +186,7 @@ const consulta = (f: Record<string, string | undefined>) => new URLSearchParams(
 export interface Eu {
   id: string; nome: string; email: string; papel: Papel; escritorio: string;
   permissoes: Permissao[]; totpAtivo: boolean; senhaVencida: boolean; precisa2fa: boolean; inatividadeMinutos: number | null;
+  tourConcluido: boolean;
 }
 export interface PoliticaSeguranca { senha_minima: number; senha_variada: boolean; senha_validade_dias: number | null; exigir_2fa: boolean; inatividade_minutos: number | null }
 export interface PermissaoPapel { papel: 'coordenador' | 'associado' | 'estagiario'; permissao: Permissao; permitido: boolean }
@@ -578,6 +579,7 @@ export const api = {
     chamar<PrestacaoContas>('GET', `/financeiro/prestacao/${pessoaId}?${new URLSearchParams({ ...(de ? { de } : {}), ...(ate ? { ate } : {}) })}`),
   editarEvento: (id: string, corpo: object) => chamar<{ id: string; alterados: number }>('PATCH', `/agenda/${id}`, corpo),
   salas: () => chamar<Sala[]>('GET', '/salas'),
+  marcarTour: (refazer = false) => chamar<{ ok: true }>('POST', '/notificacoes/tour', { refazer }),
   diagnostico: () => chamar<{ banco: string; node: string; documentos: number; documentosCifrados: number; noArSeg: number }>('GET', '/diagnostico'),
   configIa: () => chamar<ConfigIa>('GET', '/ia/config'),
   salvarIa: (corpo: object) => chamar<{ ok: true }>('PUT', '/ia/config', corpo),
