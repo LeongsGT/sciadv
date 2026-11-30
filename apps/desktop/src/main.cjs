@@ -19,6 +19,7 @@ const http = require('node:http');
 const net = require('node:net');
 const path = require('node:path');
 const rede = require('./rede.cjs');
+const manutencao = require('./manutencao.cjs');
 
 const PORTA_PADRAO = 47800;
 
@@ -38,6 +39,8 @@ const pastaDados = app.getPath('userData');
 const pastaLogs = path.join(pastaDados, 'logs');
 const arquivoConfig = path.join(pastaDados, 'config.json');
 const iniciadoOculto = process.argv.includes('--oculto');
+const registro = manutencao.criarRegistroApp(pastaLogs);
+let atualizador = null;
 const filhos = [];
 
 let janela = null;
@@ -119,6 +122,8 @@ function portaDisponivel(porta) {
 
 function iniciarServico(nome, script, cwd, env) {
   fs.mkdirSync(pastaLogs, { recursive: true });
+  // O registro da execução anterior fica como <serviço>.1.log (para o pacote de suporte).
+  manutencao.rodarRegistro(path.join(pastaLogs, `${nome}.log`));
   const log = fs.createWriteStream(path.join(pastaLogs, `${nome}.log`), { flags: 'w' });
   const filho = spawn(process.execPath, [script], {
     cwd,
@@ -204,6 +209,7 @@ function etapa(texto) {
 function falhar(mensagem) {
   if (encerrando) return;
   encerrando = true;
+  registro.erro(mensagem);
   pararServicos();
   dialog.showErrorBox(
     'O SciAdv não conseguiu iniciar',
@@ -247,6 +253,7 @@ async function subirServicos(modo) {
     API_PORT: String(portaApi),
     AUTH_MODE: 'token',
     SCIADV_SEGREDO_SESSAO: segredoSessao(),
+    SCIADV_CHAVE_ARQUIVOS: manutencao.chaveAnexos(pastaDados),
     SCIADV_ARQUIVOS_DIR: path.join(pastaDados, 'arquivos'),
     SCIADV_BACKUP_DIR: path.join(pastaDados, 'backups'),
   });
@@ -322,7 +329,7 @@ function criarJanela(urlWeb) {
   janela = new BrowserWindow({
     width: 1320, height: 860, minWidth: 900, minHeight: 600, show: false, title: 'SciAdv',
     backgroundColor: '#111112', autoHideMenuBar: true,
-    webPreferences: { contextIsolation: true, sandbox: true, spellcheck: false },
+    webPreferences: { contextIsolation: true, sandbox: true, spellcheck: false, preload: path.join(__dirname, 'preload-app.cjs') },
   });
   const origem = new URL(urlWeb).origin;
 
@@ -396,6 +403,7 @@ async function criarBandeja() {
     ...enderecos.map((e) => ({ label: `Endereço para a equipe: ${e} (copiar)`, click: () => clipboard.writeText(e) })),
     { label: 'Mudar o modo de conexão…', click: mudarModo },
     { label: 'Abrir a pasta de dados', click: () => shell.openPath(pastaDados) },
+    { label: 'Verificar atualizações', click: () => atualizador?.verificar().then((e) => bandeja?.displayBalloon?.({ title: 'SciAdv', content: e.mensagem })) },
     { type: 'separator' },
     { label: config.modo === 'servidor' ? 'Sair (a equipe perde o acesso)' : 'Sair', click: sair },
   ]));
@@ -455,6 +463,22 @@ async function iniciar() {
   } else {
     app.setLoginItemSettings({ openAtLogin: false });
   }
+
+  atualizador = manutencao.criarAtualizador({
+    config, registro,
+    aoBaixar: (versao) => bandeja?.displayBalloon?.({
+      title: `SciAdv ${versao} pronto para instalar`,
+      content: config.modo === 'servidor'
+        ? 'A atualização entra na próxima vez que este computador servidor fechar e abrir o SciAdv.'
+        : 'A atualização entra quando você fechar e abrir o SciAdv.',
+    }),
+  });
+  manutencao.registrarPonte({
+    pastas: { dados: pastaDados, logs: pastaLogs, backups: path.join(pastaDados, 'backups') },
+    config: () => config, origemPermitida: () => (urlInterface ? new URL(urlInterface).origin : ''),
+    atualizador, registro, sair,
+  });
+  registro.info(`modo ${config.modo}`);
 
   criarAbertura();
   try {

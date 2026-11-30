@@ -1,0 +1,153 @@
+import { createReadStream, mkdtempSync, rmSync, statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { Controller, ForbiddenException, Get, NotFoundException, Param, ParseUUIDPipe, Res, UseGuards } from '@nestjs/common';
+import type { Response } from 'express';
+import type pg from 'pg';
+import { lerArquivo } from '../arquivos.js';
+import { BancoService } from '../banco/banco.service.js';
+import { Contexto, ContextoGuard, type ContextoRequisicao, exigirGestor } from '../auth/contexto.js';
+import { ZipEmDisco } from './zip-em-disco.js';
+
+// Tabelas com segredo ou dado só técnico ficam fora da exportação.
+const FORA = new Set(['config_email', 'config_ia', 'agenda_feeds', 'preferencias_usuario']);
+const json = (v: unknown) => Buffer.from(JSON.stringify(v, null, 2), 'utf8');
+const pastaDe = (t: string) => t.replace(/[\\/]/g, '-').replace(/\s+/g, ' ').trim().slice(0, 80) || 'sem nome';
+
+interface Doc { id: string; nome_arquivo: string; storage_key: string; criado_em: Date; numero: string | null; pessoa: string | null }
+
+function anexar(zip: ZipEmDisco, docs: Doc[], avisos: string[]) {
+  for (const d of docs) {
+    const pasta = d.numero ? `processo ${pastaDe(d.numero)}` : d.pessoa ? `cliente ${pastaDe(d.pessoa)}` : 'outros';
+    try {
+      zip.adicionar(`documentos/${pasta}/${d.nome_arquivo}`, lerArquivo(d.storage_key), new Date(d.criado_em));
+    } catch {
+      avisos.push(`Documento "${d.nome_arquivo}" (${d.id}) não estava na pasta de arquivos.`);
+    }
+  }
+}
+
+/** Envia o zip pronto e apaga o temporário. */
+function enviarZip(res: Response, caminho: string, pasta: string, nome: string) {
+  res.setHeader('content-type', 'application/zip');
+  res.setHeader('content-length', String(statSync(caminho).size));
+  res.setHeader('content-disposition', `attachment; filename*=UTF-8''${encodeURIComponent(nome)}`);
+  const s = createReadStream(caminho);
+  s.on('close', () => rmSync(pasta, { recursive: true, force: true }));
+  s.pipe(res);
+}
+
+/**
+ * Exportação de dados (backlog 11): o escritório inteiro (portabilidade, só o sócio administrador)
+ * ou os dados de um cliente (pedido do titular, LGPD art. 18). JSON legível e os documentos
+ * decifrados, num zip.
+ */
+@Controller()
+@UseGuards(ContextoGuard)
+export class ExportacaoController {
+  constructor(private readonly banco: BancoService) {}
+
+  @Get('exportacao')
+  async escritorio(@Contexto() ctx: ContextoRequisicao, @Res() res: Response) {
+    const papel = await this.banco.comEscritorio(ctx, async (c) => (await c.query<{ papel: string }>('select app.papel_atual() papel')).rows[0]?.papel);
+    if (papel !== 'socio_admin') throw new ForbiddenException('Somente o sócio administrador exporta os dados do escritório.');
+
+    // Lê como sistema, filtrando pelo escritório: inclui processos sigilosos e registros de toda a equipe.
+    const dados = await this.banco.comoSistema(async (c) => {
+      const tabelas = (await c.query<{ tabela: string }>(
+        `select c.table_name tabela from information_schema.columns c
+           join information_schema.tables t on t.table_schema = c.table_schema and t.table_name = c.table_name and t.table_type = 'BASE TABLE'
+          where c.table_schema = 'app' and c.column_name = 'escritorio_id' order by 1`)).rows.map((r) => r.tabela).filter((t) => !FORA.has(t));
+      const conteudo: Record<string, unknown[]> = {};
+      for (const t of tabelas) {
+        conteudo[t] = (await c.query(`select * from app.${t.replace(/[^a-z_]/g, '')} where escritorio_id = $1`, [ctx.escritorioId])).rows
+          .map((r: Record<string, unknown>) => (t === 'documentos' ? { ...r, busca: undefined } : r));
+      }
+      const escritorio = (await c.query('select id, nome, cnpj, cidade, uf, fuso_horario, criado_em from app.escritorios where id = $1', [ctx.escritorioId])).rows[0];
+      const docs = (await c.query<Doc>(
+        `select d.id, d.nome_arquivo, d.storage_key, d.criado_em, app.cnj_formatar(pr.numero_cnj) numero, pe.nome pessoa
+           from app.documentos d left join app.processos pr on pr.id = d.processo_id left join app.pessoas pe on pe.id = d.pessoa_id
+          where d.escritorio_id = $1 and d.excluido_em is null order by d.criado_em`, [ctx.escritorioId])).rows;
+      const data = (await c.query<{ hoje: string }>(`select to_char(now() at time zone 'America/Sao_Paulo', 'YYYY-MM-DD') hoje`)).rows[0]!.hoje;
+      return { tabelas: conteudo, escritorio, docs, data };
+    });
+    // A trilha de auditoria só é lida pela sessão de quem tem a permissão (o sócio tem).
+    const auditoria = await this.banco.comEscritorio(ctx, async (c) => (await c.query('select * from audit.logs order by criado_em')).rows);
+
+    const pasta = mkdtempSync(join(tmpdir(), 'sciadv-exportacao-'));
+    const caminho = join(pasta, 'exportacao.zip');
+    const zip = new ZipEmDisco(caminho);
+    const avisos: string[] = [];
+    try {
+      zip.adicionar('escritorio.json', json(dados.escritorio));
+      for (const [t, linhas] of Object.entries(dados.tabelas)) zip.adicionar(`dados/${t}.json`, json(linhas));
+      zip.adicionar('auditoria.json', json(auditoria));
+      anexar(zip, dados.docs, avisos);
+      zip.adicionar('LEIA-ME.txt', Buffer.from([
+        `Exportação completa do SciAdv — ${dados.escritorio?.nome ?? ''} — ${dados.data}`,
+        '',
+        'escritorio.json      dados do escritório',
+        'dados/<tabela>.json  cada tabela do sistema (processos, prazos, clientes, financeiro...), em JSON',
+        'auditoria.json       quem fez o quê e quando',
+        'documentos/          os arquivos anexados, já decifrados, por processo ou cliente',
+        '',
+        'Senhas, chaves de API e a senha do e-mail do escritório não são exportadas.',
+        ...(avisos.length ? ['', 'Avisos:', ...avisos] : []),
+      ].join('\r\n'), 'utf8'));
+      zip.fechar();
+    } catch (erro) {
+      rmSync(pasta, { recursive: true, force: true });
+      throw erro;
+    }
+    await this.banco.comEscritorio(ctx, (c) => c.query(
+      `select audit.evento(app.tenant_atual(), app.usuario_atual(), 'exportacao_completa', $1::jsonb)`,
+      [JSON.stringify({ documentos: dados.docs.length })]));
+    enviarZip(res, caminho, pasta, `sciadv-exportacao-${dados.data}.zip`);
+  }
+
+  /** Dados de um cliente (titular), para atender pedido de acesso/portabilidade da LGPD. */
+  @Get('clientes/:id/exportacao')
+  async cliente(@Contexto() ctx: ContextoRequisicao, @Param('id', ParseUUIDPipe) id: string, @Res() res: Response) {
+    const dados = await this.banco.comEscritorio(ctx, async (c: pg.PoolClient) => {
+      exigirGestor((await c.query<{ papel: string }>('select app.papel_atual() papel')).rows[0]?.papel);
+      const pessoa = (await c.query('select * from app.pessoas where id = $1', [id])).rows[0];
+      if (!pessoa) throw new NotFoundException('Cliente não encontrado.');
+      const q = async (sql: string) => (await c.query(sql, [id])).rows;
+      return {
+        pessoa,
+        processos: await q(`select pr.id, app.cnj_formatar(pr.numero_cnj) numero, pr.classe, pr.assunto, pr.area, pr.status, pr.resultado, pp.polo
+                              from app.processo_partes pp join app.processos pr on pr.id = pp.processo_id where pp.pessoa_id = $1`),
+        atendimentos: await q('select canal, data_hora, resumo from app.atendimentos where pessoa_id = $1 order by data_hora'),
+        contratos: await q(`select tipo, descricao, valor, percentual_exito, assinado_em, status from app.contratos_honorarios
+                             where pessoa_id = $1 and app.pode('financeiro')`),
+        lancamentos: await q(`select natureza, categoria, descricao, valor, vencimento, pago_em, valor_pago from app.lancamentos
+                               where pessoa_id = $1 and app.pode('financeiro') order by vencimento`),
+        oportunidades: await q('select titulo, etapa, origem, criado_em, fechado_em from app.oportunidades where pessoa_id = $1'),
+        docs: (await c.query<Doc>(
+          `select d.id, d.nome_arquivo, d.storage_key, d.criado_em, app.cnj_formatar(pr.numero_cnj) numero, null pessoa
+             from app.documentos d left join app.processos pr on pr.id = d.processo_id
+            where d.excluido_em is null and (d.pessoa_id = $1 or exists (select 1 from app.processo_partes pp where pp.processo_id = d.processo_id and pp.pessoa_id = $1 and pp.eh_cliente))`,
+          [id])).rows,
+      };
+    });
+    const pasta = mkdtempSync(join(tmpdir(), 'sciadv-exportacao-'));
+    const caminho = join(pasta, 'cliente.zip');
+    const zip = new ZipEmDisco(caminho);
+    const avisos: string[] = [];
+    try {
+      const { docs, ...resto } = dados;
+      zip.adicionar('dados.json', json(resto));
+      anexar(zip, docs, avisos);
+      if (avisos.length) zip.adicionar('avisos.txt', Buffer.from(avisos.join('\r\n'), 'utf8'));
+      zip.fechar();
+    } catch (erro) {
+      rmSync(pasta, { recursive: true, force: true });
+      throw erro;
+    }
+    await this.banco.comEscritorio(ctx, (c) => c.query(
+      `select audit.evento(app.tenant_atual(), app.usuario_atual(), 'exportacao_cliente', $1::jsonb)`,
+      [JSON.stringify({ pessoa_id: id, nome: dados.pessoa.nome })]));
+    const nome = String(dados.pessoa.nome ?? 'cliente').toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    enviarZip(res, caminho, pasta, `dados-${nome}.zip`);
+  }
+}

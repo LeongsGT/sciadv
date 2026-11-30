@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { lerArquivo } from '../arquivos.js';
+import { cifrarArquivoExistente, lerArquivo } from '../arquivos.js';
 import { BancoService } from '../banco/banco.service.js';
 import { extrairTexto } from './texto.js';
 
@@ -36,6 +36,30 @@ export class DocumentosService {
       return 0;
     } finally {
       this.rodando = false;
+    }
+  }
+
+  private cifrando = false;
+
+  /** Cifra os anexos guardados antes da criptografia em disco (backlog 12), alguns por volta do vigia. */
+  async cifrarPendentes(limite = 20): Promise<number> {
+    if (this.cifrando) return 0;
+    this.cifrando = true;
+    try {
+      const docs = await this.banco.comoSistema(async (c) => (await c.query<{ id: string; storage_key: string }>(
+        'select id, storage_key from app.documentos where not arquivo_cifrado order by criado_em limit $1', [limite])).rows);
+      for (const d of docs) {
+        try {
+          cifrarArquivoExistente(d.storage_key);
+        } catch (erro) {
+          // Arquivo sumido da pasta: não há o que cifrar; o aviso fica no registro.
+          this.log.warn(`Documento ${d.id} sem arquivo para cifrar: ${(erro as Error).message}`);
+        }
+        await this.banco.comoSistema((c) => c.query('update app.documentos set arquivo_cifrado = true where id = $1', [d.id]));
+      }
+      return docs.length;
+    } finally {
+      this.cifrando = false;
     }
   }
 

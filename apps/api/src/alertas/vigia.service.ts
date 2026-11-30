@@ -60,6 +60,7 @@ export class VigiaService implements OnApplicationBootstrap, OnModuleDestroy {
         .finally(() => { this.enviandoEmails = false; });
     }
     void this.documentos.extrairPendentes();
+    this.documentos.cifrarPendentes().catch((erro) => this.log.error(`Falha ao cifrar anexos: ${(erro as Error).message}`));
     this.ia.classificarPendentes().catch((erro) => this.log.error(`Falha ao classificar intimações: ${(erro as Error).message}`));
     if (!this.consultandoAndamentos) {
       this.consultandoAndamentos = true;

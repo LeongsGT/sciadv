@@ -98,7 +98,10 @@ async function UsuarioAtual() {
       <div>
         <p className="truncate text-sm font-medium">{eu.nome}</p>
         <p className="truncate text-xs text-texto-suave">{papelCurto(eu.papel)} · {eu.escritorio}</p>
-        <Link href="/seguranca" className="text-xs text-destaque hover:underline">Minha segurança</Link>
+        <span className="flex gap-3">
+          <Link href="/seguranca" className="text-xs text-destaque hover:underline">Minha segurança</Link>
+          <Link href="/sobre" className="text-xs text-destaque hover:underline">Sobre</Link>
+        </span>
       </div>
       <form action={sair}>
         <button className="w-full rounded-md border border-borda px-2 py-1.5 text-xs hover:bg-fundo">Sair / trocar usuário</button>

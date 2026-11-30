@@ -33,3 +33,14 @@ nsis:
   shortcutName: SciAdv
   runAfterFinish: true
   deleteAppDataOnUninstall: false
+  # Fecha o SciAdv (e banco, API e web, que rodam como SciAdv.exe) antes de instalar por cima e
+  # remove a instalação antiga "para todos os usuários" (backlog 7 e 8).
+  include: build/instalador.nsh
+
+# Atualização automática (backlog 5): o instalador publica latest.yml junto do .exe e o app
+# procura a versão nova neste endereço. Os arquivos precisam estar acessíveis sem login: com o
+# repositório privado, publique as releases num repositório público ou mude o endereço em
+# config.json ("atualizacoes") de cada computador.
+publish:
+  provider: generic
+  url: https://github.com/LeongsGT/sciadv/releases/latest/download

@@ -6,6 +6,8 @@ import { ContatosController } from './clientes/contatos.controller.js';
 import { ImportarClientesController } from './clientes/importar.controller.js';
 import { FunilController } from './clientes/funil.controller.js';
 import { IaController } from './ia/ia.controller.js';
+import { ExportacaoController } from './exportacao/exportacao.controller.js';
+import { DiagnosticoController } from './diagnostico.controller.js';
 import { IaService } from './ia/ia.service.js';
 import { DocumentosService } from './documentos/documentos.service.js';
 import { AlertasController } from './alertas/alertas.controller.js';
@@ -42,7 +44,7 @@ import { UsuariosController } from './usuarios/usuarios.controller.js';
   controllers: [
     SaudeController, AuthController, UsuariosController, CockpitController,
     ProcessosController, PrazosController, TarefasController, IntimacoesController, AgendaController, AlertasController, OabsController,
-    ClientesController, DocumentosController, BackupsController, OnboardingController, FinanceiroController, CalendarioController, EsteirasController, NomesController, FiltrosController, NotificacoesController, SegurancaController, RelatoriosController, SalasController, IcalController, TimesheetController, ModelosController, ContatosController, ImportarClientesController, FunilController, IaController,
+    ClientesController, DocumentosController, BackupsController, OnboardingController, FinanceiroController, CalendarioController, EsteirasController, NomesController, FiltrosController, NotificacoesController, SegurancaController, RelatoriosController, SalasController, IcalController, TimesheetController, ModelosController, ContatosController, ImportarClientesController, FunilController, IaController, ExportacaoController, DiagnosticoController,
   ],
   providers: [CalendarioService, VigiaService, CapturaService, AndamentosService, EmailService, DocumentosService, IaService],
 })

@@ -1,12 +1,10 @@
-import { createHash, randomUUID } from 'node:crypto';
-import { mkdirSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { createHash } from 'node:crypto';
 import { BadRequestException, Body, Controller, Delete, Get, HttpCode, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Query, Res, UseGuards } from '@nestjs/common';
 import type { Response } from 'express';
 import type pg from 'pg';
 import { BancoService } from '../banco/banco.service.js';
 import { Contexto, ContextoGuard, type ContextoRequisicao } from '../auth/contexto.js';
-import { config } from '../config.js';
+import { gravarArquivo, novaChaveArquivo } from '../arquivos.js';
 import { texto, umDe, uuid } from '../validacao.js';
 import { gerarDocx } from './docx.js';
 import { CAMPOS, type Origem, preencher, valoresDosCampos } from './preencher.js';
@@ -147,9 +145,8 @@ export class ModelosController {
       const g = await this.gerar(c, id, o);
       const dados = gerarDocx(g.texto, g.modelo);
       const nome = `${g.arquivo}.docx`;
-      mkdirSync(join(config.pastaArquivos, ctx.escritorioId), { recursive: true });
-      const chave = `${ctx.escritorioId}/${randomUUID()}-${nome.replace(/[^\w.\- ]/g, '_')}`;
-      writeFileSync(join(config.pastaArquivos, chave), dados);
+      const chave = novaChaveArquivo(ctx.escritorioId, nome);
+      gravarArquivo(chave, dados);
       const pessoaId = o.pessoaId ?? (o.processoId ? (await c.query<{ pessoa_id: string | null }>(
         'select pessoa_id from app.processo_partes where processo_id = $1 and eh_cliente and pessoa_id is not null order by nome limit 1', [o.processoId])).rows[0]?.pessoa_id ?? null : null);
       const r = await c.query<{ id: string }>(

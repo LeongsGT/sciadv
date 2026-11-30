@@ -1,6 +1,6 @@
-import { createHash, randomUUID } from 'node:crypto';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join, normalize } from 'node:path';
+import { createCipheriv, createDecipheriv, createHash, randomBytes, randomUUID } from 'node:crypto';
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { dirname, join, normalize } from 'node:path';
 import { BadRequestException } from '@nestjs/common';
 import { config } from './config.js';
 import { texto } from './validacao.js';
@@ -9,18 +9,69 @@ export const LIMITE_ARQUIVO = 50 * 1024 * 1024;
 
 export interface ArquivoGuardado { nome: string; chave: string; mime: string; tamanho: number; sha256: string }
 
+// Anexos cifrados em disco (backlog 12): AES-256-GCM, com a chave do arquivo "chave-anexos" da pasta
+// de dados (o app de desktop passa em SCIADV_CHAVE_ARQUIVOS). Quem copiar só a pasta de arquivos, ou um
+// backup, não lê os documentos. Formato: "SCIAENC1" + iv (12) + tag (16) + conteúdo cifrado.
+const MAGICO = Buffer.from('SCIAENC1');
+
+function chaveArquivos(): Buffer {
+  const env = process.env.SCIADV_CHAVE_ARQUIVOS;
+  if (env) {
+    const k = Buffer.from(env, 'base64');
+    if (k.length === 32) return k;
+  }
+  // Desenvolvimento e testes: derivada do segredo do servidor.
+  return createHash('sha256').update(`${config.segredoSessao}|arquivos`).digest();
+}
+
+export const estaCifrado = (dados: Buffer) => dados.length > 36 && dados.subarray(0, 8).equals(MAGICO);
+
+export function cifrarArquivo(dados: Buffer): Buffer {
+  const iv = randomBytes(12);
+  const c = createCipheriv('aes-256-gcm', chaveArquivos(), iv);
+  const corpo = Buffer.concat([c.update(dados), c.final()]);
+  return Buffer.concat([MAGICO, iv, c.getAuthTag(), corpo]);
+}
+
+function decifrarArquivo(dados: Buffer): Buffer {
+  const d = createDecipheriv('aes-256-gcm', chaveArquivos(), dados.subarray(8, 20));
+  d.setAuthTag(dados.subarray(20, 36));
+  try {
+    return Buffer.concat([d.update(dados.subarray(36)), d.final()]);
+  } catch {
+    throw new BadRequestException('Não foi possível abrir este arquivo: a chave dos anexos deste computador é outra. Importe a chave de recuperação em Sobre o SciAdv.');
+  }
+}
+
+function caminhoSeguro(chave: string): string {
+  const caminho = normalize(join(config.pastaArquivos, chave));
+  if (!caminho.startsWith(normalize(config.pastaArquivos))) throw new BadRequestException('Arquivo inválido.');
+  return caminho;
+}
+
+/** Grava um arquivo já cifrado, de forma atômica (arquivo temporário e troca de nome). */
+export function gravarArquivo(chave: string, dados: Buffer): void {
+  const caminho = caminhoSeguro(chave);
+  mkdirSync(dirname(caminho), { recursive: true });
+  const tmp = `${caminho}.tmp-${process.pid}`;
+  writeFileSync(tmp, cifrarArquivo(dados));
+  renameSync(tmp, caminho);
+}
+
+/** Chave nova (nunca colide) para um arquivo do escritório. */
+export const novaChaveArquivo = (escritorioId: string, nome: string) => `${escritorioId}/${randomUUID()}-${nome.replace(/[^\w.\- ]/g, '_')}`;
+
 /**
  * Grava o arquivo enviado em base64 na pasta do escritório (SCIADV_ARQUIVOS_DIR/<escritório>/)
- * e devolve os metadados para app.documentos. O nome no disco leva um UUID para nunca colidir.
+ * e devolve os metadados para app.documentos.
  */
 export function guardarArquivo(escritorioId: string, b: Record<string, unknown>, oQue = 'o arquivo'): ArquivoGuardado {
   const nome = texto(b.arquivoNome, oQue, { max: 200 })!;
   const conteudo = Buffer.from(typeof b.arquivoBase64 === 'string' ? b.arquivoBase64 : '', 'base64');
   if (conteudo.length === 0) throw new BadRequestException(`Anexe ${oQue}.`);
   if (conteudo.length > LIMITE_ARQUIVO) throw new BadRequestException(`${oQue[0]!.toUpperCase()}${oQue.slice(2)} pode ter no máximo 50 MB.`);
-  mkdirSync(join(config.pastaArquivos, escritorioId), { recursive: true });
-  const chave = `${escritorioId}/${randomUUID()}-${nome.replace(/[^\w.\- ]/g, '_')}`;
-  writeFileSync(join(config.pastaArquivos, chave), conteudo);
+  const chave = novaChaveArquivo(escritorioId, nome);
+  gravarArquivo(chave, conteudo);
   return {
     nome, chave, tamanho: conteudo.length,
     mime: texto(b.mime, 'o tipo do arquivo', { obrigatorio: false, max: 200 }) || 'application/octet-stream',
@@ -28,9 +79,19 @@ export function guardarArquivo(escritorioId: string, b: Record<string, unknown>,
   };
 }
 
-/** Lê o arquivo guardado; a chave vem do banco, mas ainda assim não sai da pasta de arquivos. */
+/** Lê o arquivo guardado (decifrando); a chave vem do banco, mas ainda assim não sai da pasta de arquivos. */
 export function lerArquivo(chave: string): Buffer {
-  const caminho = normalize(join(config.pastaArquivos, chave));
-  if (!caminho.startsWith(normalize(config.pastaArquivos))) throw new BadRequestException('Arquivo inválido.');
-  return readFileSync(caminho);
+  const dados = readFileSync(caminhoSeguro(chave));
+  return estaCifrado(dados) ? decifrarArquivo(dados) : dados;
+}
+
+/** Cifra um arquivo antigo que ainda está em texto aberto. Devolve false se já estava cifrado. */
+export function cifrarArquivoExistente(chave: string): boolean {
+  const caminho = caminhoSeguro(chave);
+  const dados = readFileSync(caminho);
+  if (estaCifrado(dados)) return false;
+  const tmp = `${caminho}.tmp-${process.pid}`;
+  writeFileSync(tmp, cifrarArquivo(dados));
+  renameSync(tmp, caminho);
+  return true;
 }

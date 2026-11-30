@@ -34,14 +34,14 @@ Prioridade: **P0**, sem isso não serve para um escritório; **P1**, essencial n
 2. ✅ **P0**: primeiro acesso: criar o escritório de verdade (nome, CNPJ, sócio) em vez da demonstração.
 3. ✅ **P0**: convite de usuário por e-mail ou código, com primeiro acesso definindo a senha.
 4. ✅ **P0**: backup automático diário do banco, com restauração pela tela de configurações.
-5. **P0**: atualização automática do app (electron-updater com as releases do GitHub).
+5. ✅ **P0**: atualização automática do app (electron-updater com as releases do GitHub). (Pronta no app; depende de as releases ficarem acessíveis sem login.)
 6. **P1**: assinatura de código do instalador, para eliminar o aviso do SmartScreen.
-7. **P1**: corrigir a falha "não foi possível desinstalar o app antigo" ao atualizar por cima.
-8. **P1**: unificar a instalação: remover a 0.3 por máquina e migrar os atalhos.
-9. **P1**: registro de erros com envio opcional (Sentry ou arquivo para suporte).
-10. **P1**: tela "Sobre", com versão, pasta de dados, logs e botão "abrir pasta".
-11. **P1**: exportação completa dos dados (LGPD e portabilidade) em ZIP.
-12. **P1**: criptografia dos arquivos anexados em repouso. **[SLP]** crypto-vault
+7. ✅ **P1**: corrigir a falha "não foi possível desinstalar o app antigo" ao atualizar por cima. (Validar no próximo instalador.)
+8. ✅ **P1**: unificar a instalação: remover a 0.3 por máquina e migrar os atalhos. (Validar no próximo instalador.)
+9. ✅ **P1**: registro de erros com envio opcional (Sentry ou arquivo para suporte).
+10. ✅ **P1**: tela "Sobre", com versão, pasta de dados, logs e botão "abrir pasta".
+11. ✅ **P1**: exportação completa dos dados (LGPD e portabilidade) em ZIP.
+12. ✅ **P1**: criptografia dos arquivos anexados em repouso. **[SLP]** crypto-vault
 13. **P2**: modo offline com sincronização quando o servidor voltar.
 14. **P2**: versão web (o mesmo Next) para acesso fora do escritório.
 15. **P2**: app de celular para notificações e consulta (PWA). **[SLP]** PWA

@@ -66,6 +66,28 @@ export async function baixarPlanilhaProcessos(consultaUrl: string): Promise<Resp
   }
 }
 
+/** Repassa um download da API (zip, planilha) para o navegador, ou a mensagem de erro em texto. */
+export async function repassarDownload(r: Response): Promise<Response> {
+  if (!r.ok) {
+    const json = (await r.json().catch(() => null)) as { message?: string } | null;
+    return new Response(json?.message ?? `Não foi possível gerar o arquivo (erro ${r.status}).`, { status: r.status, headers: { 'content-type': 'text/plain; charset=utf-8' } });
+  }
+  const cabecalhos = new Headers({ 'cache-control': 'private, no-store' });
+  for (const h of ['content-type', 'content-length', 'content-disposition']) {
+    const v = r.headers.get(h);
+    if (v) cabecalhos.set(h, v);
+  }
+  return new Response(r.body, { status: 200, headers: cabecalhos });
+}
+
+/** Erro de tela para o registro da API (sem sessão: pode acontecer na tela de entrada). */
+export async function registrarErroNaApi(corpo: object): Promise<void> {
+  await fetch(`${apiUrl()}/diagnostico/erro`, {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(corpo), cache: 'no-store',
+    signal: AbortSignal.timeout(3000),
+  });
+}
+
 /** Arquivo binário da API com a sessão (planilhas). */
 export async function baixarDaApi(caminho: string): Promise<Response> {
   const token = (await cookies()).get(COOKIE_SESSAO)?.value;
@@ -556,6 +578,7 @@ export const api = {
     chamar<PrestacaoContas>('GET', `/financeiro/prestacao/${pessoaId}?${new URLSearchParams({ ...(de ? { de } : {}), ...(ate ? { ate } : {}) })}`),
   editarEvento: (id: string, corpo: object) => chamar<{ id: string; alterados: number }>('PATCH', `/agenda/${id}`, corpo),
   salas: () => chamar<Sala[]>('GET', '/salas'),
+  diagnostico: () => chamar<{ banco: string; node: string; documentos: number; documentosCifrados: number; noArSeg: number }>('GET', '/diagnostico'),
   configIa: () => chamar<ConfigIa>('GET', '/ia/config'),
   salvarIa: (corpo: object) => chamar<{ ok: true }>('PUT', '/ia/config', corpo),
   removerIa: () => chamar<{ ok: true }>('DELETE', '/ia/config'),

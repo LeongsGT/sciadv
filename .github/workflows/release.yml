@@ -60,6 +60,8 @@ jobs:
           VERSAO="${GITHUB_REF_NAME#v}"
           gh release create "$GITHUB_REF_NAME" \
             "apps/desktop/release/SciAdv-Setup-${VERSAO}.exe" \
+            "apps/desktop/release/SciAdv-Setup-${VERSAO}.exe.blockmap" \
+            "apps/desktop/release/latest.yml" \
             "SciAdv-codigo-${GITHUB_REF_NAME}.zip" \
             --title "SciAdv ${GITHUB_REF_NAME}" \
             --notes-file .github/release-notes.md

@@ -1502,6 +1502,66 @@ describe('processos e prazos: ritos, horas, casos, classificação e IA', () => 
   });
 });
 
+describe('infraestrutura: anexos cifrados, exportação e registro de erros', () => {
+  it('anexo fica cifrado no disco e volta original pela API', async () => {
+    const { readdirSync, readFileSync, statSync } = await import('node:fs');
+    const { join } = await import('node:path');
+    const conteudo = Buffer.from('Conteudo secreto do anexo E2E 12345');
+    const env = await amb.req('POST', '/documentos', { processoId: DEMO.procHorizonte, tipo: 'outro', arquivoNome: 'segredo.txt', mime: 'text/plain', arquivoBase64: conteudo.toString('base64') }, helena);
+    expect(env.status).toBe(201);
+    const pasta = join(import.meta.dirname, '.arquivos');
+    const achar = (dir: string): string[] => readdirSync(dir).flatMap((n) => {
+      const p = join(dir, n);
+      return statSync(p).isDirectory() ? achar(p) : [p];
+    });
+    const arq = achar(pasta).filter((p) => p.endsWith('segredo.txt')).sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs)[0]!;
+    const bruto = readFileSync(arq);
+    expect(bruto.subarray(0, 8).toString()).toBe('SCIAENC1');
+    expect(bruto.includes(conteudo)).toBe(false);
+    const volta = await fetch(`${amb.api}/documentos/${env.corpo.id}/arquivo`, { headers: { authorization: `Bearer ${helena}` } });
+    expect(Buffer.from(await volta.arrayBuffer()).equals(conteudo)).toBe(true);
+  });
+
+  it('exportação completa (só sócio) e dados de um cliente, em zip legível', async () => {
+    const { lerZip } = await import('../src/documentos/texto.js');
+    expect((await amb.req('GET', '/exportacao', undefined, rafael)).status).toBe(403);
+    const r = await fetch(`${amb.api}/exportacao`, { headers: { authorization: `Bearer ${helena}` } });
+    expect(r.status).toBe(200);
+    expect(r.headers.get('content-disposition')).toMatch(/sciadv-exportacao-\d{4}-\d{2}-\d{2}\.zip/);
+    const zip = lerZip(Buffer.from(await r.arrayBuffer()));
+    const nomes = [...zip.keys()];
+    expect(nomes).toEqual(expect.arrayContaining(['escritorio.json', 'dados/processos.json', 'dados/prazos.json', 'dados/pessoas.json', 'auditoria.json', 'LEIA-ME.txt']));
+    expect(nomes.some((n) => n.startsWith('dados/config_'))).toBe(false);
+    const processos = JSON.parse(zip.get('dados/processos.json')!.toString('utf8')) as { id: string }[];
+    expect(processos.some((p) => p.id === DEMO.procHorizonte)).toBe(true);
+    const segredo = nomes.find((n) => n.startsWith('documentos/') && n.endsWith('segredo.txt'))!;
+    expect(zip.get(segredo)!.toString()).toBe('Conteudo secreto do anexo E2E 12345');
+    const aud = (await amb.req('GET', '/auditoria?tipo=acesso', undefined, helena)).corpo.registros as { detalhe: { acao: string } }[];
+    expect(aud.some((a) => a.detalhe.acao === 'exportacao_completa')).toBe(true);
+
+    const ficha = (await amb.req('GET', `/processos/${DEMO.procHorizonte}`, undefined, helena)).corpo;
+    const pessoaId = ficha.partes.find((x: { eh_cliente: boolean; pessoa_id: string | null }) => x.eh_cliente && x.pessoa_id).pessoa_id;
+    expect((await amb.req('GET', `/clientes/${pessoaId}/exportacao`, undefined, luisa)).status).toBe(403);
+    const rc = await fetch(`${amb.api}/clientes/${pessoaId}/exportacao`, { headers: { authorization: `Bearer ${rafael}` } });
+    expect(rc.status).toBe(200);
+    const zc = lerZip(Buffer.from(await rc.arrayBuffer()));
+    const d = JSON.parse(zc.get('dados.json')!.toString('utf8'));
+    expect(d.pessoa.nome).toBe('Construtora Horizonte Ltda.');
+    expect(d.processos.length).toBeGreaterThan(0);
+    expect([...zc.keys()].some((n) => n.endsWith('segredo.txt'))).toBe(true);
+  });
+
+  it('erro da interface vai para o registro da API; tela Sobre tem as versões', async () => {
+    expect((await amb.req('POST', '/diagnostico/erro', { mensagem: 'Erro de teste E2E', url: '/processos', digest: 'abc' })).status).toBe(204);
+    await new Promise((r) => setTimeout(r, 200));
+    expect(amb.registros()).toContain('Erro de teste E2E | tela: /processos | ref: abc');
+    const s = (await amb.req('GET', '/diagnostico', undefined, luisa)).corpo;
+    expect(s.node).toMatch(/^v\d+/);
+    expect(s.documentos).toBeGreaterThanOrEqual(1);
+    expect((await amb.req('GET', '/diagnostico')).status).toBe(401);
+  });
+});
+
 describe('convite de usuário', () => {
   it('sócia convida sem senha; código errado não entra; o certo define a senha uma única vez', async () => {
     const r = await amb.req('POST', '/usuarios', { nome: 'Convidada E2E', email: 'convidada.e2e@demo.sciadv.test', papel: 'estagiario' }, helena);

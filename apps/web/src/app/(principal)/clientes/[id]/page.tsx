@@ -70,6 +70,7 @@ async function Conteudo({ params }: { params: PageProps<"/clientes/[id]">["param
             <a href={linkWhatsapp(c.whatsapp)} target="_blank" rel="noreferrer" className="rounded-md border border-borda bg-superficie px-3 py-2 text-sm hover:bg-fundo">WhatsApp</a>
           )}
           {c.email && <a href={`mailto:${c.email}`} className="rounded-md border border-borda bg-superficie px-3 py-2 text-sm hover:bg-fundo">E-mail</a>}
+          <a href={`/exportar/cliente/${c.id}`} title="Dados do cliente para atender pedido do titular (LGPD)" className="rounded-md border border-borda bg-superficie px-3 py-2 text-sm hover:bg-fundo">Exportar dados</a>
           <Link href={`/modelos/gerar?pessoaId=${c.id}`} className="rounded-md border border-borda bg-superficie px-3 py-2 text-sm hover:bg-fundo">Gerar documento</Link>
           <Link href={`/processos/novo?cliente=${c.id}`} className="rounded-md bg-destaque px-3 py-2 text-sm font-medium text-superficie">Novo processo</Link>
         </div>

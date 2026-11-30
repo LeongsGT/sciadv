@@ -3,7 +3,7 @@
 import { refresh } from 'next/cache';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
-import { api, apiPublica, COOKIE_SESSAO, entrarNaApi, ErroApi, type CalculoPrazo } from '@/lib/api';
+import { api, apiPublica, COOKIE_SESSAO, entrarNaApi, ErroApi, registrarErroNaApi, type CalculoPrazo } from '@/lib/api';
 
 // Ações dos formulários. Cada uma devolve { erro } para mostrar na tela ou redireciona.
 // A autorização é sempre conferida pela API (sessão) e pelo banco (RLS e travas).
@@ -1172,4 +1172,15 @@ export async function resumirProcesso(_: Estado, fd: FormData): Promise<Estado> 
     refresh();
     return { ok: 'Resumo atualizado.' };
   });
+}
+
+// --- Registro de erros (backlog 9) -----------------------------------------------------
+
+/** Erro de tela: vai para o registro da API (pasta de registros do app). Nunca lança. */
+export async function registrarErro(dados: { mensagem: string; url: string; digest?: string; pilha?: string }) {
+  try {
+    await registrarErroNaApi(dados);
+  } catch {
+    // sem API não há onde registrar; a tela de erro continua aparecendo
+  }
 }
