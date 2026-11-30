@@ -129,12 +129,15 @@ export const CATEGORIAS_DESPESA = ['custas', 'pericia', 'deslocamento', 'copias'
 export const categoriaFinanceira = rotulos({
   honorarios: 'Honorários', exito: 'Êxito', reembolso: 'Reembolso de despesas', custas: 'Custas processuais', pericia: 'Perícia',
   deslocamento: 'Deslocamento', copias: 'Cópias e cartório', aluguel: 'Aluguel e condomínio', salarios: 'Salários e pró-labore',
-  impostos: 'Impostos', sistemas: 'Sistemas e assinaturas', outros: 'Outros',
+  impostos: 'Impostos', sistemas: 'Sistemas e assinaturas', repasse: 'Repasse de honorários', outros: 'Outros',
 });
 export const FORMAS_PAGAMENTO = ['pix', 'transferencia', 'boleto', 'dinheiro', 'cartao', 'cheque', 'outro'];
 export const formaPagamento = rotulos({
   pix: 'PIX', transferencia: 'Transferência', boleto: 'Boleto', dinheiro: 'Dinheiro', cartao: 'Cartão', cheque: 'Cheque', outro: 'Outro',
 });
+export const formaCobranca = rotulos({ boleto: 'Boleto', pix: 'PIX', boleto_pix: 'Boleto ou PIX' });
+export const situacaoCobranca = rotulos({ pendente: 'aguardando pagamento', vencida: 'vencida', paga: 'paga', estornada: 'estornada', cancelada: 'cancelada' });
+export const situacaoNota = rotulos({ processando: 'na prefeitura', emitida: 'emitida', erro: 'recusada', cancelada: 'cancelada' });
 export const tipoHonorario = rotulos({ fixo: 'Valor fixo', mensal: 'Mensal (partido)', exito: 'Só êxito', por_ato: 'Por ato', misto: 'Fixo + êxito' });
 export const situacaoLancamento = rotulos({ aberto: 'Em aberto', vencido: 'Vencido', pago: 'Pago', cancelado: 'Cancelado' });
 export const tomSituacao = (s: string) =>

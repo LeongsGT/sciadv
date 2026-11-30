@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { encerrarSessoes, trocarMinhaSenha } from "@/app/acoes";
-import { campo, FormAcao, rotuloCampo } from "@/components/formularios";
+import { FormAcao } from "@/components/formularios";
+import { campo, rotuloCampo } from "@/lib/estilos";
 import { Carregando, ErroCarga, Secao } from "@/components/estado";
 import { DoisFatores } from "@/components/seguranca";
 import { api, ErroApi, type Eu, type PoliticaSeguranca } from "@/lib/api";

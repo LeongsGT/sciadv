@@ -143,9 +143,9 @@ Prioridade: **P0**, sem isso não serve para um escritório; **P1**, essencial n
 84. ✅ **P1**: contas a pagar do escritório e fluxo de caixa.
 85. ✅ **P1**: timesheet por advogado, cliente e processo.
 86. ✅ **P1**: recibo e relatório de prestação de contas em PDF.
-87. **P2**: emissão de boleto e PIX por integração (Asaas, Inter etc.).
-88. **P2**: divisão de honorários entre sócios e correspondentes.
-89. **P2**: nota fiscal de serviço.
+87. ✅ **P2**: emissão de boleto e PIX por integração (Asaas, Inter etc.).
+88. ✅ **P2**: divisão de honorários entre sócios e correspondentes.
+89. ✅ **P2**: nota fiscal de serviço.
 
 ## Comunicação e alertas
 

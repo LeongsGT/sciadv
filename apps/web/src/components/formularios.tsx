@@ -7,13 +7,9 @@ import type { CalculoPrazo, TipoPrazo, Usuario } from '@/lib/api';
 
 type Acao = (estado: Estado, fd: FormData) => Promise<Estado>;
 
-export const campo =
-  'w-full rounded-md border border-borda bg-superficie px-3 py-2 text-sm outline-none focus:border-destaque disabled:opacity-60';
-export const rotuloCampo = 'mb-1 block text-xs font-medium text-texto-suave';
-const botaoBase = 'rounded-md px-3 py-2 text-sm font-medium disabled:opacity-60';
-export const botaoPrimario = `${botaoBase} bg-destaque text-superficie`;
-export const botaoSecundario = `${botaoBase} border border-borda bg-superficie hover:bg-fundo`;
-export const botaoPerigo = `${botaoBase} border border-critico/50 text-critico hover:bg-critico-fundo`;
+import { botaoPerigo, botaoPrimario, botaoSecundario, campo, rotuloCampo } from '@/lib/estilos';
+
+export { botaoPerigo, botaoPrimario, botaoSecundario, campo, rotuloCampo };
 
 export function BotaoEnviar({ rotulo, pendente = 'Salvando…', variante = 'primario', ocupado }: {
   rotulo: string; pendente?: string; variante?: 'primario' | 'secundario' | 'perigo';

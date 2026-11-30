@@ -2,12 +2,15 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { baixarLancamento, cancelarLancamento, criarContrato, criarLancamento, estornarLancamento } from "@/app/acoes";
+import {
+  baixarLancamento, cancelarCobranca, cancelarLancamento, cancelarNota, criarContrato, criarLancamento, emitirCobranca, emitirNota,
+  estornarLancamento, registrarNotaManual,
+} from "@/app/acoes";
 import { campo, FormAcao, rotuloCampo } from "@/components/formularios";
 import type { Lancamento } from "@/lib/api";
 import {
-  CATEGORIAS_DESPESA, CATEGORIAS_RECEITA, categoriaFinanceira, dataBr, dinheiro, FORMAS_PAGAMENTO, formaPagamento,
-  situacaoLancamento, tipoHonorario, tomSituacao,
+  CATEGORIAS_DESPESA, CATEGORIAS_RECEITA, categoriaFinanceira, dataBr, dinheiro, formaCobranca, FORMAS_PAGAMENTO, formaPagamento,
+  situacaoCobranca, situacaoLancamento, situacaoNota, tipoHonorario, tomSituacao,
 } from "@/lib/formato";
 
 type Opcao = { id: string; nome: string };
@@ -25,8 +28,10 @@ function Selecao({ id, nome, rotulo, opcoes, vazio, valor }: { id: string; nome:
 }
 
 /** Nova receita ou despesa, avulsa ou parcelada. */
-export function FormLancamento({ natureza, clientes, processos, pessoaId, processoId, hoje }: {
+export function FormLancamento({ natureza, clientes, processos, pessoaId, processoId, hoje, contratos = [] }: {
   natureza: "receita" | "despesa"; clientes: Opcao[]; processos: Opcao[]; pessoaId?: string; processoId?: string; hoje: string;
+  /** Contratos ativos: a receita ligada a um contrato entra na divisão de honorários dele. */
+  contratos?: Opcao[];
 }) {
   const [jaPago, setJaPago] = useState(false);
   const [reembolsavel, setReembolsavel] = useState(false);
@@ -62,6 +67,11 @@ export function FormLancamento({ natureza, clientes, processos, pessoaId, proces
       {pessoaId && <input type="hidden" name="pessoaId" value={pessoaId} />}
       {!processoId && <div className="sm:col-span-3"><Selecao id={`${p}-processo`} nome="processoId" rotulo="Processo" opcoes={processos} vazio="Nenhum" /></div>}
       {processoId && <input type="hidden" name="processoId" value={processoId} />}
+      {natureza === "receita" && contratos.length > 0 && (
+        <div className="sm:col-span-6">
+          <Selecao id={`${p}-contrato`} nome="contratoId" rotulo="Contrato de honorários (entra na divisão com sócios e correspondentes)" opcoes={contratos} vazio="Nenhum" />
+        </div>
+      )}
       <div className="flex flex-col gap-2 text-sm sm:col-span-6">
         <label className="flex items-center gap-2">
           <input type="checkbox" name="jaPago" checked={jaPago} onChange={(e) => setJaPago(e.target.checked)} />
@@ -135,10 +145,112 @@ export function FormContrato({ clientes, processos, pessoaId, hoje }: { clientes
   );
 }
 
+const botaoPequeno = "rounded-md border border-borda px-2 py-1 hover:bg-fundo";
+
+/** Boleto e PIX: pelo Asaas, ou o PIX copia e cola com a chave do escritório. */
+function Cobrar({ l }: { l: Lancamento }) {
+  const cb = l.cobranca;
+  if (cb && (cb.status === "pendente" || cb.status === "vencida")) {
+    return (
+      <>
+        <Link href={`/imprimir/cobranca/${l.id}`} target="_blank" className={`${botaoPequeno} text-destaque`}>
+          {formaCobranca(cb.forma)} · {situacaoCobranca(cb.status)}
+        </Link>
+        <details>
+          <summary className="cursor-pointer text-texto-suave hover:text-critico">Cancelar cobrança</summary>
+          <div className="mt-2 w-64">
+            <FormAcao acao={cancelarCobranca} rotulo="Cancelar no Asaas" variante="perigo" pendente="Cancelando…">
+              <input type="hidden" name="id" value={cb.id} />
+              <p className="text-texto-suave">O boleto e o PIX deixam de valer.</p>
+            </FormAcao>
+          </div>
+        </details>
+      </>
+    );
+  }
+  return (
+    <details>
+      <summary className={`cursor-pointer ${botaoPequeno}`}>Cobrar</summary>
+      <div className="mt-2 flex w-64 flex-col gap-3">
+        <FormAcao acao={emitirCobranca} rotulo="Emitir pelo Asaas" pendente="Emitindo…">
+          <input type="hidden" name="id" value={l.id} />
+          <select name="forma" defaultValue="boleto_pix" aria-label="Forma de cobrança" className={campo}>
+            <option value="boleto_pix">Boleto ou PIX (o cliente escolhe)</option>
+            <option value="boleto">Só boleto</option>
+            <option value="pix">Só PIX</option>
+          </select>
+        </FormAcao>
+        <Link href={`/imprimir/cobranca/${l.id}?pix=1`} target="_blank" className="text-destaque hover:underline">
+          PIX copia e cola com a chave do escritório
+        </Link>
+      </div>
+    </details>
+  );
+}
+
+/** Nota fiscal de serviço: pelo Asaas ou registro da nota emitida no site da prefeitura. */
+function NotaFiscal({ l, hoje }: { l: Lancamento; hoje: string }) {
+  const n = l.nota;
+  if (n) {
+    return (
+      <>
+        {n.link_pdf ? (
+          <a href={n.link_pdf} target="_blank" rel="noreferrer" className={botaoPequeno}>NF {n.numero ?? ""}</a>
+        ) : (
+          <span className={`rounded px-1.5 py-0.5 ${n.status === "erro" ? "bg-critico-fundo text-critico" : "text-texto-suave"}`}
+                title={n.mensagem ?? undefined}>
+            NF {n.numero ? `nº ${n.numero}` : situacaoNota(n.status)}
+          </span>
+        )}
+        <details>
+          <summary className="cursor-pointer text-texto-suave hover:text-critico">{n.status === "erro" ? "Descartar nota" : "Cancelar nota"}</summary>
+          <div className="mt-2 w-64">
+            <FormAcao acao={cancelarNota} rotulo={n.status === "erro" ? "Descartar" : "Cancelar a nota"} variante="perigo" pendente="Cancelando…">
+              <input type="hidden" name="id" value={n.id} />
+              {n.mensagem && <p className="text-critico">{n.mensagem}</p>}
+            </FormAcao>
+          </div>
+        </details>
+      </>
+    );
+  }
+  return (
+    <details>
+      <summary className="cursor-pointer text-texto-suave hover:text-texto">Nota fiscal</summary>
+      <div className="mt-2 flex w-72 flex-col gap-4">
+        <FormAcao acao={emitirNota} rotulo="Emitir pelo Asaas" pendente="Enviando…">
+          <input type="hidden" name="id" value={l.id} />
+          <div>
+            <label className={rotuloCampo} htmlFor={`nf-${l.id}`}>Descrição do serviço (opcional)</label>
+            <textarea id={`nf-${l.id}`} name="descricao" rows={2} placeholder="Padrão: serviço cadastrado + descrição do lançamento" className={campo} />
+          </div>
+        </FormAcao>
+        <FormAcao acao={registrarNotaManual} rotulo="Registrar nota já emitida" variante="secundario" pendente="Salvando…">
+          <input type="hidden" name="id" value={l.id} />
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <label className={rotuloCampo} htmlFor={`nfn-${l.id}`}>Número</label>
+              <input id={`nfn-${l.id}`} name="numero" required className={campo} />
+            </div>
+            <div>
+              <label className={rotuloCampo} htmlFor={`nfd-${l.id}`}>Emitida em</label>
+              <input id={`nfd-${l.id}`} name="emitidaEm" type="date" required defaultValue={hoje} className={campo} />
+            </div>
+          </div>
+          <input name="link" placeholder="Link da nota (opcional)" aria-label="Link da nota" className={campo} />
+        </FormAcao>
+      </div>
+    </details>
+  );
+}
+
 function AcoesLancamento({ l, hoje }: { l: Lancamento; hoje: string }) {
   if (l.situacao === "cancelado") return null;
+  if (l.eh_repasse) return <span className="text-xs text-texto-suave">pagamento de repasse (desfaz em Repasses)</span>;
   return (
-    <div className="flex flex-wrap items-center gap-2 text-xs">
+    <div className="flex flex-wrap items-center justify-end gap-2 text-xs">
+      {l.natureza === "receita" && l.situacao !== "pago" && <Cobrar l={l} />}
+      {l.natureza === "receita" && <NotaFiscal l={l} hoje={hoje} />}
       {l.situacao !== "pago" ? (
         <details>
           <summary className="cursor-pointer rounded-md border border-borda px-2 py-1 font-medium text-destaque hover:bg-fundo">
@@ -164,7 +276,7 @@ function AcoesLancamento({ l, hoje }: { l: Lancamento; hoje: string }) {
       ) : (
         <>
           {l.natureza === "receita" && (
-            <Link href={`/imprimir/recibo/${l.id}`} target="_blank" className="rounded-md border border-borda px-2 py-1 hover:bg-fundo">Recibo</Link>
+            <Link href={`/imprimir/recibo/${l.id}`} target="_blank" className={botaoPequeno}>Recibo</Link>
           )}
           <details>
             <summary className="cursor-pointer text-texto-suave hover:text-texto">Estornar</summary>

@@ -49,7 +49,13 @@ const SELECT_LANCAMENTO = `
          l.contrato_id, l.parcela, l.parcelas, l.reembolsavel, l.reembolso_de_id, l.observacoes, l.cancelado_em,
          case when l.cancelado_em is not null then 'cancelado' when l.pago_em is not null then 'pago'
               when l.vencimento < h.hoje then 'vencido' else 'aberto' end situacao,
-         u.nome criado_por
+         u.nome criado_por,
+         (select json_build_object('id', cb.id, 'forma', cb.forma, 'status', cb.status, 'link', cb.link, 'link_boleto', cb.link_boleto,
+                                   'linha_digitavel', cb.linha_digitavel, 'pix_copia_cola', cb.pix_copia_cola, 'vencimento', cb.vencimento)
+            from app.cobrancas cb where cb.lancamento_id = l.id and cb.status <> 'cancelada' order by cb.criado_em desc limit 1) cobranca,
+         (select json_build_object('id', n.id, 'status', n.status, 'numero', n.numero, 'link_pdf', n.link_pdf, 'mensagem', n.mensagem)
+            from app.notas_fiscais n where n.lancamento_id = l.id and n.status <> 'cancelada' order by n.criado_em desc limit 1) nota,
+         exists (select 1 from app.repasses rp where rp.pagamento_id = l.id) eh_repasse
     from app.lancamentos l
     cross join lateral (select (now() at time zone e.fuso_horario)::date hoje from app.escritorios e where e.id = l.escritorio_id) h
     left join app.pessoas pe on pe.id = l.pessoa_id
@@ -150,6 +156,8 @@ export class FinanceiroController {
     const parcelas = b.parcelas ? inteiro(b.parcelas, 'O número de parcelas', { min: 1, max: 60 }) : 1;
     const pessoaId = uuid(b.pessoaId, 'o cliente', { obrigatorio: false });
     const processoId = uuid(b.processoId, 'o processo', { obrigatorio: false });
+    // Receita ligada a contrato (ex.: êxito recebido) entra na divisão de honorários do contrato.
+    const contratoId = natureza === 'receita' ? uuid(b.contratoId, 'o contrato', { obrigatorio: false }) : null;
     const reembolsavel = natureza === 'despesa' && (b.reembolsavel === true || b.reembolsavel === 'true' || b.reembolsavel === 'on');
     if (reembolsavel && !pessoaId) throw new BadRequestException('Para cobrar a despesa do cliente, escolha o cliente.');
     const observacoes = texto(b.observacoes, 'as observações', { obrigatorio: false, max: 2000 });
@@ -163,12 +171,13 @@ export class FinanceiroController {
       for (const [i, valor] of valores.entries()) {
         const r = await c.query<{ id: string }>(
           `insert into app.lancamentos (natureza, categoria, descricao, valor, vencimento, pessoa_id, processo_id, parcela, parcelas,
-                                        reembolsavel, observacoes, pago_em, valor_pago, forma_pagamento, criado_por)
-           values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, app.usuario_atual()) returning id`,
+                                        reembolsavel, observacoes, pago_em, valor_pago, forma_pagamento, contrato_id, criado_por)
+           values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, app.usuario_atual()) returning id`,
           [natureza, categoria, parcelas > 1 ? `${descricao} (${i + 1}/${parcelas})` : descricao, valor, somarMeses(vencimento, i),
             pessoaId, processoId, parcelas > 1 ? i + 1 : null, parcelas > 1 ? parcelas : null, reembolsavel, observacoes,
-            jaPago ? vencimento : null, jaPago ? valor : null, jaPago ? forma : null]);
+            jaPago ? vencimento : null, jaPago ? valor : null, jaPago ? forma : null, contratoId]);
         ids.push(r.rows[0]!.id);
+        if (jaPago) await c.query('select app.gerar_repasses($1)', [r.rows[0]!.id]);
         if (reembolsavel) {
           await c.query(
             `insert into app.lancamentos (natureza, categoria, descricao, valor, vencimento, pessoa_id, processo_id, reembolso_de_id, criado_por)
@@ -193,9 +202,23 @@ export class FinanceiroController {
     return this.comGestao(ctx, async (c) => {
       const atual = await this.situacaoDe(c, id);
       if (atual !== 'aberto' && atual !== 'vencido') throw new BadRequestException('Só dá para corrigir lançamento em aberto. Estorne a baixa antes.');
+      if (campos.some(([k]) => k === 'valor' || k === 'vencimento') && (await this.cobrancaAtiva(c, id))) {
+        throw new BadRequestException('Este lançamento tem boleto ou PIX emitido. Cancele a cobrança para mudar valor ou vencimento.');
+      }
       await c.query(`update app.lancamentos set ${campos.map(([k], i) => `${k} = $${i + 2}`).join(', ')} where id = $1`, [id, ...campos.map(([, v]) => v)]);
       return { id };
     });
+  }
+
+  private async cobrancaAtiva(c: pg.PoolClient, id: string): Promise<boolean> {
+    return !!(await c.query("select 1 from app.cobrancas where lancamento_id = $1 and status in ('pendente', 'vencida')", [id])).rowCount;
+  }
+
+  /** Despesa lançada ao pagar um repasse: só se mexe por lá. */
+  private async exigirNaoRepasse(c: pg.PoolClient, id: string) {
+    if ((await c.query('select 1 from app.repasses where pagamento_id = $1', [id])).rowCount) {
+      throw new BadRequestException('Este lançamento é o pagamento de um repasse: desfaça pelo Financeiro › Repasses.');
+    }
   }
 
   private async situacaoDe(c: pg.PoolClient, id: string): Promise<string> {
@@ -217,7 +240,8 @@ export class FinanceiroController {
       await c.query(
         `update app.lancamentos set pago_em = $2, valor_pago = coalesce($3, valor), forma_pagamento = $4 where id = $1`,
         [id, pagoEm, valorPago, forma]);
-      return { id };
+      const repasses = (await c.query<{ n: number }>('select app.gerar_repasses($1) n', [id])).rows[0]!.n;
+      return { id, repasses };
     });
   }
 
@@ -226,6 +250,11 @@ export class FinanceiroController {
   async estornar(@Contexto() ctx: ContextoRequisicao, @Param('id', ParseUUIDPipe) id: string) {
     return this.comGestao(ctx, async (c) => {
       if ((await this.situacaoDe(c, id)) !== 'pago') throw new BadRequestException('Só dá para estornar lançamento baixado.');
+      await this.exigirNaoRepasse(c, id);
+      if ((await c.query('select 1 from app.repasses where lancamento_id = $1 and cancelado_em is null and pago_em is not null', [id])).rowCount) {
+        throw new BadRequestException('Já há repasse pago deste recebimento. Desfaça o pagamento do repasse antes de estornar.');
+      }
+      await c.query('update app.repasses set cancelado_em = now() where lancamento_id = $1 and cancelado_em is null', [id]);
       await c.query('update app.lancamentos set pago_em = null, valor_pago = null, forma_pagamento = null where id = $1', [id]);
       return { id };
     });
@@ -239,6 +268,11 @@ export class FinanceiroController {
       const s = await this.situacaoDe(c, id);
       if (s === 'pago') throw new BadRequestException('Lançamento baixado: estorne a baixa antes de cancelar.');
       if (s === 'cancelado') return { id };
+      await this.exigirNaoRepasse(c, id);
+      if (await this.cobrancaAtiva(c, id)) throw new BadRequestException('Este lançamento tem boleto ou PIX emitido. Cancele a cobrança antes.');
+      if ((await c.query("select 1 from app.notas_fiscais where lancamento_id = $1 and status in ('processando', 'emitida')", [id])).rowCount) {
+        throw new BadRequestException('Este lançamento tem nota fiscal emitida. Cancele a nota antes.');
+      }
       await c.query(
         `update app.lancamentos set cancelado_em = now()
           where (id = $1 or (reembolso_de_id = $1 and pago_em is null)) and cancelado_em is null`, [id]);
@@ -256,7 +290,11 @@ export class FinanceiroController {
               ct.pessoa_id, pe.nome pessoa, ct.processo_id, app.cnj_formatar(pr.numero_cnj) numero_cnj, ct.criado_em,
               coalesce(sum(l.valor) filter (where l.cancelado_em is null), 0) lancado,
               coalesce(sum(l.valor_pago) filter (where l.cancelado_em is null), 0) recebido,
-              count(l.id) filter (where l.cancelado_em is null and l.pago_em is null)::int parcelas_abertas
+              count(l.id) filter (where l.cancelado_em is null and l.pago_em is null)::int parcelas_abertas,
+              (select coalesce(json_agg(json_build_object('usuario_id', r.usuario_id, 'pessoa_id', r.pessoa_id,
+                                                          'nome', coalesce(u.nome, pr2.nome), 'percentual', r.percentual) order by r.percentual desc), '[]'::json)
+                 from app.rateios_honorarios r left join app.usuarios u on u.id = r.usuario_id left join app.pessoas pr2 on pr2.id = r.pessoa_id
+                where r.contrato_id = ct.id) rateio
          from app.contratos_honorarios ct
          join app.pessoas pe on pe.id = ct.pessoa_id
          left join app.processos pr on pr.id = ct.processo_id

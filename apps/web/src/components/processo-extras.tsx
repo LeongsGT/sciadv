@@ -4,7 +4,8 @@ import {
   relacionarProcesso, removerParte,
 } from "@/app/acoes";
 import { Secao, Vazio } from "@/components/estado";
-import { campo, FormAcao, rotuloCampo, SelectSalva } from "@/components/formularios";
+import { FormAcao, SelectSalva } from "@/components/formularios";
+import { campo, rotuloCampo } from "@/lib/estilos";
 import type { ContatoResumo, ProcessoFicha, Usuario } from "@/lib/api";
 import { dataBr, dataLocal, dinheiro, hora, statusPrazo, tipoDocumento } from "@/lib/formato";
 

@@ -5,7 +5,8 @@ import { Suspense } from "react";
 import { excluirApontamento, lancarHoras } from "@/app/acoes";
 import { BotaoCronometro } from "@/components/cronometro";
 import { Carregando, ErroCarga, Secao } from "@/components/estado";
-import { campo, FormAcao, rotuloCampo } from "@/components/formularios";
+import { FormAcao } from "@/components/formularios";
+import { campo, rotuloCampo } from "@/lib/estilos";
 import { api, ErroApi, type Eu, type ProcessoResumo, type Timesheet, type TotalHoras, type Usuario } from "@/lib/api";
 import { dataBr, hojeLocal } from "@/lib/formato";
 

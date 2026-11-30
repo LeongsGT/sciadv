@@ -75,6 +75,72 @@ export class Ambiente {
   /** Resposta da API falsa: 'ok' (texto conforme o pedido), 'recusa' ou 'chave_invalida'. */
   anthropicModo: 'ok' | 'recusa' | 'chave_invalida' = 'ok';
   private anthropicServidor?: Server;
+  /** Asaas falso: chave aceita, clientes, cobranças e notas (o teste muda o status para simular o pagamento). */
+  asaasChave = '$aact_teste_0123456789abcdefghijklmnop';
+  asaasClientes: { id: string; cpfCnpj: string; name: string }[] = [];
+  asaasCobrancas = new Map<string, Record<string, unknown>>();
+  asaasNotas = new Map<string, Record<string, unknown>>();
+  asaasPedidos: string[] = [];
+  private asaasServidor?: Server;
+  portaAsaas = 0;
+
+  private criarAsaas() {
+    return createServer((req, res) => {
+      let bruto = '';
+      req.on('data', (d) => { bruto += d; });
+      req.on('end', () => {
+        const url = new URL(req.url ?? '/', 'http://x');
+        const caminho = url.pathname.replace(/^\/v3/, '');
+        this.asaasPedidos.push(`${req.method} ${caminho}`);
+        const responder = (status: number, corpo: unknown) => {
+          res.writeHead(status, { 'content-type': 'application/json' });
+          res.end(JSON.stringify(corpo));
+        };
+        if (req.headers.access_token !== this.asaasChave) return responder(401, { errors: [{ code: 'invalid_access_token', description: 'chave inválida' }] });
+        const corpo = (bruto ? JSON.parse(bruto) : {}) as Record<string, unknown>;
+        const partes = caminho.split('/').filter(Boolean);
+        if (partes[0] === 'customers') {
+          if (req.method === 'POST') {
+            const c = { id: `cus_${this.asaasClientes.length + 1}`, cpfCnpj: String(corpo.cpfCnpj), name: String(corpo.name) };
+            this.asaasClientes.push(c);
+            return responder(200, c);
+          }
+          const doc = url.searchParams.get('cpfCnpj');
+          return responder(200, { data: this.asaasClientes.filter((c) => !doc || c.cpfCnpj === doc) });
+        }
+        if (partes[0] === 'payments') {
+          if (req.method === 'POST') {
+            if (!this.asaasClientes.some((c) => c.id === corpo.customer)) return responder(400, { errors: [{ description: 'Cliente inexistente.' }] });
+            const id = `pay_${this.asaasCobrancas.size + 1}`;
+            const cb = { ...corpo, id, status: 'PENDING', invoiceUrl: `https://asaas.teste/i/${id}`, bankSlipUrl: `https://asaas.teste/b/${id}` };
+            this.asaasCobrancas.set(id, cb);
+            return responder(200, cb);
+          }
+          const cb = this.asaasCobrancas.get(partes[1] ?? '');
+          if (!cb) return responder(404, { errors: [{ description: 'Cobrança não encontrada.' }] });
+          if (req.method === 'DELETE') { cb.status = 'DELETED'; return responder(200, { deleted: true, id: cb.id }); }
+          if (partes[2] === 'identificationField') return responder(200, { identificationField: '23793381286000000000000000000000100000000123450' });
+          if (partes[2] === 'pixQrCode') return responder(200, { payload: `00020126PIX-ASAAS-${cb.id}`, encodedImage: '' });
+          return responder(200, cb);
+        }
+        if (partes[0] === 'invoices') {
+          if (req.method === 'POST' && !partes[1]) {
+            const id = `inv_${this.asaasNotas.size + 1}`;
+            const n = { ...corpo, id, status: 'SCHEDULED' };
+            this.asaasNotas.set(id, n);
+            return responder(200, n);
+          }
+          const n = this.asaasNotas.get(partes[1] ?? '');
+          if (!n) return responder(404, { errors: [{ description: 'Nota não encontrada.' }] });
+          if (partes[2] === 'authorize') n.status = 'SYNCHRONIZED';
+          if (partes[2] === 'cancel') n.status = 'PROCESSING_CANCELLATION';
+          return responder(200, n);
+        }
+        return responder(404, { errors: [{ description: 'rota desconhecida' }] });
+      });
+    });
+  }
+
   /** Mensagens recebidas pelo SMTP falso (texto bruto de cada DATA). */
   emails: { de: string; para: string[]; dados: string }[] = [];
   private smtp?: import('node:net').Server;
@@ -111,6 +177,10 @@ export class Ambiente {
     });
     await new Promise<void>((r) => this.anthropicServidor!.listen(portaAnthropic, '127.0.0.1', () => r()));
     this.portaAnthropic = portaAnthropic;
+
+    this.portaAsaas = await portaLivre();
+    this.asaasServidor = this.criarAsaas();
+    await new Promise<void>((r) => this.asaasServidor!.listen(this.portaAsaas, '127.0.0.1', () => r()));
 
     this.datajud = createServer((req, res) => {
       let corpo = '';
@@ -171,6 +241,7 @@ export class Ambiente {
       SCIADV_ANDAMENTOS_AUTOMATICO: 'desligado', SCIADV_DJEN_PAUSA_MS: '10', SCIADV_EMAIL_FIM_DE_SEMANA: 'sim',
       SCIADV_BACKUP_DIR: this.pastaBackups,
       ANTHROPIC_BASE_URL: `http://127.0.0.1:${this.portaAnthropic}`, ANTHROPIC_API_KEY: '', ANTHROPIC_AUTH_TOKEN: '',
+      SCIADV_ASAAS_URL: `http://127.0.0.1:${this.portaAsaas}/v3`,
     });
     this.api = `http://127.0.0.1:${portaApi}`;
     await esperar(async () => (await fetch(`${this.api}/saude`)).ok, 60_000, 'a API');
@@ -214,6 +285,7 @@ export class Ambiente {
     await new Promise<void>((r) => (this.djen ? this.djen.close(() => r()) : r()));
     await new Promise<void>((r) => (this.datajud ? this.datajud.close(() => r()) : r()));
     await new Promise<void>((r) => (this.anthropicServidor ? this.anthropicServidor.close(() => r()) : r()));
+    await new Promise<void>((r) => (this.asaasServidor ? this.asaasServidor.close(() => r()) : r()));
   }
 
   registros() {

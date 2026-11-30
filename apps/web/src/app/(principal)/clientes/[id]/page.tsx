@@ -6,7 +6,8 @@ import { editarCliente, registrarAtendimento } from "@/app/acoes";
 import { EnviarDocumento, FormCliente, ListaDocumentos } from "@/components/clientes";
 import { FinanceiroCliente } from "@/components/financeiro-ficha";
 import { Carregando, ErroCarga, Secao, Vazio } from "@/components/estado";
-import { campo, FormAcao, rotuloCampo } from "@/components/formularios";
+import { FormAcao } from "@/components/formularios";
+import { campo, rotuloCampo } from "@/lib/estilos";
 import { api, type ClienteFicha, ErroApi } from "@/lib/api";
 import { AvisoConflito } from "@/components/processo-extras";
 import {

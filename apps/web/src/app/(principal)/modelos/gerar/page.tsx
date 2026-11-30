@@ -3,7 +3,8 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { guardarDocumentoGerado } from "@/app/acoes";
 import { Carregando, ErroCarga, Secao } from "@/components/estado";
-import { campo, FormAcao, rotuloCampo } from "@/components/formularios";
+import { FormAcao } from "@/components/formularios";
+import { campo, rotuloCampo } from "@/lib/estilos";
 import { TextoModelo } from "@/components/texto-modelo";
 import { api, ErroApi, type ClienteResumo, type GrupoCampos, type ModeloGerado, type ModeloResumo, type ProcessoResumo } from "@/lib/api";
 

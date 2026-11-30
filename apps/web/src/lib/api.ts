@@ -314,7 +314,36 @@ export interface Lancamento {
   processo_id: string | null; numero_cnj: string | null; contrato_id: string | null; parcela: number | null; parcelas: number | null;
   reembolsavel: boolean; reembolso_de_id: string | null; observacoes: string | null;
   situacao: 'aberto' | 'vencido' | 'pago' | 'cancelado'; criado_por: string;
+  cobranca: CobrancaResumo | null; nota: NotaResumo | null; eh_repasse: boolean;
 }
+export interface CobrancaResumo {
+  id: string; forma: 'boleto' | 'pix' | 'boleto_pix'; status: 'pendente' | 'vencida' | 'paga' | 'estornada'; link: string | null;
+  link_boleto: string | null; linha_digitavel: string | null; pix_copia_cola: string | null; vencimento: string;
+}
+export interface NotaResumo { id: string; status: 'processando' | 'emitida' | 'erro'; numero: string | null; link_pdf: string | null; mensagem: string | null }
+export interface NotaFiscal {
+  id: string; lancamento_id: string; provedor: string | null; numero: string | null; status: string; valor: string; descricao_servico: string;
+  link_pdf: string | null; link_xml: string | null; mensagem: string | null; emitida_em: string | null; criado_em: string;
+  cliente: string | null; cliente_documento: string | null; lancamento: string;
+}
+export interface ParticipanteRateio { usuario_id: string | null; pessoa_id: string | null; nome: string; percentual: string }
+export interface Repasse {
+  id: string; valor: string; percentual: string; pago_em: string | null; usuario_id: string | null; pessoa_id: string | null;
+  beneficiario: string; tipo: 'escritorio' | 'correspondente'; lancamento_id: string; descricao: string; recebido: string;
+  recebido_em: string; cliente: string | null; numero_cnj: string | null;
+}
+export interface Repasses { itens: Repasse[]; totais: { beneficiario: string; tipo: string; pendente: number; pago: number }[] }
+export interface ConfigCobranca {
+  asaas: boolean; asaasFinal: string | null; ambiente: 'producao' | 'sandbox'; pixChave: string | null; pixNome: string | null;
+  pixCidade: string | null; nfseServicoCodigo: string | null; nfseServicoNome: string | null; nfseIss: string | null;
+  nfseObservacoes: string | null; atualizadoEm: string | null;
+}
+export interface PaginaCobranca {
+  id: string; descricao: string; valor: string; vencimento: string; pago_em: string | null; cliente: string | null;
+  cliente_documento: string | null; escritorio: string; escritorio_cnpj: string | null; numero_cnj: string | null;
+  cobranca: (CobrancaResumo & { valor: string }) | null;
+}
+export interface PixCopiaECola { copiaECola: string; valor: number; descricao: string; cliente: string | null }
 interface Totais { previsto: string; realizado: string; pendente: string }
 export interface ResumoFinanceiro {
   periodo: { de: string; ate: string; hoje: string };
@@ -327,7 +356,7 @@ export interface ResumoFinanceiro {
 export interface ContratoHonorarios {
   id: string; tipo: string; descricao: string; valor: string | null; percentual_exito: string | null; assinado_em: string | null;
   status: string; observacoes: string | null; pessoa_id: string; pessoa: string; processo_id: string | null; numero_cnj: string | null;
-  lancado: string; recebido: string; parcelas_abertas: number;
+  lancado: string; recebido: string; parcelas_abertas: number; rateio: ParticipanteRateio[];
 }
 export interface Recibo {
   id: string; descricao: string; valor_pago: string; pago_em: string; forma_pagamento: string | null; pagador: string | null;
@@ -574,6 +603,22 @@ export const api = {
   contratos: (pessoaId?: string) => chamar<ContratoHonorarios[]>('GET', `/financeiro/contratos${pessoaId ? `?pessoaId=${pessoaId}` : ''}`),
   criarContrato: (corpo: object) => chamar<{ id: string }>('POST', '/financeiro/contratos', corpo),
   mudarContrato: (id: string, status: string) => chamar<{ id: string }>('PATCH', `/financeiro/contratos/${id}`, { status }),
+  salvarRateio: (contratoId: string, participantes: object[]) => chamar<{ escritorio: number }>('PUT', `/financeiro/contratos/${contratoId}/rateio`, { participantes }),
+  repasses: (situacao = 'pendente') => chamar<Repasses>('GET', `/financeiro/repasses?situacao=${situacao}`),
+  pagarRepasse: (id: string, corpo: object) => chamar<{ id: string }>('POST', `/financeiro/repasses/${id}/pagar`, corpo),
+  desfazerRepasse: (id: string) => chamar<{ id: string }>('POST', `/financeiro/repasses/${id}/desfazer`, {}),
+  configCobranca: () => chamar<ConfigCobranca>('GET', '/financeiro/cobranca/config'),
+  salvarConfigCobranca: (corpo: object) => chamar<{ ok: true }>('PUT', '/financeiro/cobranca/config', corpo),
+  testarCobranca: () => chamar<{ mensagem: string }>('POST', '/financeiro/cobranca/testar', {}),
+  pix: (lancamentoId: string) => chamar<PixCopiaECola>('GET', `/financeiro/lancamentos/${lancamentoId}/pix`),
+  paginaCobranca: (lancamentoId: string) => chamar<PaginaCobranca>('GET', `/financeiro/lancamentos/${lancamentoId}/cobranca`),
+  emitirCobranca: (lancamentoId: string, forma: string) => chamar<CobrancaResumo>('POST', `/financeiro/lancamentos/${lancamentoId}/cobranca`, { forma }),
+  cancelarCobranca: (id: string) => chamar<{ id: string }>('POST', `/financeiro/cobrancas/${id}/cancelar`, {}),
+  atualizarCobrancas: () => chamar<{ pagas: number; notas: number }>('POST', '/financeiro/cobrancas/atualizar', {}),
+  notas: (de?: string, ate?: string) => chamar<NotaFiscal[]>('GET', `/financeiro/notas?${new URLSearchParams({ ...(de ? { de } : {}), ...(ate ? { ate } : {}) })}`),
+  emitirNota: (lancamentoId: string, descricao?: string) => chamar<{ id: string; status: string }>('POST', `/financeiro/lancamentos/${lancamentoId}/nota`, { descricao }),
+  notaManual: (lancamentoId: string, corpo: object) => chamar<{ id: string }>('POST', `/financeiro/lancamentos/${lancamentoId}/nota/manual`, corpo),
+  cancelarNota: (id: string) => chamar<{ id: string; status: string }>('POST', `/financeiro/notas/${id}/cancelar`, {}),
   recibo: (id: string) => chamar<Recibo>('GET', `/financeiro/recibo/${id}`),
   prestacao: (pessoaId: string, de?: string, ate?: string) =>
     chamar<PrestacaoContas>('GET', `/financeiro/prestacao/${pessoaId}?${new URLSearchParams({ ...(de ? { de } : {}), ...(ate ? { ate } : {}) })}`),

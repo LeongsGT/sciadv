@@ -3,7 +3,8 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { excluirFiltro, salvarFiltro } from "@/app/acoes";
 import { Carregando, ErroCarga, Vazio } from "@/components/estado";
-import { campo, FormAcao } from "@/components/formularios";
+import { FormAcao } from "@/components/formularios";
+import { campo } from "@/lib/estilos";
 import { api, ErroApi, type ProcessoResumo } from "@/lib/api";
 import { area, AREAS, dataCurta, statusProcesso } from "@/lib/formato";
 

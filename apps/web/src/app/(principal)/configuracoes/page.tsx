@@ -2,10 +2,11 @@ import { hostname } from "node:os";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { cancelarRestauracao, capturarNome, salvarConfigEmail, salvarPreferencias, testarEmail, capturarOab, convidarDeNovo, criarNomeMonitorado, criarOab, editarNomeMonitorado, excluirNomeMonitorado, pedirBackup, restaurarBackup, criarUsuario, editarEscritorio, editarOab, editarUsuario, redefinirSenha, desligar2faDe, encerrarSessoesDe, salvarPermissoes, salvarPolitica, criarSala, editarSala, removerIa, salvarIa, testarIa } from "@/app/acoes";
+import { cancelarRestauracao, capturarNome, salvarConfigEmail, salvarPreferencias, testarEmail, capturarOab, convidarDeNovo, criarNomeMonitorado, criarOab, editarNomeMonitorado, excluirNomeMonitorado, pedirBackup, restaurarBackup, criarUsuario, editarEscritorio, editarOab, editarUsuario, redefinirSenha, desligar2faDe, encerrarSessoesDe, salvarPermissoes, salvarPolitica, criarSala, editarSala, removerIa, salvarIa, testarIa, salvarConfigCobranca, testarCobranca } from "@/app/acoes";
 import { AssinaturaAgenda } from "@/components/assinatura-agenda";
 import { Aparencia } from "@/components/aparencia";
-import { campo, FormAcao, rotuloCampo, SelectSalva } from "@/components/formularios";
+import { FormAcao, SelectSalva } from "@/components/formularios";
+import { campo, rotuloCampo } from "@/lib/estilos";
 import { Carregando, ErroCarga, Secao } from "@/components/estado";
 import { api, ErroApi, type Escritorio, type Eu, type Oab, type ConfigEmail, type NomeMonitorado, type PermissaoPapel, type Permissao, type PoliticaSeguranca as PoliticaSegurancaT, type SegurancaPessoa, type PessoaEquipe, type PreferenciasNotificacao, type SituacaoBackups } from "@/lib/api";
 import { dataBr, dataCurta, dataLocal, hora, papel, tamanhoArquivo } from "@/lib/formato";
@@ -273,6 +274,11 @@ async function Conteudo() {
       {gestor && (
         <Suspense fallback={null}>
           <AssistenteIa socio={socio} />
+        </Suspense>
+      )}
+      {gestor && (
+        <Suspense fallback={null}>
+          <Cobranca socio={socio} />
         </Suspense>
       )}
       <Suspense fallback={null}>
@@ -724,6 +730,83 @@ async function AssistenteIa({ socio }: { socio: boolean }) {
             {socio && <FormAcao acao={removerIa} rotulo="Remover chave" pendente="Removendo…" variante="perigo" className="flex flex-wrap items-center gap-2">{null}</FormAcao>}
           </div>
         )}
+      </div>
+    </Secao>
+  );
+}
+
+/** Boleto, PIX e nota fiscal de serviço (backlog 87 e 89). */
+async function Cobranca({ socio }: { socio: boolean }) {
+  const cfg = await api.configCobranca().catch(() => null);
+  if (!cfg) return null;
+  return (
+    <Secao titulo="Cobrança e nota fiscal">
+      <div className="flex flex-col gap-3 px-4 py-3 text-sm">
+        <p className="text-texto-suave">
+          <strong className="font-medium text-texto">PIX copia e cola</strong>: com a chave PIX do escritório, cada receita em aberto ganha um
+          código PIX com o valor certo, para enviar ao cliente. Não precisa de contrato com banco; a baixa é feita por você ao ver o crédito.
+        </p>
+        <p className="text-texto-suave">
+          <strong className="font-medium text-texto">Asaas</strong> (asaas.com): emite boleto e PIX, dá baixa sozinho quando o cliente paga
+          (o SciAdv consulta a cada 30 minutos) e emite a nota fiscal de serviço na prefeitura. As tarifas são cobradas pelo Asaas.
+          Crie a conta, cadastre lá os dados da prefeitura para notas fiscais e copie a chave da API em Integrações.
+        </p>
+        <p>
+          Asaas: {cfg.asaas ? <strong>conectado ({cfg.ambiente === "sandbox" ? "sandbox de testes" : "produção"}) · chave terminada em …{cfg.asaasFinal}</strong> : "não configurado"}
+          {" · "}PIX copia e cola: {cfg.pixChave ? <strong>chave {cfg.pixChave}</strong> : "não configurado"}
+        </p>
+        {socio ? (
+          <FormAcao acao={salvarConfigCobranca} rotulo="Salvar" className="grid gap-3 sm:grid-cols-6">
+            <p className="text-xs font-medium sm:col-span-6">PIX do escritório</p>
+            <div className="sm:col-span-2">
+              <label className={rotuloCampo} htmlFor="cb-pix">Chave PIX</label>
+              <input id="cb-pix" name="pixChave" defaultValue={cfg.pixChave ?? ""} placeholder="CNPJ, e-mail, celular ou aleatória" className={campo} />
+            </div>
+            <div className="sm:col-span-2">
+              <label className={rotuloCampo} htmlFor="cb-nome">Nome de quem recebe (até 25 letras)</label>
+              <input id="cb-nome" name="pixNome" maxLength={25} defaultValue={cfg.pixNome ?? ""} className={campo} />
+            </div>
+            <div className="sm:col-span-2">
+              <label className={rotuloCampo} htmlFor="cb-cidade">Cidade (até 15 letras)</label>
+              <input id="cb-cidade" name="pixCidade" maxLength={15} defaultValue={cfg.pixCidade ?? ""} className={campo} />
+            </div>
+
+            <p className="mt-2 text-xs font-medium sm:col-span-6">Asaas</p>
+            <div className="sm:col-span-4">
+              <label className={rotuloCampo} htmlFor="cb-chave">Chave da API do Asaas {cfg.asaas ? "(em branco: mantém a atual)" : ""}</label>
+              <input id="cb-chave" name="asaasChave" type="password" autoComplete="off" placeholder="$aact_..." className={`${campo} font-mono`} />
+            </div>
+            <div className="sm:col-span-2">
+              <label className={rotuloCampo} htmlFor="cb-amb">Ambiente</label>
+              <select id="cb-amb" name="ambiente" defaultValue={cfg.ambiente} className={campo}>
+                <option value="producao">Produção (cobranças reais)</option>
+                <option value="sandbox">Sandbox (testes)</option>
+              </select>
+            </div>
+            {cfg.asaas && <label className="flex items-center gap-2 text-xs sm:col-span-6"><input type="checkbox" name="removerAsaas" /> Desconectar o Asaas (apaga a chave)</label>}
+
+            <p className="mt-2 text-xs font-medium sm:col-span-6">Nota fiscal de serviço (emitida pelo Asaas)</p>
+            <div className="sm:col-span-2">
+              <label className={rotuloCampo} htmlFor="cb-cod">Código do serviço na prefeitura</label>
+              <input id="cb-cod" name="nfseServicoCodigo" defaultValue={cfg.nfseServicoCodigo ?? ""} placeholder="Ex.: 17.14" className={campo} />
+            </div>
+            <div className="sm:col-span-3">
+              <label className={rotuloCampo} htmlFor="cb-serv">Nome do serviço</label>
+              <input id="cb-serv" name="nfseServicoNome" defaultValue={cfg.nfseServicoNome ?? ""} placeholder="Ex.: Advocacia" className={campo} />
+            </div>
+            <div className="sm:col-span-1">
+              <label className={rotuloCampo} htmlFor="cb-iss">ISS (%)</label>
+              <input id="cb-iss" name="nfseIss" inputMode="decimal" defaultValue={cfg.nfseIss ? String(Number(cfg.nfseIss)).replace(".", ",") : ""} className={campo} />
+            </div>
+            <div className="sm:col-span-6">
+              <label className={rotuloCampo} htmlFor="cb-obs">Observações que vão em toda nota</label>
+              <textarea id="cb-obs" name="nfseObservacoes" rows={2} defaultValue={cfg.nfseObservacoes ?? ""} className={campo} />
+            </div>
+          </FormAcao>
+        ) : (
+          <p className="text-xs text-texto-suave">Só o sócio administrador muda esta configuração.</p>
+        )}
+        {cfg.asaas && <FormAcao acao={testarCobranca} rotulo="Testar conexão com o Asaas" pendente="Testando…" variante="secundario" className="flex flex-wrap items-center gap-2">{null}</FormAcao>}
       </div>
     </Secao>
   );

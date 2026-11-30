@@ -3,9 +3,13 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { Carregando, ErroCarga, Secao, Vazio } from "@/components/estado";
 import { FormContrato, FormLancamento, ListaLancamentos } from "@/components/financeiro";
+import { FormAcao } from "@/components/formularios";
+import { campo, rotuloCampo } from "@/lib/estilos";
+import type { OpcaoParticipante } from "@/components/rateio";
+import { atualizarCobrancas, desfazerRepasse, pagarRepasse } from "@/app/acoes";
 import { ListaContratos } from "@/components/contratos";
-import { api, type ContratoHonorarios, ErroApi, type Lancamento, type ResumoFinanceiro } from "@/lib/api";
-import { categoriaFinanceira, dataBr, dinheiro } from "@/lib/formato";
+import { api, type ContratoHonorarios, ErroApi, type Lancamento, type NotaFiscal, type Repasses, type ResumoFinanceiro } from "@/lib/api";
+import { categoriaFinanceira, dataBr, dinheiro, documentoBr, FORMAS_PAGAMENTO, formaPagamento, situacaoNota } from "@/lib/formato";
 
 export const metadata: Metadata = { title: "Financeiro" };
 
@@ -15,6 +19,8 @@ const ABAS = [
   { id: "pagar", rotulo: "A pagar" },
   { id: "pagos", rotulo: "Recebidos e pagos" },
   { id: "contratos", rotulo: "Contratos de honorários" },
+  { id: "repasses", rotulo: "Repasses" },
+  { id: "notas", rotulo: "Notas fiscais" },
 ] as const;
 
 const mudarMes = (mes: string, delta: number) => {
@@ -76,6 +82,7 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/financeiro
             <Link href={link({ mes: mudarMes(mes, 1) })} aria-label="Próximo mês" className="px-2.5 py-1.5 hover:bg-fundo">›</Link>
           </div>
         </div>
+        <FormAcao acao={atualizarCobrancas} rotulo="Consultar pagamentos no Asaas" pendente="Consultando…" variante="secundario" className="flex items-center gap-2 text-sm">{null}</FormAcao>
       </header>
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5">
@@ -145,9 +152,10 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/financeiro
       </nav>
 
       <Suspense fallback={<Carregando />}>
-        {aba === "contratos"
-          ? <Contratos clientes={clientes} processos={processos} hoje={hoje} />
-          : <Lancamentos aba={aba} mes={mes} clientes={clientes} processos={processos} hoje={hoje} />}
+        {aba === "contratos" ? <Contratos clientes={clientes} processos={processos} hoje={hoje} />
+          : aba === "repasses" ? <ListaRepasses hoje={hoje} />
+            : aba === "notas" ? <Notas mes={mes} />
+              : <Lancamentos aba={aba} mes={mes} clientes={clientes} processos={processos} hoje={hoje} />}
       </Suspense>
     </>
   );
@@ -159,10 +167,16 @@ async function Lancamentos({ aba, mes, clientes, processos, hoje }: {
   const [a, m] = mes.split("-").map(Number) as [number, number];
   const fim = new Date(Date.UTC(a, m, 0)).toISOString().slice(0, 10);
   let lista: Lancamento[];
+  let contratos: { id: string; nome: string }[] = [];
   try {
-    lista = aba === "pagos"
-      ? await api.lancamentos({ situacao: "pago", de: `${mes}-01`, ate: fim })
-      : await api.lancamentos({ natureza: aba === "receber" ? "receita" : "despesa", situacao: "pendente" });
+    const [l, ct] = await Promise.all([
+      aba === "pagos"
+        ? api.lancamentos({ situacao: "pago", de: `${mes}-01`, ate: fim })
+        : api.lancamentos({ natureza: aba === "receber" ? "receita" : "despesa", situacao: "pendente" }),
+      aba === "receber" ? api.contratos() : Promise.resolve([]),
+    ]);
+    lista = l;
+    contratos = ct.filter((c) => c.status === "ativo").map((c) => ({ id: c.id, nome: `${c.pessoa} · ${c.descricao}` }));
   } catch (erro) {
     if (erro instanceof ErroApi) return <ErroCarga mensagem={erro.message} />;
     throw erro;
@@ -176,7 +190,7 @@ async function Lancamentos({ aba, mes, clientes, processos, hoje }: {
         <details className="border-b border-borda px-4 py-3">
           <summary className="cursor-pointer text-sm font-medium text-destaque">+ {aba === "receber" ? "Nova receita" : "Nova despesa"}</summary>
           <div className="mt-3">
-            <FormLancamento natureza={aba === "receber" ? "receita" : "despesa"} clientes={clientes} processos={processos} hoje={hoje} />
+            <FormLancamento natureza={aba === "receber" ? "receita" : "despesa"} clientes={clientes} processos={processos} hoje={hoje} contratos={contratos} />
           </div>
         </details>
       )}
@@ -193,8 +207,14 @@ async function Lancamentos({ aba, mes, clientes, processos, hoje }: {
 
 async function Contratos({ clientes, processos, hoje }: { clientes: { id: string; nome: string }[]; processos: { id: string; nome: string }[]; hoje: string }) {
   let contratos: ContratoHonorarios[];
+  let participantes: OpcaoParticipante[];
   try {
-    contratos = await api.contratos();
+    const [ct, us, co] = await Promise.all([api.contratos(), api.usuarios(), api.contatos(undefined, "correspondente")]);
+    contratos = ct;
+    participantes = [
+      ...us.map((u): OpcaoParticipante => ({ chave: `u:${u.id}`, nome: u.nome, grupo: "Equipe do escritório" })),
+      ...co.map((c): OpcaoParticipante => ({ chave: `p:${c.id}`, nome: c.oab ? `${c.nome} (OAB ${c.oab})` : c.nome, grupo: "Correspondentes e parceiros" })),
+    ];
   } catch (erro) {
     if (erro instanceof ErroApi) return <ErroCarga mensagem={erro.message} />;
     throw erro;
@@ -205,7 +225,150 @@ async function Contratos({ clientes, processos, hoje }: { clientes: { id: string
         <summary className="cursor-pointer text-sm font-medium text-destaque">+ Novo contrato</summary>
         <div className="mt-3"><FormContrato clientes={clientes} processos={processos} hoje={hoje} /></div>
       </details>
-      <ListaContratos contratos={contratos} />
+      <ListaContratos contratos={contratos} participantes={participantes} />
+      <p className="border-t border-borda px-4 py-2 text-xs text-texto-suave">
+        Correspondentes aparecem na divisão quando cadastrados em Contatos com a categoria &quot;Correspondente&quot;.
+      </p>
+    </Secao>
+  );
+}
+
+/** Repasses da divisão de honorários: quanto cada sócio e correspondente tem a receber. */
+async function ListaRepasses({ hoje }: { hoje: string }) {
+  let r: Repasses;
+  try {
+    r = await api.repasses("todos");
+  } catch (erro) {
+    if (erro instanceof ErroApi) return <ErroCarga mensagem={erro.message} />;
+    throw erro;
+  }
+  const pendentes = r.itens.filter((i) => !i.pago_em);
+  const pagos = r.itens.filter((i) => i.pago_em).slice(0, 50);
+  return (
+    <div className="flex flex-col gap-5">
+      <Secao titulo="Por participante" contagem={r.totais.length}>
+        {r.totais.length === 0 ? <Vazio texto="Nenhum repasse ainda. Defina a divisão em Contratos de honorários: cada recebimento do contrato gera os repasses." /> : (
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="text-left text-xs text-texto-suave">
+                <th className="px-4 py-2 font-normal">Participante</th>
+                <th className="px-4 py-2 text-right font-normal">A repassar</th>
+                <th className="px-4 py-2 text-right font-normal">Já repassado</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-borda">
+              {r.totais.map((t) => (
+                <tr key={t.beneficiario + t.tipo}>
+                  <td className="px-4 py-1.5">{t.beneficiario}<span className="text-xs text-texto-suave"> · {t.tipo === "escritorio" ? "equipe" : "correspondente"}</span></td>
+                  <td className={`px-4 py-1.5 text-right font-mono ${t.pendente ? "text-atencao" : ""}`}>{dinheiro(t.pendente)}</td>
+                  <td className="px-4 py-1.5 text-right font-mono">{dinheiro(t.pago)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </Secao>
+      <Secao titulo="A repassar" contagem={pendentes.length}>
+        {pendentes.length === 0 ? <Vazio texto="Nada a repassar." /> : (
+          <ul className="divide-y divide-borda">
+            {pendentes.map((i) => (
+              <li key={i.id} className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-start sm:justify-between">
+                <div className="min-w-0 text-sm">
+                  <p><span className="font-medium">{i.beneficiario}</span> · {Number(i.percentual).toLocaleString("pt-BR")}% de {dinheiro(i.recebido)}</p>
+                  <p className="text-xs text-texto-suave">{[i.descricao, i.cliente, `recebido em ${dataBr(i.recebido_em)}`, i.numero_cnj].filter(Boolean).join(" · ")}</p>
+                </div>
+                <div className="flex shrink-0 flex-col items-start gap-1.5 sm:items-end">
+                  <span className="font-mono text-sm font-semibold">{dinheiro(i.valor)}</span>
+                  <details className="text-xs">
+                    <summary className="cursor-pointer rounded-md border border-borda px-2 py-1 font-medium text-destaque hover:bg-fundo">Pagar</summary>
+                    <div className="mt-2 w-64">
+                      <FormAcao acao={pagarRepasse} rotulo="Confirmar pagamento" pendente="Salvando…">
+                        <input type="hidden" name="id" value={i.id} />
+                        <div>
+                          <label className={rotuloCampo} htmlFor={`rp-${i.id}`}>Pago em</label>
+                          <input id={`rp-${i.id}`} name="pagoEm" type="date" required defaultValue={hoje} className={campo} />
+                        </div>
+                        <select name="formaPagamento" defaultValue="pix" aria-label="Forma de pagamento" className={campo}>
+                          {FORMAS_PAGAMENTO.map((f) => <option key={f} value={f}>{formaPagamento(f)}</option>)}
+                        </select>
+                        <p className="text-texto-suave">Lança a despesa &quot;Repasse de honorários&quot; no caixa.</p>
+                      </FormAcao>
+                    </div>
+                  </details>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Secao>
+      {pagos.length > 0 && (
+        <Secao titulo="Repasses pagos (últimos)" contagem={pagos.length}>
+          <ul className="divide-y divide-borda">
+            {pagos.map((i) => (
+              <li key={i.id} className="flex items-start justify-between gap-3 px-4 py-2 text-sm">
+                <span className="min-w-0">{i.beneficiario}<span className="text-xs text-texto-suave"> · {i.descricao} · pago em {dataBr(i.pago_em)}</span></span>
+                <span className="flex shrink-0 items-center gap-3">
+                  <span className="font-mono">{dinheiro(i.valor)}</span>
+                  <details className="text-xs">
+                    <summary className="cursor-pointer text-texto-suave hover:text-texto">Desfazer</summary>
+                    <div className="mt-2">
+                      <FormAcao acao={desfazerRepasse} rotulo="Desfazer o pagamento" variante="secundario" pendente="Desfazendo…">
+                        <input type="hidden" name="id" value={i.id} />
+                      </FormAcao>
+                    </div>
+                  </details>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </Secao>
+      )}
+    </div>
+  );
+}
+
+/** Notas fiscais de serviço do mês (para a contabilidade). */
+async function Notas({ mes }: { mes: string }) {
+  const [a, m] = mes.split("-").map(Number) as [number, number];
+  const fim = new Date(Date.UTC(a, m, 0)).toISOString().slice(0, 10);
+  let notas: NotaFiscal[];
+  try {
+    notas = await api.notas(`${mes}-01`, fim);
+  } catch (erro) {
+    if (erro instanceof ErroApi) return <ErroCarga mensagem={erro.message} />;
+    throw erro;
+  }
+  const validas = notas.filter((n) => n.status === "emitida");
+  const total = validas.reduce((s, n) => s + Math.round(Number(n.valor) * 100), 0) / 100;
+  return (
+    <Secao titulo="Notas fiscais de serviço no mês" contagem={notas.length}>
+      {notas.length === 0 ? <Vazio texto="Nenhuma nota no mês. Emita pela receita (botão Nota fiscal) em A receber ou em Recebidos e pagos." /> : (
+        <>
+          <ul className="divide-y divide-borda">
+            {notas.map((n) => (
+              <li key={n.id} className={`flex items-start justify-between gap-3 px-4 py-2 text-sm ${n.status === "cancelada" ? "opacity-60" : ""}`}>
+                <div className="min-w-0">
+                  <p>
+                    <span className="font-medium">{n.numero ? `Nº ${n.numero}` : "Sem número"}</span>
+                    <span className={`ml-2 rounded px-1.5 py-0.5 text-[11px] ${n.status === "erro" ? "bg-critico-fundo text-critico" : "text-texto-suave"}`}>{situacaoNota(n.status)}</span>
+                  </p>
+                  <p className="text-xs text-texto-suave">
+                    {[n.cliente, n.cliente_documento ? documentoBr(n.cliente_documento) : null, n.lancamento, n.emitida_em ? `emitida em ${dataBr(n.emitida_em)}` : null,
+                      n.provedor ? "pelo Asaas" : "registrada à mão"].filter(Boolean).join(" · ")}
+                  </p>
+                  {n.mensagem && <p className="text-xs text-critico">{n.mensagem}</p>}
+                </div>
+                <div className="flex shrink-0 items-center gap-3">
+                  <span className="font-mono">{dinheiro(n.valor)}</span>
+                  {n.link_pdf && <a href={n.link_pdf} target="_blank" rel="noreferrer" className="text-xs text-destaque hover:underline">PDF</a>}
+                  {n.link_xml && <a href={n.link_xml} target="_blank" rel="noreferrer" className="text-xs text-destaque hover:underline">XML</a>}
+                </div>
+              </li>
+            ))}
+          </ul>
+          <p className="border-t border-borda px-4 py-2 text-right text-sm">Total emitido: <span className="font-mono font-semibold">{dinheiro(total)}</span></p>
+        </>
+      )}
     </Secao>
   );
 }

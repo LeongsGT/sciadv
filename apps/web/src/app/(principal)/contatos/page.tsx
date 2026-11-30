@@ -3,7 +3,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { CATEGORIAS_CONTATO, FormContato } from "@/components/contatos";
 import { Carregando, ErroCarga, Secao } from "@/components/estado";
-import { campo } from "@/components/formularios";
+import { campo } from "@/lib/estilos";
 import { api, ErroApi, type ContatoResumo } from "@/lib/api";
 import { telefoneBr } from "@/lib/formato";
 

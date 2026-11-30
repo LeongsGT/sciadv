@@ -5,6 +5,7 @@ import { EmailService } from '../notificacoes/email.service.js';
 import { CapturaService } from '../captura/captura.service.js';
 import { DocumentosService } from '../documentos/documentos.service.js';
 import { IaService } from '../ia/ia.service.js';
+import { CobrancasService } from '../financeiro/cobrancas.service.js';
 
 // Padrão 5 minutos; SCIADV_VIGIA_INTERVALO_MS permite outro valor (ex.: testes).
 // Escalonamentos encadeados acumulam quem não deu ciência, sem repetir o texto original.
@@ -38,7 +39,10 @@ export class VigiaService implements OnApplicationBootstrap, OnModuleDestroy {
     private readonly email: EmailService,
     private readonly documentos: DocumentosService,
     private readonly ia: IaService,
+    private readonly cobrancas: CobrancasService,
   ) {}
+
+  private consultandoCobrancas = false;
 
   private enviandoEmails = false;
 
@@ -62,6 +66,12 @@ export class VigiaService implements OnApplicationBootstrap, OnModuleDestroy {
     void this.documentos.extrairPendentes();
     this.documentos.cifrarPendentes().catch((erro) => this.log.error(`Falha ao cifrar anexos: ${(erro as Error).message}`));
     this.ia.classificarPendentes().catch((erro) => this.log.error(`Falha ao classificar intimações: ${(erro as Error).message}`));
+    if (!this.consultandoCobrancas) {
+      this.consultandoCobrancas = true;
+      this.cobrancas.atualizarPendentes()
+        .catch((erro) => this.log.error(`Falha ao consultar cobranças: ${(erro as Error).message}`))
+        .finally(() => { this.consultandoCobrancas = false; });
+    }
     if (!this.consultandoAndamentos) {
       this.consultandoAndamentos = true;
       this.andamentos.atualizarPendentes()

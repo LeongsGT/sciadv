@@ -3,7 +3,8 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { moverOportunidade, novaOportunidade } from "@/app/acoes";
 import { Carregando, ErroCarga } from "@/components/estado";
-import { campo, FormAcao, rotuloCampo } from "@/components/formularios";
+import { FormAcao } from "@/components/formularios";
+import { campo, rotuloCampo } from "@/lib/estilos";
 import { api, ErroApi, type Funil, type Oportunidade } from "@/lib/api";
 import { area, AREAS, dataBr, dinheiro, hojeLocal, linkWhatsapp, telefoneBr } from "@/lib/formato";
 

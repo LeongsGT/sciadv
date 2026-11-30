@@ -3,7 +3,7 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { Carregando, ErroCarga, Secao } from "@/components/estado";
-import { campo, rotuloCampo } from "@/components/formularios";
+import { campo, rotuloCampo } from "@/lib/estilos";
 import { api, ErroApi, type Disponibilidade, type Sala, type Usuario } from "@/lib/api";
 import { dataPorExtenso } from "@/lib/calendario";
 import { hojeLocal } from "@/lib/formato";

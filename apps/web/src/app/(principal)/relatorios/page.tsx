@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { Carregando, ErroCarga, Secao } from "@/components/estado";
-import { campo, rotuloCampo } from "@/components/formularios";
+import { campo, rotuloCampo } from "@/lib/estilos";
 import { api, ErroApi, type ClienteResumo, type Eu, type LinhaExito, type Painel, type Exito, type Usuario } from "@/lib/api";
 import { area, dataBr, dinheiro, papelCurto } from "@/lib/formato";
 

@@ -1,5 +1,6 @@
 import { salvarContato } from "@/app/acoes";
-import { campo, FormAcao, rotuloCampo } from "@/components/formularios";
+import { FormAcao } from "@/components/formularios";
+import { campo, rotuloCampo } from "@/lib/estilos";
 import type { ContatoFicha } from "@/lib/api";
 import { documentoBr, telefoneBr } from "@/lib/formato";
 

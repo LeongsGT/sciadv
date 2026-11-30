@@ -3,6 +3,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Ambiente, cnj, DEMO } from './ambiente.js';
 import { codigoNoPasso, passoAtual } from '../src/seguranca/totp.js';
+import { crc16 } from '../src/financeiro/pix.js';
 
 const amb = new Ambiente();
 let helena = '';
@@ -1570,6 +1571,168 @@ describe('qualidade e uso', () => {
     expect((await amb.req('GET', '/auth/eu', undefined, luisa)).corpo.tourConcluido).toBe(false);
     await amb.req('POST', '/notificacoes/tour', { refazer: true }, rafael);
     expect((await amb.req('GET', '/auth/eu', undefined, rafael)).corpo.tourConcluido).toBe(false);
+  });
+});
+
+describe('financeiro: divisão de honorários, cobrança e nota fiscal', () => {
+  const horizonte = '5c1ad000-0000-4000-8000-00000000c001'; // Construtora Horizonte (CNPJ)
+  const correspondente = '5c1ad000-0000-4000-8000-00000000c003';
+  let contrato = '';
+  let parcelas: { id: string; valor: string; vencimento: string }[] = [];
+
+  type Repasse = { id: string; lancamento_id: string; valor: string; beneficiario: string; tipo: string; pago_em: string | null };
+  const repassesDe = async (lancamento: string, situacao = 'todos') =>
+    ((await amb.req('GET', `/financeiro/repasses?situacao=${situacao}`, undefined, helena)).corpo.itens as Repasse[])
+      .filter((r) => r.lancamento_id === lancamento);
+  const lancamento = async (id: string) =>
+    ((await amb.req('GET', `/financeiro/lancamentos?pessoaId=${horizonte}&situacao=`, undefined, helena)).corpo as Record<string, unknown>[])
+      .find((l) => l.id === id)!;
+
+  it('divisão de honorários: rateio do contrato, repasses na baixa, pagamento e travas do estorno', async () => {
+    const c = await amb.req('POST', '/financeiro/contratos', {
+      pessoaId: horizonte, tipo: 'fixo', descricao: 'Honorários com divisão', valor: '1500', parcelas: 3, primeiroVencimento: '2027-02-10',
+    }, helena);
+    expect(c.status).toBe(201);
+    contrato = c.corpo.id;
+    parcelas = ((await amb.req('GET', `/financeiro/lancamentos?pessoaId=${horizonte}`, undefined, helena)).corpo as { id: string; descricao: string; valor: string; vencimento: string }[])
+      .filter((l) => l.descricao.startsWith('Honorários com divisão')).sort((a, b) => a.vencimento.localeCompare(b.vencimento));
+    expect(parcelas).toHaveLength(3);
+
+    expect((await amb.req('GET', `/financeiro/contratos/${contrato}/rateio`, undefined, luisa)).status).toBe(403);
+    expect((await amb.req('PUT', `/financeiro/contratos/${contrato}/rateio`, {
+      participantes: [{ usuarioId: DEMO.rafael, percentual: 60 }, { pessoaId: correspondente, percentual: 41 }],
+    }, helena)).status).toBe(400);
+    expect((await amb.req('PUT', `/financeiro/contratos/${contrato}/rateio`, {
+      participantes: [{ usuarioId: DEMO.rafael, percentual: 30 }, { usuarioId: DEMO.rafael, percentual: 10 }],
+    }, helena)).status).toBe(400);
+    const salvo = await amb.req('PUT', `/financeiro/contratos/${contrato}/rateio`, {
+      participantes: [{ usuarioId: DEMO.rafael, percentual: 30 }, { pessoaId: correspondente, percentual: '20,5' }],
+    }, helena);
+    expect(salvo.status).toBe(200);
+    expect(salvo.corpo).toMatchObject({ participantes: 2, escritorio: 49.5 });
+    const rateio = (await amb.req('GET', `/financeiro/contratos/${contrato}/rateio`, undefined, helena)).corpo;
+    expect(rateio.map((r: { tipo: string; percentual: string }) => [r.tipo, r.percentual])).toEqual([['escritorio', '30.00'], ['correspondente', '20.50']]);
+
+    // Recebeu 500 da primeira parcela: 150 para o Rafael e 102,50 para o correspondente.
+    const p1 = parcelas[0]!.id;
+    const baixa = await amb.req('POST', `/financeiro/lancamentos/${p1}/baixa`, { pagoEm: '2026-11-25', formaPagamento: 'pix' }, helena);
+    expect(baixa.corpo).toMatchObject({ repasses: 2 });
+    const reps = await repassesDe(p1);
+    expect(reps.map((r) => r.valor).sort()).toEqual(['102.50', '150.00']);
+    const totais = (await amb.req('GET', '/financeiro/repasses', undefined, helena)).corpo.totais as { beneficiario: string; pendente: number }[];
+    expect(totais.find((t) => t.beneficiario.startsWith('Rafael'))?.pendente).toBeGreaterThanOrEqual(150);
+
+    const doRafael = reps.find((r) => r.tipo === 'escritorio')!;
+    const pago = await amb.req('POST', `/financeiro/repasses/${doRafael.id}/pagar`, { pagoEm: '2026-11-26', formaPagamento: 'transferencia' }, helena);
+    expect(pago.status).toBe(200);
+    expect((await amb.req('POST', `/financeiro/repasses/${doRafael.id}/pagar`, { pagoEm: '2026-11-26' }, helena)).status).toBe(400);
+    const despesas = (await amb.req('GET', '/financeiro/lancamentos?natureza=despesa&situacao=pago', undefined, helena)).corpo as Record<string, unknown>[];
+    expect(despesas.find((l) => l.id === pago.corpo.despesaId)).toMatchObject({ categoria: 'repasse', valor: '150.00', eh_repasse: true });
+    // A despesa do repasse só se desfaz pelo repasse; o recebimento não estorna com repasse pago.
+    expect((await amb.req('POST', `/financeiro/lancamentos/${pago.corpo.despesaId}/estorno`, {}, helena)).status).toBe(400);
+    expect((await amb.req('POST', `/financeiro/lancamentos/${p1}/estorno`, {}, helena)).status).toBe(400);
+    expect((await amb.req('POST', `/financeiro/repasses/${doRafael.id}/desfazer`, {}, helena)).status).toBe(200);
+    expect((await amb.req('POST', `/financeiro/lancamentos/${p1}/estorno`, {}, helena)).status).toBe(200);
+    expect(await repassesDe(p1)).toHaveLength(0);
+    // Nova baixa gera os repasses de novo.
+    await amb.req('POST', `/financeiro/lancamentos/${p1}/baixa`, { pagoEm: '2026-11-27', valorPago: '400' }, helena);
+    expect((await repassesDe(p1)).map((r) => r.valor).sort()).toEqual(['120.00', '82.00']);
+  });
+
+  it('PIX copia e cola com a chave do escritório, sem integração', async () => {
+    expect((await amb.req('PUT', '/financeiro/cobranca/config', { pixChave: 'x' }, rafael)).status).toBe(400);
+    expect((await amb.req('PUT', '/financeiro/cobranca/config', { pixChave: '12.345.678/0001-95' }, helena)).status).toBe(400);
+    expect((await amb.req('PUT', '/financeiro/cobranca/config', {
+      pixChave: '12.345.678/0001-95', pixNome: 'Escritório Demonstração', pixCidade: 'Uberaba',
+    }, helena)).status).toBe(200);
+    const pix = (await amb.req('GET', `/financeiro/lancamentos/${parcelas[1]!.id}/pix`, undefined, helena)).corpo;
+    const codigo: string = pix.copiaECola;
+    expect(codigo.startsWith('000201')).toBe(true);
+    expect(codigo).toContain('0014br.gov.bcb.pix0114' + '12345678000195');
+    expect(codigo).toContain('5406500.00');
+    expect(codigo).toContain('5923ESCRITORIO DEMONSTRACAO');
+    expect(codigo.slice(-4)).toBe(crc16(codigo.slice(0, -4)));
+    expect((await amb.req('GET', `/financeiro/lancamentos/${parcelas[0]!.id}/pix`, undefined, helena)).status).toBe(400); // já recebida
+  });
+
+  it('boleto e PIX pelo Asaas: emite, trava edição, dá baixa sozinho ao pagar e gera os repasses', async () => {
+    const p2 = parcelas[1]!.id;
+    expect((await amb.req('POST', `/financeiro/lancamentos/${p2}/cobranca`, { forma: 'boleto' }, helena)).status).toBe(400); // sem Asaas
+    expect((await amb.req('PUT', '/financeiro/cobranca/config', { asaasChave: 'chave-errada' }, helena)).status).toBe(400);
+    expect((await amb.req('PUT', '/financeiro/cobranca/config', {
+      asaasChave: amb.asaasChave, ambiente: 'sandbox', pixChave: '12345678000195', pixNome: 'Escritorio Demo', pixCidade: 'Uberaba',
+      nfseServicoCodigo: '17.14', nfseServicoNome: 'Advocacia', nfseIss: '5',
+    }, helena)).status).toBe(200);
+    const cfg = (await amb.req('GET', '/financeiro/cobranca/config', undefined, helena)).corpo;
+    expect(cfg).toMatchObject({ asaas: true, asaasFinal: 'mnop', ambiente: 'sandbox', nfseServicoCodigo: '17.14' });
+    expect(JSON.stringify(cfg)).not.toContain(amb.asaasChave);
+    expect((await amb.req('POST', '/financeiro/cobranca/testar', {}, helena)).status).toBe(200);
+
+    const semCliente = await amb.req('POST', '/financeiro/lancamentos', { natureza: 'receita', categoria: 'honorarios', descricao: 'Consulta avulsa', valor: 300, vencimento: '2027-01-10' }, helena);
+    const r = await amb.req('POST', `/financeiro/lancamentos/${semCliente.corpo.ids[0]}/cobranca`, { forma: 'boleto' }, helena);
+    expect(r.status).toBe(400);
+    expect(r.corpo.message).toContain('Escolha o cliente');
+
+    const cb = await amb.req('POST', `/financeiro/lancamentos/${p2}/cobranca`, { forma: 'boleto_pix' }, helena);
+    expect(cb.status).toBe(201);
+    expect(cb.corpo).toMatchObject({ forma: 'boleto_pix', status: 'pendente', valor: '500.00' });
+    expect(cb.corpo.linha_digitavel).toMatch(/^\d{47}$/);
+    expect(cb.corpo.pix_copia_cola).toContain('PIX-ASAAS');
+    const remota = [...amb.asaasCobrancas.values()].at(-1)!;
+    expect(remota).toMatchObject({ billingType: 'UNDEFINED', value: 500, dueDate: parcelas[1]!.vencimento, externalReference: p2 });
+    expect(amb.asaasClientes.find((c) => c.cpfCnpj === '12345678000195')).toBeTruthy();
+
+    expect((await amb.req('POST', `/financeiro/lancamentos/${p2}/cobranca`, { forma: 'pix' }, helena)).status).toBe(400);
+    expect((await amb.req('PATCH', `/financeiro/lancamentos/${p2}`, { valor: 10 }, helena)).status).toBe(400);
+    expect((await amb.req('POST', `/financeiro/lancamentos/${p2}/cancelar`, {}, helena)).status).toBe(400);
+    expect(await lancamento(p2)).toMatchObject({ cobranca: { status: 'pendente', forma: 'boleto_pix' } });
+
+    // O cliente paga: a consulta ao Asaas dá baixa e gera os repasses.
+    Object.assign(remota, { status: 'RECEIVED', clientPaymentDate: '2026-11-29', paymentDate: '2026-11-30', billingType: 'PIX' });
+    expect((await amb.req('POST', '/financeiro/cobrancas/atualizar', {}, helena)).corpo).toMatchObject({ pagas: 1 });
+    expect(await lancamento(p2)).toMatchObject({ situacao: 'pago', pago_em: '2026-11-29', valor_pago: '500.00', forma_pagamento: 'pix', cobranca: { status: 'paga' } });
+    expect((await repassesDe(p2)).map((x) => x.valor).sort()).toEqual(['102.50', '150.00']);
+
+    // Cancelar a cobrança libera o lançamento.
+    const p3 = parcelas[2]!.id;
+    const cb3 = await amb.req('POST', `/financeiro/lancamentos/${p3}/cobranca`, { forma: 'boleto' }, helena);
+    expect((await amb.req('POST', `/financeiro/cobrancas/${cb3.corpo.id}/cancelar`, {}, helena)).status).toBe(200);
+    expect([...amb.asaasCobrancas.values()].at(-1)).toMatchObject({ status: 'DELETED' });
+    expect((await amb.req('POST', `/financeiro/cobrancas/${cb3.corpo.id}/cancelar`, {}, helena)).status).toBe(400);
+    expect((await amb.req('PATCH', `/financeiro/lancamentos/${p3}`, { vencimento: '2027-05-10' }, helena)).status).toBe(200);
+  });
+
+  it('nota fiscal de serviço: emissão pelo Asaas, número que chega depois, cancelamento e registro manual', async () => {
+    const p2 = parcelas[1]!.id;
+    const n = await amb.req('POST', `/financeiro/lancamentos/${p2}/nota`, {}, helena);
+    expect(n.status).toBe(201);
+    expect(n.corpo).toMatchObject({ status: 'processando', numero: null });
+    const remota = [...amb.asaasNotas.values()].at(-1)!;
+    expect(remota).toMatchObject({ value: 500, municipalServiceCode: '17.14', serviceDescription: 'Advocacia: Honorários com divisão (2/3)', taxes: { iss: 5 } });
+    expect(remota.payment).toMatch(/^pay_/);
+    expect((await amb.req('POST', `/financeiro/lancamentos/${p2}/nota`, {}, helena)).status).toBe(400);
+
+    Object.assign(remota, { status: 'AUTHORIZED', number: '2026000123', pdfUrl: 'https://asaas.teste/nf.pdf', effectiveDate: '2026-11-30' });
+    expect((await amb.req('POST', '/financeiro/cobrancas/atualizar', {}, helena)).corpo).toMatchObject({ notas: 1 });
+    const notas = (await amb.req('GET', '/financeiro/notas', undefined, helena)).corpo as Record<string, unknown>[];
+    const emitida = notas.find((x) => x.id === n.corpo.id)!;
+    expect(emitida).toMatchObject({ status: 'emitida', numero: '2026000123', link_pdf: 'https://asaas.teste/nf.pdf', emitida_em: '2026-11-30', cliente: 'Construtora Horizonte Ltda.' });
+    expect((await amb.req('POST', `/financeiro/lancamentos/${p2}/estorno`, {}, helena)).status).toBe(200);
+    expect((await amb.req('POST', `/financeiro/lancamentos/${p2}/cancelar`, {}, helena)).status).toBe(400); // nota emitida
+    expect((await amb.req('GET', '/financeiro/notas', undefined, luisa)).status).toBe(403);
+
+    const cancel = await amb.req('POST', `/financeiro/notas/${n.corpo.id}/cancelar`, {}, helena);
+    expect(cancel.corpo).toMatchObject({ status: 'processando' });
+    remota.status = 'CANCELED';
+    await amb.req('POST', '/financeiro/cobrancas/atualizar', {}, helena);
+    expect(((await amb.req('GET', '/financeiro/notas', undefined, helena)).corpo as Record<string, unknown>[]).find((x) => x.id === n.corpo.id))
+      .toMatchObject({ status: 'cancelada' });
+
+    const manual = await amb.req('POST', `/financeiro/lancamentos/${parcelas[0]!.id}/nota/manual`, { numero: '987', emitidaEm: '2026-11-27', link: 'ftp://x' }, helena);
+    expect(manual.status).toBe(400);
+    const ok = await amb.req('POST', `/financeiro/lancamentos/${parcelas[0]!.id}/nota/manual`, { numero: '987', emitidaEm: '2026-11-27' }, helena);
+    expect(ok.corpo).toMatchObject({ status: 'emitida', numero: '987' });
+    expect(await lancamento(parcelas[0]!.id)).toMatchObject({ nota: { numero: '987', status: 'emitida' } });
   });
 });
 
