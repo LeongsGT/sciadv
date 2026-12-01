@@ -150,7 +150,20 @@ export class AgendaController {
             and (not $3 or t.responsavel_id = app.usuario_atual())
           order by t.data_interna`,
         [d, a, minha]);
-      return { de: d, ate: a, eventos: eventos.rows, prazos: prazos.rows, tarefas: tarefas.rows };
+      // Compromissos da agenda do Google/Outlook da própria pessoa (backlog 71): só ela vê os títulos.
+      const externos = await c.query(
+        `select b.id, b.titulo, b.local, b.dia_inteiro, b.inicio, b.fim, ag.provedor, ag.nome agenda,
+                (b.inicio at time zone e.fuso_horario)::date::text data,
+                to_char(b.inicio at time zone e.fuso_horario, 'HH24:MI') hora_inicio,
+                to_char(b.fim at time zone e.fuso_horario, 'HH24:MI') hora_fim
+           from app.bloqueios_externos b
+           join app.agendas_externas ag on ag.id = b.agenda_id
+           join app.escritorios e on e.id = b.escritorio_id
+          where b.usuario_id = app.usuario_atual()
+            and (b.inicio at time zone e.fuso_horario)::date <= $2::date and (b.fim at time zone e.fuso_horario)::date >= $1::date
+          order by b.inicio`,
+        [d, a]);
+      return { de: d, ate: a, eventos: eventos.rows, prazos: prazos.rows, tarefas: tarefas.rows, externos: externos.rows };
     });
   }
 
@@ -267,7 +280,18 @@ export class AgendaController {
           where ev.cancelado_em is null
             and (ev.inicio at time zone e.fuso_horario)::date between $1::date and $1::date + ($2::int - 1)
             and (ev.sala_id = $4 or exists (select 1 from app.evento_participantes ep where ep.evento_id = ev.id and ep.usuario_id = any($3::uuid[])))
-          order by ev.inicio`, [de, dias, pessoas, sala])).rows;
+         union all
+         -- Horários ocupados na agenda do Google/Outlook de cada pessoa (sem o título, que é dela).
+         select (b.inicio at time zone e.fuso_horario)::date::text,
+                case when b.dia_inteiro then '00:00' else to_char(b.inicio at time zone e.fuso_horario, 'HH24:MI') end,
+                case when b.dia_inteiro or (b.fim at time zone e.fuso_horario)::date > (b.inicio at time zone e.fuso_horario)::date then '24:00'
+                     else to_char(b.fim at time zone e.fuso_horario, 'HH24:MI') end,
+                case when b.usuario_id = app.usuario_atual() then b.titulo else 'Compromisso na agenda externa' end,
+                u.nome
+           from app.bloqueios_externos b join app.escritorios e on e.id = b.escritorio_id join app.usuarios u on u.id = b.usuario_id
+          where b.usuario_id = any($3::uuid[])
+            and (b.inicio at time zone e.fuso_horario)::date between $1::date and $1::date + ($2::int - 1)
+          order by 2`, [de, dias, pessoas, sala])).rows;
       const resultado = [];
       for (let i = 0; i < dias; i++) {
         const dia = new Date(Date.parse(`${de}T00:00:00Z`) + i * 86_400_000).toISOString().slice(0, 10);

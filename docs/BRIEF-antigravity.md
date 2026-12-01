@@ -86,8 +86,8 @@ trabalho será revisado e juntado ao `main`.
   - Papéis `sciadv_app` e `sciadv_worker`; o worker não lê `audit.logs`.
   - Funções `SECURITY DEFINER` quando precisar furar o RLS de forma controlada (o portal vai
     precisar).
-- **Migrações:** `db/migrations`. A **0030 é do Financeiro**: use **0031, 0032 e assim por
-  diante**. Rode `pnpm db:verificar`.
+- **Migrações:** `db/migrations`. A **0030 é do Financeiro** e a **0040 das Integrações**: use **0031 a 0039**.
+  Rode `pnpm db:verificar`.
 - **Auditoria:** `audit.evento(escritorio, usuario, acao, detalhe)` aceita uma lista fechada de
   ações; a versão mais recente está em `0028_infraestrutura.sql`. Para ações novas, recrie a
   função na sua migração com a lista completa mais as suas.

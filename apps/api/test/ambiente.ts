@@ -141,6 +141,12 @@ export class Ambiente {
     });
   }
 
+  /** Arquivos servidos por um site falso (PDF de diários, agendas iCal): caminho → conteúdo. */
+  arquivos = new Map<string, { tipo: string; corpo: Buffer | string }>();
+  private arquivosServidor?: Server;
+  portaArquivos = 0;
+  get siteFalso() { return `http://127.0.0.1:${this.portaArquivos}`; }
+
   /** Mensagens recebidas pelo SMTP falso (texto bruto de cada DATA). */
   emails: { de: string; para: string[]; dados: string }[] = [];
   private smtp?: import('node:net').Server;
@@ -177,6 +183,15 @@ export class Ambiente {
     });
     await new Promise<void>((r) => this.anthropicServidor!.listen(portaAnthropic, '127.0.0.1', () => r()));
     this.portaAnthropic = portaAnthropic;
+
+    this.portaArquivos = await portaLivre();
+    this.arquivosServidor = createServer((req, res) => {
+      const a = this.arquivos.get(new URL(req.url ?? '/', 'http://x').pathname);
+      if (!a) { res.writeHead(404, { 'content-type': 'text/plain' }); res.end('não encontrado'); return; }
+      res.writeHead(200, { 'content-type': a.tipo });
+      res.end(a.corpo);
+    });
+    await new Promise<void>((r) => this.arquivosServidor!.listen(this.portaArquivos, '127.0.0.1', () => r()));
 
     this.portaAsaas = await portaLivre();
     this.asaasServidor = this.criarAsaas();
@@ -286,6 +301,7 @@ export class Ambiente {
     await new Promise<void>((r) => (this.datajud ? this.datajud.close(() => r()) : r()));
     await new Promise<void>((r) => (this.anthropicServidor ? this.anthropicServidor.close(() => r()) : r()));
     await new Promise<void>((r) => (this.asaasServidor ? this.asaasServidor.close(() => r()) : r()));
+    await new Promise<void>((r) => (this.arquivosServidor ? this.arquivosServidor.close(() => r()) : r()));
   }
 
   registros() {
@@ -315,4 +331,30 @@ export function cnj(seq: number, ano = '2026', j = '8', tr = '13', orgao = '0024
   const n = String(seq).padStart(7, '0');
   const dv = 98n - (BigInt(n + ano + j + tr + orgao + '00') % 97n);
   return n + String(dv).padStart(2, '0') + ano + j + tr + orgao;
+}
+
+/** PDF simples com texto (Helvetica), uma lista de linhas por página. Para testar a leitura de diários. */
+export function pdfComTexto(paginas: string[][]): Buffer {
+  const objs: string[] = [];
+  const fonte = 3 + paginas.length * 2;
+  const kids = paginas.map((_, i) => `${3 + i * 2} 0 R`).join(' ');
+  objs.push('<< /Type /Catalog /Pages 2 0 R >>');
+  objs.push(`<< /Type /Pages /Kids [${kids}] /Count ${paginas.length} >>`);
+  const esc = (t: string) => t.replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)');
+  for (const [i, linhas] of paginas.entries()) {
+    const stream = `BT /F1 9 Tf 30 800 Td 12 TL ${linhas.map((l) => `(${esc(l)}) Tj T*`).join(' ')} ET`;
+    objs.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 ${fonte} 0 R >> >> /Contents ${4 + i * 2} 0 R >>`);
+    objs.push(`<< /Length ${Buffer.byteLength(stream, 'latin1')} >>\nstream\n${stream}\nendstream`);
+  }
+  objs.push('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>');
+  let pdf = '%PDF-1.4\n';
+  const posicoes: number[] = [];
+  for (const [i, o] of objs.entries()) {
+    posicoes.push(Buffer.byteLength(pdf, 'latin1'));
+    pdf += `${i + 1} 0 obj\n${o}\nendobj\n`;
+  }
+  const xref = Buffer.byteLength(pdf, 'latin1');
+  pdf += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n${posicoes.map((p) => `${String(p).padStart(10, '0')} 00000 n \n`).join('')}`;
+  pdf += `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  return Buffer.from(pdf, 'latin1');
 }

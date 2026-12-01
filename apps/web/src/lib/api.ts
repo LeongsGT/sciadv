@@ -483,9 +483,22 @@ export interface Timesheet {
 }
 export interface PrazoAgenda { id: string; descricao: string; data_vencimento: string; processo_id: string; numero_cnj: string; responsavel: string }
 export interface TarefaAgenda { id: string; titulo: string; status: string; data: string; processo_id: string | null; numero_cnj: string | null; responsavel: string | null }
+export interface ExternoAgenda {
+  id: string; titulo: string; local: string | null; dia_inteiro: boolean; inicio: string; fim: string; provedor: string; agenda: string;
+  data: string; hora_inicio: string; hora_fim: string;
+}
 export interface Agenda {
   de: string; ate: string; eventos: EventoAgenda[]; prazos: PrazoAgenda[]; tarefas: TarefaAgenda[];
+  /** Compromissos da agenda do Google/Outlook da própria pessoa. */
+  externos: ExternoAgenda[];
 }
+export interface AgendaExternaLigada { id: string; provedor: 'google' | 'outlook' | 'outro'; nome: string; ativo: boolean; ultima_sync_em: string | null; eventos: number; erro: string | null }
+export interface EdicaoDiario { data: string; origem: string; status: 'lida' | 'sem_edicao' | 'erro'; paginas: number | null; encontradas: number; erro: string | null }
+export interface DiarioComplementar {
+  id: string; nome: string; tribunal_sigla: string | null; url_modelo: string | null; ativo: boolean; ultima_leitura_em: string | null;
+  falhas_seguidas: number; ultimo_erro: string | null; edicoes: EdicaoDiario[];
+}
+export interface LeituraDiario { status: 'lida' | 'sem_edicao' | 'erro'; paginas: number; encontradas: number; novas: number; mensagem: string }
 
 export interface Alerta {
   id: string; nivel: 'critico' | 'alto' | 'medio' | 'informativo'; tipo: string; titulo: string; corpo: string;
@@ -574,6 +587,16 @@ export const api = {
 
   equipe: () => chamar<PessoaEquipe[]>('GET', '/equipe'),
   escritorio: () => chamar<Escritorio>('GET', '/escritorio'),
+  agendasExternas: () => chamar<AgendaExternaLigada[]>('GET', '/agendas-externas'),
+  ligarAgendaExterna: (corpo: object) => chamar<{ id: string; eventos: number }>('POST', '/agendas-externas', corpo),
+  sincronizarAgendaExterna: (id: string) => chamar<{ eventos: number }>('POST', `/agendas-externas/${id}/sincronizar`, {}),
+  desligarAgendaExterna: (id: string) => chamar<{ id: string }>('DELETE', `/agendas-externas/${id}`),
+  diarios: () => chamar<DiarioComplementar[]>('GET', '/diarios'),
+  criarDiario: (corpo: object) => chamar<{ id: string; exemplo: string | null }>('POST', '/diarios', corpo),
+  editarDiario: (id: string, corpo: object) => chamar<{ id: string }>('PATCH', `/diarios/${id}`, corpo),
+  apagarDiario: (id: string) => chamar<{ id: string }>('DELETE', `/diarios/${id}`),
+  lerDiario: (id: string, data?: string) => chamar<LeituraDiario>('POST', `/diarios/${id}/ler`, { data }),
+  enviarDiario: (id: string, data: string, arquivoBase64: string) => chamar<LeituraDiario>('POST', `/diarios/${id}/enviar`, { data, arquivoBase64 }),
   agenda: (de?: string, escopo?: 'minha' | 'todos', ate?: string) =>
     chamar<Agenda>('GET', `/agenda?${new URLSearchParams({ ...(de ? { de } : {}), ...(ate ? { ate } : {}), ...(escopo ? { escopo } : {}) })}`),
   painel: (de?: string, ate?: string) => chamar<Painel>('GET', `/relatorios/painel?${consulta({ de, ate })}`),

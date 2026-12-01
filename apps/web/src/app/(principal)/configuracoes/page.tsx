@@ -2,7 +2,7 @@ import { hostname } from "node:os";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { cancelarRestauracao, capturarNome, salvarConfigEmail, salvarPreferencias, testarEmail, capturarOab, convidarDeNovo, criarNomeMonitorado, criarOab, editarNomeMonitorado, excluirNomeMonitorado, pedirBackup, restaurarBackup, criarUsuario, editarEscritorio, editarOab, editarUsuario, redefinirSenha, desligar2faDe, encerrarSessoesDe, salvarPermissoes, salvarPolitica, criarSala, editarSala, removerIa, salvarIa, testarIa, salvarConfigCobranca, testarCobranca } from "@/app/acoes";
+import { cancelarRestauracao, capturarNome, salvarConfigEmail, salvarPreferencias, testarEmail, capturarOab, convidarDeNovo, criarNomeMonitorado, criarOab, editarNomeMonitorado, excluirNomeMonitorado, pedirBackup, restaurarBackup, criarUsuario, editarEscritorio, editarOab, editarUsuario, redefinirSenha, desligar2faDe, encerrarSessoesDe, salvarPermissoes, salvarPolitica, criarSala, editarSala, removerIa, salvarIa, testarIa, salvarConfigCobranca, testarCobranca, ligarAgendaExterna, sincronizarAgendaExterna, desligarAgendaExterna, criarDiario, mudarDiario, lerDiario } from "@/app/acoes";
 import { AssinaturaAgenda } from "@/components/assinatura-agenda";
 import { Aparencia } from "@/components/aparencia";
 import { FormAcao, SelectSalva } from "@/components/formularios";
@@ -116,6 +116,9 @@ async function Conteudo() {
 
       <Suspense fallback={null}>
         <NomesMonitorados gestor={gestor} />
+      </Suspense>
+      <Suspense fallback={null}>
+        <DiariosComplementares gestor={gestor} />
       </Suspense>
 
       <Secao titulo="Escritório">
@@ -647,11 +650,156 @@ async function PoliticaSeguranca() {
 
 /** Link da agenda para o Outlook (backlog 71). */
 async function AgendaExterna() {
-  const a = await api.assinatura().catch(() => null);
+  const [a, ligadas] = await Promise.all([api.assinatura().catch(() => null), api.agendasExternas().catch(() => [])]);
   if (!a) return null;
   return (
-    <Secao titulo="Minha agenda no Outlook">
-      <div className="px-4 py-3"><AssinaturaAgenda ativa={a.ativa} /></div>
+    <Secao titulo="Minha agenda no Google e no Outlook">
+      <div className="flex flex-col gap-3 px-4 py-3 text-sm">
+        <p className="font-medium">Do Google ou do Outlook para o SciAdv</p>
+        <p className="text-texto-suave">
+          Seus compromissos de lá aparecem na Agenda do SciAdv (em verde-azulado, só para você) e contam como horário ocupado
+          quando alguém procura um horário livre para a equipe. O SciAdv lê a agenda a cada 30 minutos.
+        </p>
+        <ul className="list-disc pl-5 text-xs text-texto-suave">
+          <li><strong>Google Agenda</strong>: no computador, Configurações › clique na sua agenda › Integrar agenda › copie o &quot;Endereço secreto no formato iCal&quot;.</li>
+          <li><strong>Outlook / Microsoft 365</strong>: no Outlook na web, Configurações › Calendário › Calendários compartilhados › Publicar um calendário (&quot;Pode ver todos os detalhes&quot;) › copie o link ICS.</li>
+        </ul>
+        {ligadas.length > 0 && (
+          <ul className="divide-y divide-borda rounded-md border border-borda">
+            {ligadas.map((g) => (
+              <li key={g.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
+                <span>
+                  <span className="font-medium">{g.nome}</span>
+                  <span className="text-xs text-texto-suave">
+                    {" · "}{g.eventos} compromisso(s){g.ultima_sync_em ? ` · lida em ${dataCurta(g.ultima_sync_em)} ${hora(g.ultima_sync_em)}` : ""}
+                  </span>
+                  {g.erro && <span className="block text-xs text-critico">{g.erro}</span>}
+                </span>
+                <span className="flex items-center gap-2 text-xs">
+                  <FormAcao acao={sincronizarAgendaExterna} rotulo="Atualizar agora" pendente="Lendo…" variante="secundario" className="flex items-center gap-2">
+                    <input type="hidden" name="id" value={g.id} />
+                  </FormAcao>
+                  <FormAcao acao={desligarAgendaExterna} rotulo="Desligar" pendente="Desligando…" variante="perigo" className="flex items-center gap-2">
+                    <input type="hidden" name="id" value={g.id} />
+                  </FormAcao>
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+        <FormAcao acao={ligarAgendaExterna} rotulo="Ligar agenda" pendente="Lendo a agenda…" limparAoSalvar>
+          <div className="grid gap-3 sm:grid-cols-6">
+          <div className="sm:col-span-2">
+            <label className={rotuloCampo} htmlFor="ag-provedor">Agenda</label>
+            <select id="ag-provedor" name="provedor" defaultValue="google" className={campo}>
+              <option value="google">Google Agenda</option>
+              <option value="outlook">Outlook / Microsoft 365</option>
+              <option value="outro">Outra (iCal)</option>
+            </select>
+          </div>
+          <div className="sm:col-span-4">
+            <label className={rotuloCampo} htmlFor="ag-url">Endereço secreto (iCal / ICS)</label>
+            <input id="ag-url" name="url" type="password" autoComplete="off" required placeholder="https://calendar.google.com/calendar/ical/.../basic.ics" className={`${campo} font-mono`} />
+          </div>
+          </div>
+        </FormAcao>
+        <p className="mt-2 font-medium">Do SciAdv para o Outlook</p>
+        <AssinaturaAgenda ativa={a.ativa} />
+      </div>
+    </Secao>
+  );
+}
+
+/** Diários fora do DJEN (backlog 45): diário oficial do estado ou do município, lido em PDF. */
+async function DiariosComplementares({ gestor }: { gestor: boolean }) {
+  const diarios = await api.diarios().catch(() => null);
+  if (!diarios) return null;
+  const situacao = { lida: "lida", sem_edicao: "sem edição", erro: "erro" } as const;
+  return (
+    <Secao titulo="Diários fora do DJEN" contagem={diarios.length}>
+      <div className="flex flex-col gap-3 px-4 py-3 text-sm">
+        <p className="text-texto-suave">
+          Para diários que não estão no DJEN (diário oficial do estado ou do município, ou um tribunal que ainda publica à parte).
+          O SciAdv lê o PDF de cada edição, procura as OABs do escritório e os nomes monitorados e manda o que achar para a Central de
+          Intimações. Com o endereço do PDF, a leitura é automática, de hora em hora; sem ele, envie o PDF da edição.
+        </p>
+        {diarios.length > 0 && (
+          <ul className="divide-y divide-borda rounded-md border border-borda">
+            {diarios.map((d) => (
+              <li key={d.id} className={`flex flex-col gap-2 px-3 py-2 ${d.ativo ? "" : "opacity-70"}`}>
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="font-medium">{d.nome}{d.tribunal_sigla && <span className="text-xs font-normal text-texto-suave"> · {d.tribunal_sigla}</span>}
+                      {!d.ativo && <span className="text-xs font-normal text-texto-suave"> · pausado</span>}</p>
+                    <p className="break-all font-mono text-xs text-texto-suave">{d.url_modelo ?? "sem endereço: envio do PDF"}</p>
+                    {d.ultimo_erro && <p className="text-xs text-critico">{d.ultimo_erro}</p>}
+                    {d.edicoes.length > 0 && (
+                      <p className="text-xs text-texto-suave">
+                        Últimas edições: {d.edicoes.slice(0, 5).map((e) => `${dataBr(e.data)} (${situacao[e.status]}${e.status === "lida" ? `, ${e.encontradas} achada(s)` : ""})`).join(" · ")}
+                      </p>
+                    )}
+                  </div>
+                  {gestor && (
+                    <span className="flex items-center gap-2 text-xs">
+                      {d.url_modelo && (
+                        <FormAcao acao={mudarDiario} rotulo={d.ativo ? "Pausar" : "Retomar"} variante="secundario" className="flex items-center gap-2">
+                          <input type="hidden" name="id" value={d.id} /><input type="hidden" name="ativo" value={d.ativo ? "nao" : "sim"} />
+                        </FormAcao>
+                      )}
+                      <FormAcao acao={mudarDiario} rotulo="Remover" variante="perigo" className="flex items-center gap-2">
+                        <input type="hidden" name="id" value={d.id} /><input type="hidden" name="apagar" value="sim" />
+                      </FormAcao>
+                    </span>
+                  )}
+                </div>
+                {gestor && (
+                  <details className="text-xs">
+                    <summary className="cursor-pointer text-destaque">{d.url_modelo ? "Ler uma edição agora ou enviar o PDF" : "Enviar o PDF de uma edição"}</summary>
+                    <FormAcao acao={lerDiario} rotulo={d.url_modelo ? "Ler" : "Enviar e ler"} pendente="Lendo o diário…" className="mt-2 flex flex-col gap-2">
+                      <input type="hidden" name="id" value={d.id} />
+                      <div className="grid gap-2 sm:grid-cols-6">
+                      <div className="sm:col-span-2">
+                        <label className={rotuloCampo} htmlFor={`ed-${d.id}`}>Data da edição</label>
+                        <input id={`ed-${d.id}`} name="data" type="date" required={!d.url_modelo} className={campo} />
+                      </div>
+                      <div className="sm:col-span-4">
+                        <label className={rotuloCampo} htmlFor={`pdf-${d.id}`}>PDF da edição {d.url_modelo ? "(opcional: sem ele, baixa do site)" : ""}</label>
+                        <input id={`pdf-${d.id}`} name="arquivo" type="file" accept="application/pdf" required={!d.url_modelo} className="text-xs" />
+                      </div>
+                      </div>
+                    </FormAcao>
+                  </details>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+        {gestor && (
+          <details>
+            <summary className="cursor-pointer font-medium text-destaque">+ Cadastrar diário</summary>
+            <FormAcao acao={criarDiario} rotulo="Cadastrar diário" limparAoSalvar className="mt-3 flex flex-col gap-3">
+              <div className="grid gap-3 sm:grid-cols-6">
+              <div className="sm:col-span-4">
+                <label className={rotuloCampo} htmlFor="dc-nome">Nome *</label>
+                <input id="dc-nome" name="nome" required placeholder="Ex.: Diário Oficial de Minas Gerais" className={campo} />
+              </div>
+              <div className="sm:col-span-2">
+                <label className={rotuloCampo} htmlFor="dc-trib">Tribunal (para os feriados)</label>
+                <input id="dc-trib" name="tribunalSigla" placeholder="Ex.: TJMG" className={campo} />
+              </div>
+              <div className="sm:col-span-6">
+                <label className={rotuloCampo} htmlFor="dc-url">Endereço do PDF de cada edição (opcional)</label>
+                <input id="dc-url" name="urlModelo" placeholder="https://diario.exemplo.gov.br/{AAAA}/{MM}/{DD}/edicao.pdf" className={`${campo} font-mono`} />
+                <p className="mt-1 text-xs text-texto-suave">
+                  Copie o link do PDF de uma edição e troque a data por {"{AAAA}"} (ano), {"{MM}"} (mês) e {"{DD}"} (dia), ou {"{DDMMAAAA}"} quando vier tudo junto.
+                  Se o site não tiver um link fixo por data, deixe em branco e envie o PDF de cada edição.
+                </p>
+              </div>
+              </div>
+            </FormAcao>
+          </details>
+        )}
+      </div>
     </Secao>
   );
 }

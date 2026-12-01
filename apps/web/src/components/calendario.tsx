@@ -33,6 +33,7 @@ const CORES: Record<string, { chip: string; bloco: string; ponto: string }> = {
   outro: { chip: "bg-slate-500/15 text-slate-700 dark:text-slate-200 border-slate-500/40", bloco: "bg-slate-600 text-white border-slate-300/40", ponto: "bg-slate-500" },
   prazo: { chip: "bg-critico-fundo text-critico border-critico/50 font-medium", bloco: "", ponto: "bg-critico" },
   tarefa: { chip: "border-dashed border-texto-suave/60 text-texto-suave", bloco: "", ponto: "bg-texto-suave" },
+  externo: { chip: "border-dashed border-teal-500/60 bg-teal-500/10 text-teal-800 dark:text-teal-200", bloco: "bg-teal-700/80 text-white border-teal-300/40 border-dashed", ponto: "bg-teal-500" },
 };
 
 type Dialogo =
@@ -53,7 +54,7 @@ export function Calendario({ visao, ancora, hoje, escopo, agenda, usuarios, proc
   novoInicial?: { data: string; inicio: string; fim: string; participantes: string[] };
 }) {
   const router = useRouter();
-  const [mostrar, setMostrar] = useState({ evento: true, prazo: true, tarefa: true });
+  const [mostrar, setMostrar] = useState({ evento: true, prazo: true, tarefa: true, externo: true });
   const [dialogo, setDialogo] = useState<Dialogo>(novoInicial ? { modo: "novo", ...novoInicial } : null);
   const [relogio, setRelogio] = useState(minutosAgora);
 
@@ -82,12 +83,18 @@ export function Calendario({ visao, ancora, hoje, escopo, agenda, usuarios, proc
       chave: `t${t.id}`, tipo: "tarefa" as const, id: t.processo_id ?? "", titulo: t.titulo, data: t.data,
       inicio: null, fim: null, cor: "tarefa", participantes: [],
     })),
-  ], [agenda]);
+    // Agenda do Google/Outlook da própria pessoa: só leitura, conta para conflito com os compromissos dela.
+    ...(agenda.externos ?? []).map((x) => ({
+      chave: `x${x.id}`, tipo: "externo" as const, id: "", titulo: `${x.provedor === "google" ? "Google" : x.provedor === "outlook" ? "Outlook" : "Agenda"}: ${x.titulo}`,
+      data: x.data, inicio: x.dia_inteiro ? null : x.hora_inicio, fim: x.dia_inteiro ? null : x.hora_fim, cor: "externo", participantes: [euId],
+    })),
+  ], [agenda, euId]);
   const visiveis = useMemo(() => itens.filter((i) => mostrar[i.tipo]), [itens, mostrar]);
   const segmentos = useMemo(() => segmentosPorDia(visiveis), [visiveis]);
   const choques = useMemo(() => conflitos(itens), [itens]);
 
   function abrir(item: ItemCalendario) {
+    if (item.tipo === "externo") return; // vive na agenda do Google/Outlook
     if (item.tipo === "evento") {
       const ev = eventosPorId.get(item.id);
       if (ev) setDialogo({ modo: "ver", evento: ev });
@@ -152,7 +159,7 @@ export function Calendario({ visao, ancora, hoje, escopo, agenda, usuarios, proc
       </div>
 
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-borda px-3 py-2 text-xs">
-        {([["evento", "Compromissos"], ["prazo", "Prazos fatais"], ["tarefa", "Tarefas"]] as const).map(([k, r]) => (
+        {([["evento", "Compromissos"], ["prazo", "Prazos fatais"], ["tarefa", "Tarefas"], ["externo", "Google/Outlook"]] as const).map(([k, r]) => (
           <label key={k} className="flex cursor-pointer items-center gap-1.5">
             <input type="checkbox" checked={mostrar[k]} onChange={(e) => setMostrar({ ...mostrar, [k]: e.target.checked })} /> {r}
           </label>

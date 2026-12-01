@@ -14,7 +14,7 @@ export const DIAS_SEMANA = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 /** Item do calendário: compromisso (com horário), prazo fatal ou tarefa (dia inteiro). */
 export interface ItemCalendario {
   chave: string;
-  tipo: 'evento' | 'prazo' | 'tarefa';
+  tipo: 'evento' | 'prazo' | 'tarefa' | 'externo';
   id: string;
   titulo: string;
   data: string;
@@ -163,7 +163,7 @@ export function posicionarDia(segmentos: Segmento[]): SegmentoPosicionado[] {
  */
 export function conflitos(itens: ItemCalendario[]): Map<string, string[]> {
   const comHora = itens
-    .filter((i) => i.tipo === 'evento' && paraMinutos(i.inicio) !== null)
+    .filter((i) => (i.tipo === 'evento' || i.tipo === 'externo') && paraMinutos(i.inicio) !== null)
     .map((i) => {
       const s = paraMinutos(i.inicio)!;
       const e = paraMinutos(i.fim);

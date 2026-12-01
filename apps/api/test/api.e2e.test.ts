@@ -1,7 +1,7 @@
 // Testes de ponta a ponta da API: sobe banco e API reais (ver ambiente.ts) e exercita os
 // fluxos do dia a dia. Rodam em `pnpm test` e no CI antes de qualquer release.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { Ambiente, cnj, DEMO } from './ambiente.js';
+import { Ambiente, cnj, DEMO, pdfComTexto as pdfDiario } from './ambiente.js';
 import { codigoNoPasso, passoAtual } from '../src/seguranca/totp.js';
 import { crc16 } from '../src/financeiro/pix.js';
 
@@ -1733,6 +1733,103 @@ describe('financeiro: divisão de honorários, cobrança e nota fiscal', () => {
     const ok = await amb.req('POST', `/financeiro/lancamentos/${parcelas[0]!.id}/nota/manual`, { numero: '987', emitidaEm: '2026-11-27' }, helena);
     expect(ok.corpo).toMatchObject({ status: 'emitida', numero: '987' });
     expect(await lancamento(parcelas[0]!.id)).toMatchObject({ nota: { numero: '987', status: 'emitida' } });
+  });
+});
+
+describe('integrações: diários fora do DJEN e agenda do Google/Outlook', () => {
+  type Intim = { id: string; orgao: string; tipo_comunicacao: string; status: string; criterio_match: string; numero_cnj: string | null; resumo: string };
+  const intimacoes = async () => (await amb.req('GET', '/intimacoes', undefined, helena)).corpo as Intim[];
+
+  it('diário com endereço por data: lê a edição, cria a intimação pela OAB e não repete', async () => {
+    expect((await amb.req('POST', '/diarios', { nome: 'Diário Oficial de Teste', urlModelo: `${amb.siteFalso}/doe/{AAAA}-{MM}-{DD}.pdf` }, luisa)).status).toBe(403);
+    expect((await amb.req('POST', '/diarios', { nome: 'Sem data', urlModelo: `${amb.siteFalso}/doe/hoje.pdf` }, helena)).status).toBe(400);
+    expect((await amb.req('POST', '/diarios', { nome: 'Tribunal errado', tribunalSigla: 'XYZ' }, helena)).status).toBe(400);
+    const d = await amb.req('POST', '/diarios', {
+      nome: 'Diário Oficial de Teste', tribunalSigla: 'tjmg', urlModelo: `${amb.siteFalso}/doe/{AAAA}-{MM}-{DD}.pdf`,
+    }, helena);
+    expect(d.status).toBe(201);
+    expect((await amb.req('POST', '/diarios', { nome: 'Diário Oficial de Teste' }, helena)).status).toBe(400);
+
+    const numero = cnj(4545);
+    const formatado = `${numero.slice(0, 7)}-${numero.slice(7, 9)}.${numero.slice(9, 13)}.${numero.slice(13, 14)}.${numero.slice(14, 16)}.${numero.slice(16)}`;
+    amb.arquivos.set('/doe/2026-11-27.pdf', { tipo: 'application/pdf', corpo: pdfDiario([
+      ['DIARIO OFICIAL DE TESTE - EDICAO 1234', `Processo ${formatado} - Fica intimada a parte autora para contrarrazoes.`, 'Adv.: Helena Andrade (OAB/MG 123.456)'],
+      [`Processo ${cnj(4546)} - Publicacao de outro escritorio, OAB/SP 999.999`],
+    ]) });
+
+    const lida = await amb.req('POST', `/diarios/${d.corpo.id}/ler`, { data: '2026-11-27' }, helena);
+    expect(lida.corpo).toMatchObject({ status: 'lida', paginas: 2, encontradas: 1, novas: 1 });
+    const nova = (await intimacoes()).find((i) => i.orgao === 'Diário Oficial de Teste')!;
+    expect(nova).toMatchObject({ tipo_comunicacao: 'Publicação em diário', status: 'pendente', criterio_match: 'oab_uf', numero_cnj: formatado });
+    expect(nova.resumo).toContain('contrarrazoes');
+    expect(nova.resumo).not.toContain('outro escritorio');
+
+    // Ler de novo não duplica; data sem edição fica registrada; data futura é recusada.
+    expect((await amb.req('POST', `/diarios/${d.corpo.id}/ler`, { data: '2026-11-27' }, helena)).corpo).toMatchObject({ novas: 0, encontradas: 1 });
+    expect((await amb.req('POST', `/diarios/${d.corpo.id}/ler`, { data: '2026-11-26' }, helena)).corpo).toMatchObject({ status: 'sem_edicao' });
+    expect((await amb.req('POST', `/diarios/${d.corpo.id}/ler`, { data: '2099-01-01' }, helena)).status).toBe(400);
+    const lista = (await amb.req('GET', '/diarios', undefined, luisa)).corpo as { id: string; edicoes: { data: string; status: string; encontradas: number }[] }[];
+    expect(lista.find((x) => x.id === d.corpo.id)!.edicoes.slice(0, 2)).toMatchObject([
+      { data: '2026-11-27', status: 'lida', encontradas: 1 }, { data: '2026-11-26', status: 'sem_edicao' },
+    ]);
+  });
+
+  it('diário sem endereço: a pessoa envia o PDF; arquivo que não é PDF vira erro', async () => {
+    const d = await amb.req('POST', '/diarios', { nome: 'Diário do Município de Teste' }, helena);
+    expect((await amb.req('POST', `/diarios/${d.corpo.id}/ler`, { data: '2026-11-27' }, helena)).corpo).toMatchObject({ status: 'erro' });
+    const pdf = pdfDiario([[`Processo ${cnj(4547)}`, 'Edital: intimado o advogado 123456/MG para regularizar a representacao.']]);
+    const r = await amb.req('POST', `/diarios/${d.corpo.id}/enviar`, { data: '2026-11-25', arquivoBase64: pdf.toString('base64') }, helena);
+    expect(r.corpo).toMatchObject({ status: 'lida', novas: 1 });
+    expect((await intimacoes()).some((i) => i.orgao === 'Diário do Município de Teste' && i.resumo.includes('regularizar'))).toBe(true);
+    const ruim = await amb.req('POST', `/diarios/${d.corpo.id}/enviar`, { data: '2026-11-24', arquivoBase64: Buffer.from('<html>oi</html>').toString('base64') }, helena);
+    expect(ruim.corpo).toMatchObject({ status: 'erro', mensagem: 'O arquivo não é um PDF.' });
+    expect((await amb.req('PATCH', `/diarios/${d.corpo.id}`, { ativo: false }, helena)).status).toBe(200);
+    expect((await amb.req('DELETE', `/diarios/${d.corpo.id}`, undefined, rafael)).status).toBe(200);
+  });
+
+  it('agenda do Google: lê o iCal, mostra o compromisso só para a dona e ocupa a disponibilidade', async () => {
+    const amanha = new Date(Date.now() - 3 * 3600_000 + 86_400_000).toISOString().slice(0, 10);
+    const dia = amanha.replace(/-/g, '');
+    const calendario = (titulo: string) => ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Google Inc//Google Calendar 70.9054//EN',
+      'BEGIN:VEVENT', 'UID:abc@google.com', `DTSTART;TZID=America/Sao_Paulo:${dia}T140000`, `DTEND;TZID=America/Sao_Paulo:${dia}T150000`,
+      `SUMMARY:${titulo}`, 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
+    amb.arquivos.set('/cal/helena/basic.ics', { tipo: 'text/calendar', corpo: calendario('Dentista') });
+    amb.arquivos.set('/cal/pagina.html', { tipo: 'text/html', corpo: '<html>Faça login</html>' });
+
+    expect((await amb.req('POST', '/agendas-externas', { provedor: 'google', url: `${amb.siteFalso}/cal/pagina.html` }, helena)).status).toBe(400);
+    expect((await amb.req('POST', '/agendas-externas', { provedor: 'google', url: `${amb.siteFalso}/cal/nao-existe.ics` }, helena)).status).toBe(400);
+    const url = `${amb.siteFalso}/cal/helena/basic.ics`;
+    const a = await amb.req('POST', '/agendas-externas', { provedor: 'google', url }, helena);
+    expect(a.status).toBe(201);
+    expect(a.corpo.eventos).toBe(1);
+    expect((await amb.req('POST', '/agendas-externas', { provedor: 'google', url }, helena)).status).toBe(400);
+    const minhas = (await amb.req('GET', '/agendas-externas', undefined, helena)).corpo;
+    expect(minhas).toHaveLength(1);
+    expect(JSON.stringify(minhas)).not.toContain('/cal/helena');
+    expect((await amb.req('GET', '/agendas-externas', undefined, rafael)).corpo).toHaveLength(0);
+
+    const agenda = (await amb.req('GET', `/agenda?de=${amanha}&ate=${amanha}`, undefined, helena)).corpo;
+    expect(agenda.externos).toMatchObject([{ titulo: 'Dentista', hora_inicio: '14:00', hora_fim: '15:00', provedor: 'google', data: amanha }]);
+    expect((await amb.req('GET', `/agenda?de=${amanha}&ate=${amanha}`, undefined, rafael)).corpo.externos).toHaveLength(0);
+
+    const disp = (await amb.req('GET', `/agenda/disponibilidade?de=${amanha}&participantes=${DEMO.helena}&inicio=13:00&fim=16:00&duracao=60`, undefined, rafael)).corpo;
+    expect(disp.dias[0].ocupados).toContainEqual({ inicio: '14:00', fim: '15:00', titulo: 'Compromisso na agenda externa', quem: 'Helena Andrade' });
+    expect(disp.dias[0].livres).toEqual([{ inicio: '13:00', fim: '14:00' }, { inicio: '15:00', fim: '16:00' }]);
+
+    // Mudou na agenda do Google: "Atualizar agora" traz a mudança; a outra pessoa não mexe na agenda dela.
+    amb.arquivos.set('/cal/helena/basic.ics', { tipo: 'text/calendar', corpo: calendario('Consulta médica') });
+    expect((await amb.req('POST', `/agendas-externas/${a.corpo.id}/sincronizar`, {}, rafael)).status).toBe(404);
+    expect((await amb.req('POST', `/agendas-externas/${a.corpo.id}/sincronizar`, {}, helena)).corpo).toMatchObject({ eventos: 1 });
+    expect((await amb.req('GET', `/agenda?de=${amanha}&ate=${amanha}`, undefined, helena)).corpo.externos[0].titulo).toBe('Consulta médica');
+
+    amb.arquivos.delete('/cal/helena/basic.ics');
+    const falha = await amb.req('POST', `/agendas-externas/${a.corpo.id}/sincronizar`, {}, helena);
+    expect(falha.status).toBe(400);
+    expect((await amb.req('GET', '/agendas-externas', undefined, helena)).corpo[0].erro).toMatch(/deixou de valer/);
+
+    expect((await amb.req('DELETE', `/agendas-externas/${a.corpo.id}`, undefined, rafael)).status).toBe(404);
+    expect((await amb.req('DELETE', `/agendas-externas/${a.corpo.id}`, undefined, helena)).status).toBe(200);
+    expect((await amb.req('GET', `/agenda?de=${amanha}&ate=${amanha}`, undefined, helena)).corpo.externos).toHaveLength(0);
   });
 });
 

@@ -86,7 +86,7 @@ Prioridade: **P0**, sem isso não serve para um escritório; **P1**, essencial n
 ## Intimações e publicações
 
 44. ✅ **P0**: captura por nome do advogado e da sociedade, além da OAB.
-45. **P1**: diários estaduais que ainda não estão no DJEN (fonte complementar).
+45. ✅ **P1**: diários estaduais que ainda não estão no DJEN (fonte complementar).
 46. ✅ **P1**: triagem em lote: marcar várias como ciência ou não relacionadas.
 47. ✅ **P1**: sugestão automática de prazo pelo teor ("15 dias", "contrarrazões"), já preenchendo o tipo.
 48. ✅ **P1**: destaque de intimação com audiência, criando o compromisso na agenda com um clique.
@@ -121,7 +121,7 @@ Prioridade: **P0**, sem isso não serve para um escritório; **P1**, essencial n
 68. ✅ **P0**: prazos fatais e tarefas com data no calendário.
 69. ✅ **P1**: aviso de conflito de horário entre participantes. **[SLP]** conflicts.ts
 70. ✅ **P1**: lembretes (1 dia antes, 2 horas antes) com som e notificação do Windows. **[SLP]** AlertSoundSelector
-71. **P1**: sincronização com Google Agenda e Outlook. **[SLP]** GoogleSyncWidget
+71. ✅ **P1**: sincronização com Google Agenda e Outlook. **[SLP]** GoogleSyncWidget
 72. ✅ **P1**: compromissos recorrentes. **[SLP]** shiftSeries
 73. ✅ **P2**: disponibilidade da equipe para marcar reunião. **[SLP]** availability.ts
 74. ✅ **P2**: reserva de salas do escritório.
