@@ -3,7 +3,9 @@ import { Injectable, Logger } from '@nestjs/common';
 import { calcularPrazo } from '@sciadv/prazos';
 import { BancoService } from '../banco/banco.service.js';
 import { CalendarioService } from '../calendario/calendario.service.js';
-import { localizar, urlDaEdicao, type AlvoNome, type AlvoOab } from './diario.js';
+import { ErroDiario, localizar, paginasDoPdf, urlDaEdicao, type AlvoNome, type AlvoOab } from './diario.js';
+
+export { ErroDiario, paginasDoPdf };
 
 // Diários fora do DJEN (backlog 45). A leitura automática roda de hora em hora para as edições de
 // hoje e dos dois dias anteriores; SCIADV_DIARIOS_INTERVALO_MS muda o intervalo (testes).
@@ -12,17 +14,6 @@ const LIMITE_PDF = 80 * 1024 * 1024;
 const FALHAS_PARA_AVISAR = 3;
 
 export type ResultadoLeitura = { status: 'lida' | 'sem_edicao' | 'erro'; paginas: number; encontradas: number; novas: number; mensagem: string };
-
-export class ErroDiario extends Error {}
-
-/** Texto de cada página do PDF. */
-export async function paginasDoPdf(dados: Buffer): Promise<string[]> {
-  if (dados.subarray(0, 5).toString('latin1') !== '%PDF-') throw new ErroDiario('O arquivo não é um PDF.');
-  const { extractText, getDocumentProxy } = await import('unpdf');
-  const pdf = await getDocumentProxy(new Uint8Array(dados));
-  const { text } = await extractText(pdf, { mergePages: false });
-  return text;
-}
 
 @Injectable()
 export class DiariosService {

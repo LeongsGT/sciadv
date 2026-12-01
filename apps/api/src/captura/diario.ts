@@ -93,3 +93,14 @@ export function urlDaEdicao(modelo: string, data: string): string {
   return modelo.replace(/\{AAAAMMDD\}/g, `${a}${m}${d}`).replace(/\{DDMMAAAA\}/g, `${d}${m}${a}`)
     .replace(/\{AAAA\}/g, a).replace(/\{AA\}/g, a.slice(2)).replace(/\{MM\}/g, m).replace(/\{DD\}/g, d);
 }
+
+export class ErroDiario extends Error {}
+
+/** Texto de cada página do PDF. */
+export async function paginasDoPdf(dados: Buffer): Promise<string[]> {
+  if (dados.subarray(0, 5).toString('latin1') !== '%PDF-') throw new ErroDiario('O arquivo não é um PDF.');
+  const { extractText, getDocumentProxy } = await import('unpdf');
+  const pdf = await getDocumentProxy(new Uint8Array(dados));
+  const { text } = await extractText(pdf, { mergePages: false });
+  return text;
+}

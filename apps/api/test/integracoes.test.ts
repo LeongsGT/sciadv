@@ -2,8 +2,7 @@
 // no texto de diários (backlog 45).
 import { describe, expect, it } from 'vitest';
 import { lerIcs, localParaUtc } from '../src/agenda/ics.js';
-import { localizar, normalizar, posicoesOab, urlDaEdicao } from '../src/captura/diario.js';
-import { paginasDoPdf } from '../src/captura/diarios.service.js';
+import { localizar, normalizar, paginasDoPdf, posicoesOab, urlDaEdicao } from '../src/captura/diario.js';
 import { pdfComTexto } from './ambiente.js';
 
 const SP = 'America/Sao_Paulo';
