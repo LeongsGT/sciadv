@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { editarCliente, registrarAtendimento } from "@/app/acoes";
+import { PortalCliente } from "@/components/portal";
 import { EnviarDocumento, FormCliente, ListaDocumentos } from "@/components/clientes";
 import { FinanceiroCliente } from "@/components/financeiro-ficha";
 import { Carregando, ErroCarga, Secao, Vazio } from "@/components/estado";
@@ -152,6 +153,12 @@ async function Conteudo({ params }: { params: PageProps<"/clientes/[id]">["param
       <Suspense fallback={null}>
         <FinanceiroCliente pessoaId={c.id} processos={c.processos.map((p) => ({ id: p.id, nome: p.numero_cnj }))} />
       </Suspense>
+
+      {c.ativo && (
+        <Secao titulo="Portal do cliente">
+          <PortalCliente pessoaId={c.id} links={await api.linksPortal(c.id).catch(() => [])} telefone={c.whatsapp ?? c.telefone} />
+        </Secao>
+      )}
 
       <Secao titulo="Documentos" contagem={c.documentos.length}>
         <ListaDocumentos documentos={c.documentos} mostrarProcesso zapsign={zapsign} />

@@ -10,7 +10,7 @@ import { Contexto, ContextoGuard, type ContextoRequisicao, exigirGestor } from '
 import { ZipEmDisco } from './zip-em-disco.js';
 
 // Tabelas com segredo ou dado só técnico ficam fora da exportação.
-const FORA = new Set(['config_email', 'config_ia', 'config_cobranca', 'config_assinatura', 'login_externo', 'agenda_feeds', 'preferencias_usuario']);
+const FORA = new Set(['config_email', 'config_ia', 'config_cobranca', 'config_assinatura', 'login_externo', 'push_inscricoes', 'agenda_feeds', 'preferencias_usuario']);
 const json = (v: unknown) => Buffer.from(JSON.stringify(v, null, 2), 'utf8');
 const pastaDe = (t: string) => t.replace(/[\\/]/g, '-').replace(/\s+/g, ' ').trim().slice(0, 80) || 'sem nome';
 

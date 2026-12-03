@@ -144,6 +144,8 @@ export class Ambiente {
 
   /** Arquivos servidos por um site falso (PDF de diários, agendas iCal): caminho → conteúdo. */
   arquivos = new Map<string, { tipo: string; corpo: Buffer | string }>();
+  /** Notificações recebidas pelo "serviço de push" falso (POST em /push/...); /push/morto responde 410. */
+  pushRecebidos: { caminho: string; cabecalhos: Record<string, unknown>; tamanho: number }[] = [];
   private arquivosServidor?: Server;
   portaArquivos = 0;
   get siteFalso() { return `http://127.0.0.1:${this.portaArquivos}`; }
@@ -276,7 +278,18 @@ export class Ambiente {
 
     this.portaArquivos = await portaLivre();
     this.arquivosServidor = createServer((req, res) => {
-      const a = this.arquivos.get(new URL(req.url ?? '/', 'http://x').pathname);
+      const caminho = new URL(req.url ?? '/', 'http://x').pathname;
+      if (req.method === 'POST' && caminho.startsWith('/push/')) {
+        let tamanho = 0;
+        req.on('data', (d: Buffer) => { tamanho += d.length; });
+        req.on('end', () => {
+          if (caminho === '/push/morto') { res.writeHead(410); res.end(); return; }
+          this.pushRecebidos.push({ caminho, cabecalhos: req.headers, tamanho });
+          res.writeHead(201); res.end();
+        });
+        return;
+      }
+      const a = this.arquivos.get(caminho);
       if (!a) { res.writeHead(404, { 'content-type': 'text/plain' }); res.end('não encontrado'); return; }
       res.writeHead(200, { 'content-type': a.tipo });
       res.end(a.corpo);
@@ -452,4 +465,31 @@ export function pdfComTexto(paginas: string[][]): Buffer {
   pdf += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n${posicoes.map((p) => `${String(p).padStart(10, '0')} 00000 n \n`).join('')}`;
   pdf += `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
   return Buffer.from(pdf, 'latin1');
+}
+
+/** PDF "escaneado": uma página só com a imagem JPEG (como sai de um scanner). */
+export function pdfComImagem(jpeg: Buffer, largura: number, altura: number): Buffer {
+  const partes: Buffer[] = [];
+  const posicoes: number[] = [];
+  let tamanho = 0;
+  const add = (b: Buffer | string) => { const x = typeof b === 'string' ? Buffer.from(b, 'latin1') : b; partes.push(x); tamanho += x.length; };
+  const conteudo = `q ${largura} 0 0 ${altura} 0 0 cm /Im1 Do Q`;
+  add('%PDF-1.4\n');
+  const objetos: (string | Buffer[])[] = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${largura} ${altura}] /Resources << /XObject << /Im1 5 0 R >> >> /Contents 4 0 R >>`,
+    `<< /Length ${conteudo.length} >>\nstream\n${conteudo}\nendstream`,
+    [Buffer.from(`<< /Type /XObject /Subtype /Image /Width ${largura} /Height ${altura} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpeg.length} >>\nstream\n`, 'latin1'), jpeg, Buffer.from('\nendstream', 'latin1')],
+  ];
+  objetos.forEach((o, i) => {
+    posicoes.push(tamanho);
+    add(`${i + 1} 0 obj\n`);
+    if (typeof o === 'string') add(o); else o.forEach(add);
+    add('\nendobj\n');
+  });
+  const xref = tamanho;
+  add(`xref\n0 ${objetos.length + 1}\n0000000000 65535 f \n${posicoes.map((p) => `${String(p).padStart(10, '0')} 00000 n \n`).join('')}`);
+  add(`trailer\n<< /Size ${objetos.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
+  return Buffer.concat(partes);
 }

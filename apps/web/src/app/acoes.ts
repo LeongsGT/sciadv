@@ -711,6 +711,64 @@ export async function salvarLoginExterno(_: Estado, fd: FormData): Promise<Estad
   });
 }
 
+// --- Portal do cliente e celular (backlog 94 e 15) --------------------------------------------
+
+/** Gera o link do portal; devolve o token só esta vez (a tela monta o endereço). */
+export async function gerarLinkPortal(pessoaId: string, validadeDias: number): Promise<{ token?: string; expiraEm?: string; erro?: string }> {
+  try {
+    const r = await api.gerarLinkPortal(pessoaId, validadeDias);
+    refresh();
+    return { token: r.token, expiraEm: r.expiraEm };
+  } catch (erro) {
+    if (erro instanceof ErroApi) return { erro: erro.message };
+    throw erro;
+  }
+}
+
+export async function revogarLinkPortal(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    await api.revogarLinkPortal(txt(fd, 'id')!);
+    refresh();
+    return { ok: 'Link desligado: o cliente não entra mais por ele.' };
+  });
+}
+
+export async function compartilharDocumento(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    const sim = fd.get('compartilhar') === 'sim';
+    await api.compartilharDocumento(txt(fd, 'id')!, sim);
+    refresh();
+    return { ok: sim ? 'O cliente vê este documento no portal.' : 'Documento tirado do portal.' };
+  });
+}
+
+export async function chavePush(): Promise<string | null> {
+  return api.chavePush().then((r) => r.chave).catch(() => null);
+}
+
+export async function inscreverPush(inscricao: object, aparelho: string): Promise<Estado> {
+  return tentar(async () => {
+    await api.inscreverPush({ inscricao, aparelho });
+    refresh();
+    return { ok: 'Notificações ligadas neste aparelho.' };
+  });
+}
+
+export async function desligarPush(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    await api.desinscreverPush({ id: txt(fd, 'id'), endpoint: txt(fd, 'endpoint') });
+    refresh();
+    return { ok: 'Notificações desligadas.' };
+  });
+}
+
+export async function testarPush(): Promise<Estado> {
+  return tentar(async () => {
+    const r = await api.testarPush();
+    return { ok: `Notificação de teste enviada para ${r.enviados} aparelho(s).${r.removidos ? ` ${r.removidos} aparelho(s) desligado(s) foram tirados.` : ''}` };
+  });
+}
+
 // --- Inteiro teor e assinatura eletrônica (backlog 50 e 79) --------------------------------
 
 export async function inteiroTeor(_: Estado, fd: FormData): Promise<Estado> {

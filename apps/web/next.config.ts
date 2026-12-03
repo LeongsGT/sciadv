@@ -12,6 +12,14 @@ const nextConfig: NextConfig = {
   experimental: {
     serverActions: { bodySizeLimit: "55mb" },
   },
+  async headers() {
+    return [
+      // App de celular: o service worker é sempre conferido de novo (atualiza junto com o SciAdv).
+      { source: "/sw.js", headers: [{ key: "Cache-Control", value: "no-cache, no-store, must-revalidate" }, { key: "Content-Security-Policy", value: "default-src 'self'; script-src 'self'" }] },
+      // Portal do cliente: o link (com o token) não vaza para outros sites nem para buscadores.
+      { source: "/portal/:caminho*", headers: [{ key: "Referrer-Policy", value: "no-referrer" }, { key: "X-Robots-Tag", value: "noindex, nofollow" }, { key: "Cache-Control", value: "private, no-store" }] },
+    ];
+  },
   turbopack: {
     rules: {
       "*.css": {

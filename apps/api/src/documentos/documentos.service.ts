@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { cifrarArquivoExistente, lerArquivo } from '../arquivos.js';
 import { BancoService } from '../banco/banco.service.js';
 import { extrairTexto } from './texto.js';
+import { ocrDoArquivo } from './ocr.js';
 
 /**
  * Extrai o texto dos documentos para a busca (backlog 78), fora da requisição de envio: chamado
@@ -36,6 +37,40 @@ export class DocumentosService {
       return 0;
     } finally {
       this.rodando = false;
+    }
+  }
+
+  private reconhecendo = false;
+
+  /**
+   * OCR (backlog 80) dos documentos sem texto: PDF escaneado e imagens. Lento, por isso poucos por
+   * volta do vigia e depois da extração comum. SCIADV_OCR=desligado desliga.
+   */
+  async ocrPendentes(limite = 2): Promise<number> {
+    if (this.reconhecendo || process.env.SCIADV_OCR === 'desligado') return 0;
+    this.reconhecendo = true;
+    try {
+      const docs = await this.banco.comoSistema(async (c) => (await c.query<{ id: string; storage_key: string; mime_type: string }>(
+        `select id, storage_key, mime_type from app.documentos
+          where excluido_em is null and ocr_em is null
+            and (texto_status = 'sem_texto' or (texto_status = 'nao_suportado' and mime_type ~* '^image/(png|jpe?g|bmp|tiff|webp)$'))
+          order by criado_em desc limit $1`, [limite])).rows);
+      for (const d of docs) {
+        let texto = '';
+        try {
+          texto = (await ocrDoArquivo(lerArquivo(d.storage_key), d.mime_type)).replace(/\u0000/g, '').slice(0, 1_000_000);
+        } catch (erro) {
+          this.log.warn(`OCR do documento ${d.id}: ${(erro as Error).message}`);
+        }
+        const temTexto = texto.replace(/\s/g, '').length >= 20;
+        await this.banco.comoSistema((c) => c.query(
+          `update app.documentos set ocr_em = now(), texto = case when $2 then $3 else texto end,
+                  texto_status = case when $2 then 'ocr' else texto_status end, texto_extraido_em = now() where id = $1`,
+          [d.id, temTexto, texto]));
+      }
+      return docs.length;
+    } finally {
+      this.reconhecendo = false;
     }
   }
 

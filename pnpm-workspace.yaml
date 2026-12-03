@@ -9,4 +9,5 @@ allowBuilds:
   electron: true
   electron-winstaller: false
   sharp: false
+  tesseract.js: false
   unrs-resolver: false

@@ -129,6 +129,15 @@ export async function postarNaApi(caminho: string, corpo: unknown): Promise<Resp
   }
 }
 
+/** Documento compartilhado no portal do cliente (sem sessão: vale o link). */
+export async function documentoDoPortal(token: string, id: string): Promise<Response> {
+  try {
+    return await fetch(`${apiUrl()}/portal/${encodeURIComponent(token)}/documentos/${encodeURIComponent(id)}`, { cache: 'no-store' });
+  } catch {
+    return new Response('O serviço do escritório não respondeu.', { status: 503 });
+  }
+}
+
 /** Agenda iCal pelo token do link (sem sessão). */
 export async function buscarIcal(token: string): Promise<Response> {
   try {
@@ -163,6 +172,7 @@ export const apiPublica = {
   situacao: () => publico<{ podeCriarEscritorio: boolean; demonstracaoAtiva: boolean }>('GET', '/onboarding/situacao'),
   criarEscritorio: (corpo: object) => publico<{ token: string }>('POST', '/onboarding/escritorio', corpo),
   aceitarConvite: (corpo: object) => publico<{ token: string }>('POST', '/auth/convite', corpo),
+  portal: (token: string) => publico<DadosPortal>('GET', `/portal/${encodeURIComponent(token)}`),
   provedoresLogin: () => publico<{ escritorio_id: string; escritorio: string; provedor: 'google' | 'microsoft' }[]>('GET', '/auth/externo/provedores'),
   loginExternoInicio: (corpo: object) => publico<{ url: string }>('POST', '/auth/externo/inicio', corpo),
   loginExternoRetorno: (corpo: object) => publico<{ token?: string; precisaCodigo?: boolean; passe?: string }>('POST', '/auth/externo/retorno', corpo),
@@ -298,7 +308,16 @@ export interface Documento {
   id: string; tipo: string; nome_arquivo: string; descricao: string | null; mime_type: string; tamanho_bytes: string | number;
   criado_em: string; enviado_por: string; processo_id?: string | null; numero_cnj?: string | null;
   assinatura?: AssinaturaResumo | null;
+  compartilhar_cliente?: boolean;
 }
+export interface LinkPortal { id: string; criado_em: string; expira_em: string; revogado_em: string | null; ultimo_acesso_em: string | null; acessos: number; criado_por: string; valido: boolean }
+export interface DadosPortal {
+  escritorio: { nome: string; cidade: string | null; uf: string | null }; cliente: string;
+  processos: { id: string; numero_cnj: string; classe: string | null; assunto: string | null; orgao: string | null; situacao: string;
+    andamentos: { data: string; descricao: string }[]; audiencias: { inicio: string; titulo: string; modalidade: string | null; endereco: string | null }[] }[];
+  documentos: { id: string; nome: string; descricao: string | null; criado_em: string; numero_cnj: string | null }[];
+}
+export interface AparelhoPush { id: string; aparelho: string | null; criado_em: string; usado_em: string | null }
 export interface SignatarioAssinatura { nome: string; email: string | null; telefone: string | null; status: string; link: string | null; assinado_em: string | null }
 export interface AssinaturaResumo {
   id: string; status: 'pendente' | 'assinado' | 'recusado'; provedor: 'zapsign' | 'manual'; signatarios: SignatarioAssinatura[]; documento_assinado_id: string | null;
@@ -638,6 +657,15 @@ export const api = {
   escritorio: () => chamar<Escritorio>('GET', '/escritorio'),
   configLoginExterno: () => chamar<ConfigLoginExterno>('GET', '/seguranca/login-externo'),
   salvarConfigLoginExterno: (corpo: object) => chamar<{ ok: true }>('PUT', '/seguranca/login-externo', corpo),
+  linksPortal: (pessoaId: string) => chamar<LinkPortal[]>('GET', `/clientes/${pessoaId}/portal`),
+  gerarLinkPortal: (pessoaId: string, validadeDias: number) => chamar<{ id: string; token: string; expiraEm: string }>('POST', `/clientes/${pessoaId}/portal`, { validadeDias }),
+  revogarLinkPortal: (id: string) => chamar<{ id: string }>('POST', `/portal-acessos/${id}/revogar`, {}),
+  compartilharDocumento: (id: string, compartilhar: boolean) => chamar<{ id: string }>('PATCH', `/documentos/${id}/compartilhar`, { compartilhar }),
+  chavePush: () => chamar<{ chave: string }>('GET', '/push/chave'),
+  aparelhosPush: () => chamar<AparelhoPush[]>('GET', '/push/aparelhos'),
+  inscreverPush: (corpo: object) => chamar<{ id: string }>('POST', '/push/inscrever', corpo),
+  desinscreverPush: (corpo: object) => chamar<{ ok: true }>('DELETE', '/push/inscrever', corpo),
+  testarPush: () => chamar<{ enviados: number; removidos: number }>('POST', '/push/testar', {}),
   configAssinatura: () => chamar<ConfigAssinatura>('GET', '/assinaturas/config'),
   salvarConfigAssinatura: (corpo: object) => chamar<{ ok: true }>('PUT', '/assinaturas/config', corpo),
   testarAssinatura: () => chamar<{ mensagem: string }>('POST', '/assinaturas/testar', {}),

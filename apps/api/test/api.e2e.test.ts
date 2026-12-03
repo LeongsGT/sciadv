@@ -1,7 +1,10 @@
 // Testes de ponta a ponta da API: sobe banco e API reais (ver ambiente.ts) e exercita os
 // fluxos do dia a dia. Rodam em `pnpm test` e no CI antes de qualquer release.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { Ambiente, cnj, DEMO, pdfComTexto as pdfDiario } from './ambiente.js';
+import { Ambiente, cnj, DEMO, pdfComImagem, pdfComTexto as pdfDiario } from './ambiente.js';
+import { createECDH, randomBytes } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { codigoNoPasso, passoAtual } from '../src/seguranca/totp.js';
 import { crc16 } from '../src/financeiro/pix.js';
 
@@ -2057,6 +2060,101 @@ describe('documentos: inteiro teor em PDF e assinatura eletrônica', () => {
     const assinadas = (await amb.req('GET', '/assinaturas?status=assinado', undefined, helena)).corpo as { documento_id: string }[];
     expect(assinadas.map((a) => a.documento_id)).toEqual(expect.arrayContaining([contrato, word]));
     expect((await amb.req('GET', `/documentos/${contrato}/assinaturas`, undefined, helena)).corpo).toHaveLength(1);
+  });
+});
+
+describe('OCR, portal do cliente e celular', () => {
+  const marcos = '5c1ad000-0000-4000-8000-00000000c002';
+  const fixture = (nome: string) => readFileSync(join(import.meta.dirname, 'fixtures', nome));
+  const novoDoc = async (dados: Buffer, nome: string, mime: string, onde: Record<string, string> = { processoId: DEMO.procMarcos }) =>
+    (await amb.req('POST', '/documentos', { ...onde, tipo: 'documento_cliente', descricao: nome, arquivoNome: nome, mime, arquivoBase64: dados.toString('base64') }, helena)).corpo.id as string;
+  const esperar = async <T>(fn: () => Promise<T | null | undefined | false>, ms = 60_000): Promise<T> => {
+    const fim = Date.now() + ms;
+    for (;;) {
+      const v = await fn();
+      if (v) return v;
+      if (Date.now() > fim) throw new Error('tempo esgotado');
+      await new Promise((r) => setTimeout(r, 500));
+    }
+  };
+
+  it('OCR: imagem e PDF escaneado entram na busca pelo texto reconhecido', async () => {
+    const img = await novoDoc(fixture('ocr-teste.png'), 'contrato-foto.png', 'image/png');
+    const pdf = await novoDoc(pdfComImagem(fixture('ocr-teste.jpg'), 1400, 420), 'contrato-escaneado.pdf', 'application/pdf');
+    const achados = await esperar(async () => {
+      const r = (await amb.req('GET', '/documentos/busca?q=clausula exito', undefined, helena)).corpo.resultados as { id: string; texto_status: string }[];
+      return [img, pdf].every((id) => r.some((x) => x.id === id && x.texto_status === 'ocr')) ? r : null;
+    }, 90_000);
+    expect(achados.length).toBeGreaterThanOrEqual(2);
+  }, 120_000);
+
+  it('portal do cliente: link com validade, só os processos e documentos marcados, revogação', async () => {
+    expect((await amb.req('POST', `/clientes/${DEMO.luisa}/portal`, {}, helena)).status).toBe(404);
+    const contraria = (await amb.req('POST', '/contatos', { nome: 'Parte Contrária do Portal', categorias: ['parte_contraria'] }, helena)).corpo.id;
+    if (contraria) expect((await amb.req('POST', `/clientes/${contraria}/portal`, {}, helena)).status).toBe(400);
+    const g = await amb.req('POST', `/clientes/${marcos}/portal`, { validadeDias: 30 }, luisa);
+    expect(g.status).toBe(201);
+    expect(g.corpo.token).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    const token = g.corpo.token as string;
+
+    const v = (await amb.req('GET', `/portal/${token}`)).corpo;
+    expect(v.cliente).toBe('Marcos Pereira');
+    const numero = (await amb.req('GET', `/processos/${DEMO.procMarcos}`, undefined, helena)).corpo.numero_cnj;
+    expect(v.processos.map((p: { numero_cnj: string }) => p.numero_cnj)).toContain(numero);
+    expect(JSON.stringify(v)).not.toMatch(/prazo|honor|lancamento|valor_causa/i);
+
+    const doc = await novoDoc(pdfDiario([['SENTENCA PARA O CLIENTE']]), 'sentenca.pdf', 'application/pdf');
+    const interno = await novoDoc(pdfDiario([['ESTRATEGIA INTERNA']]), 'estrategia.pdf', 'application/pdf');
+    const outroCliente = await novoDoc(pdfDiario([['DE OUTRO CLIENTE']]), 'outro.pdf', 'application/pdf', { processoId: DEMO.procHorizonte });
+    expect((await amb.req('PATCH', `/documentos/${doc}/compartilhar`, { compartilhar: true }, helena)).status).toBe(200);
+    expect((await amb.req('PATCH', `/documentos/${outroCliente}/compartilhar`, { compartilhar: true }, helena)).status).toBe(200);
+    const docs = (await amb.req('GET', `/portal/${token}`)).corpo.documentos as { id: string }[];
+    expect(docs.map((d) => d.id)).toEqual([doc]);
+    const baixado = await fetch(`${amb.api}/portal/${token}/documentos/${doc}`);
+    expect(baixado.status).toBe(200);
+    expect(Buffer.from(await baixado.arrayBuffer()).toString('latin1')).toContain('SENTENCA');
+    expect((await fetch(`${amb.api}/portal/${token}/documentos/${interno}`)).status).toBe(404);
+    expect((await fetch(`${amb.api}/portal/${token}/documentos/${outroCliente}`)).status).toBe(404);
+
+    const links = (await amb.req('GET', `/clientes/${marcos}/portal`, undefined, helena)).corpo;
+    expect(links[0]).toMatchObject({ valido: true, acessos: 2 });
+    expect(JSON.stringify(links)).not.toContain(token);
+    expect((await amb.req('POST', `/portal-acessos/${g.corpo.id}/revogar`, {}, helena)).status).toBe(200);
+    expect((await amb.req('GET', `/portal/${token}`)).status).toBe(404);
+    expect((await amb.req('GET', '/portal/curto')).status).toBe(404);
+  });
+
+  it('celular: inscreve o aparelho, testa, avisa os alertas e apaga a inscrição que morreu', async () => {
+    const chave = (await amb.req('GET', '/push/chave', undefined, helena)).corpo.chave as string;
+    expect(Buffer.from(chave, 'base64url')).toHaveLength(65);
+    const ecdh = createECDH('prime256v1');
+    ecdh.generateKeys();
+    const keys = { p256dh: ecdh.getPublicKey().toString('base64url'), auth: randomBytes(16).toString('base64url') };
+    expect((await amb.req('POST', '/push/inscrever', { inscricao: { endpoint: 'nada', keys } }, helena)).status).toBe(400);
+    expect((await amb.req('POST', '/push/testar', {}, helena)).status).toBe(400);
+    const r = await amb.req('POST', '/push/inscrever', { inscricao: { endpoint: `${amb.siteFalso}/push/celular-helena`, keys }, aparelho: 'Android' }, helena);
+    expect(r.status).toBe(201);
+    expect((await amb.req('GET', '/push/aparelhos', undefined, helena)).corpo).toHaveLength(1);
+    expect((await amb.req('GET', '/push/aparelhos', undefined, rafael)).corpo).toHaveLength(0);
+
+    const antes = amb.pushRecebidos.length;
+    expect((await amb.req('POST', '/push/testar', {}, helena)).corpo).toEqual({ enviados: 1, removidos: 0 });
+    const recebido = amb.pushRecebidos[antes]!;
+    expect(recebido.caminho).toBe('/push/celular-helena');
+    expect(String(recebido.cabecalhos.authorization)).toMatch(/^vapid t=/);
+    expect(recebido.cabecalhos['content-encoding']).toBe('aes128gcm');
+
+    // Intimação nova para a OAB da Helena vira alerta, e o alerta vai para o celular.
+    amb.djenItens = [{ id: 993001, numero_processo: cnj(9301), data_disponibilizacao: '2026-12-02', texto: 'Intimação para o celular.' }];
+    const oab = await amb.req('POST', '/oabs', { numero: '77331', uf: 'MG', nomeAdvogado: 'Helena celular', usuarioId: DEMO.helena }, helena);
+    await amb.req('POST', `/oabs/${oab.corpo.id}/capturar`, {}, helena);
+    await esperar(async () => amb.pushRecebidos.length > antes + 1, 20_000);
+
+    await amb.req('POST', '/push/inscrever', { inscricao: { endpoint: `${amb.siteFalso}/push/morto`, keys } }, helena);
+    expect((await amb.req('POST', '/push/testar', {}, helena)).corpo).toMatchObject({ removidos: 1 });
+    expect((await amb.req('GET', '/push/aparelhos', undefined, helena)).corpo).toHaveLength(1);
+    await amb.req('DELETE', '/push/inscrever', { endpoint: `${amb.siteFalso}/push/celular-helena` }, helena);
+    expect((await amb.req('GET', '/push/aparelhos', undefined, helena)).corpo).toHaveLength(0);
   });
 });
 

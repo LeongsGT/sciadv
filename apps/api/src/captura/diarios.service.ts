@@ -4,6 +4,7 @@ import { calcularPrazo } from '@sciadv/prazos';
 import { BancoService } from '../banco/banco.service.js';
 import { CalendarioService } from '../calendario/calendario.service.js';
 import { ErroDiario, localizar, paginasDoPdf, urlDaEdicao, type AlvoNome, type AlvoOab } from './diario.js';
+import { imagensDoPdf, reconhecer } from '../documentos/ocr.js';
 
 export { ErroDiario, paginasDoPdf };
 
@@ -62,6 +63,11 @@ export class DiariosService {
         return { status: 'sem_edicao', paginas: 0, encontradas: 0, novas: 0, mensagem: `Não há edição de ${data.split('-').reverse().join('/')} no site do diário.` };
       }
       paginas = await paginasDoPdf(dados);
+      // Diário escaneado (só imagem): lê pelo OCR, página a página.
+      if (paginas.join('').replace(/\s/g, '').length < 50 && process.env.SCIADV_OCR !== 'desligado') {
+        const imagens = await imagensDoPdf(dados);
+        if (imagens.length) paginas = await Promise.all(imagens.map((img) => reconhecer([img])));
+      }
     } catch (erro) {
       const mensagem = erro instanceof ErroDiario ? erro.message : `Não foi possível ler o PDF (${(erro as Error).message}).`;
       await this.registrar(diarioId, d.escritorio_id, data, origem, 'erro', 0, 0, mensagem);

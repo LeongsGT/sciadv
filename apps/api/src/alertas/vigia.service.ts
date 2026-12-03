@@ -10,6 +10,7 @@ import { DiariosService } from '../captura/diarios.service.js';
 import { AgendasExternasService } from '../agenda/agendas-externas.js';
 import { InteiroTeorService } from '../intimacoes/inteiro-teor.js';
 import { AssinaturasService } from '../documentos/assinaturas.js';
+import { PushService } from '../notificacoes/push.js';
 
 // Padrão 5 minutos; SCIADV_VIGIA_INTERVALO_MS permite outro valor (ex.: testes).
 // Escalonamentos encadeados acumulam quem não deu ciência, sem repetir o texto original.
@@ -48,6 +49,7 @@ export class VigiaService implements OnApplicationBootstrap, OnModuleDestroy {
     private readonly agendas: AgendasExternasService,
     private readonly inteiroTeor: InteiroTeorService,
     private readonly assinaturas: AssinaturasService,
+    private readonly push: PushService,
   ) {}
 
   private consultandoCobrancas = false;
@@ -71,9 +73,10 @@ export class VigiaService implements OnApplicationBootstrap, OnModuleDestroy {
         .catch((erro) => this.log.error(`Falha nos resumos por e-mail: ${(erro as Error).message}`))
         .finally(() => { this.enviandoEmails = false; });
     }
-    void this.documentos.extrairPendentes();
+    void this.documentos.extrairPendentes().then(() => this.documentos.ocrPendentes()).catch(() => undefined);
     this.documentos.cifrarPendentes().catch((erro) => this.log.error(`Falha ao cifrar anexos: ${(erro as Error).message}`));
     this.ia.classificarPendentes().catch((erro) => this.log.error(`Falha ao classificar intimações: ${(erro as Error).message}`));
+    this.push.enviarPendentes().catch((erro) => this.log.error(`Falha nas notificações do celular: ${(erro as Error).message}`));
     this.inteiroTeor.buscarPendentes().catch((erro) => this.log.error(`Falha no inteiro teor: ${(erro as Error).message}`));
     this.assinaturas.atualizarPendentes().catch((erro) => this.log.error(`Falha ao consultar assinaturas: ${(erro as Error).message}`));
     this.agendas.sincronizar().catch((erro) => this.log.error(`Falha ao ler agendas externas: ${(erro as Error).message}`));

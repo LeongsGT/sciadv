@@ -5,6 +5,7 @@ import { buscarCep, enviarDocumento, excluirDocumento, type Estado } from "@/app
 import { BotaoEnviar, campo, FormAcao, Mensagem, rotuloCampo } from "@/components/formularios";
 import type { ClienteFicha, Documento } from "@/lib/api";
 import { Assinatura } from "@/components/assinatura";
+import { MostrarAoCliente } from "@/components/portal";
 import { dataBr, dataLocal, tamanhoArquivo, tipoDocumento } from "@/lib/formato";
 
 const UFS = ["AC", "AL", "AP", "AM", "BA", "CE", "DF", "ES", "GO", "MA", "MT", "MS", "MG", "PA", "PB",
@@ -219,6 +220,7 @@ export function ListaDocumentos({ documentos, mostrarProcesso = false, zapsign =
             </p>
           </div>
           <div className="flex shrink-0 items-center gap-3">
+            {d.tipo !== "comprovante_protocolo" && <MostrarAoCliente id={d.id} ligado={!!d.compartilhar_cliente} />}
             {!["comprovante_protocolo", "decisao", "peca"].includes(d.tipo) && <Assinatura d={d} zapsign={zapsign} />}
             {d.tipo !== "comprovante_protocolo" && <Excluir id={d.id} />}
           </div>

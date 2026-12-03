@@ -6,6 +6,7 @@ import { Suspense } from "react";
 import { cancelarRestauracao, capturarNome, salvarConfigEmail, salvarPreferencias, testarEmail, capturarOab, convidarDeNovo, criarNomeMonitorado, criarOab, editarNomeMonitorado, excluirNomeMonitorado, pedirBackup, restaurarBackup, criarUsuario, editarEscritorio, editarOab, editarUsuario, redefinirSenha, desligar2faDe, encerrarSessoesDe, salvarPermissoes, salvarPolitica, criarSala, editarSala, removerIa, salvarIa, testarIa, salvarConfigCobranca, testarCobranca, salvarLoginExterno, salvarConfigAssinatura, testarAssinatura, ligarAgendaExterna, sincronizarAgendaExterna, desligarAgendaExterna, criarDiario, mudarDiario, lerDiario } from "@/app/acoes";
 import { AssinaturaAgenda } from "@/components/assinatura-agenda";
 import { Aparencia } from "@/components/aparencia";
+import { Celular } from "@/components/celular";
 import { FormAcao, SelectSalva } from "@/components/formularios";
 import { campo, rotuloCampo } from "@/lib/estilos";
 import { Carregando, ErroCarga, Secao } from "@/components/estado";
@@ -275,6 +276,9 @@ async function Conteudo() {
       </Suspense>
       <Suspense fallback={null}>
         <AgendaExterna />
+      </Suspense>
+      <Suspense fallback={null}>
+        <CelularSecao />
       </Suspense>
       {gestor && (
         <Suspense fallback={null}>
@@ -1077,6 +1081,17 @@ async function AssinaturaEletronica({ socio }: { socio: boolean }) {
         )}
         {cfg.zapsign && <FormAcao acao={testarAssinatura} rotulo="Testar conexão com a ZapSign" pendente="Testando…" variante="secundario" className="flex flex-wrap items-center gap-2">{null}</FormAcao>}
       </div>
+    </Secao>
+  );
+}
+
+/** App de celular e notificações (backlog 15). */
+async function CelularSecao() {
+  const aparelhos = await api.aparelhosPush().catch(() => null);
+  if (!aparelhos) return null;
+  return (
+    <Secao titulo="SciAdv no celular">
+      <Celular aparelhos={aparelhos} />
     </Secao>
   );
 }

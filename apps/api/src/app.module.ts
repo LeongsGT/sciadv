@@ -35,6 +35,8 @@ import { DiariosController } from './captura/diarios.controller.js';
 import { DiariosService } from './captura/diarios.service.js';
 import { LoginExternoController } from './auth/externo.controller.js';
 import { OfflineController } from './offline.controller.js';
+import { PortalController } from './clientes/portal.controller.js';
+import { PushController, PushService } from './notificacoes/push.js';
 import { InteiroTeorController, InteiroTeorService } from './intimacoes/inteiro-teor.js';
 import { AssinaturasController, AssinaturasService } from './documentos/assinaturas.js';
 import { AgendasExternasController, AgendasExternasService } from './agenda/agendas-externas.js';
@@ -54,8 +56,8 @@ import { UsuariosController } from './usuarios/usuarios.controller.js';
   controllers: [
     SaudeController, AuthController, UsuariosController, CockpitController,
     ProcessosController, PrazosController, TarefasController, IntimacoesController, AgendaController, AlertasController, OabsController,
-    ClientesController, DocumentosController, BackupsController, OnboardingController, FinanceiroController, CobrancasController, RepassesController, DiariosController, AgendasExternasController, LoginExternoController, OfflineController, InteiroTeorController, AssinaturasController, CalendarioController, EsteirasController, NomesController, FiltrosController, NotificacoesController, SegurancaController, RelatoriosController, SalasController, IcalController, TimesheetController, ModelosController, ContatosController, ImportarClientesController, FunilController, IaController, ExportacaoController, DiagnosticoController,
+    ClientesController, DocumentosController, BackupsController, OnboardingController, FinanceiroController, CobrancasController, RepassesController, DiariosController, AgendasExternasController, LoginExternoController, OfflineController, InteiroTeorController, AssinaturasController, PortalController, PushController, CalendarioController, EsteirasController, NomesController, FiltrosController, NotificacoesController, SegurancaController, RelatoriosController, SalasController, IcalController, TimesheetController, ModelosController, ContatosController, ImportarClientesController, FunilController, IaController, ExportacaoController, DiagnosticoController,
   ],
-  providers: [CalendarioService, VigiaService, CapturaService, AndamentosService, EmailService, DocumentosService, IaService, CobrancasService, DiariosService, AgendasExternasService, InteiroTeorService, AssinaturasService],
+  providers: [CalendarioService, VigiaService, CapturaService, AndamentosService, EmailService, DocumentosService, IaService, CobrancasService, DiariosService, AgendasExternasService, InteiroTeorService, AssinaturasService, PushService],
 })
 export class AppModule {}

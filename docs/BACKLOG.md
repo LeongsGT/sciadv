@@ -44,7 +44,7 @@ Prioridade: **P0**, sem isso não serve para um escritório; **P1**, essencial n
 12. ✅ **P1**: criptografia dos arquivos anexados em repouso. **[SLP]** crypto-vault
 13. ✅ **P2**: modo offline com sincronização quando o servidor voltar.
 14. ✅ **P2**: versão web (o mesmo Next) para acesso fora do escritório.
-15. **P2**: app de celular para notificações e consulta (PWA). **[SLP]** PWA
+15. ✅ **P2**: app de celular para notificações e consulta (PWA). **[SLP]** PWA
 
 ## Segurança e acesso
 
@@ -133,7 +133,7 @@ Prioridade: **P0**, sem isso não serve para um escritório; **P1**, essencial n
 77. ✅ **P1**: geração de procuração e contrato de honorários a partir do cliente.
 78. ✅ **P1**: busca dentro dos documentos (texto do PDF).
 79. ✅ **P2**: assinatura eletrônica dos contratos.
-80. **P2**: OCR de documentos digitalizados.
+80. ✅ **P2**: OCR de documentos digitalizados.
 
 ## Financeiro
 
@@ -153,7 +153,7 @@ Prioridade: **P0**, sem isso não serve para um escritório; **P1**, essencial n
 91. ✅ **P1**: e-mail diário com os prazos do dia para cada responsável.
 92. ✅ **P1**: WhatsApp para o cliente com o andamento traduzido em linguagem simples.
 93. ✅ **P1**: preferências de alerta por usuário (o que recebe, por qual canal, horário de silêncio).
-94. **P2**: portal do cliente para acompanhar o processo.
+94. ✅ **P2**: portal do cliente para acompanhar o processo.
 
 ## Relatórios e painel
 

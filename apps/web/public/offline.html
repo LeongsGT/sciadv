@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SciAdv · sem conexão</title>
+  <style>
+    body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; background: #111112; color: #ececea;
+           font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; padding: 24px; text-align: center; }
+    .marca { width: 56px; height: 56px; border-radius: 14px; background: #2f5bd3; color: #fff; font: 700 28px/56px system-ui; margin: 0 auto 16px; }
+    button { margin-top: 16px; padding: 10px 18px; border-radius: 8px; border: 0; background: #2f5bd3; color: #fff; font: inherit; font-weight: 600; }
+  </style>
+</head>
+<body>
+  <div>
+    <div class="marca">S</div>
+    <h1 style="font-size:18px;margin:0">Sem conexão com o escritório</h1>
+    <p style="color:#9a9a95">Confira a internet do celular (e o Tailscale, se o escritório usa). Por segurança, os dados não ficam guardados no celular.</p>
+    <button onclick="location.reload()">Tentar de novo</button>
+  </div>
+</body>
+</html>
