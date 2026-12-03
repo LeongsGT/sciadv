@@ -1,0 +1,159 @@
+# SciAdv: segunda rodada (tarefas 101 a 200)
+
+Avaliação de 03/12/2026, com as 100 tarefas da primeira rodada concluídas (`docs/BACKLOG.md`).
+
+## Avaliação franca
+
+O SciAdv agora cobre o dia a dia de um escritório: intimações, prazos, agenda, clientes, documentos,
+financeiro, relatórios, portal e celular. A API tem 133 testes de ponta a ponta. Os riscos mudaram de
+lugar: o problema deixou de ser "falta função" e passou a ser "vai aguentar o uso real?".
+
+1. **Quase nada foi usado de verdade.** Asaas, ZapSign, Google, Microsoft, diários e tribunais foram
+   testados só com servidores falsos. A parte do desktop (offline, porta externa, atualização
+   automática) ainda não rodou instalada. Validar isso vale mais do que qualquer função nova.
+2. **A interface não tem testes.** Os 133 testes são da API. Telas, botões e formulários só foram
+   conferidos à mão no navegador; uma mudança pode quebrar uma tela sem ninguém perceber.
+3. **O banco é o PGlite**, com uma conexão por vez. Para 4 a 35 pessoas usando ao mesmo tempo, mais as
+   rotinas de fundo (captura, OCR, cobranças, push), pode ficar lento. Falta medir, e talvez oferecer
+   PostgreSQL de verdade como opção.
+4. **Estado na memória da API.** São 15 controles que se perdem quando a API reinicia: logins com
+   Google em andamento, limites de tentativas, filas. Hoje isso funciona porque há um processo só.
+5. **O backup fica no próprio computador.** Se o servidor do escritório queimar ou for roubado, o
+   backup vai junto. Falta uma cópia fora dele.
+6. **LGPD.** O sistema guarda dados pessoais sensíveis (processos, documentos de clientes). Faltam
+   ferramentas de titular (acesso, correção, eliminação), política de retenção e relatório de impacto.
+7. **Entrada de dados.** Um escritório que chega de outro sistema (Astrea, ADVBOX, Projuris, planilha)
+   precisa trazer tudo, não só clientes e processos.
+
+Legenda: **[ext]** depende de conta, contrato ou serviço de terceiros.
+Prioridade: **P0**, risco para o uso real; **P1**, importante nos primeiros meses; **P2**, diferencial.
+
+## Validação em uso real
+
+101. **P0**: gerar e instalar o instalador final e validar com o usuário a lista de pendências (atualização automática, NSIS, offline, porta 47801, push).
+102. **P0**: decidir onde ficam as releases para a atualização automática (repositório privado): GitHub público só com os instaladores, ou servidor próprio. **[ext]**
+103. **P0**: roteiro de teste com contas reais em sandbox: Asaas, ZapSign, Google e Microsoft (login e agenda iCal). **[ext]**
+104. **P0**: testar a captura do DJEN e o DataJud de verdade por uma semana e comparar com a publicação oficial (nada pode faltar).
+105. **P1**: escritório piloto: 2 a 4 semanas com um escritório real, com registro de problemas e pedidos.
+106. **P1**: medir o tempo de abertura das telas principais com dados de um escritório médio (5 mil processos, 50 mil andamentos).
+107. **P1**: teste de carga: 20 pessoas usando ao mesmo tempo com o banco embutido, e ver onde trava.
+108. **P1**: conferir os diários estaduais mais usados (endereço do PDF por data) e deixar modelos prontos para eles.
+109. **P1**: validar o cálculo de prazos com casos reais de cada rito, conferidos por um advogado.
+110. **P2**: canal de feedback dentro do app ("Enviar sugestão"), com o pacote de diagnóstico anexado se a pessoa quiser.
+
+## Qualidade e testes
+
+111. **P0**: testes de interface ponta a ponta no navegador (Playwright) dos fluxos críticos: entrar, triar intimação, criar e baixar prazo, receber.
+112. **P1**: testes de componentes do web (formulários, calendário, rateio).
+113. **P1**: teste automático do app de desktop: abrir instalado, modo servidor e cliente, offline.
+114. **P1**: rodar os testes também no Windows no CI (hoje só Linux), já que o produto roda no Windows.
+115. **P1**: revisão de acessibilidade (leitor de tela, contraste, teclado) com correções.
+116. **P1**: monitorar erros de tela em produção: o registro já existe, falta um painel para o suporte.
+117. **P2**: testes de regressão visual das telas principais (claro e escuro).
+118. **P2**: medir e reduzir o tamanho do instalador (hoje leva banco, API, web e o OCR).
+119. **P2**: separar os controladores grandes (financeiro, configurações) em módulos menores.
+120. **P2**: documentação técnica para outra pessoa conseguir manter o projeto.
+
+## Infraestrutura e dados
+
+121. **P0**: backup fora do computador: pasta em nuvem (OneDrive/Google Drive/Dropbox, pela pasta sincronizada) ou S3, cifrado. **[ext]**
+122. **P0**: teste mensal automático de restauração do backup, com aviso se falhar.
+123. **P1**: PostgreSQL de verdade como opção para escritórios maiores (o mesmo código, outra conexão).
+124. **P1**: guardar no banco o estado que hoje fica na memória da API (logins em andamento, limites de tentativas).
+125. **P1**: arquivos grandes fora do banco e da pasta local: opção de guardar anexos num armazenamento S3 cifrado. **[ext]**
+126. **P1**: painel de saúde do servidor: espaço em disco, tamanho do banco, filas (OCR, captura, cobranças) e última execução de cada rotina.
+127. **P1**: aviso de disco quase cheio e de backup que não rodou.
+128. **P2**: versão hospedada (SaaS) para quem não quer servidor no escritório. **[ext]**
+129. **P2**: replicação para um segundo computador do escritório (servidor reserva).
+130. **P2**: compactar e arquivar dados antigos (processos encerrados há mais de 5 anos).
+
+## Segurança e LGPD
+
+131. **P0**: atendimento ao titular (LGPD): relatório dos dados de uma pessoa, correção e eliminação (respeitando a guarda obrigatória).
+132. **P1**: política de retenção: prazo para apagar documentos e dados de processos encerrados, com aviso antes.
+133. **P1**: registro de quem abriu ou baixou cada documento (hoje a auditoria registra as alterações, não as leituras).
+134. **P1**: marca d'água com nome e data nos PDFs baixados por quem não é sócio.
+135. **P1**: chaves de acesso por dispositivo: ver e encerrar as sessões de celular e de navegador de cada pessoa.
+136. **P1**: alerta de login suspeito (de fora, em horário incomum, de aparelho novo).
+137. **P1**: revisão de segurança externa (pentest) antes de abrir o acesso pela internet. **[ext]**
+138. **P2**: relatório de impacto à proteção de dados (RIPD) pronto para o escritório adaptar.
+139. **P2**: chave de segurança física (FIDO2/passkey) como segundo fator.
+140. **P2**: modo "somente leitura" para auditoria externa ou estagiário temporário.
+
+## Intimações e prazos
+
+141. **P1**: leitura das intimações pela IA com sugestão de prazo e tarefa já preenchidos (hoje só a classificação).
+142. **P1**: conferência dupla do prazo (dois advogados confirmam a data antes de valer), configurável por tipo de prazo.
+143. **P1**: calendário de feriados municipais pronto para as comarcas mais comuns, com fonte e atualização anual.
+144. **P1**: avisos de suspensão de expediente e indisponibilidade dos sistemas dos tribunais (portarias), com prorrogação automática.
+145. **P1**: painel de prazos por pessoa, com carga da semana e redistribuição arrastando.
+146. **P2**: intimações por e-mail do tribunal (alguns ainda enviam): ler uma caixa de e-mail e importar.
+147. **P2**: prazo de recurso sugerido a partir da sentença lida no inteiro teor.
+148. **P2**: lembrete por WhatsApp para o responsável, além do e-mail e do celular. **[ext]**
+149. **P2**: modo "plantão": quem está de plantão recebe os alertas críticos fora do horário.
+150. **P2**: histórico de alterações do prazo (quem mudou a data, quando e por quê) em destaque na tela.
+
+## Processos e tribunais
+
+151. **P1**: consulta processual pública dos principais tribunais (eSAJ, PJe consulta pública), além do DataJud, para andamentos mais rápidos.
+152. **P1**: cadastro de processo a partir do número: preencher partes, classe e vara automaticamente.
+153. **P1**: acompanhamento de processos de terceiros (sem ser parte), para jurisprudência ou concorrentes.
+154. **P1**: valor provisionado e chance de êxito por processo (provável, possível, remota), para clientes empresa.
+155. **P1**: relatório de carteira para cliente empresa (contencioso de massa), em planilha e PDF.
+156. **P2**: pesquisa de jurisprudência ligada ao processo (bases públicas dos tribunais e do STJ). **[ext]**
+157. **P2**: cálculos judiciais: atualização monetária (INPC, IPCA-E, SELIC), juros e honorários de sucumbência.
+158. **P2**: linha do tempo do processo (andamentos, intimações, prazos, documentos e atendimentos juntos).
+159. **P2**: processos relacionados em árvore (principal, recursos, incidentes) com prazo de cada um.
+160. **P2**: protocolo eletrônico assistido: preparar a peça e os anexos no formato e tamanho que cada sistema aceita.
+
+## Documentos e IA
+
+161. **P1**: rascunho de peça pela IA a partir da intimação e do modelo do escritório, sempre para revisão humana.
+162. **P1**: resumo de documento longo (PDF do inteiro teor, laudo, contrato) pela IA.
+163. **P1**: versões do documento (enviar nova versão sem perder a anterior, com comparação).
+164. **P1**: editor de modelos com prévia e campos condicionais ("se pessoa jurídica…").
+165. **P1**: pastas e etiquetas nos documentos, além do processo e do cliente.
+166. **P2**: pergunta em linguagem natural sobre o acervo ("quais contratos têm cláusula de multa acima de 10%?").
+167. **P2**: revisão de contrato pela IA com a lista de pontos de atenção do escritório.
+168. **P2**: conversão de Word para PDF no próprio app (para assinatura e protocolo).
+169. **P2**: digitalização pelo celular (foto vira PDF com OCR, direto no processo).
+170. **P2**: assinatura com certificado digital ICP-Brasil (A1/A3) para peças e procurações. **[ext]**
+
+## Financeiro
+
+171. **P1**: conciliação bancária: importar o extrato (OFX) e casar com os lançamentos.
+172. **P1**: DRE simples e fluxo de caixa projetado (12 meses) com os contratos e parcelas.
+173. **P1**: honorários de êxito e sucumbência: lançar a previsão a partir do processo e acompanhar até o recebimento.
+174. **P1**: régua de cobrança: lembretes automáticos ao cliente antes e depois do vencimento (e-mail e WhatsApp). **[ext]**
+175. **P1**: faturamento por horas: gerar a fatura do mês a partir do timesheet faturável.
+176. **P2**: centros de custo e rateio de despesas por área ou sócio.
+177. **P2**: metas financeiras por sócio e área, com acompanhamento no painel.
+178. **P2**: integração com contabilidade (exportar no formato do contador).
+179. **P2**: Pix automático (recorrente) para mensalidades. **[ext]**
+180. **P2**: adiantamento do cliente (saldo em conta) para custas e despesas.
+
+## Clientes, atendimento e comunicação
+
+181. **P1**: formulário de pré-cadastro para o cliente preencher (link), com documentos.
+182. **P1**: integração com WhatsApp Business (API oficial): histórico das conversas no cliente e avisos. **[ext]**
+183. **P1**: mensagens prontas para avisar o cliente de andamento importante, com aprovação do advogado.
+184. **P1**: portal do cliente com envio de documentos pelo cliente e mensagens com o escritório.
+185. **P2**: pesquisa de satisfação (NPS) depois de marcos do processo.
+186. **P2**: aniversariantes e datas importantes dos clientes.
+187. **P2**: agendamento de atendimento pelo cliente (horários livres da agenda do advogado).
+188. **P2**: captação: página de contato do escritório que cria o lead no funil.
+189. **P2**: conflito de interesses: alerta ao cadastrar cliente ou parte que já é parte contrária em outro processo.
+190. **P2**: gravação e transcrição de reunião (com consentimento) anexada ao atendimento.
+
+## Equipe e gestão
+
+191. **P1**: ausências e férias: quem está fora não recebe prazo nem tarefa, e o trabalho é redistribuído.
+192. **P1**: produtividade por pessoa (prazos cumpridos, tarefas, horas), com cuidado para não virar vigilância.
+193. **P1**: permissões por área ou carteira (o advogado do trabalhista não vê o cível, se o escritório quiser).
+194. **P1**: perfil de correspondente externo com acesso só aos processos dele.
+195. **P2**: vários escritórios na mesma instalação (filiais) com relatórios consolidados.
+196. **P2**: treinamento integrado: trilhas curtas para cada perfil (sócio, advogado, estagiário).
+197. **P2**: modo apresentação para reunião de sócios (painel em tela cheia).
+198. **P2**: integração com Microsoft Teams ou Slack para os alertas. **[ext]**
+199. **P2**: API pública com chave, para o escritório integrar outros sistemas.
+200. **P2**: importação completa de outros sistemas (Astrea, ADVBOX, Projuris, planilhas): processos, prazos, financeiro e documentos.
