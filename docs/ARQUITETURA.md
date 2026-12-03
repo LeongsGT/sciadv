@@ -13,6 +13,7 @@ apps/e2e       Testes no navegador (Playwright)
 packages/prazos Motor de cálculo de prazos (sem dependências; testes próprios)
 db/            Migrações SQL, sementes de demonstração e o servidor do banco (PGlite)
 scripts/       Montagem do pacote do desktop
+deploy/        Versão hospedada: Dockerfile e docker-compose (PostgreSQL, migrações, API, web)
 ```
 
 Caminho de um pedido: navegador → web (Next, porta 3000 ou 47800) → API (127.0.0.1, porta
@@ -27,6 +28,13 @@ apenas no próprio computador.
   ser editadas depois de publicadas. Use sempre `create ... if not exists` e
   `drop ... if exists` antes de recriar.
 - `pnpm db:verificar` testa um banco novo e a atualização a partir da versão 0.2.1.
+- **PostgreSQL de verdade** (opcional, escritórios maiores): `SCIADV_POSTGRES_URL` no processo do banco
+  (`db/scripts/postgres.mjs`) aplica as migrações e não abre o PGlite. A API usa a mesma URL, com mais
+  conexões. O CI roda a API inteira contra o PostgreSQL 18. Veja `docs/POSTGRES.md`.
+- **Backup** (`db/scripts/backup.mjs`, processo do banco):
+  - diário, ou a cada N horas (`agenda-backup.json`);
+  - ficam todos os das últimas 48 horas e o último de cada dia por 14 dias;
+  - teste de restauração mensal num PGlite separado (`teste-restauracao.json`).
 - **Segurança no banco**:
   - RLS em toda tabela de escritório, com a política `isolamento_escritorio`, e camadas
     restritivas por cima: `sigilo_interno` (processo sigiloso), `so_gestao` (financeiro),
@@ -68,6 +76,22 @@ apenas no próprio computador.
   fora da exportação de dados (`exportacao.controller.ts`, lista `FORA`).
 - **Arquivos** em `SCIADV_ARQUIVOS_DIR`, cifrados (`arquivos.ts`). Para gravar um arquivo que veio
   de fora (inteiro teor, contrato assinado), use `documentos/salvar.ts`.
+- **Rotinas de fundo**: toda rotina nova passa por `RotinasService` (`infra/rotinas.service.ts`).
+  Ele registra o início, o fim e o erro em `app.rotinas` (painel de saúde em Servidor e dados) e
+  nunca roda a mesma rotina duas vezes ao mesmo tempo.
+- **Estado temporário** (logins com Google/Microsoft em andamento, limites de tentativas) fica no
+  banco (`estado.ts`, `app.estado_temporario`), não na memória da API.
+- **Infraestrutura** (`infra/` e `backups/`):
+  - **saúde do servidor**: disco, tamanho do banco, filas e rotinas;
+  - **avisos aos sócios**: disco quase cheio, backup atrasado ou com falha, teste de restauração e
+    cópia externa;
+  - **cópia externa cifrada** (`backups/copia-externa.ts`, `formato-copia.ts`, `destinos.ts`): pasta
+    ou S3, com a senha da cópia;
+  - **anexos no S3** (`infra/anexos-nuvem.service.ts`): a leitura cai para o S3 em `arquivos.ts`;
+  - **compactação** de andamentos antigos (`app.andamentos_compactados`).
+  - O cliente S3 é próprio (`s3.ts`, assinatura V4, sem o SDK da AWS).
+  - A configuração da instalação fica em `app.config_instalacao`, com os segredos cifrados.
+  - Com `SCIADV_HOSPEDADO=sim`, essas telas não aparecem.
 - **Serviços de fora**: cada um tem uma variável de ambiente que troca o endereço, usada pelos
   testes:
   - `SCIADV_DJEN_URL`, `SCIADV_DATAJUD_URL`;
@@ -103,6 +127,10 @@ apenas no próprio computador.
   `scripts/montar-desktop.mjs` monta `build/desktop/`.
 - Instalador NSIS: `electron-builder.yml` e `build/instalador.nsh`.
 - Atualização automática: `src/manutencao.cjs`.
+- PostgreSQL: `"postgres": "postgres://..."` no `config.json`.
+- Chave dos anexos trazida de uma cópia externa: `backups/chave-anexos.importar`, que é importado antes
+  de os serviços subirem (`manutencao.importarChavePendente`). Servidor reserva:
+  `docs/SERVIDOR-RESERVA.md`.
 - Assinatura de código: `scripts/assinar.cjs` (ver `docs/ASSINATURA-DE-CODIGO.md`).
 
 ## Testes
@@ -110,8 +138,8 @@ apenas no próprio computador.
 | Onde | O quê | Comando |
 |---|---|---|
 | `packages/prazos` | motor de prazos | `pnpm --filter @sciadv/prazos test` |
-| `db` | schema, RLS e migrações | `pnpm db:verificar` |
-| `apps/api/test` | API de ponta a ponta (banco e API reais; DJEN, DataJud, Anthropic, Asaas, ZapSign, Google/Microsoft, SMTP e push falsos) e unidades (OCR, iCal, diários) | `pnpm --filter @sciadv/api test` (faz `nest build` antes) |
+| `db` | schema, RLS e migrações; backup, retenção e teste de restauração | `pnpm db:verificar`, `pnpm --filter @sciadv/db test` |
+| `apps/api/test` | API de ponta a ponta (banco e API reais; DJEN, DataJud, Anthropic, Asaas, ZapSign, Google/Microsoft, SMTP, push e S3 falsos; o S3 falso confere a assinatura) e unidades (OCR, iCal, diários, assinatura V4 com os exemplos da AWS, formato da cópia) | `pnpm --filter @sciadv/api test` (faz `nest build` antes); com `SCIADV_TESTE_POSTGRES_URL`, roda contra um PostgreSQL |
 | `apps/web/test` | lógica da interface (origem do acesso, agenda, formatação) | `pnpm --filter @sciadv/web test` |
 | `apps/desktop/test` | porta externa, offline e assinatura | `pnpm --filter @sciadv/desktop test` |
 | `apps/e2e` | navegador: fluxos críticos, acessibilidade (axe), interações e visual | `pnpm --filter @sciadv/api build && pnpm --filter @sciadv/web build && pnpm --filter @sciadv/e2e e2e` |
@@ -123,8 +151,14 @@ mudar o visual de propósito, refaça as referências com:
 pnpm --filter @sciadv/e2e e2e:visual -- --update-snapshots
 ```
 
-O CI (`.github/workflows/verificar.yml`) roda tudo no Linux e no Windows. As releases
-(`release.yml`) saem de tags `v*`.
+O CI (`.github/workflows/verificar.yml`) faz quatro coisas:
+
+- roda tudo no Linux e no Windows;
+- roda a API contra um PostgreSQL 18;
+- monta a imagem Docker;
+- sobe a versão hospedada com o docker compose.
+
+As releases (`release.yml`) saem de tags `v*`.
 
 ## Armadilhas conhecidas
 

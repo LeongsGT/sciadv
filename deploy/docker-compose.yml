@@ -1,0 +1,68 @@
+# SciAdv hospedado (backlog 128): PostgreSQL, migrações, API e interface.
+# Antes de subir, crie deploy/.env a partir de deploy/exemplo.env (segredos!).
+#   docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d --build
+# A interface fica em http://localhost:3000. Ponha um proxy com HTTPS na frente (Caddy, Nginx,
+# Cloudflare) antes de abrir para a internet. Detalhes em docs/HOSPEDAGEM.md.
+services:
+  postgres:
+    image: postgres:18
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: sciadv
+      POSTGRES_PASSWORD: ${SCIADV_POSTGRES_SENHA:?defina SCIADV_POSTGRES_SENHA em deploy/.env}
+      POSTGRES_DB: sciadv
+    volumes:
+      - banco:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sciadv -d sciadv"]
+      interval: 5s
+      retries: 20
+
+  migrar:
+    build: { context: .., dockerfile: deploy/Dockerfile }
+    image: sciadv:local
+    command: ["node", "/app/db/scripts/migrar.mjs"]
+    environment:
+      SCIADV_POSTGRES_URL: postgres://sciadv:${SCIADV_POSTGRES_SENHA}@postgres:5432/sciadv
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  api:
+    image: sciadv:local
+    restart: unless-stopped
+    command: ["node", "/app/api/dist/main.js"]
+    environment:
+      DATABASE_URL: postgres://sciadv:${SCIADV_POSTGRES_SENHA}@postgres:5432/sciadv
+      DB_ROLE: sciadv_app
+      PG_POOL_MAX: "10"
+      SCIADV_BANCO_TIPO: postgres
+      API_PORT: "3001"
+      AUTH_MODE: token
+      WEB_ORIGIN: ${SCIADV_ENDERECO:-http://localhost:3000}
+      SCIADV_SEGREDO_SESSAO: ${SCIADV_SEGREDO_SESSAO:?defina SCIADV_SEGREDO_SESSAO em deploy/.env}
+      SCIADV_CHAVE_ARQUIVOS: ${SCIADV_CHAVE_ARQUIVOS:?defina SCIADV_CHAVE_ARQUIVOS em deploy/.env}
+    volumes:
+      - arquivos:/dados
+    depends_on:
+      migrar: { condition: service_completed_successfully }
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3001/saude').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      retries: 12
+
+  web:
+    image: sciadv:local
+    restart: unless-stopped
+    command: ["node", "/app/web/apps/web/server.js"]
+    environment:
+      PORT: "3000"
+      HOSTNAME: 0.0.0.0
+      SCIADV_API_URL: http://api:3001
+    ports:
+      - "3000:3000"
+    depends_on:
+      api: { condition: service_healthy }
+
+volumes:
+  banco:
+  arquivos:

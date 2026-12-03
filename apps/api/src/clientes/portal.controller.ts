@@ -3,6 +3,7 @@ import { BadRequestException, Body, Controller, Get, HttpCode, HttpException, Ht
 import type { Response } from 'express';
 import { lerArquivo } from '../arquivos.js';
 import { BancoService } from '../banco/banco.service.js';
+import { EstadoService } from '../estado.js';
 import { Contexto, ContextoGuard, type ContextoRequisicao } from '../auth/contexto.js';
 import { inteiro } from '../validacao.js';
 
@@ -16,10 +17,7 @@ const hash = (token: string) => createHash('sha256').update(token).digest('hex')
  */
 @Controller()
 export class PortalController {
-  /** Tentativas com link inválido: acima de 60 em 10 minutos, recusa por um tempo. */
-  private erros: number[] = [];
-
-  constructor(private readonly banco: BancoService) {}
+  constructor(private readonly banco: BancoService, private readonly estado: EstadoService) {}
 
   // --- Do lado do escritório ------------------------------------------------------------
 
@@ -74,28 +72,32 @@ export class PortalController {
 
   // --- Do lado do cliente (sem login: vale o link) -------------------------------------------
 
-  private conferir(token: string) {
-    const agora = Date.now();
-    this.erros = this.erros.filter((t) => agora - t < 10 * 60_000);
-    if (this.erros.length >= 60) throw new HttpException('Muitas tentativas. Tente de novo mais tarde.', HttpStatus.TOO_MANY_REQUESTS);
-    if (!TOKEN.test(token)) { this.erros.push(agora); throw new NotFoundException('Link inválido ou vencido. Peça um novo ao escritório.'); }
+  /** Tentativas com link inválido (no banco): 60 em 10 minutos recusam o portal por 10 minutos. */
+  private async conferir(token: string) {
+    if (await this.estado.bloqueio('portal:erros')) throw new HttpException('Muitas tentativas. Tente de novo mais tarde.', HttpStatus.TOO_MANY_REQUESTS);
+    if (!TOKEN.test(token)) await this.recusar('Link inválido ou vencido. Peça um novo ao escritório.');
+  }
+
+  private async recusar(mensagem: string): Promise<never> {
+    await this.estado.falha('portal:erros', { limite: 60, janelaMs: 10 * 60_000, bloqueioMs: 10 * 60_000 });
+    throw new NotFoundException(mensagem);
   }
 
   @Get('portal/:token')
   async dados(@Param('token') token: string) {
-    this.conferir(token);
+    await this.conferir(token);
     const v = await this.banco.semEscritorio(async (c) => (await c.query<{ v: unknown }>('select portal.dados($1) v', [hash(token)])).rows[0]?.v);
-    if (!v) { this.erros.push(Date.now()); throw new NotFoundException('Link inválido ou vencido. Peça um novo ao escritório.'); }
+    if (!v) return this.recusar('Link inválido ou vencido. Peça um novo ao escritório.');
     return v;
   }
 
   @Get('portal/:token/documentos/:id')
   async documento(@Param('token') token: string, @Param('id', ParseUUIDPipe) id: string, @Res() res: Response) {
-    this.conferir(token);
+    await this.conferir(token);
     const d = await this.banco.semEscritorio(async (c) => (await c.query<{ storage_key: string; nome_arquivo: string; mime_type: string }>(
       'select * from portal.documento($1, $2)', [hash(token), id])).rows[0]);
-    if (!d) { this.erros.push(Date.now()); throw new NotFoundException('Documento não encontrado.'); }
-    const dados = lerArquivo(d.storage_key);
+    if (!d) return this.recusar('Documento não encontrado.');
+    const dados = await lerArquivo(d.storage_key);
     res.setHeader('content-type', d.mime_type || 'application/octet-stream');
     res.setHeader('content-disposition', `inline; filename*=UTF-8''${encodeURIComponent(d.nome_arquivo)}`);
     res.setHeader('cache-control', 'private, no-store');

@@ -102,6 +102,9 @@ async function UsuarioAtual() {
         <p className="truncate text-xs text-texto-suave">{papelCurto(eu.papel)} · {eu.escritorio}</p>
         <span className="flex flex-wrap gap-x-3 gap-y-0.5 whitespace-nowrap">
           <Link href="/seguranca" className="text-xs text-destaque hover:underline">Minha segurança</Link>
+          {(eu.papel === "socio_admin" || eu.papel === "coordenador") && process.env.SCIADV_HOSPEDADO !== "sim" && (
+            <Link href="/servidor" className="text-xs text-destaque hover:underline">Servidor</Link>
+          )}
           <Link href="/sobre" className="text-xs text-destaque hover:underline">Sobre</Link>
           <BotaoAjuda />
         </span>

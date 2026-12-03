@@ -24,7 +24,7 @@ export class DocumentosService {
       for (const d of docs) {
         let r: Awaited<ReturnType<typeof extrairTexto>>;
         try {
-          r = await extrairTexto(lerArquivo(d.storage_key), d.mime_type, d.nome_arquivo);
+          r = await extrairTexto(await lerArquivo(d.storage_key), d.mime_type, d.nome_arquivo);
         } catch {
           r = { status: 'erro', texto: null };
         }
@@ -58,7 +58,7 @@ export class DocumentosService {
       for (const d of docs) {
         let texto = '';
         try {
-          texto = (await ocrDoArquivo(lerArquivo(d.storage_key), d.mime_type)).replace(/\u0000/g, '').slice(0, 1_000_000);
+          texto = (await ocrDoArquivo(await lerArquivo(d.storage_key), d.mime_type)).replace(/\u0000/g, '').slice(0, 1_000_000);
         } catch (erro) {
           this.log.warn(`OCR do documento ${d.id}: ${(erro as Error).message}`);
         }

@@ -91,7 +91,7 @@ export class DocumentosController {
     if (!doc) throw new NotFoundException('Documento não encontrado.');
     let conteudo: Buffer;
     try {
-      conteudo = lerArquivo(doc.storage_key);
+      conteudo = await lerArquivo(doc.storage_key);
     } catch {
       throw new NotFoundException('O arquivo deste documento não está mais na pasta de arquivos.');
     }

@@ -1,0 +1,10 @@
+**/node_modules
+**/.next
+**/dist
+build
+apps/api/test/.arquivos
+apps/e2e/test-results
+apps/e2e/playwright-report
+.git
+deploy/.env
+*.log

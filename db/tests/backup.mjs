@@ -3,7 +3,8 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFil
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
-import { fazerBackup, prepararRestauracao } from '../scripts/backup.mjs';
+import { aApagar, fazerBackup, prepararRestauracao, testarRestauracao } from '../scripts/backup.mjs';
+import { aplicarPendentes } from '../scripts/aplicar.mjs';
 
 let falhas = 0;
 const ok = (cond, msg) => { console.log(`${cond ? 'ok  ' : 'FALHA'} ${msg}`); if (!cond) falhas++; };
@@ -37,6 +38,29 @@ await db.close();
 
 writeFileSync(join(pastaBackups, 'restaurar.json'), JSON.stringify({ arquivo: '../../etc/passwd' }));
 ok(prepararRestauracao(pastaBackups, pastaBanco) === null && existsSync(pastaBanco), 'nome de arquivo malicioso é ignorado');
+
+// Retenção (backlog 129): backups a cada hora ficam 48 h; antes disso, o último de cada dia, por 14 dias.
+const nomeEm = (d) => `sciadv-${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}-${String(d.getHours()).padStart(2, '0')}0000.tar.gz`;
+const agora = new Date(2026, 11, 20, 12, 0, 0).getTime();
+const horarios = Array.from({ length: 24 * 30 }, (_, i) => nomeEm(new Date(agora - i * 60 * 60 * 1000)));
+const saem = new Set(aApagar(horarios, agora));
+const ficam = horarios.filter((n) => !saem.has(n));
+ok(horarios.slice(0, 48).every((n) => !saem.has(n)), 'as últimas 48 horas ficam todas');
+const diasAntigos = new Set(ficam.filter((n) => agora - new Date(n.slice(7, 17)).getTime() > 3 * 86400000).map((n) => n.slice(7, 17)));
+ok(ficam.length <= 48 + 14 && diasAntigos.size <= 13, `um por dia depois disso, até 14 dias (${ficam.length} ficam)`);
+
+// Teste de restauração (backlog 122): um banco de verdade, com as migrações e a demonstração.
+const pastaTeste = join(raiz, 'teste');
+const completo = await PGlite.create();
+await aplicarPendentes(completo);
+const b = await fazerBackup(completo, pastaTeste, pastaArquivos);
+await completo.close();
+const t = await testarRestauracao(pastaTeste);
+ok(t.ok && t.arquivo === b.arquivo && t.contagens.escritorios >= 1 && t.contagens.migracoes > 40, `teste de restauração ok (${JSON.stringify(t.contagens)})`);
+ok(JSON.parse(readFileSync(join(pastaTeste, 'teste-restauracao.json'), 'utf8')).ok === true, 'teste-restauracao.json gravado');
+writeFileSync(join(pastaTeste, 'sciadv-2099-01-01-000000-manual.tar.gz'), 'isto não é um backup');
+const ruim = await testarRestauracao(pastaTeste);
+ok(!ruim.ok && ruim.erro, `backup danificado é apontado (${ruim.erro?.slice(0, 60)})`);
 
 console.log(falhas === 0 ? '\nBackup: todas as verificações passaram.' : `\nBackup: ${falhas} falha(s).`);
 process.exit(falhas === 0 ? 0 : 1);

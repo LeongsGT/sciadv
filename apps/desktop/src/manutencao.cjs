@@ -235,4 +235,28 @@ function registrarPonte({ pastas, config, origemPermitida, atualizador, registro
   });
 }
 
-module.exports = { rodarRegistro, criarRegistroApp, chaveAnexos, criarAtualizador, registrarPonte };
+/**
+ * Chave dos anexos trazida de uma cópia externa (a API grava backups/chave-anexos.importar ao trazer
+ * a cópia de outro computador). Troca a chave antes de os serviços subirem; a atual fica como
+ * chave-anexos.anterior. Devolve true se trocou.
+ */
+function importarChavePendente(pastaDados, registro) {
+  const pendente = path.join(pastaDados, 'backups', 'chave-anexos.importar');
+  if (!fs.existsSync(pendente)) return false;
+  const chave = fs.readFileSync(pendente, 'utf8').trim();
+  fs.rmSync(pendente, { force: true });
+  if (Buffer.from(chave, 'base64').length !== 32) {
+    registro?.erro?.('chave dos anexos trazida da cópia é inválida: ignorada');
+    return false;
+  }
+  const arq = path.join(pastaDados, 'chave-anexos');
+  if (fs.existsSync(arq)) {
+    if (fs.readFileSync(arq, 'utf8').trim() === chave) return false;
+    fs.copyFileSync(arq, `${arq}.anterior`);
+  }
+  fs.writeFileSync(arq, chave, { mode: 0o600 });
+  registro?.info?.('chave dos anexos importada da cópia externa');
+  return true;
+}
+
+module.exports = { rodarRegistro, criarRegistroApp, chaveAnexos, criarAtualizador, registrarPonte, importarChavePendente };

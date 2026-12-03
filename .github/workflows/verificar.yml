@@ -1,7 +1,9 @@
 # Verifica cada envio para a main e cada pull request:
 # 1. typecheck, lint e testes (motor de prazos, schema do banco, API de ponta a ponta, lógica da
 #    interface e módulos do desktop), no Linux e no Windows, onde o SciAdv roda de verdade;
-# 2. testes no navegador (Playwright): fluxos críticos, acessibilidade e, no Windows, regressão visual.
+# 2. testes no navegador (Playwright): fluxos críticos, acessibilidade e, no Windows, regressão visual;
+# 3. a API inteira contra um PostgreSQL de verdade (opção para escritórios maiores);
+# 4. a imagem Docker da versão hospedada: monta, sobe com o docker compose e responde.
 name: Verificar
 
 on:
@@ -87,3 +89,61 @@ jobs:
             apps/e2e/playwright-report
             apps/e2e/test-results
           retention-days: 7
+
+  postgres:
+    runs-on: ubuntu-latest
+    env:
+      CI: 'true'
+      SCIADV_TESTE_POSTGRES_URL: postgres://postgres:postgres@127.0.0.1:5432/sciadv
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: sciadv
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Instalar dependências
+        run: pnpm install --frozen-lockfile
+
+      - name: API de ponta a ponta com PostgreSQL
+        run: |
+          pnpm --filter @sciadv/prazos build
+          pnpm --filter @sciadv/api test
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Montar e subir a versão hospedada
+        run: |
+          {
+            echo "SCIADV_POSTGRES_SENHA=senha-do-ci-$RANDOM"
+            echo "SCIADV_SEGREDO_SESSAO=$(openssl rand -hex 32)"
+            echo "SCIADV_CHAVE_ARQUIVOS=$(openssl rand -base64 32)"
+          } > deploy/.env
+          docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d --build
+
+      - name: Conferir que responde
+        run: |
+          for i in $(seq 1 60); do curl -fsS http://127.0.0.1:3000/entrar -o /dev/null && break; sleep 5; done
+          curl -fsS http://127.0.0.1:3000/entrar -o /dev/null
+          docker compose -f deploy/docker-compose.yml --env-file deploy/.env exec -T api node -e "fetch('http://127.0.0.1:3001/saude').then(r=>r.json()).then(j=>{console.log(j);process.exit(j.status==='ok'?0:1)})"
+          docker compose -f deploy/docker-compose.yml --env-file deploy/.env logs migrar
+
+      - name: Registros (se falhar)
+        if: failure()
+        run: docker compose -f deploy/docker-compose.yml --env-file deploy/.env logs

@@ -1,6 +1,7 @@
 import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpCode, Post, Put, Req, UnauthorizedException, UseGuards } from '@nestjs/common';
 import type { Request } from 'express';
 import { BancoService } from '../banco/banco.service.js';
+import { EstadoService } from '../estado.js';
 import { cifrar, decifrar } from '../cifra.js';
 import { conferirCodigo } from '../seguranca/totp.js';
 import { texto } from '../validacao.js';
@@ -12,7 +13,7 @@ const PROVEDORES = ['google', 'microsoft'] as const;
 const PRAZO_MS = 10 * 60 * 1000;
 const NOME = { google: 'Google', microsoft: 'Microsoft' } as const;
 
-type Pendente = { escritorioId: string; provedor: Provedor; verificador: string; nonce: string; redirectUri: string; ate: number };
+type Pendente = { escritorioId: string; provedor: Provedor; verificador: string; nonce: string; redirectUri: string };
 type LinhaLogin = { usuario_id: string; escritorio_id: string; ativo: boolean; totp_ativo: boolean; totp_segredo: string | null; bloqueado_ate: Date | null };
 
 const amigavel = async <T>(fn: () => Promise<T>): Promise<T> => {
@@ -30,10 +31,8 @@ const amigavel = async <T>(fn: () => Promise<T>): Promise<T> => {
  */
 @Controller()
 export class LoginExternoController {
-  /** Logins em andamento (state → dados), por 10 minutos. Ficam na memória da API. */
-  private readonly pendentes = new Map<string, Pendente>();
-
-  constructor(private readonly banco: BancoService) {}
+  /** Logins em andamento (state → dados) ficam 10 minutos no banco (EstadoService). */
+  constructor(private readonly banco: BancoService, private readonly estado: EstadoService) {}
 
   private async config(escritorioId: string, provedor: Provedor) {
     const r = (await this.banco.semEscritorio(async (c) => (await c.query<{ client_id: string | null; segredo_cifrado: string | null; tenant: string }>(
@@ -59,9 +58,7 @@ export class LoginExternoController {
     const cfg = await this.config(escritorioId, provedor);
     const d = await amigavel(() => descobrir(urlDescoberta(provedor, cfg.tenant)));
     const p = novoPedido();
-    const agora = Date.now();
-    for (const [k, v] of this.pendentes) if (v.ate < agora) this.pendentes.delete(k);
-    this.pendentes.set(p.state, { escritorioId, provedor, verificador: p.verificador, nonce: p.nonce, redirectUri, ate: agora + PRAZO_MS });
+    await this.estado.guardar(`oidc:${p.state}`, { escritorioId, provedor, verificador: p.verificador, nonce: p.nonce, redirectUri } satisfies Pendente, PRAZO_MS);
     return { url: urlAutorizacao(d, { clientId: cfg.clientId, redirectUri, state: p.state, nonce: p.nonce, desafio: p.desafio }) };
   }
 
@@ -70,9 +67,8 @@ export class LoginExternoController {
   @HttpCode(200)
   async retorno(@Body() b: Record<string, unknown>, @Req() req: Request) {
     const state = typeof b.state === 'string' ? b.state : '';
-    const pendente = this.pendentes.get(state);
-    this.pendentes.delete(state);
-    if (!pendente || pendente.ate < Date.now()) throw new BadRequestException('O login demorou demais ou já foi usado. Comece de novo.');
+    const pendente = state ? await this.estado.tomar<Pendente>(`oidc:${state}`) : null;
+    if (!pendente) throw new BadRequestException('O login demorou demais ou já foi usado. Comece de novo.');
     if (typeof b.code !== 'string' || !b.code) throw new BadRequestException('O provedor não devolveu o código de acesso.');
     const cfg = await this.config(pendente.escritorioId, pendente.provedor);
     const email = await amigavel(async () => {

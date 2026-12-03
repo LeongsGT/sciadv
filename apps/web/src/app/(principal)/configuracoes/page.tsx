@@ -8,7 +8,7 @@ import { campo, rotuloCampo } from "@/lib/estilos";
 import { Carregando, ErroCarga, Secao } from "@/components/estado";
 import { api, ErroApi, type Escritorio, type Eu, type Oab, type SegurancaPessoa, type PessoaEquipe } from "@/lib/api";
 import { dataBr, dataCurta, dataLocal, hora, papel } from "@/lib/formato";
-import { RedeDoEscritorio, Backups } from "./_secoes/rede-backup";
+import { RedeDoEscritorio } from "./_secoes/rede-backup";
 import { NomesMonitorados, DiariosComplementares } from "./_secoes/captura";
 import { Notificacoes, EmailEscritorio, AgendaExterna, CelularSecao } from "./_secoes/comunicacao";
 import { Permissoes, PoliticaSeguranca, LoginExterno } from "./_secoes/seguranca";
@@ -304,7 +304,14 @@ async function Conteudo() {
         </Suspense>
       )}
       <RedeDoEscritorio />
-      {gestor && <Backups socio={socio} />}
+      {gestor && (
+        <Secao titulo="Servidor e dados">
+          <p className="px-4 py-3 text-sm">
+            Backup, cópia externa, teste de restauração, saúde do servidor e anexos no S3 ficam em{" "}
+            <Link href="/servidor" className="font-medium underline">Servidor e dados</Link>.
+          </p>
+        </Secao>
+      )}
     </>
   );
 }

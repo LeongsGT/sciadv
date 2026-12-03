@@ -237,10 +237,14 @@ async function subirServicos(modo) {
   const [portaDb, portaApi] = [await portaLivre(), await portaLivre()];
 
   etapa('Abrindo o banco de dados…');
+  // Chave dos anexos trazida de uma cópia externa (computador novo ou servidor reserva).
+  manutencao.importarChavePendente(pastaDados, registro);
+  // PostgreSQL de verdade (escritórios maiores, ver docs/POSTGRES.md): "postgres" no config.json.
+  const postgres = typeof config.postgres === 'string' && /^postgres(ql)?:\/\//.test(config.postgres) ? config.postgres : null;
   const pastaDb = path.join(recursos, 'db');
   iniciarServico('banco', path.join(pastaDb, 'scripts', 'servidor-dev.mjs'), pastaDb, {
     DB_PORTA: String(portaDb),
-    SCIADV_DB_DIR: path.join(pastaDados, 'banco'),
+    ...(postgres ? { SCIADV_POSTGRES_URL: postgres, SCIADV_POSTGRES_DEMO: 'nao' } : { SCIADV_DB_DIR: path.join(pastaDados, 'banco') }),
     SCIADV_PAI_PID: String(process.pid),
     SCIADV_BACKUP_DIR: path.join(pastaDados, 'backups'),
     SCIADV_ARQUIVOS_DIR: path.join(pastaDados, 'arquivos'),
@@ -250,9 +254,10 @@ async function subirServicos(modo) {
   etapa('Iniciando os serviços…');
   const pastaApi = path.join(recursos, 'api');
   iniciarServico('api', path.join(pastaApi, 'dist', 'main.js'), pastaApi, {
-    DATABASE_URL: `postgres://postgres:postgres@127.0.0.1:${portaDb}/postgres`,
+    DATABASE_URL: postgres ?? `postgres://postgres:postgres@127.0.0.1:${portaDb}/postgres`,
     DB_ROLE: 'sciadv_app',
-    PG_POOL_MAX: '1',
+    PG_POOL_MAX: postgres ? '10' : '1',
+    SCIADV_BANCO_TIPO: postgres ? 'postgres' : 'embutido',
     API_PORT: String(portaApi),
     AUTH_MODE: 'token',
     SCIADV_SEGREDO_SESSAO: segredoSessao(),

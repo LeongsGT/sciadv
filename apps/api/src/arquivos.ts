@@ -1,9 +1,11 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes, randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import { dirname, join, normalize } from 'node:path';
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { config } from './config.js';
 import { texto } from './validacao.js';
+import type { S3 } from './s3.js';
 
 export const LIMITE_ARQUIVO = 50 * 1024 * 1024;
 
@@ -23,6 +25,9 @@ function chaveArquivos(): Buffer {
   // Desenvolvimento e testes: derivada do segredo do servidor.
   return createHash('sha256').update(`${config.segredoSessao}|arquivos`).digest();
 }
+
+/** A chave dos anexos em uso (vai, cifrada com a senha, na cópia externa do backup). */
+export const chaveAnexosAtual = () => chaveArquivos();
 
 export const estaCifrado = (dados: Buffer) => dados.length > 36 && dados.subarray(0, 8).equals(MAGICO);
 
@@ -79,9 +84,25 @@ export function guardarArquivo(escritorioId: string, b: Record<string, unknown>,
   };
 }
 
+// Anexos no armazenamento S3 (backlog 125): o arquivo é gravado na pasta local e a rotina
+// "anexos_nuvem" envia para o S3 (já cifrado). Depois de alguns dias a cópia local pode ser apagada;
+// a leitura busca no S3 o que não está mais na pasta.
+let nuvem: S3 | null = null;
+export const definirNuvem = (s3: S3 | null) => { nuvem = s3; };
+export const chaveNaNuvem = (chave: string) => `anexos/${chave}`;
+
 /** Lê o arquivo guardado (decifrando); a chave vem do banco, mas ainda assim não sai da pasta de arquivos. */
-export function lerArquivo(chave: string): Buffer {
-  const dados = readFileSync(caminhoSeguro(chave));
+export async function lerArquivo(chave: string): Promise<Buffer> {
+  const caminho = caminhoSeguro(chave);
+  let dados: Buffer;
+  try {
+    dados = await readFile(caminho);
+  } catch (erro) {
+    if ((erro as NodeJS.ErrnoException).code !== 'ENOENT' || !nuvem) throw erro;
+    const remoto = await nuvem.baixarBuffer(chaveNaNuvem(chave));
+    if (!remoto) throw new NotFoundException('O arquivo não está na pasta do servidor nem no armazenamento S3.');
+    dados = remoto;
+  }
   return estaCifrado(dados) ? decifrarArquivo(dados) : dados;
 }
 

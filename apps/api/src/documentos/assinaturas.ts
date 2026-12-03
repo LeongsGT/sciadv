@@ -197,7 +197,7 @@ export class AssinaturasController {
     });
     const cfg = await this.banco.comoSistema((c) => configZap(c, ctx.escritorioId));
     if (!cfg) throw new BadRequestException('Configure a ZapSign em Configurações › Assinatura eletrônica.');
-    const pdf = lerArquivo(pre.d.storage_key);
+    const pdf = await lerArquivo(pre.d.storage_key);
     if (pdf.subarray(0, 5).toString('latin1') !== '%PDF-') {
       throw new BadRequestException('Para assinar, o contrato precisa estar em PDF. No Word, use Arquivo › Salvar como › PDF e envie o PDF.');
     }

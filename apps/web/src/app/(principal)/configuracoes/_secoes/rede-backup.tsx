@@ -1,5 +1,5 @@
 import { hostname } from "node:os";
-import { cancelarRestauracao, pedirBackup, restaurarBackup } from "@/app/acoes";
+import { agendarBackup, cancelarRestauracao, pedirBackup, restaurarBackup } from "@/app/acoes";
 import { FormAcao } from "@/components/formularios";
 import { campo, rotuloCampo } from "@/lib/estilos";
 import { Secao } from "@/components/estado";
@@ -46,13 +46,30 @@ export async function Backups({ socio }: { socio: boolean }) {
   return (
     <Secao titulo="Backup" contagem={b.backups.length}>
       <div className="flex flex-col gap-2 border-b border-borda px-4 py-3 text-sm">
+        {b.banco === "postgres" && (
+          <p className="rounded-md bg-fundo px-3 py-2">
+            O banco é um <strong>PostgreSQL</strong> separado: o backup do banco é feito pelo próprio PostgreSQL (pg_dump). Aqui ficam só os documentos.
+          </p>
+        )}
         <p>
-          Cópia automática diária do banco e dos documentos; ficam as 14 mais recentes, além das feitas à mão.
+          Cópia automática {b.intervaloHoras && b.intervaloHoras < 24 ? `a cada ${b.intervaloHoras} hora(s)` : "diária"} do banco e dos documentos; ficam todas as das
+          últimas 48 horas e a última de cada dia por 14 dias, além das feitas à mão.
           {b.situacao && (b.situacao.erro
             ? <span className="text-critico"> Última tentativa falhou em {quando(b.situacao.em)}: {b.situacao.erro}</span>
             : <> Último backup: <strong>{quando(b.situacao.em)}</strong>.</>)}
         </p>
-        <p className="text-xs text-texto-suave">Pasta: <span className="font-mono">{b.pasta}</span>. Para proteger contra perda do computador, copie essa pasta para um HD externo ou para a nuvem (OneDrive, Google Drive).</p>
+        <p className="text-xs text-texto-suave">Pasta: <span className="font-mono">{b.pasta}</span>. Para proteger contra perda do computador, ligue a cópia externa logo abaixo.</p>
+        {socio && b.banco !== "postgres" && (
+          <FormAcao acao={agendarBackup} rotulo="Salvar" variante="secundario" className="flex flex-wrap items-end gap-3">
+            <div>
+              <label className={rotuloCampo} htmlFor="horas-backup">Backup automático</label>
+              <select id="horas-backup" name="horas" defaultValue={String(b.intervaloHoras ?? 24)} className={campo}>
+                <option value="24">uma vez por dia</option>
+                {[12, 6, 4, 2, 1].map((h) => <option key={h} value={h}>a cada {h} hora{h > 1 ? "s" : ""}</option>)}
+              </select>
+            </div>
+          </FormAcao>
+        )}
         {b.restauracaoPendente && (
           <div className="rounded-md bg-atencao-fundo px-3 py-2 text-atencao">
             Restauração do backup de {b.restauracaoPendente.arquivo} agendada: feche o SciAdv (ícone perto do relógio → Sair) e abra de novo.
@@ -66,7 +83,7 @@ export async function Backups({ socio }: { socio: boolean }) {
         <ul className="divide-y divide-borda">
           {b.backups.map((x) => (
             <li key={x.nome} className="flex flex-col gap-1 px-4 py-2.5 text-sm sm:flex-row sm:items-center sm:justify-between">
-              <span>{quando(x.em)} · {tamanhoArquivo(x.tamanho)}{x.manual && <span className="ml-2 rounded bg-fundo px-1.5 py-0.5 text-[11px] text-texto-suave">feito à mão</span>}</span>
+              <span>{quando(x.em)} · {tamanhoArquivo(x.tamanho)}{x.manual && <span className="ml-2 rounded bg-fundo px-1.5 py-0.5 text-[11px] text-texto-suave">feito à mão</span>}{x.externo && <span className="ml-2 rounded bg-fundo px-1.5 py-0.5 text-[11px] text-texto-suave">trazido da cópia externa</span>}</span>
               {socio && (
                 <details className="text-xs">
                   <summary className="cursor-pointer text-texto-suave hover:text-critico">Restaurar este</summary>

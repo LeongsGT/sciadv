@@ -1,6 +1,7 @@
 import { createHash, randomInt, randomUUID } from 'node:crypto';
 import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpCode, HttpException, HttpStatus, Post } from '@nestjs/common';
 import { BancoService } from '../banco/banco.service.js';
+import { EstadoService } from '../estado.js';
 import { texto } from '../validacao.js';
 import { politicaPorEmail, validarSenha } from '../seguranca/senha.js';
 import { emitirToken, gerarHashSenha } from './token.js';
@@ -36,9 +37,7 @@ function emailValido(v: unknown): string {
  */
 @Controller()
 export class OnboardingController {
-  private readonly tentativasConvite = new Map<string, { n: number; desde: number }>();
-
-  constructor(private readonly banco: BancoService) {}
+  constructor(private readonly banco: BancoService, private readonly estado: EstadoService) {}
 
   @Get('onboarding/situacao')
   async situacao() {
@@ -88,20 +87,16 @@ export class OnboardingController {
     const politica = await this.banco.semEscritorio((c) => politicaPorEmail(c, email));
     const hash = await gerarHashSenha(validarSenha(b.senha, politica));
 
-    const agora = Date.now();
-    const t = this.tentativasConvite.get(email);
-    const registro = t && agora - t.desde < 15 * 60_000 ? t : { n: 0, desde: agora };
-    if (registro.n >= 5) {
+    if (await this.estado.bloqueio(`convite:${email}`)) {
       throw new HttpException('Muitas tentativas com este e-mail. Tente de novo em 15 minutos ou peça um novo convite.', HttpStatus.TOO_MANY_REQUESTS);
     }
     const r = await this.banco.semEscritorio(async (c) => (await c.query<{ usuario_id: string; escritorio_id: string }>(
       'select * from auth.aceitar_convite($1, $2, $3)', [email, hashCodigo(codigo), hash])).rows[0]);
     if (!r) {
-      registro.n++;
-      this.tentativasConvite.set(email, registro);
+      await this.estado.falha(`convite:${email}`, { limite: 5, janelaMs: 15 * 60_000, bloqueioMs: 15 * 60_000 });
       throw new BadRequestException('Convite inválido, vencido ou já usado. Confira o e-mail e o código, ou peça um novo convite ao sócio.');
     }
-    this.tentativasConvite.delete(email);
+    await this.estado.apagar(`convite:${email}`);
     return { token: emitirToken(r.usuario_id, r.escritorio_id) };
   }
 }

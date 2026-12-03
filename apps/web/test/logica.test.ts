@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { conflitos, diaDaSemana, gradeDoMes, periodo, posicionarDia, segmentosPorDia, somarMeses, type ItemCalendario } from '../src/lib/calendario';
-import { dinheiro, documentoBr, linkWhatsapp } from '../src/lib/formato';
+import { dinheiro, documentoBr, linkWhatsapp, tamanhoArquivo } from '../src/lib/formato';
+import { ha } from '../src/app/(principal)/servidor/_tempo';
 import { acessoExterno, ipPrivado } from '../src/lib/origem';
 
 const h = (o: Record<string, string>) => new Headers(o);
@@ -63,5 +64,17 @@ describe('formatação', () => {
     expect(documentoBr('12345678000195')).toBe('12.345.678/0001-95');
     expect(documentoBr('12345678909')).toBe('123.456.789-09');
     expect(linkWhatsapp('(34) 99999-0000')).toBe('https://wa.me/5534999990000');
+  });
+
+  it('tamanhos (disco do servidor em GB) e "há quanto tempo"', () => {
+    expect(tamanhoArquivo(512)).toBe('512 B');
+    expect(tamanhoArquivo(5 * 1024 * 1024)).toBe('5,0 MB');
+    expect(tamanhoArquivo(246139.1 * 1024 * 1024)).toBe('240,4 GB');
+    const agora = Date.parse('2026-12-03T12:00:00Z');
+    expect(ha(null, agora)).toBe('nunca');
+    expect(ha('2026-12-03T11:59:50Z', agora)).toBe('agora há pouco');
+    expect(ha('2026-12-03T11:15:00Z', agora)).toBe('há 45 min');
+    expect(ha('2026-12-03T06:00:00Z', agora)).toBe('há 6 h');
+    expect(ha('2026-11-28T12:00:00Z', agora)).toBe('há 5 dias');
   });
 });

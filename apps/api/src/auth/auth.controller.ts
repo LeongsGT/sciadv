@@ -2,6 +2,7 @@ import { Body, Controller, ForbiddenException, Get, HttpCode, HttpException, Htt
 import type { Request } from 'express';
 import { BancoService } from '../banco/banco.service.js';
 import { decifrar } from '../cifra.js';
+import { EstadoService } from '../estado.js';
 import { conferirCodigo } from '../seguranca/totp.js';
 import { Contexto, ContextoGuard, type ContextoRequisicao, motivoRecusaExterno, pedidoExterno } from './contexto.js';
 import { conferirSenha, emitirToken } from './token.js';
@@ -21,17 +22,13 @@ export const PERMISSOES = ['financeiro', 'dar_baixa', 'triar_intimacoes', 'exclu
 
 @Controller('auth')
 export class AuthController {
-  constructor(private readonly banco: BancoService) {}
-
-  /**
-   * Limite de tentativas por e-mail (a interface fica na rede do escritório no modo servidor):
-   * 5 senhas (ou códigos de verificação) errados em 15 minutos bloqueiam aquele e-mail por 5 minutos.
-   */
-  private readonly falhas = new Map<string, { n: number; desde: number; ate: number }>();
+  constructor(private readonly banco: BancoService, private readonly estado: EstadoService) {}
 
   /**
    * Login por e-mail e senha e, se a pessoa ligou os dois fatores, o código do aplicativo autenticador.
    * Sem o código, responde { precisaCodigo: true } e a tela pede o código. Devolve o token de sessão.
+   * Limite por e-mail (guardado no banco): 5 senhas ou códigos errados em 15 minutos bloqueiam
+   * aquele e-mail por 5 minutos.
    */
   @Post('entrar')
   @HttpCode(200)
@@ -39,20 +36,15 @@ export class AuthController {
     const email = corpo.email?.trim();
     const senha = corpo.senha ?? '';
     const chave = (email ?? '').toLowerCase();
-    const agora = Date.now();
-    const registro = this.falhas.get(chave);
-    if (registro && registro.ate > agora) {
-      const min = Math.ceil((registro.ate - agora) / 60_000);
-      throw new HttpException(`Muitas tentativas com este e-mail. Tente de novo em ${min} minuto(s).`, HttpStatus.TOO_MANY_REQUESTS);
+    const bloqueado = chave ? await this.estado.bloqueio(`login:${chave}`) : 0;
+    if (bloqueado) {
+      throw new HttpException(`Muitas tentativas com este e-mail. Tente de novo em ${bloqueado} minuto(s).`, HttpStatus.TOO_MANY_REQUESTS);
     }
-    const recusar = (mensagem = 'E-mail ou senha incorretos.'): never => {
-      const r = registro && agora - registro.desde < 15 * 60_000 ? registro : { n: 0, desde: agora, ate: 0 };
-      r.n++;
-      if (r.n >= 5) { r.ate = agora + 5 * 60_000; r.n = 0; r.desde = agora; }
-      if (chave) this.falhas.set(chave, r);
+    const recusar = async (mensagem = 'E-mail ou senha incorretos.'): Promise<never> => {
+      if (chave) await this.estado.falha(`login:${chave}`, { limite: 5, janelaMs: 15 * 60_000, bloqueioMs: 5 * 60_000 });
       throw new UnauthorizedException(mensagem);
     };
-    if (!email || !senha) recusar();
+    if (!email || !senha) return recusar();
 
     const linha = await this.banco.semEscritorio(async (c) =>
       (await c.query<LinhaLogin>('select * from auth.dados_login($1)', [email])).rows[0],
@@ -91,7 +83,7 @@ export class AuthController {
       await c.query('update app.usuarios set ultimo_acesso_em = now() where id = app.usuario_atual()');
       await c.query('select audit.evento(app.tenant_atual(), app.usuario_atual(), $1, $2)', ['login', pedidoExterno(req) ? { externo: true } : null]);
     });
-    this.falhas.delete(chave);
+    await this.estado.apagar(`login:${chave}`);
     return { token: emitirToken(linha.usuario_id, linha.escritorio_id) };
   }
 

@@ -390,6 +390,12 @@ function Andamentos({ p, escritorio }: { p: ProcessoFicha; escritorio: string })
             ? <>Consultado no DataJud (CNJ) em {dataBr(dataLocal(p.andamentos_consultados_em))} às {hora(p.andamentos_consultados_em)}: {p.andamentos_resultado}</>
             : "Ainda não consultado no DataJud (CNJ). A consulta automática roda a cada 12 horas."}
         </p>
+        {p.andamentos_compactados ? (
+          <p className="text-xs text-texto-suave">
+            {p.andamentos_compactados} andamento(s) antigo(s) guardado(s) de forma compactada (processo arquivado há anos). Aparecem aqui
+            normalmente; reativar o processo desfaz a compactação.
+          </p>
+        ) : null}
         <FormAcao acao={atualizarAndamentos} rotulo="Atualizar andamentos" pendente="Consultando o CNJ…" variante="secundario" className="min-w-0">
           <input type="hidden" name="id" value={p.id} />
         </FormAcao>

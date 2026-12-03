@@ -1,5 +1,6 @@
 // Testes dos módulos do app de desktop (backlog 113) que não precisam do Electron aberto:
-// porta de acesso externo, modo offline e assinatura de código. Rodam com `node --test`.
+// porta de acesso externo, modo offline, assinatura de código e a chave trazida da cópia externa.
+// Rodam com `node --test`.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -99,4 +100,22 @@ test('assinatura: sem configuração não assina; comando recebe o arquivo; erro
   } finally {
     process.env = antes;
   }
+});
+
+test('cópia externa: a chave dos anexos trazida de outro computador é importada antes de abrir', () => {
+  const { importarChavePendente } = require('../src/manutencao.cjs');
+  const dados = fs.mkdtempSync(path.join(os.tmpdir(), 'sciadv-chave-'));
+  fs.mkdirSync(path.join(dados, 'backups'));
+  const atual = Buffer.alloc(32, 1).toString('base64');
+  const trazida = Buffer.alloc(32, 2).toString('base64');
+  fs.writeFileSync(path.join(dados, 'chave-anexos'), atual);
+  assert.equal(importarChavePendente(dados, registro), false, 'sem pendência, nada muda');
+  fs.writeFileSync(path.join(dados, 'backups', 'chave-anexos.importar'), 'curta');
+  assert.equal(importarChavePendente(dados, registro), false, 'chave inválida é ignorada');
+  assert.equal(fs.readFileSync(path.join(dados, 'chave-anexos'), 'utf8'), atual);
+  fs.writeFileSync(path.join(dados, 'backups', 'chave-anexos.importar'), trazida);
+  assert.equal(importarChavePendente(dados, registro), true);
+  assert.equal(fs.readFileSync(path.join(dados, 'chave-anexos'), 'utf8'), trazida);
+  assert.equal(fs.readFileSync(path.join(dados, 'chave-anexos.anterior'), 'utf8'), atual, 'a anterior fica guardada');
+  assert.equal(fs.existsSync(path.join(dados, 'backups', 'chave-anexos.importar')), false);
 });

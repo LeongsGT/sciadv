@@ -16,11 +16,11 @@ const pastaDe = (t: string) => t.replace(/[\\/]/g, '-').replace(/\s+/g, ' ').tri
 
 interface Doc { id: string; nome_arquivo: string; storage_key: string; criado_em: Date; numero: string | null; pessoa: string | null }
 
-function anexar(zip: ZipEmDisco, docs: Doc[], avisos: string[]) {
+async function anexar(zip: ZipEmDisco, docs: Doc[], avisos: string[]) {
   for (const d of docs) {
     const pasta = d.numero ? `processo ${pastaDe(d.numero)}` : d.pessoa ? `cliente ${pastaDe(d.pessoa)}` : 'outros';
     try {
-      zip.adicionar(`documentos/${pasta}/${d.nome_arquivo}`, lerArquivo(d.storage_key), new Date(d.criado_em));
+      zip.adicionar(`documentos/${pasta}/${d.nome_arquivo}`, await lerArquivo(d.storage_key), new Date(d.criado_em));
     } catch {
       avisos.push(`Documento "${d.nome_arquivo}" (${d.id}) não estava na pasta de arquivos.`);
     }
@@ -82,7 +82,7 @@ export class ExportacaoController {
       zip.adicionar('escritorio.json', json(dados.escritorio));
       for (const [t, linhas] of Object.entries(dados.tabelas)) zip.adicionar(`dados/${t}.json`, json(linhas));
       zip.adicionar('auditoria.json', json(auditoria));
-      anexar(zip, dados.docs, avisos);
+      await anexar(zip, dados.docs, avisos);
       zip.adicionar('LEIA-ME.txt', Buffer.from([
         `Exportação completa do SciAdv — ${dados.escritorio?.nome ?? ''} — ${dados.data}`,
         '',
@@ -137,7 +137,7 @@ export class ExportacaoController {
     try {
       const { docs, ...resto } = dados;
       zip.adicionar('dados.json', json(resto));
-      anexar(zip, docs, avisos);
+      await anexar(zip, docs, avisos);
       if (avisos.length) zip.adicionar('avisos.txt', Buffer.from(avisos.join('\r\n'), 'utf8'));
       zip.fechar();
     } catch (erro) {

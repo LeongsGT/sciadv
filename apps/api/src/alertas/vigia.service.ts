@@ -11,6 +11,8 @@ import { AgendasExternasService } from '../agenda/agendas-externas.js';
 import { InteiroTeorService } from '../intimacoes/inteiro-teor.js';
 import { AssinaturasService } from '../documentos/assinaturas.js';
 import { PushService } from '../notificacoes/push.js';
+import { RotinasService } from '../infra/rotinas.service.js';
+import { InfraService } from '../infra/infra.service.js';
 
 // Padrão 5 minutos; SCIADV_VIGIA_INTERVALO_MS permite outro valor (ex.: testes).
 // Escalonamentos encadeados acumulam quem não deu ciência, sem repetir o texto original.
@@ -34,9 +36,6 @@ export class VigiaService implements OnApplicationBootstrap, OnModuleDestroy {
   private timer?: NodeJS.Timeout;
   private rodando = false;
 
-  private capturando = false;
-  private consultandoAndamentos = false;
-
   constructor(
     private readonly banco: BancoService,
     private readonly captura: CapturaService,
@@ -50,49 +49,37 @@ export class VigiaService implements OnApplicationBootstrap, OnModuleDestroy {
     private readonly inteiroTeor: InteiroTeorService,
     private readonly assinaturas: AssinaturasService,
     private readonly push: PushService,
+    private readonly rotinas: RotinasService,
+    private readonly infra: InfraService,
   ) {}
 
-  private consultandoCobrancas = false;
-
-  private enviandoEmails = false;
-
   /**
-   * Captura do DJEN e andamentos do DataJud em paralelo às checagens, sem segurar o vigia
-   * (cada consulta à internet pode levar alguns segundos).
+   * Rotinas que falam com a internet ou com o disco rodam em paralelo às checagens, sem segurar o
+   * vigia (cada consulta pode levar alguns segundos). Cada uma fica registrada em app.rotinas
+   * (painel de saúde do servidor) e nunca roda duas vezes ao mesmo tempo.
    */
   private capturarEmSegundoPlano() {
-    if (!this.capturando) {
-      this.capturando = true;
-      this.captura.capturarPendentes()
-        .catch((erro) => this.log.error(`Falha na captura do DJEN: ${(erro as Error).message}`))
-        .finally(() => { this.capturando = false; });
-    }
-    if (!this.enviandoEmails) {
-      this.enviandoEmails = true;
-      this.email.resumosPendentes()
-        .catch((erro) => this.log.error(`Falha nos resumos por e-mail: ${(erro as Error).message}`))
-        .finally(() => { this.enviandoEmails = false; });
-    }
-    void this.documentos.extrairPendentes().then(() => this.documentos.ocrPendentes()).catch(() => undefined);
-    this.documentos.cifrarPendentes().catch((erro) => this.log.error(`Falha ao cifrar anexos: ${(erro as Error).message}`));
-    this.ia.classificarPendentes().catch((erro) => this.log.error(`Falha ao classificar intimações: ${(erro as Error).message}`));
-    this.push.enviarPendentes().catch((erro) => this.log.error(`Falha nas notificações do celular: ${(erro as Error).message}`));
-    this.inteiroTeor.buscarPendentes().catch((erro) => this.log.error(`Falha no inteiro teor: ${(erro as Error).message}`));
-    this.assinaturas.atualizarPendentes().catch((erro) => this.log.error(`Falha ao consultar assinaturas: ${(erro as Error).message}`));
-    this.agendas.sincronizar().catch((erro) => this.log.error(`Falha ao ler agendas externas: ${(erro as Error).message}`));
-    this.diarios.lerPendentes().catch((erro) => this.log.error(`Falha ao ler diários: ${(erro as Error).message}`));
-    if (!this.consultandoCobrancas) {
-      this.consultandoCobrancas = true;
-      this.cobrancas.atualizarPendentes()
-        .catch((erro) => this.log.error(`Falha ao consultar cobranças: ${(erro as Error).message}`))
-        .finally(() => { this.consultandoCobrancas = false; });
-    }
-    if (!this.consultandoAndamentos) {
-      this.consultandoAndamentos = true;
-      this.andamentos.atualizarPendentes()
-        .catch((erro) => this.log.error(`Falha na consulta ao DataJud: ${(erro as Error).message}`))
-        .finally(() => { this.consultandoAndamentos = false; });
-    }
+    const r = this.rotinas;
+    r.disparar('captura_djen', () => this.captura.capturarPendentes());
+    r.disparar('emails', () => this.email.resumosPendentes());
+    r.disparar('texto_documentos', async () => {
+      await this.documentos.extrairPendentes();
+      await r.executar('ocr', () => this.documentos.ocrPendentes());
+    });
+    r.disparar('cifrar_anexos', () => this.documentos.cifrarPendentes());
+    r.disparar('classificar', () => this.ia.classificarPendentes());
+    r.disparar('push', () => this.push.enviarPendentes());
+    r.disparar('inteiro_teor', () => this.inteiroTeor.buscarPendentes());
+    r.disparar('assinaturas', () => this.assinaturas.atualizarPendentes());
+    r.disparar('agendas', () => this.agendas.sincronizar());
+    r.disparar('diarios', () => this.diarios.lerPendentes());
+    r.disparar('cobrancas', () => this.cobrancas.atualizarPendentes());
+    r.disparar('andamentos', () => this.andamentos.atualizarPendentes());
+    // Infraestrutura (backlog 121 a 130): cada uma decide sozinha se já está na hora.
+    r.disparar('verificacoes', () => this.infra.verificar());
+    r.disparar('copia_externa', () => this.infra.copiaExterna());
+    r.disparar('anexos_nuvem', () => this.infra.anexosNuvem());
+    r.disparar('compactacao', () => this.infra.compactar());
   }
 
   onApplicationBootstrap() {
@@ -111,7 +98,7 @@ export class VigiaService implements OnApplicationBootstrap, OnModuleDestroy {
     if (this.rodando) return { criados: 0, escalados: 0 };
     this.rodando = true;
     try {
-      const r = await this.banco.comoSistema(async (c) => {
+      const r = await this.rotinas.executar('prazos', () => this.banco.comoSistema(async (c) => {
         const prazos = await c.query(
           `insert into app.alertas (escritorio_id, destinatario_id, nivel, tipo, titulo, corpo, processo_id, prazo_id,
                                     chave_dedup, escalonar_em)
@@ -192,7 +179,8 @@ export class VigiaService implements OnApplicationBootstrap, OnModuleDestroy {
             where ev.cancelado_em is null and now() >= j.de and now() < j.ate
            on conflict (escritorio_id, destinatario_id, chave_dedup) do nothing`);
         return { criados: (prazos.rowCount ?? 0) + (lembretes.rowCount ?? 0), escalados };
-      });
+      }));
+      if (!r) return { criados: 0, escalados: 0 };
       if (r.criados || r.escalados) this.log.log(`${r.criados} alerta(s) de prazo, ${r.escalados} escalonamento(s)`);
       return r;
     } catch (erro) {

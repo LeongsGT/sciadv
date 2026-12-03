@@ -293,7 +293,7 @@ export interface ProcessoFicha {
   relacionados: { tipo: string; id: string; numero_cnj: string; classe: string | null; status: string; direto: boolean }[];
   acessos: { id: string; nome: string }[];
   origem_campos: Record<string, string>; ultima_movimentacao_em: string | null;
-  andamentos_consultados_em: string | null; andamentos_resultado: string | null;
+  andamentos_consultados_em: string | null; andamentos_resultado: string | null; andamentos_compactados?: number | null;
   partes: { id: string; nome: string; polo: string; eh_cliente: boolean; pessoa_id: string | null; whatsapp?: string | null }[];
   envolvidos: { id: string; nome: string; papel: string; observacao: string | null; oab: string | null; telefone: string | null; email: string | null }[];
   conflito: { parte: string; clientes: { id: string; nome: string }[] }[];
@@ -364,9 +364,38 @@ export interface Oportunidade {
 }
 export interface Funil { janela: number; itens: Oportunidade[]; fechados: number; perdidos: number; valor_fechado: string; porOrigem: { origem: string; total: number; fechados: number }[] }
 
+// --- Servidor e dados (backlog 121 a 130) ------------------------------------------------------
+
+export interface Rotina { nome: string; rotulo: string; iniciada_em: string | null; terminada_em: string | null; ok: boolean | null; erro: string | null; duracao_ms: number | null; execucoes: number; falhas_seguidas: number; emExecucao: boolean }
+export interface TesteRestauracao { em: string; arquivo: string | null; ok: boolean; erro?: string; contagens?: Record<string, number>; documentosConferidos?: number; documentosFaltando?: number; ms?: number }
+export interface SaudeServidor {
+  agora: string;
+  disco: { pasta: string; livre: number; total: number } | null;
+  banco: { tamanho: number; tipo: string; maioresTabelas: { tabela: string; bytes: number }[] };
+  arquivos: { bytes: number; arquivos: number } | null;
+  filas: Record<string, number>;
+  rotinas: Rotina[];
+  backup: { situacao: { em: string; arquivo?: string; tamanho?: number; erro?: string } | null; teste: TesteRestauracao | null; testePendente: boolean; pasta: { bytes: number; arquivos: number } | null } | null;
+  compactados: { processos: number; andamentos: number; aposAnos: number | null };
+  api: { memoriaMb: number; noArDesde: string; node: string };
+}
+export interface DestinoS3 { endpoint: string; regiao: string; bucket: string; prefixo?: string; chaveAcesso: string }
+export interface CopiaExterna {
+  disponivel: boolean; configurada: boolean; ativo: boolean; manter: number;
+  destino: ({ tipo: 'pasta'; pasta: string } | ({ tipo: 's3'; temSegredo?: boolean } & DestinoS3)) | null;
+  situacao: { em: string; ok: boolean; erro?: string; destino?: string; ultimoBanco?: string; ultimoSucessoEm?: string; documentosEnviados?: number; pendentes?: number;
+    verificacao?: { em: string; ok: boolean; arquivo?: string; erro?: string } } | null;
+  trazer: { em: string; etapa: string; ok?: boolean; erro?: string; arquivo?: string; documentos?: number; chaveImportada?: boolean; concluidoEm?: string } | null;
+}
+export interface AnexosNuvem {
+  disponivel: boolean; configurada: boolean;
+  config: (DestinoS3 & { ativo: boolean; manterLocalDias: number | null }) | null;
+  situacao: { em: string; ok: boolean; erro?: string; enviados: number; naNuvem: number; soNaNuvem: number; trazidos?: number; pendentes: number } | null;
+}
+
 export interface SituacaoBackups {
-  disponivel: boolean; pasta: string | null; pedidoPendente: boolean;
-  backups: { nome: string; tamanho: number; em: string; manual: boolean }[];
+  disponivel: boolean; pasta: string | null; pedidoPendente: boolean; intervaloHoras?: number; banco?: 'embutido' | 'postgres';
+  backups: { nome: string; tamanho: number; em: string; manual: boolean; externo?: boolean }[];
   situacao: { em: string; arquivo?: string; tamanho?: number; erro?: string; manual?: boolean } | null;
   ultimaRestauracao?: { em: string; arquivo: string } | null;
   restauracaoPendente: { arquivo: string; pedidoEm: string } | null;
@@ -703,8 +732,25 @@ export const api = {
   excluirDocumento: (id: string) => chamar<{ id: string }>('DELETE', `/documentos/${id}`),
   backups: () => chamar<SituacaoBackups>('GET', '/backups'),
   pedirBackup: () => chamar<{ ok: true }>('POST', '/backups', {}),
+  agendaBackup: (horas: number) => chamar<{ horas: number }>('PUT', '/backups/agenda', { horas }),
   restaurarBackup: (nome: string) => chamar<{ ok: true }>('POST', `/backups/${encodeURIComponent(nome)}/restaurar`, {}),
   cancelarRestauracao: () => chamar<{ ok: true }>('POST', '/backups/restaurar/cancelar', {}),
+  saudeServidor: () => chamar<SaudeServidor>('GET', '/servidor/saude'),
+  verificarServidor: () => chamar<{ avisos: string[] }>('POST', '/servidor/verificar', {}),
+  testarRestauracao: () => chamar<{ ok: true }>('POST', '/servidor/teste-restauracao', {}),
+  copiaExterna: () => chamar<CopiaExterna>('GET', '/servidor/copia-externa'),
+  configurarCopiaExterna: (dados: Record<string, unknown>) => chamar<{ ok: true }>('PUT', '/servidor/copia-externa', dados),
+  desligarCopiaExterna: () => chamar<{ ok: true }>('DELETE', '/servidor/copia-externa'),
+  copiarAgora: () => chamar<CopiaExterna['situacao']>('POST', '/servidor/copia-externa/agora', {}),
+  listarCopias: () => chamar<{ destino: string; copias: { nome: string; tamanho: number; em: string }[] }>('POST', '/servidor/copia-externa/listar', { usarSalvo: true }),
+  trazerCopia: (nome: string, confirmacao: string) => chamar<{ ok: true }>('POST', '/servidor/copia-externa/trazer', { usarSalvo: true, nome, confirmacao }),
+  anexosNuvem: () => chamar<AnexosNuvem>('GET', '/servidor/anexos-nuvem'),
+  configurarAnexosNuvem: (dados: Record<string, unknown>) => chamar<{ ok: true }>('PUT', '/servidor/anexos-nuvem', dados),
+  desligarAnexosNuvem: () => chamar<{ ok: true }>('POST', '/servidor/anexos-nuvem/desligar', {}),
+  removerAnexosNuvem: () => chamar<{ ok: true }>('DELETE', '/servidor/anexos-nuvem'),
+  anexosAgora: () => chamar<AnexosNuvem['situacao']>('POST', '/servidor/anexos-nuvem/agora', {}),
+  configurarCompactacao: (anos: string) => chamar<{ anos: number | null }>('PUT', '/servidor/compactacao', { anos }),
+  compactarAgora: () => chamar<{ processos: number; andamentos: number }>('POST', '/servidor/compactacao/agora', {}),
   resumoFinanceiro: (mes?: string) => chamar<ResumoFinanceiro>('GET', `/financeiro/resumo${mes ? `?mes=${mes}` : ''}`),
   lancamentos: (filtro: Record<string, string | undefined>) =>
     chamar<Lancamento[]>('GET', `/financeiro/lancamentos?${new URLSearchParams(Object.entries(filtro).filter((e): e is [string, string] => !!e[1]))}`),

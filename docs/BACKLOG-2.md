@@ -56,16 +56,16 @@ Prioridade: **P0**, risco para o uso real; **P1**, importante nos primeiros mese
 
 ## Infraestrutura e dados
 
-121. **P0**: backup fora do computador: pasta em nuvem (OneDrive/Google Drive/Dropbox, pela pasta sincronizada) ou S3, cifrado. **[ext]**
-122. **P0**: teste mensal automático de restauração do backup, com aviso se falhar.
-123. **P1**: PostgreSQL de verdade como opção para escritórios maiores (o mesmo código, outra conexão).
-124. **P1**: guardar no banco o estado que hoje fica na memória da API (logins em andamento, limites de tentativas).
-125. **P1**: arquivos grandes fora do banco e da pasta local: opção de guardar anexos num armazenamento S3 cifrado. **[ext]**
-126. **P1**: painel de saúde do servidor: espaço em disco, tamanho do banco, filas (OCR, captura, cobranças) e última execução de cada rotina.
-127. **P1**: aviso de disco quase cheio e de backup que não rodou.
-128. **P2**: versão hospedada (SaaS) para quem não quer servidor no escritório. **[ext]**
-129. **P2**: replicação para um segundo computador do escritório (servidor reserva).
-130. **P2**: compactar e arquivar dados antigos (processos encerrados há mais de 5 anos).
+121. ✅ **P0**: backup fora do computador: pasta em nuvem (OneDrive/Google Drive/Dropbox, pela pasta sincronizada) ou S3, cifrado. **[ext]** (pasta ou S3, cifrada com a senha da cópia; conferência mensal; trazer a cópia num computador novo; S3 real ainda não testado)
+122. ✅ **P0**: teste mensal automático de restauração do backup, com aviso se falhar.
+123. ✅ **P1**: PostgreSQL de verdade como opção para escritórios maiores (o mesmo código, outra conexão). (config.json do desktop; a API inteira testada no CI com PostgreSQL 18; docs/POSTGRES.md)
+124. ✅ **P1**: guardar no banco o estado que hoje fica na memória da API (logins em andamento, limites de tentativas).
+125. ✅ **P1**: arquivos grandes fora do banco e da pasta local: opção de guardar anexos num armazenamento S3 cifrado. **[ext]** (libera a pasta local depois de N dias; desligar traz de volta; S3 real ainda não testado)
+126. ✅ **P1**: painel de saúde do servidor: espaço em disco, tamanho do banco, filas (OCR, captura, cobranças) e última execução de cada rotina. (tela Servidor e dados)
+127. ✅ **P1**: aviso de disco quase cheio e de backup que não rodou. (também backup com falha, teste de restauração e cópia externa parada)
+128. 🟡 **P2**: versão hospedada (SaaS) para quem não quer servidor no escritório. **[ext]** (preparada: imagem Docker e docker compose testados no CI; faltam provedor, cadastro de escritórios pela internet e cobrança; docs/HOSPEDAGEM.md)
+129. ✅ **P2**: replicação para um segundo computador do escritório (servidor reserva). (cópia externa para a pasta do reserva, backup a cada 1 a 24 horas, roteiro para assumir; docs/SERVIDOR-RESERVA.md)
+130. ✅ **P2**: compactar e arquivar dados antigos (processos encerrados há mais de 5 anos). (andamentos compactados; a ficha mostra; reativar desfaz)
 
 ## Segurança e LGPD
 

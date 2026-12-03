@@ -2167,6 +2167,220 @@ describe('OCR, portal do cliente e celular', () => {
   });
 });
 
+describe('servidor e dados (infraestrutura)', () => {
+  const fs = () => import('node:fs');
+  const esperarAte = async <T>(fn: () => Promise<T>, ok: (v: T) => boolean, ms = 20_000) => {
+    const fim = Date.now() + ms;
+    let v = await fn();
+    while (!ok(v) && Date.now() < fim) {
+      await new Promise((r) => setTimeout(r, 300));
+      v = await fn();
+    }
+    return v;
+  };
+
+  it('saúde do servidor: rotinas registradas, filas, disco e banco; só a gestão vê', async () => {
+    const s = await esperarAte(async () => (await amb.req('GET', '/servidor/saude', undefined, helena)).corpo,
+      (c) => c.rotinas?.some((r: { nome: string; ok: boolean }) => r.nome === 'prazos' && r.ok));
+    expect(s.disco.total).toBeGreaterThan(0);
+    expect(s.banco.tamanho).toBeGreaterThan(0);
+    expect(s.banco.tipo).toBe(process.env.SCIADV_TESTE_POSTGRES_URL ? 'postgres' : 'embutido');
+    expect(Object.keys(s.filas)).toEqual(expect.arrayContaining(['texto', 'ocr', 'push', 'cobrancas']));
+    expect(s.rotinas.map((r: { nome: string }) => r.nome)).toEqual(expect.arrayContaining(['prazos', 'captura_djen', 'verificacoes']));
+    expect(s.rotinas.find((r: { nome: string }) => r.nome === 'prazos').rotulo).toBe('Alertas de prazo e escalonamento');
+    expect(s.compactados.aposAnos).toBe(5);
+    expect((await amb.req('GET', '/servidor/saude', undefined, rafael)).status).toBe(200);
+    expect((await amb.req('GET', '/servidor/saude', undefined, luisa)).status).toBe(403);
+    expect((await amb.req('PUT', '/servidor/copia-externa', { tipo: 'pasta', pasta: 'x' }, rafael)).status).toBe(403);
+  });
+
+  it('limites de tentativas ficam no banco (valem depois de reiniciar a API)', async () => {
+    for (let i = 0; i < 5; i++) expect((await amb.req('POST', '/auth/entrar', { email: 'ninguem@infra.test', senha: 'x' })).status).toBe(401);
+    const r = await amb.req('POST', '/auth/entrar', { email: 'NINGUEM@infra.test', senha: 'x' });
+    expect(r.status).toBe(429);
+    expect(r.corpo.message).toMatch(/Tente de novo em 5 minuto/);
+    // O portal recusa link inválido e conta a tentativa no mesmo lugar.
+    expect((await amb.req('GET', '/portal/curto')).status).toBe(404);
+  });
+
+  it('avisos: backup com falha e teste de restauração com falha viram alerta para a sócia; frequência do backup', async () => {
+    const { writeFileSync, rmSync, readFileSync } = await fs();
+    const { join } = await import('node:path');
+    writeFileSync(join(amb.pastaBackups, 'situacao.json'), JSON.stringify({ em: new Date().toISOString(), erro: 'Sem espaço no disco' }));
+    writeFileSync(join(amb.pastaBackups, 'teste-restauracao.json'), JSON.stringify({ em: new Date().toISOString(), arquivo: 'sciadv-x.tar.gz', ok: false, erro: 'arquivo danificado' }));
+    const v = await amb.req('POST', '/servidor/verificar', {}, helena);
+    expect(v.status).toBe(200);
+    expect(v.corpo.avisos).toEqual(expect.arrayContaining(['backup_falhou', 'teste_restauracao']));
+    const tipos = (await alertasDe(helena)).map((a) => a.tipo);
+    expect(tipos).toEqual(expect.arrayContaining(['backup_falhou', 'teste_restauracao']));
+    expect((await alertasDe(luisa)).some((a) => a.tipo === 'backup_falhou')).toBe(false);
+    // Repetir não duplica o aviso.
+    await amb.req('POST', '/servidor/verificar', {}, helena);
+    expect((await alertasDe(helena)).filter((a) => a.tipo === 'backup_falhou').length).toBe(1);
+    rmSync(join(amb.pastaBackups, 'situacao.json'));
+
+    const saude = (await amb.req('GET', '/servidor/saude', undefined, helena)).corpo;
+    expect(saude.backup.teste).toMatchObject({ ok: false, erro: 'arquivo danificado' });
+    expect((await amb.req('POST', '/servidor/teste-restauracao', {}, rafael)).status).toBe(202);
+    expect(readFileSync(join(amb.pastaBackups, 'pedido-teste-restauracao'), 'utf8')).toMatch(/^\d{4}-/);
+    rmSync(join(amb.pastaBackups, 'teste-restauracao.json'));
+
+    expect((await amb.req('PUT', '/backups/agenda', { horas: 6 }, rafael)).status).toBe(403);
+    expect((await amb.req('PUT', '/backups/agenda', { horas: 5 }, helena)).status).toBe(400);
+    expect((await amb.req('PUT', '/backups/agenda', { horas: 6 }, helena)).corpo).toEqual({ horas: 6 });
+    expect((await amb.req('GET', '/backups', undefined, helena)).corpo.intervaloHoras).toBe(6);
+  });
+
+  it('cópia externa numa pasta: cifrada com a senha, banco, documentos e chave; senha errada não abre; traz de volta', async () => {
+    const { mkdtempSync, writeFileSync, readFileSync, readdirSync, existsSync, rmSync } = await fs();
+    const { join } = await import('node:path');
+    const { tmpdir } = await import('node:os');
+    const { abrirIndice, decifrarCopia } = await import('../src/backups/formato-copia.js');
+    const destino = mkdtempSync(join(tmpdir(), 'sciadv-copia-'));
+    const nome = 'sciadv-2026-12-01-030405.tar.gz';
+    const conteudo = Buffer.concat([Buffer.from('CONTEUDO-DO-BANCO '), randomBytes(5000)]);
+    writeFileSync(join(amb.pastaBackups, nome), conteudo);
+
+    expect((await amb.req('PUT', '/servidor/copia-externa', { tipo: 'pasta', pasta: destino, senha: 'curta' }, helena)).corpo.message).toMatch(/12 caracteres/);
+    expect((await amb.req('PUT', '/servidor/copia-externa', { tipo: 'pasta', pasta: join(destino, 'nao-existe'), senha: 'senha-da-copia-123' }, helena)).corpo.message).toMatch(/não existe/);
+    expect((await amb.req('PUT', '/servidor/copia-externa', { tipo: 'pasta', pasta: destino, senha: 'senha-da-copia-123' }, helena)).status).toBe(200);
+    const c = await esperarAte(async () => (await amb.req('GET', '/servidor/copia-externa', undefined, rafael)).corpo,
+      (x) => x.situacao?.ok && x.situacao?.ultimoBanco === nome && !x.situacao?.pendentes);
+    expect(c).toMatchObject({ configurada: true, ativo: true, destino: { tipo: 'pasta', pasta: destino } });
+    expect(c.situacao.documentosEnviados).toBeGreaterThan(0);
+    expect(c.situacao.verificacao).toMatchObject({ ok: true, arquivo: nome });
+    expect(JSON.stringify(c)).not.toMatch(/senha-da-copia/);
+
+    // No destino: tudo cifrado; com a senha, volta igual.
+    const banco = readFileSync(join(destino, 'banco', `${nome}.cop`));
+    expect(banco.includes(Buffer.from('CONTEUDO-DO-BANCO'))).toBe(false);
+    const indice = JSON.parse(readFileSync(join(destino, 'sciadv-copia.json'), 'utf8'));
+    expect(await abrirIndice(indice, 'senha-errada-qualquer')).toBeNull();
+    const chave = (await abrirIndice(indice, 'senha-da-copia-123'))!;
+    expect(decifrarCopia(chave, banco).equals(conteudo)).toBe(true);
+    expect(decifrarCopia(chave, readFileSync(join(destino, 'chave-anexos.cop'))).length).toBe(32);
+    expect(readdirSync(join(destino, 'arquivos'), { recursive: true }).some((n) => String(n).endsWith('.cop'))).toBe(true);
+
+    // Outro computador com a senha errada não consegue usar o mesmo destino.
+    expect((await amb.req('PUT', '/servidor/copia-externa', { tipo: 'pasta', pasta: destino, senha: 'outra-senha-errada' }, helena)).corpo.message).toMatch(/senha não confere/);
+
+    // Trazer de volta: o backup vem como "-externo" e a restauração fica agendada.
+    rmSync(join(amb.pastaBackups, nome));
+    const lista = (await amb.req('POST', '/servidor/copia-externa/listar', { usarSalvo: true }, helena)).corpo;
+    expect(lista.copias.map((x: { nome: string }) => x.nome)).toContain(nome);
+    expect((await amb.req('POST', '/servidor/copia-externa/trazer', { usarSalvo: true, nome, confirmacao: 'não' }, helena)).status).toBe(400);
+    expect((await amb.req('POST', '/servidor/copia-externa/trazer', { usarSalvo: true, nome, confirmacao: 'RESTAURAR' }, rafael)).status).toBe(403);
+    expect((await amb.req('POST', '/servidor/copia-externa/trazer', { usarSalvo: true, nome, confirmacao: 'RESTAURAR' }, helena)).status).toBe(202);
+    const t = await esperarAte(async () => (await amb.req('GET', '/servidor/copia-externa', undefined, helena)).corpo.trazer, (x) => x?.concluidoEm);
+    expect(t).toMatchObject({ ok: true, arquivo: 'sciadv-2026-12-01-030405-externo.tar.gz', chaveImportada: false });
+    expect(readFileSync(join(amb.pastaBackups, 'sciadv-2026-12-01-030405-externo.tar.gz')).equals(conteudo)).toBe(true);
+    expect(JSON.parse(readFileSync(join(amb.pastaBackups, 'restaurar.json'), 'utf8'))).toMatchObject({ arquivo: 'sciadv-2026-12-01-030405-externo.tar.gz', externo: true });
+    const b = (await amb.req('GET', '/backups', undefined, helena)).corpo.backups;
+    expect(b.find((x: { nome: string }) => x.nome.endsWith('-externo.tar.gz'))).toMatchObject({ externo: true });
+    expect((await amb.req('POST', '/backups/restaurar/cancelar', {}, helena)).status).toBe(200);
+    expect(existsSync(join(amb.pastaBackups, 'chave-anexos.importar'))).toBe(false);
+
+    expect((await amb.req('DELETE', '/servidor/copia-externa', undefined, helena)).status).toBe(200);
+    expect((await amb.req('GET', '/servidor/copia-externa', undefined, helena)).corpo.ativo).toBe(false);
+  }, 90_000);
+
+  it('cópia externa num S3: assinatura conferida, só as N mais recentes ficam, segredo errado é recusado', async () => {
+    const { writeFileSync } = await fs();
+    const { join } = await import('node:path');
+    const s3 = { tipo: 's3', endpoint: `http://127.0.0.1:${amb.portaS3}`, regiao: 'sa-east-1', bucket: 'sciadv-copias', prefixo: 'escritorio', chaveAcesso: amb.s3Chave };
+    expect((await amb.req('PUT', '/servidor/copia-externa', { ...s3, segredo: 'segredo-errado-123', senha: 'senha-da-copia-456' }, helena)).corpo.message).toMatch(/segredo da chave de acesso incorreto/);
+    expect((await amb.req('PUT', '/servidor/copia-externa', { ...s3, bucket: 'nao-existe', segredo: amb.s3Segredo, senha: 'senha-da-copia-456' }, helena)).corpo.message).toMatch(/bucket não existe/);
+    expect((await amb.req('PUT', '/servidor/copia-externa', { ...s3, endpoint: 'http://exemplo.com', segredo: amb.s3Segredo, senha: 'senha-da-copia-456' }, helena)).corpo.message).toMatch(/https/);
+    expect((await amb.req('PUT', '/servidor/copia-externa', { ...s3, segredo: amb.s3Segredo, senha: 'senha-da-copia-456', manter: 3 }, helena)).status).toBe(200);
+    for (let i = 1; i <= 4; i++) {
+      writeFileSync(join(amb.pastaBackups, `sciadv-2026-12-1${i}-010000.tar.gz`), `banco ${i}`);
+      const r = await amb.req('POST', '/servidor/copia-externa/agora', {}, helena);
+      expect(r.corpo).toMatchObject({ ok: true, ultimoBanco: `sciadv-2026-12-1${i}-010000.tar.gz` });
+    }
+    const bancos = [...amb.s3Objetos.keys()].filter((k) => k.startsWith('sciadv-copias/escritorio/banco/')).sort();
+    expect(bancos).toEqual([2, 3, 4].map((i) => `sciadv-copias/escritorio/banco/sciadv-2026-12-1${i}-010000.tar.gz.cop`));
+    expect(amb.s3Objetos.has('sciadv-copias/escritorio/sciadv-copia.json')).toBe(true);
+    // Sem o segredo no formulário, mantém o guardado (e a senha também).
+    expect((await amb.req('PUT', '/servidor/copia-externa', { ...s3, manter: 5 }, helena)).status).toBe(200);
+    expect((await amb.req('GET', '/servidor/copia-externa', undefined, helena)).corpo).toMatchObject({ manter: 5, destino: { tipo: 's3', temSegredo: true } });
+    expect((await amb.req('DELETE', '/servidor/copia-externa', undefined, helena)).status).toBe(200);
+  });
+
+  it('anexos no S3: envia, libera a pasta local, abre pelo S3 e, desligado, traz de volta', async () => {
+    const { readdirSync, utimesSync, existsSync, statSync } = await fs();
+    const { join } = await import('node:path');
+    const pasta = join(import.meta.dirname, '.arquivos');
+    const listar = () => new Set(readdirSync(pasta, { recursive: true }).map(String).filter((n) => !n.startsWith('.') && statSync(join(pasta, n)).isFile()));
+    const antes = listar();
+    const conteudo = Buffer.from('%PDF-1.4 anexo que vai para o S3');
+    const doc = await amb.req('POST', '/documentos', { processoId: DEMO.procMarcos, tipo: 'outro', arquivoNome: 's3.pdf', mime: 'application/pdf', arquivoBase64: conteudo.toString('base64') }, luisa);
+    expect(doc.status).toBe(201);
+    const novo = [...listar()].find((n) => !antes.has(n))!;
+    expect(novo).toBeTruthy();
+
+    const s3 = { endpoint: `http://127.0.0.1:${amb.portaS3}`, regiao: 'auto', bucket: 'sciadv-anexos', chaveAcesso: amb.s3Chave, segredo: amb.s3Segredo };
+    expect((await amb.req('PUT', '/servidor/anexos-nuvem', { ...s3, manterLocalDias: 1 }, rafael)).status).toBe(403);
+    expect((await amb.req('PUT', '/servidor/anexos-nuvem', { ...s3, manterLocalDias: 0 }, helena)).status).toBe(400);
+    expect((await amb.req('PUT', '/servidor/anexos-nuvem', { ...s3, manterLocalDias: 1 }, helena)).status).toBe(200);
+    const r = await esperarAte(async () => (await amb.req('POST', '/servidor/anexos-nuvem/agora', {}, helena)).corpo, (x) => x?.ok && x.pendentes === 0);
+    expect(r.naNuvem).toBeGreaterThan(0);
+    const chaveS3 = `sciadv-anexos/anexos/${novo.split(/[\\/]/).join('/')}`;
+    expect(amb.s3Objetos.get(chaveS3)?.subarray(0, 8).toString()).toBe('SCIAENC1');
+
+    // Arquivo "antigo": sai da pasta local e continua abrindo, agora pelo S3.
+    const velho = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000);
+    utimesSync(join(pasta, novo), velho, velho);
+    await amb.req('POST', '/servidor/anexos-nuvem/agora', {}, helena);
+    expect(existsSync(join(pasta, novo))).toBe(false);
+    const baixado = await fetch(`${amb.api}/documentos/${doc.corpo.id}/arquivo`, { headers: { authorization: `Bearer ${luisa}` } });
+    expect(baixado.status).toBe(200);
+    expect(Buffer.from(await baixado.arrayBuffer()).equals(conteudo)).toBe(true);
+    expect((await amb.req('DELETE', '/servidor/anexos-nuvem', undefined, helena)).corpo.message).toMatch(/só estão no S3/);
+
+    // Desligado: traz de volta para a pasta tudo o que só estava no S3.
+    expect((await amb.req('POST', '/servidor/anexos-nuvem/desligar', {}, helena)).status).toBe(200);
+    const volta = await esperarAte(async () => (await amb.req('POST', '/servidor/anexos-nuvem/agora', {}, helena)).corpo, (x) => x?.ok && x.soNaNuvem === 0);
+    expect(volta.soNaNuvem).toBe(0);
+    expect(existsSync(join(pasta, novo))).toBe(true);
+    expect((await amb.req('DELETE', '/servidor/anexos-nuvem', undefined, helena)).status).toBe(200);
+    expect((await amb.req('GET', '/servidor/anexos-nuvem', undefined, helena)).corpo.configurada).toBe(false);
+  }, 90_000);
+
+  it('dados antigos: compacta os andamentos de processo encerrado há anos; a ficha mostra; reativar desfaz', async () => {
+    const numero = cnj(9701);
+    amb.datajudProcessos.set(numero, [{
+      grau: 'G1', classe: { codigo: 7, nome: 'Procedimento Comum Cível' }, assuntos: [], orgaoJulgador: { codigo: 1, nome: '1ª Vara' },
+      movimentos: [
+        { codigo: 26, nome: 'Distribuição', dataHora: '2015-03-02T10:00:00.000Z' },
+        { codigo: 11010, nome: 'Mero expediente', dataHora: '2016-03-10T14:00:00.000Z' },
+        { codigo: 246, nome: 'Arquivamento definitivo', dataHora: '2018-06-01T15:30:00.000Z' },
+      ],
+    }]);
+    const p = await amb.req('POST', '/processos', { numeroCnj: numero, cliente: 'Cliente Antigo' }, helena);
+    expect(p.status).toBe(201);
+    const ficha = async () => (await amb.req('GET', `/processos/${p.corpo.id}`, undefined, helena)).corpo;
+    await esperarAte(ficha, (f) => f.andamentos?.length === 3);
+    expect((await amb.req('POST', `/processos/${p.corpo.id}/encerrar`, { resultado: 'procedente', encerradoEm: '2018-06-01' }, helena)).status).toBe(200);
+
+    expect((await amb.req('POST', '/servidor/compactacao/agora', {}, rafael)).status).toBe(403);
+    const r = await amb.req('POST', '/servidor/compactacao/agora', {}, helena);
+    expect(r.corpo.processos).toBeGreaterThanOrEqual(1);
+    const f = await ficha();
+    expect(f.andamentos_compactados).toBe(3);
+    expect(f.andamentos.map((a: { descricao: string }) => a.descricao)).toEqual(['Arquivamento definitivo', 'Mero expediente', 'Distribuição']);
+    expect((await amb.req('GET', '/servidor/saude', undefined, helena)).corpo.compactados.andamentos).toBeGreaterThanOrEqual(3);
+
+    expect((await amb.req('POST', `/processos/${p.corpo.id}/reativar`, {}, helena)).status).toBe(200);
+    const depois = await ficha();
+    expect(depois.andamentos_compactados).toBeNull();
+    expect(depois.andamentos).toHaveLength(3);
+
+    expect((await amb.req('PUT', '/servidor/compactacao', { anos: 'nunca' }, luisa)).status).toBe(403);
+    expect((await amb.req('PUT', '/servidor/compactacao', { anos: 'nunca' }, helena)).corpo).toEqual({ anos: null });
+    expect((await amb.req('PUT', '/servidor/compactacao', { anos: 5 }, helena)).corpo).toEqual({ anos: 5 });
+  });
+});
+
 describe('convite de usuário', () => {
   it('sócia convida sem senha; código errado não entra; o certo define a senha uma única vez', async () => {
     const r = await amb.req('POST', '/usuarios', { nome: 'Convidada E2E', email: 'convidada.e2e@demo.sciadv.test', papel: 'estagiario' }, helena);

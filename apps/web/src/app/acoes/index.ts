@@ -11,3 +11,4 @@ export * from './clientes';
 export * from './documentos';
 export * from './financeiro';
 export * from './integracoes';
+export * from './servidor';

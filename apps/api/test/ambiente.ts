@@ -8,6 +8,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { assinarV4 } from '../src/s3.js';
 
 const raizApi = join(dirname(fileURLToPath(import.meta.url)), '..');
 const raizDb = join(raizApi, '..', '..', 'db');
@@ -84,6 +85,59 @@ export class Ambiente {
   asaasPedidos: string[] = [];
   private asaasServidor?: Server;
   portaAsaas = 0;
+  /** S3 falso (cópia externa e anexos): objetos por "bucket/chave"; confere a assinatura V4 de cada pedido. */
+  s3Chave = 'AKIATESTESCIADV00001';
+  s3Segredo = 'segredo/de+teste/0123456789abcdefghijk';
+  s3Objetos = new Map<string, Buffer>();
+  s3Pedidos: string[] = [];
+  portaS3 = 0;
+  private s3Servidor?: Server;
+
+  private criarS3() {
+    return createServer((req, res) => {
+      const partes: Buffer[] = [];
+      req.on('data', (d: Buffer) => partes.push(d));
+      req.on('end', () => {
+        const corpo = Buffer.concat(partes);
+        const [caminho = '/', qs = ''] = (req.url ?? '/').split('?');
+        const query = Object.fromEntries(new URLSearchParams(qs));
+        const responder = (status: number, conteudo: string | Buffer = '', tipo = 'application/xml') => { res.writeHead(status, { 'content-type': tipo }); res.end(conteudo); };
+        const erro = (status: number, codigo: string) => responder(status, `<?xml version="1.0" encoding="UTF-8"?><Error><Code>${codigo}</Code></Error>`);
+        const m = /^AWS4-HMAC-SHA256 Credential=([^/]+)\/(\d{8})\/([^/]+)\/s3\/aws4_request, SignedHeaders=([^,]+), Signature=([0-9a-f]{64})$/.exec(String(req.headers.authorization ?? ''));
+        if (!m || m[1] !== this.s3Chave) return erro(403, 'InvalidAccessKeyId');
+        // Recalcula a assinatura com o que chegou de fato (caminho, consulta e cabeçalhos assinados).
+        const assinados = m[4]!.split(';');
+        const cab = Object.fromEntries(assinados.filter((n) => n !== 'host' && n !== 'x-amz-date').map((n) => [n, String(req.headers[n] ?? '')]));
+        const d = String(req.headers['x-amz-date'] ?? '');
+        const data = new Date(`${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}T${d.slice(9, 11)}:${d.slice(11, 13)}:${d.slice(13, 15)}Z`);
+        const { assinatura } = assinarV4({ metodo: req.method ?? 'GET', host: String(req.headers.host), caminho, query, cabecalhos: cab, hashCorpo: String(req.headers['x-amz-content-sha256']) },
+          { chaveAcesso: this.s3Chave, segredo: this.s3Segredo, regiao: m[3]! }, data);
+        if (assinatura !== m[5]) return erro(403, 'SignatureDoesNotMatch');
+        const [bucket = '', ...resto] = caminho.split('/').slice(1).map(decodeURIComponent);
+        if (bucket === 'nao-existe') return erro(404, 'NoSuchBucket');
+        const chave = resto.join('/');
+        this.s3Pedidos.push(`${req.method} ${bucket}/${chave}${query['list-type'] ? `?prefix=${query.prefix}` : ''}`);
+        if (req.method === 'PUT') { this.s3Objetos.set(`${bucket}/${chave}`, corpo); return responder(200); }
+        if (req.method === 'DELETE') { this.s3Objetos.delete(`${bucket}/${chave}`); return responder(204); }
+        if (req.method === 'GET' && !chave && query['list-type'] === '2') {
+          // Lista de 3 em 3, para exercitar a continuação.
+          const todas = [...this.s3Objetos.keys()].filter((k) => k.startsWith(`${bucket}/${query.prefix ?? ''}`)).sort();
+          const inicio = Number(query['continuation-token'] ?? 0);
+          const pagina = todas.slice(inicio, inicio + 3);
+          const mais = inicio + 3 < todas.length;
+          const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+          return responder(200, `<?xml version="1.0" encoding="UTF-8"?><ListBucketResult><IsTruncated>${mais}</IsTruncated>${
+            pagina.map((k) => `<Contents><Key>${esc(k.slice(bucket.length + 1))}</Key><LastModified>2026-12-03T10:00:00.000Z</LastModified><Size>${this.s3Objetos.get(k)!.length}</Size></Contents>`).join('')
+          }${mais ? `<NextContinuationToken>${inicio + 3}</NextContinuationToken>` : ''}</ListBucketResult>`);
+        }
+        if (req.method === 'GET') {
+          const o = this.s3Objetos.get(`${bucket}/${chave}`);
+          return o ? responder(200, o, 'application/octet-stream') : erro(404, 'NoSuchKey');
+        }
+        return erro(400, 'NotImplemented');
+      });
+    });
+  }
 
   private criarAsaas() {
     return createServer((req, res) => {
@@ -268,6 +322,9 @@ export class Ambiente {
     await new Promise<void>((r) => this.anthropicServidor!.listen(portaAnthropic, '127.0.0.1', () => r()));
     this.portaAnthropic = portaAnthropic;
 
+    this.portaS3 = await portaLivre();
+    this.s3Servidor = this.criarS3();
+    await new Promise<void>((r) => this.s3Servidor!.listen(this.portaS3, '127.0.0.1', () => r()));
     this.portaZapsign = await portaLivre();
     this.zapsignServidor = this.criarZapsign();
     await new Promise<void>((r) => this.zapsignServidor!.listen(this.portaZapsign, '127.0.0.1', () => r()));
@@ -346,12 +403,14 @@ export class Ambiente {
       this.processos.push(p);
     };
 
-    iniciarProcesso(join(raizDb, 'scripts', 'servidor-dev.mjs'), raizDb, { DB_PORTA: String(portaDb) });
+    // SCIADV_TESTE_POSTGRES_URL: roda tudo contra um PostgreSQL de verdade (CI, backlog 123).
+    const postgres = process.env.SCIADV_TESTE_POSTGRES_URL;
+    iniciarProcesso(join(raizDb, 'scripts', 'servidor-dev.mjs'), raizDb, { DB_PORTA: String(portaDb), ...(postgres ? { SCIADV_POSTGRES_URL: postgres } : {}) });
     await esperar(() => portaAberta(portaDb), 60_000, 'o banco');
 
     iniciarProcesso(join(raizApi, 'dist', 'main.js'), join(raizApi, 'test'), {
-      DATABASE_URL: `postgres://postgres:postgres@127.0.0.1:${portaDb}/postgres`,
-      DB_ROLE: 'sciadv_app', PG_POOL_MAX: '1', API_PORT: String(portaApi), AUTH_MODE: 'token',
+      DATABASE_URL: postgres ?? `postgres://postgres:postgres@127.0.0.1:${portaDb}/postgres`,
+      DB_ROLE: 'sciadv_app', PG_POOL_MAX: postgres ? '5' : '1', API_PORT: String(portaApi), AUTH_MODE: 'token',
       SCIADV_SEGREDO_SESSAO: 'segredo-de-teste', SCIADV_ARQUIVOS_DIR: join(raizApi, 'test', '.arquivos'),
       SCIADV_DJEN_URL: `http://127.0.0.1:${portaDjen}/comunicacao`, SCIADV_VIGIA_INTERVALO_MS: '1500',
       SCIADV_CAPTURA: 'desligada', NODE_ENV: 'test',
@@ -410,6 +469,7 @@ export class Ambiente {
     await new Promise<void>((r) => (this.arquivosServidor ? this.arquivosServidor.close(() => r()) : r()));
     await new Promise<void>((r) => (this.oidcServidor ? this.oidcServidor.close(() => r()) : r()));
     await new Promise<void>((r) => (this.zapsignServidor ? this.zapsignServidor.close(() => r()) : r()));
+    await new Promise<void>((r) => (this.s3Servidor ? this.s3Servidor.close(() => r()) : r()));
   }
 
   registros() {

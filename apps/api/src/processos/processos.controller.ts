@@ -436,7 +436,8 @@ export class ProcessosController {
                 pr.valor_causa, pr.status, pr.sigiloso_interno, pr.responsavel_id, pr.tribunal_id, pr.comarca_id,
                 pr.orgao_julgador, pr.juiz, pr.comarca, pr.rito, pr.tipo_caso, pr.resumo_ia, pr.resumo_ia_em, app.ia_configurada() ia_ligada, pr.origem, pr.origem_campos, pr.tags, pr.resultado, pr.encerrado_em::text encerrado_em,
                 pr.motivo_encerramento, pr.risco, pr.valor_provisionado, pr.criado_em, pr.ultima_movimentacao_em,
-                pr.andamentos_consultados_em, pr.andamentos_resultado, t.sigla tribunal, u.nome responsavel
+                pr.andamentos_consultados_em, pr.andamentos_resultado, t.sigla tribunal, u.nome responsavel,
+                (select quantidade from app.andamentos_compactados ac where ac.processo_id = pr.id) andamentos_compactados
            from app.processos pr
            left join ref.tribunais t on t.id = pr.tribunal_id
            left join app.usuarios u on u.id = pr.responsavel_id
@@ -473,7 +474,14 @@ export class ProcessosController {
             order by (t.status = 'concluida'), t.data_interna nulls last`,
           [id],
         ),
-        () => c.query('select id, data_hora, descricao, complemento, eh_decisao from app.andamentos where processo_id = $1 order by data_hora desc limit 200', [id]),
+        // Andamentos compactados (processo arquivado há anos, backlog 130) aparecem junto, normalmente.
+        () => c.query(
+          `select id, data_hora, descricao, complemento, eh_decisao from (
+             select id, data_hora, descricao, complemento, eh_decisao from app.andamentos where processo_id = $1
+             union all
+             select (e->>'id')::uuid, (e->>'data_hora')::timestamptz, e->>'descricao', e->>'complemento', (e->>'eh_decisao')::boolean
+               from app.andamentos_compactados ac cross join jsonb_array_elements(ac.dados) e where ac.processo_id = $1
+           ) a order by data_hora desc limit 200`, [id]),
         () => c.query('select id, data_disponibilizacao, tipo_comunicacao, status, left(teor, 160) resumo from app.intimacoes where processo_id = $1 order by data_disponibilizacao desc', [id]),
         () => c.query(
           `select d.id, d.compartilhar_cliente, d.tipo, d.nome_arquivo, d.descricao, d.mime_type, d.tamanho_bytes, d.criado_em, u.nome enviado_por,

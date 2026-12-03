@@ -116,6 +116,14 @@ export async function pedirBackup(): Promise<Estado> {
   });
 }
 
+export async function agendarBackup(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    const r = await api.agendaBackup(Number(txt(fd, 'horas') ?? 24));
+    refresh();
+    return { ok: r.horas === 24 ? 'Backup automático uma vez por dia.' : `Backup automático a cada ${r.horas} hora(s).` };
+  });
+}
+
 export async function restaurarBackup(_: Estado, fd: FormData): Promise<Estado> {
   if (fd.get('confirmacao') !== 'RESTAURAR') return { erro: 'Digite RESTAURAR para confirmar.' };
   return tentar(async () => {
