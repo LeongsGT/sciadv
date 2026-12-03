@@ -1966,6 +1966,100 @@ describe('acesso e plataforma: acesso de fora, login com Google/Microsoft e modo
   });
 });
 
+describe('documentos: inteiro teor em PDF e assinatura eletrônica', () => {
+  let numeroMarcos = '';
+  const novoDocumento = async (nome: string, dados: Buffer, mime: string) => (await amb.req('POST', '/documentos', {
+    processoId: DEMO.procMarcos, tipo: 'contrato', descricao: nome, arquivoNome: nome, mime, arquivoBase64: dados.toString('base64'),
+  }, helena)).corpo.id as string;
+  const arquivo = async (id: string) => {
+    const r = await fetch(`${amb.api}/documentos/${id}/arquivo`, { headers: { authorization: `Bearer ${helena}` } });
+    return { status: r.status, dados: Buffer.from(await r.arrayBuffer()) };
+  };
+
+  it('inteiro teor: baixa o PDF do link, guarda nos documentos do processo; link com login fica indisponível; PDF enviado à mão', async () => {
+    numeroMarcos = ((await amb.req('GET', `/processos/${DEMO.procMarcos}`, undefined, helena)).corpo.numero_cnj as string).replace(/\D/g, '');
+    amb.arquivos.set('/teor/decisao.pdf', { tipo: 'application/pdf', corpo: pdfDiario([['DECISAO INTERLOCUTORIA', 'Defiro a tutela de urgencia requerida pelo autor.', 'Intime-se.']]) });
+    amb.arquivos.set('/teor/login.html', { tipo: 'text/html', corpo: '<html><body><form>Acesso restrito: faça login com certificado digital.</form></body></html>' });
+    amb.djenItens = [
+      { id: 991001, numero_processo: numeroMarcos, data_disponibilizacao: '2026-11-30', texto: 'Decisão. Inteiro teor disponível no link.', link: `${amb.siteFalso}/teor/decisao.pdf` },
+      { id: 991002, numero_processo: numeroMarcos, data_disponibilizacao: '2026-11-30', texto: 'Despacho proferido. Ver documento no link.', link: `${amb.siteFalso}/teor/login.html` },
+      { id: 991003, numero_processo: numeroMarcos, data_disponibilizacao: '2026-11-30', texto: 'Ato ordinatório sem link para o documento.' },
+    ];
+    const oab = await amb.req('POST', '/oabs', { numero: '88881', uf: 'MG', nomeAdvogado: 'OAB Inteiro Teor' }, helena);
+    expect((await amb.req('POST', `/oabs/${oab.corpo.id}/capturar`, {}, helena)).corpo).toMatchObject({ novas: 3 });
+    const caixa = (await amb.req('GET', '/intimacoes', undefined, helena)).corpo as { id: string; resumo: string }[];
+    const id = (trecho: string) => caixa.find((i) => i.resumo.includes(trecho))!.id;
+
+    const pdf = await amb.req('POST', `/intimacoes/${id('Inteiro teor disponível')}/inteiro-teor`, {}, luisa);
+    expect(pdf.corpo).toMatchObject({ status: 'obtido', documentoId: expect.any(String) });
+    const detalhe = (await amb.req('GET', `/intimacoes/${id('Inteiro teor disponível')}`, undefined, helena)).corpo;
+    expect(detalhe).toMatchObject({ inteiro_teor_status: 'obtido', inteiro_teor_documento_id: pdf.corpo.documentoId, link_teor: `${amb.siteFalso}/teor/decisao.pdf` });
+    expect(detalhe.inteiro_teor).toContain('Defiro a tutela');
+    const baixado = await arquivo(pdf.corpo.documentoId);
+    expect(baixado.status).toBe(200);
+    expect(baixado.dados.subarray(0, 5).toString()).toBe('%PDF-');
+
+    const login = await amb.req('POST', `/intimacoes/${id('Despacho proferido')}/inteiro-teor`, {}, helena);
+    expect(login.corpo).toMatchObject({ status: 'indisponivel' });
+    expect(login.corpo.mensagem).toMatch(/login/);
+    expect((await amb.req('POST', `/intimacoes/${id('Ato ordinatório')}/inteiro-teor`, {}, helena)).corpo).toMatchObject({ status: 'indisponivel' });
+
+    const enviado = await amb.req('POST', `/intimacoes/${id('Despacho proferido')}/inteiro-teor/enviar`, {
+      arquivoBase64: pdfDiario([['DESPACHO', 'Vista ao autor por 5 dias.']]).toString('base64'),
+    }, helena);
+    expect(enviado.corpo).toMatchObject({ status: 'obtido' });
+    expect((await amb.req('GET', `/intimacoes/${id('Despacho proferido')}`, undefined, helena)).corpo.inteiro_teor).toContain('Vista ao autor');
+    expect((await amb.req('POST', `/intimacoes/${id('Despacho proferido')}/inteiro-teor/enviar`, { arquivoBase64: Buffer.from('<html>').toString('base64') }, helena)).status).toBe(400);
+    expect((await amb.req('POST', '/intimacoes/00000000-0000-4000-8000-000000000000/inteiro-teor', {}, helena)).status).toBe(404);
+  });
+
+  it('assinatura pela ZapSign: configura, envia o PDF, acompanha e traz o contrato assinado', async () => {
+    const contrato = await novoDocumento('Contrato de honorários.pdf', pdfDiario([['CONTRATO DE HONORARIOS', 'Partes: Marcos Pereira e Andrade & Lima.']]), 'application/pdf');
+    const assinantes = [{ nome: 'Marcos Pereira', email: 'marcos@exemplo.com' }, { nome: 'Helena Andrade', telefone: '(34) 99999-0000' }];
+    expect((await amb.req('POST', `/documentos/${contrato}/assinatura`, { signatarios: assinantes }, helena)).corpo.message).toMatch(/Configure a ZapSign/);
+    expect((await amb.req('GET', '/assinaturas/config', undefined, luisa)).corpo).toMatchObject({ ligada: false, zapsign: false });
+    expect((await amb.req('PUT', '/assinaturas/config', { token: amb.zapsignToken }, luisa)).status).toBe(403);
+    expect((await amb.req('PUT', '/assinaturas/config', { token: 'curto' }, helena)).status).toBe(400);
+    expect((await amb.req('PUT', '/assinaturas/config', { token: amb.zapsignToken, ambiente: 'sandbox' }, helena)).status).toBe(200);
+    expect((await amb.req('GET', '/assinaturas/config', undefined, luisa)).corpo).toMatchObject({ ligada: true, zapsign: false });
+    expect((await amb.req('GET', '/assinaturas/config', undefined, helena)).corpo).toMatchObject({ zapsign: true, final: '6789', ambiente: 'sandbox' });
+    expect((await amb.req('POST', '/assinaturas/testar', {}, helena)).status).toBe(200);
+
+    expect((await amb.req('POST', `/documentos/${contrato}/assinatura`, { signatarios: [{ nome: 'Sem Contato' }] }, helena)).status).toBe(400);
+    const envio = await amb.req('POST', `/documentos/${contrato}/assinatura`, { signatarios: assinantes }, luisa);
+    expect(envio.status).toBe(201);
+    expect(envio.corpo).toMatchObject({ provedor: 'zapsign', status: 'pendente', documento: 'Contrato de honorários.pdf' });
+    expect(envio.corpo.signatarios[0]).toMatchObject({ nome: 'Marcos Pereira', email: 'marcos@exemplo.com', status: 'aguardando', link: expect.stringContaining('zapsign') });
+    const remoto = [...amb.zapsignDocs.values()].at(-1)!;
+    expect(remoto.external_id).toBe(contrato);
+    expect(remoto.signers[1]).toMatchObject({ name: 'Helena Andrade', phone_number: '34999990000' });
+    expect((await amb.req('POST', `/documentos/${contrato}/assinatura`, { signatarios: assinantes }, helena)).status).toBe(400);
+
+    // Assinaram: a consulta traz o PDF assinado para os documentos do processo.
+    amb.arquivos.set('/zap/assinado.pdf', { tipo: 'application/pdf', corpo: pdfDiario([['CONTRATO DE HONORARIOS - ASSINADO']]) });
+    Object.assign(remoto, { status: 'signed', signed_file: `${amb.siteFalso}/zap/assinado.pdf` });
+    for (const s of remoto.signers) Object.assign(s, { status: 'signed', signed_at: '2026-12-03T12:00:00Z' });
+    const pronta = (await amb.req('POST', `/assinaturas/${envio.corpo.id}/atualizar`, {}, helena)).corpo;
+    expect(pronta).toMatchObject({ status: 'assinado', documento_assinado_id: expect.any(String) });
+    expect(pronta.signatarios.every((s: { status: string }) => s.status === 'assinou')).toBe(true);
+    expect((await arquivo(pronta.documento_assinado_id)).dados.toString('latin1')).toContain('ASSINADO');
+    expect((await amb.req('POST', `/assinaturas/${envio.corpo.id}/cancelar`, {}, helena)).status).toBe(400);
+
+    // Word não vai para assinatura; cancelar um envio pendente; registrar assinatura feita fora.
+    const word = await novoDocumento('Contrato.docx', Buffer.from('PK\x03\x04 docx'), 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+    expect((await amb.req('POST', `/documentos/${word}/assinatura`, { signatarios: assinantes }, helena)).corpo.message).toMatch(/precisa estar em PDF/);
+    const outro = await novoDocumento('Aditivo.pdf', pdfDiario([['ADITIVO']]), 'application/pdf');
+    const env2 = await amb.req('POST', `/documentos/${outro}/assinatura`, { signatarios: assinantes }, helena);
+    expect((await amb.req('POST', `/assinaturas/${env2.corpo.id}/cancelar`, {}, helena)).corpo).toMatchObject({ status: 'cancelado' });
+    expect([...amb.zapsignDocs.values()].at(-1)!.status).toBe('deleted');
+    const manual = await amb.req('POST', `/documentos/${word}/assinatura/manual`, { assinadoEm: '2026-12-01', arquivoBase64: pdfDiario([['ASSINADO NO PAPEL']]).toString('base64') }, helena);
+    expect(manual.corpo).toMatchObject({ provedor: 'manual', status: 'assinado' });
+    const assinadas = (await amb.req('GET', '/assinaturas?status=assinado', undefined, helena)).corpo as { documento_id: string }[];
+    expect(assinadas.map((a) => a.documento_id)).toEqual(expect.arrayContaining([contrato, word]));
+    expect((await amb.req('GET', `/documentos/${contrato}/assinaturas`, undefined, helena)).corpo).toHaveLength(1);
+  });
+});
+
 describe('convite de usuário', () => {
   it('sócia convida sem senha; código errado não entra; o certo define a senha uma única vez', async () => {
     const r = await amb.req('POST', '/usuarios', { nome: 'Convidada E2E', email: 'convidada.e2e@demo.sciadv.test', papel: 'estagiario' }, helena);

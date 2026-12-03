@@ -711,6 +711,70 @@ export async function salvarLoginExterno(_: Estado, fd: FormData): Promise<Estad
   });
 }
 
+// --- Inteiro teor e assinatura eletrônica (backlog 50 e 79) --------------------------------
+
+export async function inteiroTeor(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    const id = txt(fd, 'id')!;
+    const arquivo = fd.get('arquivo');
+    const r = arquivo instanceof File && arquivo.size > 0
+      ? await api.enviarInteiroTeor(id, Buffer.from(await arquivo.arrayBuffer()).toString('base64'))
+      : await api.buscarInteiroTeor(id);
+    refresh();
+    return r.status === 'obtido' ? { ok: r.mensagem } : { erro: r.mensagem };
+  });
+}
+
+export async function enviarParaAssinatura(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    let signatarios: object[];
+    try {
+      signatarios = JSON.parse(txt(fd, 'signatarios') ?? '[]') as object[];
+    } catch {
+      return { erro: 'Signatários inválidos.' };
+    }
+    await api.enviarAssinatura(txt(fd, 'id')!, signatarios);
+    refresh();
+    return { ok: 'Enviado para assinatura. Quem tem e-mail recebe o link; para os outros, copie o link e mande pelo WhatsApp.' };
+  });
+}
+
+export async function registrarAssinaturaManual(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    const arquivo = fd.get('arquivo');
+    if (!(arquivo instanceof File) || arquivo.size === 0) return { erro: 'Anexe o contrato assinado em PDF.' };
+    await api.assinaturaManual(txt(fd, 'id')!, { assinadoEm: txt(fd, 'assinadoEm'), arquivoBase64: Buffer.from(await arquivo.arrayBuffer()).toString('base64') });
+    refresh();
+    return { ok: 'Contrato assinado guardado nos documentos.' };
+  });
+}
+
+export async function acompanharAssinatura(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    const id = txt(fd, 'id')!;
+    if (fd.get('cancelar') === 'sim') {
+      await api.cancelarAssinatura(id);
+      refresh();
+      return { ok: 'Envio cancelado. Os links deixaram de valer.' };
+    }
+    const a = await api.atualizarAssinatura(id);
+    refresh();
+    return { ok: a.status === 'assinado' ? 'Todos assinaram: o contrato assinado está nos documentos.' : `Ainda aguardando: ${a.signatarios.filter((s) => s.status !== 'assinou').map((s) => s.nome).join(', ')}.` };
+  });
+}
+
+export async function salvarConfigAssinatura(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    await api.salvarConfigAssinatura({ token: txt(fd, 'token'), ambiente: txt(fd, 'ambiente'), remover: fd.get('remover') === 'on' });
+    refresh();
+    return { ok: 'Assinatura eletrônica salva.' };
+  });
+}
+
+export async function testarAssinatura(): Promise<Estado> {
+  return tentar(async () => ({ ok: (await api.testarAssinatura()).mensagem }));
+}
+
 // --- Integrações: agenda do Google/Outlook e diários fora do DJEN (backlog 71 e 45) --------
 
 export async function ligarAgendaExterna(_: Estado, fd: FormData): Promise<Estado> {

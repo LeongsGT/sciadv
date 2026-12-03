@@ -50,7 +50,7 @@ const portaAberta = (porta: number) => new Promise<boolean>((resolve) => {
   s.once('error', () => { s.destroy(); resolve(false); });
 });
 
-export interface ItemDjenFalso { id: number; numero_processo: string; texto: string; data_disponibilizacao: string }
+export interface ItemDjenFalso { id: number; numero_processo: string; texto: string; data_disponibilizacao: string; link?: string }
 
 export class Ambiente {
   api = '';
@@ -196,6 +196,39 @@ export class Ambiente {
     });
   }
 
+  /** ZapSign falsa: documentos enviados para assinatura (o teste muda o status para simular a assinatura). */
+  zapsignToken = 'zapsign-token-de-teste-0123456789';
+  zapsignDocs = new Map<string, Record<string, any>>();
+  private zapsignServidor?: Server;
+  portaZapsign = 0;
+
+  private criarZapsign() {
+    return createServer((req, res) => {
+      let bruto = '';
+      req.on('data', (d) => { bruto += d; });
+      req.on('end', () => {
+        const responder = (status: number, corpo: unknown) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(JSON.stringify(corpo)); };
+        if (req.headers.authorization !== `Bearer ${this.zapsignToken}`) return responder(401, { detail: 'token inválido' });
+        const partes = new URL(req.url ?? '/', 'http://x').pathname.split('/').filter(Boolean); // api v1 docs <token>
+        if (partes[2] !== 'docs') return responder(404, { detail: 'rota' });
+        if (req.method === 'POST' && !partes[3]) {
+          const corpo = JSON.parse(bruto || '{}') as { name: string; base64_pdf: string; signers: { name: string; email: string; phone_number?: string }[]; external_id: string };
+          if (!Buffer.from(corpo.base64_pdf ?? '', 'base64').subarray(0, 5).equals(Buffer.from('%PDF-'))) return responder(400, { detail: 'PDF inválido' });
+          const token = `doc_${this.zapsignDocs.size + 1}`;
+          const doc = { token, name: corpo.name, status: 'pending', external_id: corpo.external_id, signed_file: null,
+            signers: corpo.signers.map((s, i) => ({ token: `${token}_s${i}`, name: s.name, email: s.email, phone_number: s.phone_number ?? null, status: 'new', sign_url: `https://app.zapsign.teste/verificar/${token}_s${i}`, signed_at: null })) };
+          this.zapsignDocs.set(token, doc);
+          return responder(200, doc);
+        }
+        if (req.method === 'GET' && !partes[3]) return responder(200, { results: [...this.zapsignDocs.values()] });
+        const doc = this.zapsignDocs.get(partes[3] ?? '');
+        if (!doc) return responder(404, { detail: 'Documento não encontrado' });
+        if (req.method === 'DELETE') { doc.status = 'deleted'; return responder(200, {}); }
+        return responder(200, doc);
+      });
+    });
+  }
+
   /** Mensagens recebidas pelo SMTP falso (texto bruto de cada DATA). */
   emails: { de: string; para: string[]; dados: string }[] = [];
   private smtp?: import('node:net').Server;
@@ -232,6 +265,10 @@ export class Ambiente {
     });
     await new Promise<void>((r) => this.anthropicServidor!.listen(portaAnthropic, '127.0.0.1', () => r()));
     this.portaAnthropic = portaAnthropic;
+
+    this.portaZapsign = await portaLivre();
+    this.zapsignServidor = this.criarZapsign();
+    await new Promise<void>((r) => this.zapsignServidor!.listen(this.portaZapsign, '127.0.0.1', () => r()));
 
     this.portaOidc = await portaLivre();
     this.oidcServidor = this.criarOidc();
@@ -310,6 +347,7 @@ export class Ambiente {
       SCIADV_BACKUP_DIR: this.pastaBackups,
       ANTHROPIC_BASE_URL: `http://127.0.0.1:${this.portaAnthropic}`, ANTHROPIC_API_KEY: '', ANTHROPIC_AUTH_TOKEN: '',
       SCIADV_ASAAS_URL: `http://127.0.0.1:${this.portaAsaas}/v3`,
+      SCIADV_ZAPSIGN_URL: `http://127.0.0.1:${this.portaZapsign}/api/v1`, SCIADV_INTEIRO_TEOR: 'desligado', SCIADV_INTEIRO_TEOR_LOCAL: 'sim',
       SCIADV_OIDC_GOOGLE: `${this.oidc}/google/.well-known/openid-configuration`,
       SCIADV_OIDC_MICROSOFT: `${this.oidc}/ms/{tenant}/v2.0/.well-known/openid-configuration`,
     });
@@ -358,6 +396,7 @@ export class Ambiente {
     await new Promise<void>((r) => (this.asaasServidor ? this.asaasServidor.close(() => r()) : r()));
     await new Promise<void>((r) => (this.arquivosServidor ? this.arquivosServidor.close(() => r()) : r()));
     await new Promise<void>((r) => (this.oidcServidor ? this.oidcServidor.close(() => r()) : r()));
+    await new Promise<void>((r) => (this.zapsignServidor ? this.zapsignServidor.close(() => r()) : r()));
   }
 
   registros() {

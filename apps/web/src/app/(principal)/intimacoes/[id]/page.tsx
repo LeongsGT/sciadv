@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { agendarAudiencia, criarPrazo, triarIntimacao } from "@/app/acoes";
+import { agendarAudiencia, criarPrazo, inteiroTeor, triarIntimacao } from "@/app/acoes";
 import { FormAcao, NovoPrazo } from "@/components/formularios";
 import { campo, rotuloCampo } from "@/lib/estilos";
 import { Carregando, ErroCarga, Secao } from "@/components/estado";
@@ -18,6 +18,49 @@ export default function PaginaIntimacao({ params }: PageProps<"/intimacoes/[id]"
       <Suspense fallback={<Carregando />}>
         <Conteudo params={params} />
       </Suspense>
+    </div>
+  );
+}
+
+/**
+ * Inteiro teor (backlog 50): o PDF do link da publicação, baixado sozinho ou a pedido; quando o
+ * tribunal pede login, a pessoa baixa lá e envia aqui.
+ */
+function InteiroTeor({ i }: { i: Intimacao }) {
+  const obtido = i.inteiro_teor_status === "obtido";
+  return (
+    <div className="mt-4 border-t border-borda pt-3 text-sm">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="font-medium">Inteiro teor</p>
+        <span className="flex flex-wrap items-center gap-3 text-xs">
+          {i.inteiro_teor_documento_id && (
+            <a href={`/documentos/${i.inteiro_teor_documento_id}`} target="_blank" rel="noreferrer" className="text-destaque hover:underline">Abrir o PDF</a>
+          )}
+          {i.link_teor && <a href={i.link_teor} target="_blank" rel="noreferrer" className="text-destaque hover:underline">Link no tribunal</a>}
+        </span>
+      </div>
+      {i.inteiro_teor_mensagem && (
+        <p className={`mt-1 text-xs ${obtido ? "text-texto-suave" : "text-atencao"}`}>{i.inteiro_teor_mensagem}</p>
+      )}
+      {obtido && i.inteiro_teor && (
+        <details className="mt-2">
+          <summary className="cursor-pointer text-xs text-destaque">Ler o inteiro teor</summary>
+          <div className="mt-2 max-h-[32rem] overflow-y-auto rounded-md bg-fundo p-3"><Teor texto={i.inteiro_teor} /></div>
+        </details>
+      )}
+      {!obtido && (
+        <div className="mt-2 flex flex-wrap items-start gap-3">
+          {i.link_teor && (
+            <FormAcao acao={inteiroTeor} rotulo="Buscar no tribunal" pendente="Baixando…" variante="secundario" className="flex items-center gap-2">
+              <input type="hidden" name="id" value={i.id} />
+            </FormAcao>
+          )}
+          <FormAcao acao={inteiroTeor} rotulo="Enviar o PDF" pendente="Lendo…" variante="secundario" className="flex flex-wrap items-center gap-2">
+            <input type="hidden" name="id" value={i.id} />
+            <input name="arquivo" type="file" accept="application/pdf" required aria-label="PDF do inteiro teor" className="max-w-56 text-xs" />
+          </FormAcao>
+        </div>
+      )}
     </div>
   );
 }
@@ -54,6 +97,7 @@ async function Conteudo({ params }: { params: PageProps<"/intimacoes/[id]">["par
             {i.data_publicacao && ` · publicação ${dataBr(i.data_publicacao)}`}
           </p>
           <Teor texto={i.teor} />
+          <InteiroTeor i={i} />
         </div>
       </Secao>
 

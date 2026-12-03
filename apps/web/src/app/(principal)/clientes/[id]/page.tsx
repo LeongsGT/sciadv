@@ -33,6 +33,8 @@ function Linha({ rotulo, children }: { rotulo: string; children: React.ReactNode
 }
 
 async function Conteudo({ params }: { params: PageProps<"/clientes/[id]">["params"] }) {
+  // Assinatura eletrônica ligada? (botão "Enviar para assinatura" nos PDFs)
+  const zapsign = (await api.configAssinatura().catch(() => null))?.ligada ?? false;
   const { id } = await params;
   let c: ClienteFicha;
   try {
@@ -152,7 +154,7 @@ async function Conteudo({ params }: { params: PageProps<"/clientes/[id]">["param
       </Suspense>
 
       <Secao titulo="Documentos" contagem={c.documentos.length}>
-        <ListaDocumentos documentos={c.documentos} mostrarProcesso />
+        <ListaDocumentos documentos={c.documentos} mostrarProcesso zapsign={zapsign} />
         <details className="border-t border-borda px-4 py-3">
           <summary className="cursor-pointer text-sm font-medium text-destaque">+ Enviar documento do cliente</summary>
           <div className="mt-3"><EnviarDocumento pessoaId={c.id} tipoPadrao="documento_pessoal" /></div>

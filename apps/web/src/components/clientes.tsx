@@ -4,6 +4,7 @@ import { useActionState, useEffect, useRef, useState, useTransition } from "reac
 import { buscarCep, enviarDocumento, excluirDocumento, type Estado } from "@/app/acoes";
 import { BotaoEnviar, campo, FormAcao, Mensagem, rotuloCampo } from "@/components/formularios";
 import type { ClienteFicha, Documento } from "@/lib/api";
+import { Assinatura } from "@/components/assinatura";
 import { dataBr, dataLocal, tamanhoArquivo, tipoDocumento } from "@/lib/formato";
 
 const UFS = ["AC", "AL", "AP", "AM", "BA", "CE", "DF", "ES", "GO", "MA", "MT", "MS", "MG", "PA", "PB",
@@ -201,7 +202,7 @@ function Excluir({ id }: { id: string }) {
 const VISUALIZAVEL = /^(application\/pdf|image\/(png|jpeg|gif|webp)|text\/plain)$/;
 
 /** Lista de documentos: abre PDF e imagem numa janela, baixa o resto. */
-export function ListaDocumentos({ documentos, mostrarProcesso = false }: { documentos: Documento[]; mostrarProcesso?: boolean }) {
+export function ListaDocumentos({ documentos, mostrarProcesso = false, zapsign = false }: { documentos: Documento[]; mostrarProcesso?: boolean; zapsign?: boolean }) {
   if (!documentos.length) return <p className="px-4 py-3 text-sm text-texto-suave">Nenhum documento.</p>;
   return (
     <ul className="divide-y divide-borda">
@@ -217,7 +218,10 @@ export function ListaDocumentos({ documentos, mostrarProcesso = false }: { docum
                 mostrarProcesso && d.numero_cnj ? `processo ${d.numero_cnj}` : null].filter(Boolean).join(" · ")}
             </p>
           </div>
-          {d.tipo !== "comprovante_protocolo" && <Excluir id={d.id} />}
+          <div className="flex shrink-0 items-center gap-3">
+            {!["comprovante_protocolo", "decisao", "peca"].includes(d.tipo) && <Assinatura d={d} zapsign={zapsign} />}
+            {d.tipo !== "comprovante_protocolo" && <Excluir id={d.id} />}
+          </div>
         </li>
       ))}
     </ul>

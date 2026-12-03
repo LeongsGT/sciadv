@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { headers } from "next/headers";
 import Link from "next/link";
 import { Suspense } from "react";
-import { cancelarRestauracao, capturarNome, salvarConfigEmail, salvarPreferencias, testarEmail, capturarOab, convidarDeNovo, criarNomeMonitorado, criarOab, editarNomeMonitorado, excluirNomeMonitorado, pedirBackup, restaurarBackup, criarUsuario, editarEscritorio, editarOab, editarUsuario, redefinirSenha, desligar2faDe, encerrarSessoesDe, salvarPermissoes, salvarPolitica, criarSala, editarSala, removerIa, salvarIa, testarIa, salvarConfigCobranca, testarCobranca, salvarLoginExterno, ligarAgendaExterna, sincronizarAgendaExterna, desligarAgendaExterna, criarDiario, mudarDiario, lerDiario } from "@/app/acoes";
+import { cancelarRestauracao, capturarNome, salvarConfigEmail, salvarPreferencias, testarEmail, capturarOab, convidarDeNovo, criarNomeMonitorado, criarOab, editarNomeMonitorado, excluirNomeMonitorado, pedirBackup, restaurarBackup, criarUsuario, editarEscritorio, editarOab, editarUsuario, redefinirSenha, desligar2faDe, encerrarSessoesDe, salvarPermissoes, salvarPolitica, criarSala, editarSala, removerIa, salvarIa, testarIa, salvarConfigCobranca, testarCobranca, salvarLoginExterno, salvarConfigAssinatura, testarAssinatura, ligarAgendaExterna, sincronizarAgendaExterna, desligarAgendaExterna, criarDiario, mudarDiario, lerDiario } from "@/app/acoes";
 import { AssinaturaAgenda } from "@/components/assinatura-agenda";
 import { Aparencia } from "@/components/aparencia";
 import { FormAcao, SelectSalva } from "@/components/formularios";
@@ -284,6 +284,11 @@ async function Conteudo() {
       {gestor && (
         <Suspense fallback={null}>
           <Cobranca socio={socio} />
+        </Suspense>
+      )}
+      {gestor && (
+        <Suspense fallback={null}>
+          <AssinaturaEletronica socio={socio} />
         </Suspense>
       )}
       <Suspense fallback={null}>
@@ -1032,6 +1037,45 @@ async function Cobranca({ socio }: { socio: boolean }) {
           <p className="text-xs text-texto-suave">Só o sócio administrador muda esta configuração.</p>
         )}
         {cfg.asaas && <FormAcao acao={testarCobranca} rotulo="Testar conexão com o Asaas" pendente="Testando…" variante="secundario" className="flex flex-wrap items-center gap-2">{null}</FormAcao>}
+      </div>
+    </Secao>
+  );
+}
+
+/** Assinatura eletrônica dos contratos pela ZapSign (backlog 79). */
+async function AssinaturaEletronica({ socio }: { socio: boolean }) {
+  const cfg = await api.configAssinatura().catch(() => null);
+  if (!cfg) return null;
+  return (
+    <Secao titulo="Assinatura eletrônica">
+      <div className="flex flex-col gap-3 px-4 py-3 text-sm">
+        <p className="text-texto-suave">
+          Com a <strong className="text-texto">ZapSign</strong> (zapsign.com.br), o contrato em PDF vai do SciAdv para o cliente assinar pelo celular;
+          a ZapSign guarda as evidências (e-mail, IP, data e hora) e o contrato assinado volta para os documentos. Crie a conta, e em
+          Configurações › Integração copie o token da API. O custo é cobrado pela ZapSign.
+        </p>
+        <p>Situação: {cfg.zapsign ? <strong>ligada ({cfg.ambiente === "sandbox" ? "sandbox de testes" : "produção"}) · token terminado em …{cfg.final}</strong> : "desligada"}</p>
+        {socio ? (
+          <FormAcao acao={salvarConfigAssinatura} rotulo="Salvar">
+            <div className="grid gap-3 sm:grid-cols-6">
+              <div className="sm:col-span-4">
+                <label className={rotuloCampo} htmlFor="zs-token">Token da API da ZapSign {cfg.zapsign ? "(em branco: mantém o atual)" : ""}</label>
+                <input id="zs-token" name="token" type="password" autoComplete="off" className={`${campo} font-mono`} />
+              </div>
+              <div className="sm:col-span-2">
+                <label className={rotuloCampo} htmlFor="zs-amb">Ambiente</label>
+                <select id="zs-amb" name="ambiente" defaultValue={cfg.ambiente} className={campo}>
+                  <option value="producao">Produção</option>
+                  <option value="sandbox">Sandbox (testes)</option>
+                </select>
+              </div>
+            </div>
+            {cfg.zapsign && <label className="flex items-center gap-2 text-xs"><input type="checkbox" name="remover" /> Desligar (apaga o token)</label>}
+          </FormAcao>
+        ) : (
+          <p className="text-xs text-texto-suave">Só o sócio administrador muda esta configuração.</p>
+        )}
+        {cfg.zapsign && <FormAcao acao={testarAssinatura} rotulo="Testar conexão com a ZapSign" pendente="Testando…" variante="secundario" className="flex flex-wrap items-center gap-2">{null}</FormAcao>}
       </div>
     </Secao>
   );

@@ -297,7 +297,17 @@ export interface ProcessoFicha {
 export interface Documento {
   id: string; tipo: string; nome_arquivo: string; descricao: string | null; mime_type: string; tamanho_bytes: string | number;
   criado_em: string; enviado_por: string; processo_id?: string | null; numero_cnj?: string | null;
+  assinatura?: AssinaturaResumo | null;
 }
+export interface SignatarioAssinatura { nome: string; email: string | null; telefone: string | null; status: string; link: string | null; assinado_em: string | null }
+export interface AssinaturaResumo {
+  id: string; status: 'pendente' | 'assinado' | 'recusado'; provedor: 'zapsign' | 'manual'; signatarios: SignatarioAssinatura[]; documento_assinado_id: string | null;
+}
+export interface Assinatura extends AssinaturaResumo {
+  documento_id: string; documento: string; descricao: string | null; assinado_em: string | null; criado_em: string; criado_por: string;
+  processo_id: string | null; numero_cnj: string | null; pessoa_id: string | null; cliente: string | null;
+}
+export interface ConfigAssinatura { zapsign: boolean; final: string | null; ambiente: 'producao' | 'sandbox'; ligada: boolean }
 
 export interface ClienteResumo {
   id: string; tipo: 'fisica' | 'juridica'; nome: string; documento: string | null; email: string | null; telefone: string | null;
@@ -470,7 +480,11 @@ export interface IntimacaoResumo {
   classificacao?: string | null; classificacao_origem?: string | null;
 }
 
-export interface Intimacao extends Omit<IntimacaoResumo, 'resumo'> { teor: string; classe: string | null; sugestao: SugestaoIntimacao; responsavel_id: string | null }
+export interface Intimacao extends Omit<IntimacaoResumo, 'resumo'> {
+  teor: string; classe: string | null; sugestao: SugestaoIntimacao; responsavel_id: string | null;
+  inteiro_teor: string | null; inteiro_teor_status: 'obtido' | 'indisponivel' | 'erro' | null; inteiro_teor_mensagem: string | null;
+  inteiro_teor_em: string | null; inteiro_teor_documento_id: string | null; link_teor: string | null;
+}
 
 export interface CalculoPrazo {
   dataDisponibilizacao: string | null; dataPublicacao: string; inicioContagem: string; vencimento: string;
@@ -624,6 +638,16 @@ export const api = {
   escritorio: () => chamar<Escritorio>('GET', '/escritorio'),
   configLoginExterno: () => chamar<ConfigLoginExterno>('GET', '/seguranca/login-externo'),
   salvarConfigLoginExterno: (corpo: object) => chamar<{ ok: true }>('PUT', '/seguranca/login-externo', corpo),
+  configAssinatura: () => chamar<ConfigAssinatura>('GET', '/assinaturas/config'),
+  salvarConfigAssinatura: (corpo: object) => chamar<{ ok: true }>('PUT', '/assinaturas/config', corpo),
+  testarAssinatura: () => chamar<{ mensagem: string }>('POST', '/assinaturas/testar', {}),
+  assinaturas: (status?: string) => chamar<Assinatura[]>('GET', `/assinaturas${status ? `?status=${status}` : ''}`),
+  enviarAssinatura: (documentoId: string, signatarios: object[]) => chamar<Assinatura>('POST', `/documentos/${documentoId}/assinatura`, { signatarios }),
+  assinaturaManual: (documentoId: string, corpo: object) => chamar<Assinatura>('POST', `/documentos/${documentoId}/assinatura/manual`, corpo),
+  atualizarAssinatura: (id: string) => chamar<Assinatura>('POST', `/assinaturas/${id}/atualizar`, {}),
+  cancelarAssinatura: (id: string) => chamar<{ id: string }>('POST', `/assinaturas/${id}/cancelar`, {}),
+  buscarInteiroTeor: (intimacaoId: string) => chamar<{ status: string; mensagem: string }>('POST', `/intimacoes/${intimacaoId}/inteiro-teor`, {}),
+  enviarInteiroTeor: (intimacaoId: string, arquivoBase64: string) => chamar<{ status: string; mensagem: string }>('POST', `/intimacoes/${intimacaoId}/inteiro-teor/enviar`, { arquivoBase64 }),
   agendasExternas: () => chamar<AgendaExternaLigada[]>('GET', '/agendas-externas'),
   ligarAgendaExterna: (corpo: object) => chamar<{ id: string; eventos: number }>('POST', '/agendas-externas', corpo),
   sincronizarAgendaExterna: (id: string) => chamar<{ eventos: number }>('POST', `/agendas-externas/${id}/sincronizar`, {}),

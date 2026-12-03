@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
+import { acompanharAssinatura } from "@/app/acoes";
 import { Carregando, Secao } from "@/components/estado";
+import { FormAcao } from "@/components/formularios";
 import { campo } from "@/lib/estilos";
 import { api, ErroApi, type ResultadoBusca } from "@/lib/api";
 import { dataBr, tipoDocumento } from "@/lib/formato";
@@ -24,7 +26,36 @@ export default function Documentos({ searchParams }: PageProps<"/documentos">) {
       <Suspense fallback={<Carregando />}>
         <Busca searchParams={searchParams} />
       </Suspense>
+      <Suspense fallback={null}>
+        <AguardandoAssinatura />
+      </Suspense>
     </div>
+  );
+}
+
+/** Contratos enviados para assinatura que ainda faltam assinar (backlog 79). */
+async function AguardandoAssinatura() {
+  const lista = await api.assinaturas("pendente").catch(() => []);
+  if (!lista.length) return null;
+  return (
+    <Secao titulo="Aguardando assinatura" contagem={lista.length}>
+      <ul className="divide-y divide-borda">
+        {lista.map((a) => (
+          <li key={a.id} className="flex flex-col gap-1 px-4 py-2.5 sm:flex-row sm:items-center sm:justify-between">
+            <div className="min-w-0 text-sm">
+              <a href={`/documentos/${a.documento_id}`} target="_blank" rel="noreferrer" className="font-medium text-destaque hover:underline">{a.descricao ?? a.documento}</a>
+              <p className="text-xs text-texto-suave">
+                {[a.cliente, a.numero_cnj, `enviado por ${a.criado_por} em ${dataBr(a.criado_em.slice(0, 10))}`].filter(Boolean).join(" · ")}
+                {" · "}{a.signatarios.map((s) => `${s.nome} (${s.status})`).join(", ")}
+              </p>
+            </div>
+            <FormAcao acao={acompanharAssinatura} rotulo="Atualizar" pendente="Consultando…" variante="secundario" className="flex items-center gap-2 text-xs">
+              <input type="hidden" name="id" value={a.id} />
+            </FormAcao>
+          </li>
+        ))}
+      </ul>
+    </Secao>
   );
 }
 

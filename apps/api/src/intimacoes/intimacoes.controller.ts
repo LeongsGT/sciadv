@@ -60,7 +60,9 @@ export class IntimacoesController {
         `select i.id, i.data_disponibilizacao, i.data_publicacao, i.orgao, i.tipo_comunicacao, i.status,
                 i.criterio_match, i.acao, i.classificacao, i.classificacao_origem, i.teor, i.processo_id, i.triada_em,
                 coalesce(app.cnj_formatar(pr.numero_cnj), app.cnj_formatar(i.numero_cnj)) numero_cnj,
-                pr.classe, u.nome triada_por, pr.orgao_julgador, i.numero_cnj numero_cru, pr.responsavel_id
+                pr.classe, u.nome triada_por, pr.orgao_julgador, i.numero_cnj numero_cru, pr.responsavel_id,
+                i.inteiro_teor, i.inteiro_teor_status, i.inteiro_teor_mensagem, i.inteiro_teor_em, i.inteiro_teor_documento_id,
+                (select f->>'link' from jsonb_array_elements(i.fontes) f where coalesce(f->>'link', '') <> '' limit 1) link_teor
            from app.intimacoes i
            left join app.processos pr on pr.id = i.processo_id
            left join app.usuarios u on u.id = i.triada_por

@@ -36,6 +36,8 @@ export default function FichaProcesso({ params }: PageProps<"/processos/[id]">) 
 }
 
 async function Conteudo({ params }: { params: PageProps<"/processos/[id]">["params"] }) {
+  // Assinatura eletrônica ligada? (botão "Enviar para assinatura" nos PDFs)
+  const zapsign = (await api.configAssinatura().catch(() => null))?.ligada ?? false;
   const { id } = await params;
   let p: ProcessoFicha, usuarios: Usuario[], tipos: TipoPrazo[], eu: Eu, contatos: ContatoResumo[];
   try {
@@ -305,7 +307,7 @@ async function Conteudo({ params }: { params: PageProps<"/processos/[id]">["para
       )}
 
       <Secao titulo="Documentos" contagem={p.documentos.length}>
-        <ListaDocumentos documentos={p.documentos} />
+        <ListaDocumentos documentos={p.documentos} zapsign={zapsign} />
         <details className="border-t border-borda px-4 py-3">
           <summary className="cursor-pointer text-sm font-medium text-destaque">+ Enviar documento</summary>
           <div className="mt-3"><EnviarDocumento processoId={p.id} tipoPadrao="peca" /></div>

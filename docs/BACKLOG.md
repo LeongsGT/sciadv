@@ -91,7 +91,7 @@ Prioridade: **P0**, sem isso não serve para um escritório; **P1**, essencial n
 47. ✅ **P1**: sugestão automática de prazo pelo teor ("15 dias", "contrarrazões"), já preenchendo o tipo.
 48. ✅ **P1**: destaque de intimação com audiência, criando o compromisso na agenda com um clique.
 49. ✅ **P1**: contagem de intimações por dia e alerta de captura falhando.
-50. **P2**: leitura do inteiro teor em PDF quando o tribunal disponibiliza.
+50. ✅ **P2**: leitura do inteiro teor em PDF quando o tribunal disponibiliza.
 51. ✅ **P2**: classificação da intimação com IA (decisão, despacho, sentença, audiência).
 
 ## Prazos
@@ -132,7 +132,7 @@ Prioridade: **P0**, sem isso não serve para um escritório; **P1**, essencial n
 76. ✅ **P1**: modelos de peças e contratos com campos automáticos ({{cliente.nome}}, {{processo.numero}}).
 77. ✅ **P1**: geração de procuração e contrato de honorários a partir do cliente.
 78. ✅ **P1**: busca dentro dos documentos (texto do PDF).
-79. **P2**: assinatura eletrônica dos contratos.
+79. ✅ **P2**: assinatura eletrônica dos contratos.
 80. **P2**: OCR de documentos digitalizados.
 
 ## Financeiro

@@ -145,7 +145,9 @@ export class ClientesController {
             order by pz.data_vencimento`, [id]),
         () => c.query(
           `select d.id, d.tipo, d.nome_arquivo, d.descricao, d.mime_type, d.tamanho_bytes, d.criado_em, d.processo_id,
-                  app.cnj_formatar(pr.numero_cnj) numero_cnj, u.nome enviado_por
+                  app.cnj_formatar(pr.numero_cnj) numero_cnj, u.nome enviado_por,
+                  (select json_build_object('id', a.id, 'status', a.status, 'provedor', a.provedor, 'signatarios', a.signatarios, 'documento_assinado_id', a.documento_assinado_id)
+                     from app.assinaturas a where a.documento_id = d.id and a.status <> 'cancelado' order by a.criado_em desc limit 1) assinatura
              from app.documentos d
              join app.usuarios u on u.id = d.enviado_por
              left join app.processos pr on pr.id = d.processo_id
