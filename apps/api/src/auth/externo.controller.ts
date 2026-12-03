@@ -7,14 +7,15 @@ import { conferirCodigo } from '../seguranca/totp.js';
 import { texto } from '../validacao.js';
 import { Contexto, ContextoGuard, type ContextoRequisicao, motivoRecusaExterno, pedidoExterno } from './contexto.js';
 import { descobrir, emailDaConta, emitirPasse, ErroOidc, lerPasse, novoPedido, trocarCodigo, urlAutorizacao, urlDescoberta, type Provedor } from './oidc.js';
-import { emitirToken } from './token.js';
+import { abrirSessao } from './sessoes.js';
+import { conferirLogin, opcoesLogin } from '../seguranca/passkeys.js';
 
 const PROVEDORES = ['google', 'microsoft'] as const;
 const PRAZO_MS = 10 * 60 * 1000;
 const NOME = { google: 'Google', microsoft: 'Microsoft' } as const;
 
 type Pendente = { escritorioId: string; provedor: Provedor; verificador: string; nonce: string; redirectUri: string };
-type LinhaLogin = { usuario_id: string; escritorio_id: string; ativo: boolean; totp_ativo: boolean; totp_segredo: string | null; bloqueado_ate: Date | null };
+type LinhaLogin = { usuario_id: string; escritorio_id: string; ativo: boolean; totp_ativo: boolean; totp_segredo: string | null; bloqueado_ate: Date | null; passkeys: number };
 
 const amigavel = async <T>(fn: () => Promise<T>): Promise<T> => {
   try {
@@ -82,7 +83,10 @@ export class LoginExternoController {
     }
     if (linha.bloqueado_ate && linha.bloqueado_ate > new Date()) throw new UnauthorizedException('Acesso bloqueado temporariamente. Tente de novo em alguns minutos.');
     await this.conferirExterno(req, linha);
-    if (linha.totp_ativo) return { precisaCodigo: true, passe: emitirPasse(linha.usuario_id, linha.escritorio_id, pendente.provedor) };
+    if (linha.totp_ativo || linha.passkeys > 0) {
+      // A chave de segurança pede o desafio depois (auth/externo/chave), com o endereço do navegador.
+      return { precisaCodigo: true, codigo: linha.totp_ativo, chave: linha.passkeys > 0, passe: emitirPasse(linha.usuario_id, linha.escritorio_id, pendente.provedor) };
+    }
     return { token: await this.entrou(req, linha, pendente.provedor) };
   }
 
@@ -93,8 +97,18 @@ export class LoginExternoController {
     const passe = lerPasse(typeof b.passe === 'string' ? b.passe : '');
     if (!passe) throw new UnauthorizedException('O login demorou demais. Comece de novo.');
     const linha = await this.porId(passe.u, passe.e);
-    if (!linha || !linha.ativo || !linha.totp_ativo) throw new UnauthorizedException('Comece o login de novo.');
+    if (!linha || !linha.ativo || (!linha.totp_ativo && !linha.passkeys)) throw new UnauthorizedException('Comece o login de novo.');
     await this.conferirExterno(req, linha);
+    if (b.assercao && linha.passkeys > 0) {
+      try {
+        await conferirLogin(this.banco, this.estado, linha.usuario_id, b.assercao);
+      } catch (erro) {
+        await this.banco.semEscritorio((c) => c.query('select audit.evento($1, $2, $3)', [linha.escritorio_id, linha.usuario_id, 'login_2fa_recusado'])).catch(() => null);
+        throw erro;
+      }
+      return { token: await this.entrou(req, linha, passe.p) };
+    }
+    if (!linha.totp_ativo) throw new UnauthorizedException('Confirme com a sua chave de segurança.');
     let segredo: string;
     try {
       segredo = decifrar(linha.totp_segredo!, 'totp');
@@ -112,6 +126,17 @@ export class LoginExternoController {
     return { token: await this.entrou(req, linha, passe.p) };
   }
 
+  /** Desafio da chave de segurança na etapa de confirmação depois do Google/Microsoft. */
+  @Post('auth/externo/chave')
+  @HttpCode(200)
+  async chave(@Body() b: Record<string, unknown>) {
+    const passe = lerPasse(typeof b.passe === 'string' ? b.passe : '');
+    if (!passe) throw new UnauthorizedException('O login demorou demais. Comece de novo.');
+    const opcoes = await opcoesLogin(this.banco, this.estado, passe.u, b.origem);
+    if (!opcoes) throw new BadRequestException('Não há chave de segurança cadastrada, ou este endereço não permite usá-la.');
+    return opcoes;
+  }
+
   /** dados_login é por e-mail; o passe guarda o id. */
   private async porId(usuarioId: string, escritorioId: string): Promise<LinhaLogin | undefined> {
     const ctx: ContextoRequisicao = { escritorioId, usuarioId };
@@ -123,7 +148,7 @@ export class LoginExternoController {
   private async conferirExterno(req: Request, linha: LinhaLogin) {
     if (!pedidoExterno(req)) return;
     const acesso = await this.banco.semEscritorio(async (c) => (await c.query<{ a: string }>('select auth.acesso_externo($1) a', [linha.escritorio_id])).rows[0]?.a ?? 'bloqueado');
-    const motivo = motivoRecusaExterno(acesso, linha.totp_ativo);
+    const motivo = motivoRecusaExterno(acesso, linha.totp_ativo || linha.passkeys > 0);
     if (motivo) {
       await this.banco.semEscritorio((c) => c.query('select audit.evento($1, $2, $3)', [linha.escritorio_id, linha.usuario_id, 'acesso_externo_recusado'])).catch(() => null);
       throw new ForbiddenException(motivo);
@@ -137,7 +162,7 @@ export class LoginExternoController {
       await c.query('select audit.evento(app.tenant_atual(), app.usuario_atual(), $1, $2)',
         ['login', { provedor, ...(pedidoExterno(req) ? { externo: true } : {}) }]);
     });
-    return emitirToken(linha.usuario_id, linha.escritorio_id);
+    return abrirSessao(this.banco, req, linha.usuario_id, linha.escritorio_id, provedor);
   }
 
   // --- Configuração (sócio administrador) ------------------------------------------

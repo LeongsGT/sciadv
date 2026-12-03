@@ -79,6 +79,17 @@ apenas no próprio computador.
 - **Rotinas de fundo**: toda rotina nova passa por `RotinasService` (`infra/rotinas.service.ts`).
   Ele registra o início, o fim e o erro em `app.rotinas` (painel de saúde em Servidor e dados) e
   nunca roda a mesma rotina duas vezes ao mesmo tempo.
+- **Sessões** (`auth/sessoes.ts`): cada login abre uma linha em `auth.sessoes`, e o token leva o id
+  dela. O guard confere a sessão (cache de 15 s), o acesso temporário (`acesso_ate`) e o modo somente
+  leitura. Emita token sempre com `abrirSessao`, nunca com `emitirToken` direto. A web repassa o
+  aparelho e o IP do navegador em `x-sciadv-ua` e `x-sciadv-ip`.
+- **Chave de segurança** (`seguranca/passkeys.ts`, SimpleWebAuthn): a web manda a origem do navegador,
+  que vira o RP ID; IP não serve.
+- **LGPD** (`lgpd/lgpd.controller.ts`):
+  - os motivos de guarda e a eliminação ficam em funções do banco: `app.motivos_guarda_titular`,
+    `app.eliminar_titular` e `app.eliminar_guarda`;
+  - a API apaga os arquivos devolvidos em todo lugar (`EliminacaoService`);
+  - a trilha de auditoria só aceita redação controlada (`sciadv.redigindo`).
 - **Estado temporário** (logins com Google/Microsoft em andamento, limites de tentativas) fica no
   banco (`estado.ts`, `app.estado_temporario`), não na memória da API.
 - **Infraestrutura** (`infra/` e `backups/`):

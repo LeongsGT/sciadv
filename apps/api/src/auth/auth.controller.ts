@@ -5,7 +5,9 @@ import { decifrar } from '../cifra.js';
 import { EstadoService } from '../estado.js';
 import { conferirCodigo } from '../seguranca/totp.js';
 import { Contexto, ContextoGuard, type ContextoRequisicao, motivoRecusaExterno, pedidoExterno } from './contexto.js';
-import { conferirSenha, emitirToken } from './token.js';
+import { abrirSessao } from './sessoes.js';
+import { conferirLogin, opcoesLogin } from '../seguranca/passkeys.js';
+import { conferirSenha } from './token.js';
 
 interface LinhaLogin {
   usuario_id: string;
@@ -16,6 +18,7 @@ interface LinhaLogin {
   totp_ativo: boolean;
   totp_segredo: string | null;
   bloqueado_ate: Date | null;
+  passkeys: number;
 }
 
 export const PERMISSOES = ['financeiro', 'dar_baixa', 'triar_intimacoes', 'excluir', 'sigilo', 'auditoria', 'relatorios'] as const;
@@ -32,7 +35,7 @@ export class AuthController {
    */
   @Post('entrar')
   @HttpCode(200)
-  async entrar(@Body() corpo: { email?: string; senha?: string; codigo?: string }, @Req() req: Request) {
+  async entrar(@Body() corpo: { email?: string; senha?: string; codigo?: string; assercao?: unknown; origem?: unknown }, @Req() req: Request) {
     const email = corpo.email?.trim();
     const senha = corpo.senha ?? '';
     const chave = (email ?? '').toLowerCase();
@@ -61,21 +64,37 @@ export class AuthController {
     }
 
     const ctx: ContextoRequisicao = { escritorioId: linha.escritorio_id, usuarioId: linha.usuario_id, ip: req.ip };
-    if (pedidoExterno(req)) await this.conferirExterno(linha.escritorio_id, linha.usuario_id, linha.totp_ativo);
-    if (linha.totp_ativo) {
-      if (!corpo.codigo?.trim()) return { precisaCodigo: true };
-      let segredo: string;
-      try {
-        segredo = decifrar(linha.totp_segredo!, 'totp');
-      } catch {
-        throw new UnauthorizedException('Não foi possível conferir o código de verificação. Peça ao sócio administrador para desligar os dois fatores da sua conta.');
-      }
-      const passo = conferirCodigo(segredo, corpo.codigo);
-      const valido = passo !== null && await this.banco.comEscritorio(ctx, async (c) =>
-        (await c.query<{ ok: boolean }>('select auth.totp_usar_passo($1) ok', [passo])).rows[0]!.ok);
-      if (!valido) {
-        await evento('login_2fa_recusado');
-        return recusar('Código de verificação incorreto ou já usado. Confira o aplicativo autenticador.');
+    const segundoFator = linha.totp_ativo || linha.passkeys > 0;
+    if (pedidoExterno(req)) await this.conferirExterno(linha.escritorio_id, linha.usuario_id, segundoFator);
+    if (segundoFator) {
+      // Chave de segurança (passkey) ou código do aplicativo autenticador, o que a pessoa tiver.
+      if (corpo.codigo?.trim() && linha.totp_ativo) {
+        let segredo: string;
+        try {
+          segredo = decifrar(linha.totp_segredo!, 'totp');
+        } catch {
+          throw new UnauthorizedException('Não foi possível conferir o código de verificação. Peça ao sócio administrador para desligar os dois fatores da sua conta.');
+        }
+        const passo = conferirCodigo(segredo, corpo.codigo);
+        const valido = passo !== null && await this.banco.comEscritorio(ctx, async (c) =>
+          (await c.query<{ ok: boolean }>('select auth.totp_usar_passo($1) ok', [passo])).rows[0]!.ok);
+        if (!valido) {
+          await evento('login_2fa_recusado');
+          return recusar('Código de verificação incorreto ou já usado. Confira o aplicativo autenticador.');
+        }
+      } else if (corpo.assercao && linha.passkeys > 0) {
+        try {
+          await conferirLogin(this.banco, this.estado, linha.usuario_id, corpo.assercao);
+        } catch (erro) {
+          await evento('login_2fa_recusado');
+          return recusar((erro as Error).message);
+        }
+      } else {
+        const passkey = linha.passkeys > 0 ? await opcoesLogin(this.banco, this.estado, linha.usuario_id, corpo.origem) : null;
+        if (!linha.totp_ativo && !passkey) {
+          throw new UnauthorizedException('Sua conta usa chave de segurança, que só funciona pelo app do SciAdv, por localhost ou pelo domínio do escritório com https. Entre por um deles, ou peça ao sócio para remover a chave.');
+        }
+        return { precisaCodigo: true, codigo: linha.totp_ativo, passkey };
       }
     }
 
@@ -84,7 +103,7 @@ export class AuthController {
       await c.query('select audit.evento(app.tenant_atual(), app.usuario_atual(), $1, $2)', ['login', pedidoExterno(req) ? { externo: true } : null]);
     });
     await this.estado.apagar(`login:${chave}`);
-    return { token: emitirToken(linha.usuario_id, linha.escritorio_id) };
+    return { token: await abrirSessao(this.banco, req, linha.usuario_id, linha.escritorio_id, 'senha') };
   }
 
   /** Entrada de fora do escritório: segue a política (desligado, só com 2FA ou liberado). */
@@ -107,7 +126,7 @@ export class AuthController {
         `select u.id, u.nome, u.email, u.papel, e.nome escritorio,
                 array(select p from unnest($1::text[]) p where app.pode(p)) permissoes,
                 s.totp_ativo "totpAtivo", s.senha_vencida "senhaVencida", s.precisa_2fa "precisa2fa",
-                s.inatividade_minutos "inatividadeMinutos",
+                s.inatividade_minutos "inatividadeMinutos", s.passkeys, s.somente_leitura "somenteLeitura", s.acesso_ate "acessoAte",
                 exists (select 1 from app.preferencias_usuario pu where pu.usuario_id = u.id and pu.tour_concluido_em is not null) "tourConcluido"
            from app.usuarios u join app.escritorios e on e.id = u.escritorio_id
            cross join auth.minha_seguranca() s

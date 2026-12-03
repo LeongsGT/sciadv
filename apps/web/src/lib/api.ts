@@ -1,6 +1,6 @@
 import 'server-only';
 import { cookies, headers } from 'next/headers';
-import { acessoExterno } from './origem';
+import { acessoExterno, aparelho } from './origem';
 import { redirect } from 'next/navigation';
 import { connection } from 'next/server';
 
@@ -17,7 +17,8 @@ const apiUrl = () => process.env.SCIADV_API_URL ?? 'http://127.0.0.1:3001';
 /** Marca o pedido como "de fora do escritório" para a API (ver lib/origem.ts). */
 async function origem(): Promise<Record<string, string>> {
   try {
-    return acessoExterno(await headers()) ? { 'x-sciadv-externo': '1' } : {};
+    const h = await headers();
+    return { ...aparelho(h), ...(acessoExterno(h) ? { 'x-sciadv-externo': '1' } : {}) };
   } catch {
     return {}; // fora de um pedido (não acontece nas telas)
   }
@@ -177,23 +178,24 @@ export const apiPublica = {
   loginExternoInicio: (corpo: object) => publico<{ url: string }>('POST', '/auth/externo/inicio', corpo),
   loginExternoRetorno: (corpo: object) => publico<{ token?: string; precisaCodigo?: boolean; passe?: string }>('POST', '/auth/externo/retorno', corpo),
   loginExternoCodigo: (corpo: object) => publico<{ token: string }>('POST', '/auth/externo/codigo', corpo),
+  loginExternoChave: (corpo: object) => publico<object>('POST', '/auth/externo/chave', corpo),
 };
 
 /** Login: não usa sessão. Devolve o token ou lança ErroApi com a mensagem para a tela. */
-export async function entrarNaApi(email: string, senha: string, codigo?: string): Promise<{ token?: string; precisaCodigo?: boolean }> {
+export async function entrarNaApi(email: string, senha: string, codigo?: string, extra: { assercao?: unknown; origem?: string } = {}): Promise<{ token?: string; precisaCodigo?: boolean; codigo?: boolean; passkey?: object | null }> {
   let resposta: Response;
   try {
     resposta = await fetch(`${apiUrl()}/auth/entrar`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', ...(await origem()) },
-      body: JSON.stringify({ email, senha, codigo }),
+      body: JSON.stringify({ email, senha, codigo, ...extra }),
       cache: 'no-store',
     });
   } catch {
     throw new ErroApi('O serviço de dados do SciAdv não respondeu. Feche e abra o SciAdv de novo.', 0);
   }
-  const json = (await resposta.json().catch(() => null)) as { token?: string; precisaCodigo?: boolean; message?: string } | null;
-  if (resposta.ok && json?.precisaCodigo) return { precisaCodigo: true };
+  const json = (await resposta.json().catch(() => null)) as { token?: string; precisaCodigo?: boolean; codigo?: boolean; passkey?: object | null; message?: string } | null;
+  if (resposta.ok && json?.precisaCodigo) return { precisaCodigo: true, codigo: json.codigo ?? true, passkey: json.passkey ?? null };
   if (!resposta.ok || !json?.token) throw new ErroApi(json?.message ?? 'Não foi possível entrar.', resposta.status);
   return { token: json.token };
 }
@@ -231,7 +233,33 @@ export interface Eu {
   id: string; nome: string; email: string; papel: Papel; escritorio: string;
   permissoes: Permissao[]; totpAtivo: boolean; senhaVencida: boolean; precisa2fa: boolean; inatividadeMinutos: number | null;
   tourConcluido: boolean;
+  /** Chaves de segurança cadastradas; somente leitura e fim do acesso temporário (backlog 139 e 140). */
+  passkeys?: number; somenteLeitura?: boolean; acessoAte?: string | null;
 }
+export interface RelatorioTitular {
+  pessoa: { id: string; nome: string; eliminada: boolean };
+  campos: { campo: string; rotulo: string; valor: string }[];
+  processos: { id: string; numero: string; status: string; papel: string; encerrado_em: string | null }[];
+  quantidades: Record<string, number>;
+  guarda: { motivo: string; ate: string | null }[];
+  solicitacoes: { id: string; tipo: string; status: string; recebida_em: string; prazo: string }[];
+  podeEliminar: boolean;
+}
+export interface SolicitacaoTitular {
+  id: string; pessoa_id: string | null; titular: string; tipo: string; descricao: string | null; canal: string | null;
+  recebida_em: string; prazo: string; status: 'aberta' | 'atendida' | 'negada'; resposta: string | null; respondida_em: string | null;
+  respondida_por_nome: string | null; atrasada: boolean;
+}
+export interface GuardaLgpd { anos: number | null; marcaDagua: boolean; processos: { id: string; numero: string; classe: string | null; encerrado: string; guarda_ate: string; documentos: number }[] }
+export interface Ripd {
+  escritorio: { nome: string; cnpj: string | null; cidade: string | null; uf: string | null; guarda_anos: number | null; marca_dagua: boolean; acesso_externo: string;
+    exigir_2fa: boolean; senha_minima: number; senha_validade_dias: number | null; inatividade_minutos: number | null };
+  volumes: Record<string, number>;
+  servicos: { ia: boolean; email: boolean; asaas: boolean; zapsign: boolean; google: boolean; microsoft: boolean; push: boolean; copiaExterna: string | null; anexosS3: boolean };
+  hospedado: boolean; geradoEm: string;
+}
+export interface SessaoAparelho { id: string; meio: string; navegador: string | null; sistema: string | null; ip: string | null; externo: boolean; criada_em: string; ultimo_uso_em: string }
+export interface ChaveSeguranca { id: string; nome: string; criada_em: string; ultimo_uso_em: string | null }
 export interface PoliticaSeguranca { senha_minima: number; senha_variada: boolean; senha_validade_dias: number | null; exigir_2fa: boolean; inatividade_minutos: number | null; acesso_externo: 'bloqueado' | 'com_2fa' | 'liberado' }
 export interface ConfigLoginExterno { googleClientId: string | null; google: boolean; microsoftClientId: string | null; microsoft: boolean; microsoftTenant: string }
 export interface PermissaoPapel { papel: 'coordenador' | 'associado' | 'estagiario'; permissao: Permissao; permitido: boolean }
@@ -544,7 +572,7 @@ export interface CalculoPrazo {
 
 export interface PessoaEquipe {
   id: string; nome: string; email: string; papel: Papel; ativo: boolean; ultimo_acesso_em: string | null; eu: boolean;
-  tem_senha: boolean; convite_expira_em: string | null;
+  tem_senha: boolean; convite_expira_em: string | null; somente_leitura?: boolean; acesso_ate?: string | null;
 }
 export interface Escritorio { id: string; nome: string; cnpj: string | null; cidade: string | null; uf: string | null; plano: string; fuso_horario: string; marcos_padrao: { tipo: string; dias_antes: number; hora_limite?: string }[]; escalonar_minutos: number }
 export interface EventoAgenda {
@@ -614,6 +642,23 @@ export interface Oab {
 
 export const api = {
   eu: () => chamar<Eu>('GET', '/auth/eu'),
+  minhasSessoes: () => chamar<{ atual: string | null; sessoes: SessaoAparelho[] }>('GET', '/auth/sessoes'),
+  sessoesDe: (id: string) => chamar<{ atual: string | null; sessoes: SessaoAparelho[] }>('GET', `/usuarios/${id}/sessoes`),
+  encerrarSessao: (id: string) => chamar<{ ok: true }>('POST', `/auth/sessoes/${id}/encerrar`, {}),
+  minhasChaves: () => chamar<ChaveSeguranca[]>('GET', '/auth/passkeys'),
+  chavesDe: (id: string) => chamar<ChaveSeguranca[]>('GET', `/usuarios/${id}/passkeys`),
+  opcoesChave: (origem: string) => chamar<object>('POST', '/auth/passkeys/opcoes', { origem }),
+  cadastrarChave: (resposta: unknown, nome: string) => chamar<{ id: string; nome: string }>('POST', '/auth/passkeys', { resposta, nome }),
+  removerChave: (id: string) => chamar<{ ok: true }>('DELETE', `/auth/passkeys/${id}`),
+  relatorioTitular: (id: string) => chamar<RelatorioTitular>('GET', `/clientes/${id}/titular`),
+  eliminarTitular: (id: string, dados: object) => chamar<{ ok: true; documentos: number; pendencias: string[] }>('POST', `/clientes/${id}/titular/eliminar`, dados),
+  solicitacoesTitular: (status?: string) => chamar<SolicitacaoTitular[]>('GET', `/lgpd/solicitacoes${status ? `?status=${status}` : ''}`),
+  registrarSolicitacao: (dados: object) => chamar<SolicitacaoTitular>('POST', '/lgpd/solicitacoes', dados),
+  responderSolicitacao: (id: string, dados: object) => chamar<SolicitacaoTitular>('PATCH', `/lgpd/solicitacoes/${id}`, dados),
+  guardaLgpd: () => chamar<GuardaLgpd>('GET', '/lgpd/guarda'),
+  configurarGuarda: (dados: object) => chamar<{ anos: number | null }>('PUT', '/lgpd/guarda', dados),
+  eliminarGuarda: (processos: string[], confirmacao: string) => chamar<{ ok: true; processos: number; documentos: number; pendencias: string[] }>('POST', '/lgpd/guarda/eliminar', { processos, confirmacao }),
+  ripd: () => chamar<Ripd>('GET', '/lgpd/ripd'),
   cockpit: () => chamar<Cockpit>('GET', '/cockpit'),
   usuarios: () => chamar<Usuario[]>('GET', '/usuarios'),
   tiposPrazo: () => chamar<TipoPrazo[]>('GET', '/tipos-prazo'),

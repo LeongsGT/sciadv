@@ -6,7 +6,8 @@ import { DEMO, entrar, semTour } from './apoio.ts';
 // automáticas do axe (WCAG 2 A e AA). Falha com violação grave ou crítica, nos temas claro e escuro.
 
 const TELAS = ['/', '/intimacoes', '/prazos', '/processos', `/processos/${DEMO.procMarcos}`, '/clientes', '/agenda', '/tarefas',
-  '/documentos', '/financeiro', '/relatorios', '/configuracoes', '/seguranca', '/timesheet', '/sobre', '/servidor'];
+  '/documentos', '/financeiro', '/relatorios', '/configuracoes', '/seguranca', '/timesheet', '/sobre', '/servidor',
+  '/lgpd', '/lgpd/ripd', `/clientes/${DEMO.clienteMarcos}/titular`];
 
 async function analisar(page: import('@playwright/test').Page) {
   const r = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();

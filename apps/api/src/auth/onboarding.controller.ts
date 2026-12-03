@@ -1,10 +1,12 @@
 import { createHash, randomInt, randomUUID } from 'node:crypto';
-import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpCode, HttpException, HttpStatus, Post } from '@nestjs/common';
+import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpCode, HttpException, HttpStatus, Post, Req } from '@nestjs/common';
+import type { Request } from 'express';
 import { BancoService } from '../banco/banco.service.js';
 import { EstadoService } from '../estado.js';
 import { texto } from '../validacao.js';
 import { politicaPorEmail, validarSenha } from '../seguranca/senha.js';
-import { emitirToken, gerarHashSenha } from './token.js';
+import { abrirSessao } from './sessoes.js';
+import { gerarHashSenha } from './token.js';
 
 /** Escritório de demonstração que vem com o app (db/dev/demo.sql). */
 export const ESCRITORIO_DEMO = '5c1ad000-0000-4000-8000-000000000001';
@@ -50,7 +52,7 @@ export class OnboardingController {
   }
 
   @Post('onboarding/escritorio')
-  async criarEscritorio(@Body() b: Record<string, unknown>) {
+  async criarEscritorio(@Body() b: Record<string, unknown>, @Req() req: Request) {
     const nomeEscritorio = texto(b.escritorio, 'o nome do escritório', { max: 200 })!;
     const cnpj = typeof b.cnpj === 'string' && b.cnpj.replace(/\D/g, '') ? b.cnpj.replace(/\D/g, '') : null;
     if (cnpj && cnpj.length !== 14) throw new BadRequestException('O CNPJ precisa ter 14 dígitos.');
@@ -75,13 +77,13 @@ export class OnboardingController {
     if (desativarDemo) {
       await this.banco.comoSistema((c) => c.query('update app.usuarios set ativo = false where escritorio_id = $1', [ESCRITORIO_DEMO]));
     }
-    return { token: emitirToken(usuarioId, escritorioId) };
+    return { token: await abrirSessao(this.banco, req, usuarioId, escritorioId, 'primeiro_acesso') };
   }
 
   /** Primeiro acesso de quem recebeu convite: e-mail + código + senha nova. */
   @Post('auth/convite')
   @HttpCode(200)
-  async aceitarConvite(@Body() b: Record<string, unknown>) {
+  async aceitarConvite(@Body() b: Record<string, unknown>, @Req() req: Request) {
     const email = emailValido(b.email);
     const codigo = texto(b.codigo, 'o código do convite', { max: 20 })!;
     const politica = await this.banco.semEscritorio((c) => politicaPorEmail(c, email));
@@ -97,6 +99,6 @@ export class OnboardingController {
       throw new BadRequestException('Convite inválido, vencido ou já usado. Confira o e-mail e o código, ou peça um novo convite ao sócio.');
     }
     await this.estado.apagar(`convite:${email}`);
-    return { token: emitirToken(r.usuario_id, r.escritorio_id) };
+    return { token: await abrirSessao(this.banco, req, r.usuario_id, r.escritorio_id, 'convite') };
   }
 }

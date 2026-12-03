@@ -5,7 +5,15 @@ import { COOKIE_SESSAO, ErroApi } from '@/lib/api';
 // Apoio das ações dos formulários (app/acoes/*). Cada ação devolve { erro } ou { ok } para a tela,
 // ou redireciona. A autorização é sempre conferida pela API (sessão) e pelo banco (RLS e travas).
 
-export type Estado = { erro?: string; ok?: string; precisaCodigo?: boolean } | null;
+/** opcoesChave: desafio da chave de segurança (passkey) no login; temCodigo: a pessoa tem o aplicativo autenticador. */
+export type Estado = { erro?: string; ok?: string; precisaCodigo?: boolean; temCodigo?: boolean; opcoesChave?: object | null } | null;
+
+/** Endereço que o navegador está usando (a chave de segurança fica presa a ele). */
+export async function origemNavegador() {
+  const h = await headers();
+  const proto = h.get('x-forwarded-proto')?.split(',')[0]?.trim() || 'http';
+  return `${proto}://${h.get('x-forwarded-host') ?? h.get('host')}`;
+}
 
 export const txt = (fd: FormData, campo: string) => {
   const v = fd.get(campo);

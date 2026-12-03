@@ -56,15 +56,17 @@ import { InfraService } from './infra/infra.service.js';
 import { AnexosNuvemService } from './infra/anexos-nuvem.service.js';
 import { ServidorController } from './infra/servidor.controller.js';
 import { CopiaExternaService } from './backups/copia-externa.js';
+import { ContaController } from './seguranca/conta.controller.js';
+import { EliminacaoService, LgpdController } from './lgpd/lgpd.controller.js';
 
 @Module({
   imports: [BancoModule],
   controllers: [
     SaudeController, AuthController, UsuariosController, CockpitController,
     ProcessosController, PrazosController, TarefasController, IntimacoesController, AgendaController, AlertasController, OabsController,
-    ClientesController, DocumentosController, BackupsController, OnboardingController, FinanceiroController, CobrancasController, RepassesController, DiariosController, AgendasExternasController, LoginExternoController, OfflineController, InteiroTeorController, AssinaturasController, PortalController, PushController, CalendarioController, EsteirasController, NomesController, FiltrosController, NotificacoesController, SegurancaController, RelatoriosController, SalasController, IcalController, TimesheetController, ModelosController, ContatosController, ImportarClientesController, FunilController, IaController, ExportacaoController, DiagnosticoController, ServidorController,
+    ClientesController, DocumentosController, BackupsController, OnboardingController, FinanceiroController, CobrancasController, RepassesController, DiariosController, AgendasExternasController, LoginExternoController, OfflineController, InteiroTeorController, AssinaturasController, PortalController, PushController, CalendarioController, EsteirasController, NomesController, FiltrosController, NotificacoesController, SegurancaController, RelatoriosController, SalasController, IcalController, TimesheetController, ModelosController, ContatosController, ImportarClientesController, FunilController, IaController, ExportacaoController, DiagnosticoController, ServidorController, ContaController, LgpdController,
   ],
   providers: [CalendarioService, VigiaService, CapturaService, AndamentosService, EmailService, DocumentosService, IaService, CobrancasService, DiariosService, AgendasExternasService, InteiroTeorService, AssinaturasService, PushService,
-    EstadoService, RotinasService, InfraService, AnexosNuvemService, CopiaExternaService],
+    EstadoService, RotinasService, InfraService, AnexosNuvemService, CopiaExternaService, EliminacaoService],
 })
 export class AppModule {}

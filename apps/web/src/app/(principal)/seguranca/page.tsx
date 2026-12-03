@@ -1,12 +1,16 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { encerrarSessoes, trocarMinhaSenha } from "@/app/acoes";
+import { encerrarSessao, encerrarSessoes, removerChave, trocarMinhaSenha } from "@/app/acoes";
+import { CadastrarChave } from "@/components/chave-seguranca";
 import { FormAcao } from "@/components/formularios";
 import { campo, rotuloCampo } from "@/lib/estilos";
 import { Carregando, ErroCarga, Secao } from "@/components/estado";
 import { DoisFatores } from "@/components/seguranca";
-import { api, ErroApi, type Eu, type PoliticaSeguranca } from "@/lib/api";
-import { papel } from "@/lib/formato";
+import { api, ErroApi, type ChaveSeguranca, type Eu, type PoliticaSeguranca, type SessaoAparelho } from "@/lib/api";
+import { dataBr, dataLocal, hora, papel } from "@/lib/formato";
+
+const quando = (iso: string) => `${dataBr(dataLocal(iso))} às ${hora(iso)}`;
+const MEIO: Record<string, string> = { senha: "senha", google: "Google", microsoft: "Microsoft", convite: "convite", primeiro_acesso: "primeiro acesso", renovada: "renovada" };
 
 export const metadata: Metadata = { title: "Minha segurança" };
 
@@ -22,9 +26,9 @@ export default function MinhaSeguranca() {
 }
 
 async function Conteudo() {
-  let eu: Eu, politica: PoliticaSeguranca;
+  let eu: Eu, politica: PoliticaSeguranca, sessoes: { atual: string | null; sessoes: SessaoAparelho[] }, chaves: ChaveSeguranca[];
   try {
-    [eu, politica] = await Promise.all([api.eu(), api.politica()]);
+    [eu, politica, sessoes, chaves] = await Promise.all([api.eu(), api.politica(), api.minhasSessoes(), api.minhasChaves()]);
   } catch (erro) {
     if (erro instanceof ErroApi) return <ErroCarga mensagem={erro.message} />;
     throw erro;
@@ -67,6 +71,50 @@ async function Conteudo() {
         <div className="px-4 py-3">
           <DoisFatores ativo={eu.totpAtivo} />
         </div>
+      </Secao>
+
+      <Secao titulo="Chaves de segurança" contagem={chaves.length}>
+        <div className="flex flex-col gap-3 px-4 py-3 text-sm">
+          <p className="text-texto-suave">
+            Uma chave física (YubiKey, por exemplo), a digital do notebook ou o celular confirmam o login no lugar do código do aplicativo.
+            É o segundo fator mais seguro: não dá para ser enganado por um site falso. Funciona no app do SciAdv, em localhost ou no
+            domínio do escritório com https.
+          </p>
+          {chaves.length > 0 && (
+            <ul className="divide-y divide-borda rounded-md border border-borda">
+              {chaves.map((k) => (
+                <li key={k.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
+                  <span>{k.nome} <span className="text-xs text-texto-suave">· cadastrada em {dataBr(dataLocal(k.criada_em))}{k.ultimo_uso_em ? ` · usada ${quando(k.ultimo_uso_em)}` : " · ainda não usada"}</span></span>
+                  <FormAcao acao={removerChave} rotulo="Remover" variante="perigo" className="flex items-center gap-2">
+                    <input type="hidden" name="id" value={k.id} />
+                  </FormAcao>
+                </li>
+              ))}
+            </ul>
+          )}
+          <CadastrarChave />
+        </div>
+      </Secao>
+
+      <Secao titulo="Aparelhos conectados" contagem={sessoes.sessoes.length}>
+        <ul className="divide-y divide-borda text-sm">
+          {sessoes.sessoes.map((s) => (
+            <li key={s.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5">
+              <span>
+                <strong className="font-medium">{s.navegador ?? "Navegador"} no {s.sistema ?? "sistema desconhecido"}</strong>
+                {s.id === sessoes.atual && <span className="ml-2 rounded bg-destaque/15 px-1.5 py-0.5 text-[11px] text-destaque">este aparelho</span>}
+                <span className="block text-xs text-texto-suave">
+                  Entrou {quando(s.criada_em)} por {MEIO[s.meio] ?? s.meio}{s.externo ? ", de fora do escritório" : ""}{s.ip ? ` · ${s.ip}` : ""} · último uso {quando(s.ultimo_uso_em)}
+                </span>
+              </span>
+              {s.id !== sessoes.atual && (
+                <FormAcao acao={encerrarSessao} rotulo="Encerrar" variante="secundario" className="flex items-center gap-2">
+                  <input type="hidden" name="id" value={s.id} />
+                </FormAcao>
+              )}
+            </li>
+          ))}
+        </ul>
       </Secao>
 
       <Secao titulo="Sessões">

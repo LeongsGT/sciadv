@@ -1,10 +1,11 @@
-import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, Query, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
+import type { Request } from 'express';
 import type pg from 'pg';
 import { BancoService } from '../banco/banco.service.js';
 import { cifrar, decifrar } from '../cifra.js';
 import { PERMISSOES } from '../auth/auth.controller.js';
 import { Contexto, ContextoGuard, type ContextoRequisicao, esquecerSessao, esquecerTodas } from '../auth/contexto.js';
-import { emitirToken } from '../auth/token.js';
+import { abrirSessao } from '../auth/sessoes.js';
 import { exigirPermissao } from './senha.js';
 import { conferirCodigo, novoSegredo, urlOtpauth } from './totp.js';
 
@@ -93,11 +94,11 @@ export class SegurancaController {
   /** Encerra a sessão em todos os outros dispositivos; este continua com um token novo. */
   @Post('seguranca/sessoes/encerrar')
   @HttpCode(200)
-  async encerrarMinhas(@Contexto() ctx: ContextoRequisicao) {
+  async encerrarMinhas(@Contexto() ctx: ContextoRequisicao, @Req() req: Request) {
     const desde = new Date();
     await this.banco.comEscritorio(ctx, (c) => doBanco(() => c.query('select auth.encerrar_sessoes(app.usuario_atual(), $1)', [desde])));
     esquecerSessao(ctx.usuarioId);
-    return { ok: true, token: emitirToken(ctx.usuarioId, ctx.escritorioId) };
+    return { ok: true, token: await abrirSessao(this.banco, req, ctx.usuarioId, ctx.escritorioId, 'renovada') };
   }
 
   @Post('usuarios/:id/sessoes/encerrar')

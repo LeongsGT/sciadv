@@ -255,6 +255,25 @@ export class CopiaExternaService {
     }
   }
 
+  /** Eliminação (LGPD): apaga os documentos da cópia externa (o banco antigo sai pela retenção). */
+  async eliminar(chaves: string[]): Promise<string[]> {
+    const g = await this.ler<ConfigGuardada>('copia_externa');
+    if (!g || !chaves.length || !this.disponivel()) return [];
+    const destino = abrirDestino(this.destinoDe(g));
+    const enviados = this.lerEnviados();
+    const falhas: string[] = [];
+    for (const k of chaves) {
+      try {
+        await destino.apagar(`arquivos/${k}.cop`);
+        enviados.delete(k);
+      } catch (erro) {
+        falhas.push(`Cópia externa: ${(erro as Error).message}`);
+      }
+    }
+    this.gravarEnviados(enviados);
+    return falhas;
+  }
+
   private arquivoEnviados() {
     return join(pastaBackups(), 'copia-externa-enviados.txt');
   }

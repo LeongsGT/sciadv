@@ -2,7 +2,7 @@ import { expect, type Page } from '@playwright/test';
 
 export const DEMO = {
   helena: 'helena@demo.sciadv.test', rafael: 'rafael@demo.sciadv.test', luisa: 'luisa@demo.sciadv.test',
-  procMarcos: '5c1ad000-0000-4000-8000-00000000f002',
+  procMarcos: '5c1ad000-0000-4000-8000-00000000f002', clienteMarcos: '5c1ad000-0000-4000-8000-00000000c002',
 };
 
 /** PDF mínimo válido, para anexos nos formulários. */

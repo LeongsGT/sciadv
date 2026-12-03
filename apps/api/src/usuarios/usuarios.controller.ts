@@ -1,12 +1,14 @@
-import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpCode, NotFoundException, Param, ParseUUIDPipe, Patch, Post, UnauthorizedException, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpCode, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Req, UnauthorizedException, UseGuards } from '@nestjs/common';
+import type { Request } from 'express';
 import type pg from 'pg';
 import { BancoService } from '../banco/banco.service.js';
 import { hashCodigo, novoCodigoConvite } from '../auth/onboarding.controller.js';
 import { Contexto, ContextoGuard, type ContextoRequisicao, esquecerSessao } from '../auth/contexto.js';
-import { conferirSenha, emitirToken, gerarHashSenha } from '../auth/token.js';
+import { abrirSessao } from '../auth/sessoes.js';
+import { conferirSenha, gerarHashSenha } from '../auth/token.js';
 import { politicaDoEscritorio, validarSenha } from '../seguranca/senha.js';
 import { emSequencia } from '../sequencia.js';
-import { inteiro, texto, umDe } from '../validacao.js';
+import { data, inteiro, texto, umDe } from '../validacao.js';
 
 const PAPEIS = ['socio_admin', 'coordenador', 'associado', 'estagiario'] as const;
 
@@ -43,6 +45,7 @@ export class UsuariosController {
     return this.banco.comEscritorio(ctx, async (c) =>
       (await c.query(
         `select u.id, u.nome, u.email, u.papel, u.ativo, u.ultimo_acesso_em, u.id = app.usuario_atual() as eu,
+                u.somente_leitura, u.acesso_ate,
                 cv.tem_senha, case when not cv.tem_senha and cv.usado_em is null then cv.expira_em end convite_expira_em
            from app.usuarios u
            left join auth.convites_do_escritorio() cv on cv.usuario_id = u.id
@@ -95,12 +98,23 @@ export class UsuariosController {
   async editar(@Contexto() ctx: ContextoRequisicao, @Param('id', ParseUUIDPipe) id: string, @Body() b: Record<string, unknown>) {
     return this.banco.comEscritorio(ctx, async (c) => {
       await exigirSocio(c);
-      if (id === ctx.usuarioId && ('ativo' in b || 'papel' in b)) {
-        throw new BadRequestException('Você não pode mudar o próprio papel nem se desativar.');
+      if (id === ctx.usuarioId && ('ativo' in b || 'papel' in b || 'somenteLeitura' in b || 'acessoAte' in b)) {
+        throw new BadRequestException('Você não pode mudar o próprio papel, o próprio acesso nem se desativar.');
       }
       const atual = await c.query<{ ativo: boolean }>('select ativo from app.usuarios where id = $1', [id]);
       if (!atual.rows[0]) throw new NotFoundException('Pessoa não encontrada.');
       if ('papel' in b) await c.query('update app.usuarios set papel = $2 where id = $1', [id, umDe(b.papel, 'o papel', PAPEIS)]);
+      // Somente leitura (auditoria externa, estagiário temporário) e acesso até uma data (backlog 140).
+      if ('somenteLeitura' in b) {
+        await c.query('update app.usuarios set somente_leitura = $2 where id = $1', [id, b.somenteLeitura === true || b.somenteLeitura === 'true' || b.somenteLeitura === 'on']);
+        esquecerSessao(id);
+      }
+      if ('acessoAte' in b) {
+        const ate = data(b.acessoAte, 'a data de fim do acesso', { obrigatorio: false });
+        if (ate && ate < new Date().toISOString().slice(0, 10)) throw new BadRequestException('A data de fim do acesso já passou.');
+        await c.query('update app.usuarios set acesso_ate = $2 where id = $1', [id, ate ?? null]);
+        esquecerSessao(id);
+      }
       if ('ativo' in b) {
         const ativo = b.ativo === true || b.ativo === 'true';
         await c.query('update app.usuarios set ativo = $2 where id = $1', [id, ativo]);
@@ -133,7 +147,7 @@ export class UsuariosController {
   /** Troca da própria senha, conferindo a atual. */
   @Post('auth/senha')
   @HttpCode(200)
-  async trocarMinhaSenha(@Contexto() ctx: ContextoRequisicao, @Body() b: Record<string, unknown>) {
+  async trocarMinhaSenha(@Contexto() ctx: ContextoRequisicao, @Body() b: Record<string, unknown>, @Req() req: Request) {
     const nova = await this.senhaNova(ctx, b.nova);
     await this.banco.comEscritorio(ctx, async (c) => {
       const atual = (await c.query<{ h: string | null }>('select auth.hash_minha_senha() h')).rows[0]?.h ?? null;
@@ -146,7 +160,7 @@ export class UsuariosController {
     });
     // A troca encerra as outras sessões; este dispositivo continua com um token novo.
     esquecerSessao(ctx.usuarioId);
-    return { ok: true, token: emitirToken(ctx.usuarioId, ctx.escritorioId) };
+    return { ok: true, token: await abrirSessao(this.banco, req, ctx.usuarioId, ctx.escritorioId, 'renovada') };
   }
 
   /** Configurações do escritório. */

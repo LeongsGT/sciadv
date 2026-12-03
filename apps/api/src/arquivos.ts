@@ -1,5 +1,5 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes, randomUUID } from 'node:crypto';
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { dirname, join, normalize } from 'node:path';
 import { BadRequestException, NotFoundException } from '@nestjs/common';
@@ -104,6 +104,19 @@ export async function lerArquivo(chave: string): Promise<Buffer> {
     dados = remoto;
   }
   return estaCifrado(dados) ? decifrarArquivo(dados) : dados;
+}
+
+/**
+ * Eliminação (LGPD, backlog 131 e 132): apaga o arquivo da pasta e da cópia na pasta de backups.
+ * O S3 e a cópia externa são tratados pelos serviços deles.
+ */
+export function eliminarArquivoLocal(chave: string): void {
+  rmSync(caminhoSeguro(chave), { force: true });
+  const backups = process.env.SCIADV_BACKUP_DIR;
+  if (backups) {
+    const copia = normalize(join(backups, 'arquivos', chave));
+    if (copia.startsWith(normalize(join(backups, 'arquivos')))) rmSync(copia, { force: true });
+  }
 }
 
 /** Cifra um arquivo antigo que ainda está em texto aberto. Devolve false se já estava cifrado. */

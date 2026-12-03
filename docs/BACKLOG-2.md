@@ -69,16 +69,16 @@ Prioridade: **P0**, risco para o uso real; **P1**, importante nos primeiros mese
 
 ## Segurança e LGPD
 
-131. **P0**: atendimento ao titular (LGPD): relatório dos dados de uma pessoa, correção e eliminação (respeitando a guarda obrigatória).
-132. **P1**: política de retenção: prazo para apagar documentos e dados de processos encerrados, com aviso antes.
-133. **P1**: registro de quem abriu ou baixou cada documento (hoje a auditoria registra as alterações, não as leituras).
-134. **P1**: marca d'água com nome e data nos PDFs baixados por quem não é sócio.
-135. **P1**: chaves de acesso por dispositivo: ver e encerrar as sessões de celular e de navegador de cada pessoa.
-136. **P1**: alerta de login suspeito (de fora, em horário incomum, de aparelho novo).
-137. **P1**: revisão de segurança externa (pentest) antes de abrir o acesso pela internet. **[ext]**
-138. **P2**: relatório de impacto à proteção de dados (RIPD) pronto para o escritório adaptar.
-139. **P2**: chave de segurança física (FIDO2/passkey) como segundo fator.
-140. **P2**: modo "somente leitura" para auditoria externa ou estagiário temporário.
+131. ✅ **P0**: atendimento ao titular (LGPD): relatório dos dados de uma pessoa, correção e eliminação (respeitando a guarda obrigatória). (Dados pessoais na ficha do cliente; pedidos com prazo de 15 dias e aviso; eliminação apaga também do backup, do S3 e da cópia externa)
+132. ✅ **P1**: política de retenção: prazo para apagar documentos e dados de processos encerrados, com aviso antes. (guarda de N anos; aviso 30 dias antes; eliminação confirmada pelo sócio)
+133. ✅ **P1**: registro de quem abriu ou baixou cada documento (hoje a auditoria registra as alterações, não as leituras).
+134. ✅ **P1**: marca d'água com nome e data nos PDFs baixados por quem não é sócio. (pode desligar em LGPD)
+135. ✅ **P1**: chaves de acesso por dispositivo: ver e encerrar as sessões de celular e de navegador de cada pessoa. (Minha segurança → Aparelhos conectados; o sócio vê as de cada pessoa)
+136. ✅ **P1**: alerta de login suspeito (de fora, em horário incomum, de aparelho novo). (aparelho novo sempre; de fora fora do horário; de fora com aparelho novo avisa também o sócio)
+137. 🟡 **P1**: revisão de segurança externa (pentest) antes de abrir o acesso pela internet. **[ext]** (escopo e lista de verificação prontos em docs/SEGURANCA.md; falta contratar a revisão)
+138. ✅ **P2**: relatório de impacto à proteção de dados (RIPD) pronto para o escritório adaptar. (LGPD → Relatório de impacto, montado com os serviços que o escritório usa; imprime em PDF)
+139. ✅ **P2**: chave de segurança física (FIDO2/passkey) como segundo fator. (no app, em localhost ou domínio com https; não funciona pelo IP da rede)
+140. ✅ **P2**: modo "somente leitura" para auditoria externa ou estagiário temporário. (com data de fim do acesso)
 
 ## Intimações e prazos
 

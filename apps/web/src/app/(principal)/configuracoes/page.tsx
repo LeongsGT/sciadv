@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { capturarOab, convidarDeNovo, criarOab, criarUsuario, editarEscritorio, editarOab, editarUsuario, redefinirSenha, desligar2faDe, encerrarSessoesDe } from "@/app/acoes";
+import { capturarOab, convidarDeNovo, criarOab, criarUsuario, editarEscritorio, editarOab, editarUsuario, redefinirSenha, desligar2faDe, encerrarSessoesDe, definirAcessoRestrito } from "@/app/acoes";
 import { Aparencia } from "@/components/aparencia";
 import { FormAcao, SelectSalva } from "@/components/formularios";
 import { campo, rotuloCampo } from "@/lib/estilos";
@@ -183,6 +183,8 @@ async function Conteudo() {
                 <p className="text-sm font-medium">{p.nome}{p.eu ? " (você)" : ""}{!p.ativo && " · desativado"}</p>
                 <p className="text-xs text-texto-suave">
                   {p.email} · último acesso {p.ultimo_acesso_em ? dataBr(p.ultimo_acesso_em) : "nunca"}
+                  {p.somente_leitura && <span className="ml-2 rounded bg-fundo px-1.5 py-0.5 text-[11px]">somente leitura</span>}
+                  {p.acesso_ate && <span className="ml-2 rounded bg-fundo px-1.5 py-0.5 text-[11px]">acesso até {dataBr(p.acesso_ate)}</span>}
                   {seg.find((x) => x.usuario_id === p.id)?.totp_ativo && <span className="ml-1 text-ok">· duas etapas ligada</span>}
                 </p>
                 {p.ativo && !p.tem_senha && (
@@ -211,6 +213,14 @@ async function Conteudo() {
                     <div className="mt-2 flex w-72 flex-col gap-2">
                       <FormAcao acao={encerrarSessoesDe} rotulo="Encerrar sessões abertas" pendente="Encerrando…" variante="secundario">
                         <input type="hidden" name="id" value={p.id} />
+                      </FormAcao>
+                      <FormAcao acao={definirAcessoRestrito} rotulo="Salvar acesso" variante="secundario" className="flex flex-col gap-2 rounded-md border border-borda p-2">
+                        <input type="hidden" name="id" value={p.id} />
+                        <label className="flex items-center gap-2 text-xs"><input type="checkbox" name="somenteLeitura" defaultChecked={p.somente_leitura} /> Somente leitura (consulta, sem mudar nada)</label>
+                        <div>
+                          <label className={rotuloCampo} htmlFor={`ate-${p.id}`}>Acesso até (em branco: sem data)</label>
+                          <input id={`ate-${p.id}`} name="acessoAte" type="date" defaultValue={p.acesso_ate ?? ""} className={campo} />
+                        </div>
                       </FormAcao>
                       {seg.find((x) => x.usuario_id === p.id)?.totp_ativo && (
                         <FormAcao acao={desligar2faDe} rotulo="Desligar duas etapas (perdeu o celular)" pendente="Desligando…" variante="perigo">

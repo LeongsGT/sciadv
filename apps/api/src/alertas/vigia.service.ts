@@ -80,6 +80,7 @@ export class VigiaService implements OnApplicationBootstrap, OnModuleDestroy {
     r.disparar('copia_externa', () => this.infra.copiaExterna());
     r.disparar('anexos_nuvem', () => this.infra.anexosNuvem());
     r.disparar('compactacao', () => this.infra.compactar());
+    r.disparar('lgpd', () => this.infra.lgpd());
   }
 
   onApplicationBootstrap() {

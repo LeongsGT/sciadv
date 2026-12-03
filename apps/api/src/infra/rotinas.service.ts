@@ -21,6 +21,7 @@ export const ROTINAS: Record<string, string> = {
   anexos_nuvem: 'Anexos no armazenamento S3',
   verificacoes: 'Disco, backup e avisos',
   compactacao: 'Compactação de dados antigos',
+  lgpd: 'Avisos da LGPD (pedidos e guarda)',
 };
 
 /**

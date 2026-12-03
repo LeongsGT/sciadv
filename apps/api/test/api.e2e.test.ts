@@ -925,7 +925,7 @@ describe('segurança e acesso', () => {
     expect((await amb.req('POST', '/seguranca/2fa/confirmar', { codigo: codigoNoPasso(segredo, passoAtual()) }, p.token)).status).toBe(200);
     expect((await amb.req('GET', '/auth/eu', undefined, p.token)).corpo.totpAtivo).toBe(true);
 
-    expect((await login(email, 'senha-e2e-123')).corpo).toEqual({ precisaCodigo: true });
+    expect((await login(email, 'senha-e2e-123')).corpo).toMatchObject({ precisaCodigo: true, codigo: true, passkey: null });
     expect((await login(email, 'errada', codigoNoPasso(segredo, passoAtual() + 1))).status).toBe(401);
     expect((await login(email, 'senha-e2e-123', codigoNoPasso(segredo, passoAtual()))).status).toBe(401); // já usado na confirmação
     const ok = await login(email, 'senha-e2e-123', codigoNoPasso(segredo, passoAtual() + 1));
@@ -1877,7 +1877,7 @@ describe('acesso e plataforma: acesso de fora, login com Google/Microsoft e modo
     expect((await politica('com_2fa')).status).toBe(200);
     expect((await entrarFora('rafael@demo.sciadv.test', 'sciadv123')).corpo.message).toMatch(/verificação em duas etapas/);
     expect((await amb.req('GET', '/auth/eu', undefined, rafael, FORA)).status).toBe(401);
-    expect((await entrarFora(comDoisFatores.email, 'senha-e2e-123')).corpo).toEqual({ precisaCodigo: true });
+    expect((await entrarFora(comDoisFatores.email, 'senha-e2e-123')).corpo).toMatchObject({ precisaCodigo: true, codigo: true, passkey: null });
     expect((await amb.req('GET', '/auth/eu', undefined, token, FORA)).status).toBe(200);
 
     expect((await politica('liberado')).status).toBe(200);
@@ -2378,6 +2378,215 @@ describe('servidor e dados (infraestrutura)', () => {
     expect((await amb.req('PUT', '/servidor/compactacao', { anos: 'nunca' }, luisa)).status).toBe(403);
     expect((await amb.req('PUT', '/servidor/compactacao', { anos: 'nunca' }, helena)).corpo).toEqual({ anos: null });
     expect((await amb.req('PUT', '/servidor/compactacao', { anos: 5 }, helena)).corpo).toEqual({ anos: 5 });
+  });
+});
+
+describe('segurança e LGPD', () => {
+  const esperarAte = async <T>(fn: () => Promise<T>, ok: (v: T) => boolean, ms = 15_000) => {
+    const fim = Date.now() + ms;
+    let v = await fn();
+    while (!ok(v) && Date.now() < fim) {
+      await new Promise((r) => setTimeout(r, 300));
+      v = await fn();
+    }
+    return v;
+  };
+  const FIREFOX = { 'x-sciadv-ua': 'Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0' };
+
+  it('sessões por aparelho: lista, aviso de aparelho novo e encerrar uma sessão sozinha', async () => {
+    const outra = await amb.req('POST', '/auth/entrar', { email: 'helena@demo.sciadv.test', senha: 'sciadv123' }, undefined, FIREFOX);
+    expect(outra.status).toBe(200);
+    const tokenFirefox = outra.corpo.token as string;
+    const lista = (await amb.req('GET', '/auth/sessoes', undefined, helena)).corpo;
+    const firefox = lista.sessoes.find((s: { navegador: string; sistema: string }) => s.navegador === 'Firefox' && s.sistema === 'Linux');
+    expect(firefox).toBeTruthy();
+    expect(lista.atual).toBeTruthy();
+    expect(lista.sessoes.some((s: { id: string }) => s.id === lista.atual)).toBe(true);
+    const aviso = await esperarAte(() => alertasDe(helena), (a) => a.some((x) => x.tipo === 'login_suspeito'));
+    expect(aviso.find((x) => x.tipo === 'login_suspeito')).toMatchObject({ titulo: 'Novo acesso à sua conta' });
+
+    expect((await amb.req('GET', '/auth/eu', undefined, tokenFirefox)).status).toBe(200);
+    expect((await amb.req('POST', `/auth/sessoes/${firefox.id}/encerrar`, {}, luisa)).status).toBe(400);
+    expect((await amb.req('POST', `/auth/sessoes/${lista.atual}/encerrar`, {}, helena)).corpo.message).toMatch(/está usando agora/);
+    expect((await amb.req('POST', `/auth/sessoes/${firefox.id}/encerrar`, {}, helena)).status).toBe(200);
+    const depois = await amb.req('GET', '/auth/eu', undefined, tokenFirefox);
+    expect(depois.status).toBe(401);
+    expect(depois.corpo.message).toMatch(/encerrada/);
+    expect((await amb.req('GET', '/auth/eu', undefined, helena)).status).toBe(200);
+    // A sócia vê as sessões de outra pessoa; a associada não vê as da sócia.
+    expect((await amb.req('GET', `/usuarios/${DEMO.luisa}/sessoes`, undefined, helena)).corpo.sessoes.length).toBeGreaterThan(0);
+    expect((await amb.req('GET', `/usuarios/${DEMO.helena}/sessoes`, undefined, luisa)).status).toBe(400);
+  });
+
+  it('somente leitura e acesso até uma data: consulta sim, mudança não', async () => {
+    expect((await amb.req('PATCH', `/usuarios/${DEMO.rafael}`, { somenteLeitura: true }, rafael)).status).toBe(403);
+    expect((await amb.req('PATCH', `/usuarios/${DEMO.helena}`, { somenteLeitura: true }, helena)).status).toBe(400);
+    expect((await amb.req('PATCH', `/usuarios/${DEMO.rafael}`, { somenteLeitura: true }, helena)).status).toBe(200);
+    expect((await amb.req('GET', '/processos', undefined, rafael)).status).toBe(200);
+    const r = await amb.req('POST', '/processos', { numeroCnj: cnj(9801), cliente: 'Não Pode' }, rafael);
+    expect(r.status).toBe(403);
+    expect(r.corpo.message).toMatch(/somente leitura/);
+    expect((await amb.req('POST', '/alertas/lidos', {}, rafael)).status).toBeLessThan(300);
+    expect((await amb.req('GET', '/auth/eu', undefined, rafael)).corpo).toMatchObject({ somenteLeitura: true });
+    expect((await amb.req('PATCH', `/usuarios/${DEMO.rafael}`, { acessoAte: '2020-01-01' }, helena)).status).toBe(400);
+    expect((await amb.req('PATCH', `/usuarios/${DEMO.rafael}`, { acessoAte: '2099-12-31' }, helena)).status).toBe(200);
+    const equipe = (await amb.req('GET', '/equipe', undefined, helena)).corpo.find((p: { id: string }) => p.id === DEMO.rafael);
+    expect(equipe).toMatchObject({ somente_leitura: true, acesso_ate: '2099-12-31' });
+    expect((await amb.req('PATCH', `/usuarios/${DEMO.rafael}`, { somenteLeitura: false, acessoAte: '' }, helena)).status).toBe(200);
+    expect((await amb.req('POST', '/processos', { numeroCnj: cnj(9801), cliente: 'Agora Pode' }, rafael)).status).toBe(201);
+  });
+
+  it("documentos: quem abriu fica registrado; PDF baixado por quem não é sócio sai com marca d'água", async () => {
+    const pdf = pdfDiario([['Peça de teste para a marca d\'água.']]);
+    const d = await amb.req('POST', '/documentos', { processoId: DEMO.procMarcos, tipo: 'peca', arquivoNome: 'peca.pdf', mime: 'application/pdf', arquivoBase64: pdf.toString('base64') }, luisa);
+    expect(d.status).toBe(201);
+    const baixar = (token: string) => fetch(`${amb.api}/documentos/${d.corpo.id}/arquivo`, { headers: { authorization: `Bearer ${token}` } });
+    const daLuisa = await baixar(luisa);
+    expect(daLuisa.headers.get('x-sciadv-marca-dagua')).toBe('1');
+    const marcado = Buffer.from(await daLuisa.arrayBuffer());
+    expect(marcado.subarray(0, 5).toString()).toBe('%PDF-');
+    expect(marcado.equals(pdf)).toBe(false);
+    const daHelena = await baixar(helena);
+    expect(daHelena.headers.get('x-sciadv-marca-dagua')).toBeNull();
+    expect(Buffer.from(await daHelena.arrayBuffer()).equals(pdf)).toBe(true);
+
+    const acessos = (await amb.req('GET', `/documentos/${d.corpo.id}/acessos`, undefined, helena)).corpo;
+    expect(acessos.map((a: { nome: string }) => a.nome)).toEqual(expect.arrayContaining(['Luísa Martins', 'Helena Andrade']));
+    expect((await amb.req('GET', `/documentos/${d.corpo.id}/acessos`, undefined, luisa)).status).toBe(403);
+
+    expect((await amb.req('PUT', '/lgpd/guarda', { anos: 10, marcaDagua: false }, helena)).status).toBe(200);
+    expect(Buffer.from(await (await baixar(luisa)).arrayBuffer()).equals(pdf)).toBe(true);
+    expect((await amb.req('PUT', '/lgpd/guarda', { anos: 10, marcaDagua: true }, helena)).status).toBe(200);
+  });
+
+  it('chave de segurança (FIDO2): cadastra, entra com ela, desafio de uso único; endereço por IP não serve', async () => {
+    const { createHash: hash, generateKeyPairSync, sign: assinar } = await import('node:crypto');
+    const b64 = (b: Buffer) => b.toString('base64url');
+    // CBOR mínimo (inteiros, bytes, texto e mapas) para montar a credencial como um autenticador de verdade.
+    const cab = (maior: number, n: number) => (n < 24 ? Buffer.from([(maior << 5) | n]) : n < 256 ? Buffer.from([(maior << 5) | 24, n]) : Buffer.from([(maior << 5) | 25, n >> 8, n & 255]));
+    const cbor = (v: unknown): Buffer => {
+      if (typeof v === 'number') return v >= 0 ? cab(0, v) : cab(1, -1 - v);
+      if (Buffer.isBuffer(v)) return Buffer.concat([cab(2, v.length), v]);
+      if (typeof v === 'string') return Buffer.concat([cab(3, Buffer.byteLength(v)), Buffer.from(v)]);
+      const m = v as Map<unknown, unknown>;
+      return Buffer.concat([cab(5, m.size), ...[...m].flatMap(([k, x]) => [cbor(k), cbor(x)])]);
+    };
+    const origem = 'http://localhost:3000';
+    const rpHash = hash('sha256').update('localhost').digest();
+    const { privateKey, publicKey } = generateKeyPairSync('ec', { namedCurve: 'P-256' });
+    const jwk = publicKey.export({ format: 'jwk' }) as { x: string; y: string };
+    const credId = randomBytes(16);
+    const cose = cbor(new Map<number, unknown>([[1, 2], [3, -7], [-1, 1], [-2, Buffer.from(jwk.x, 'base64url')], [-3, Buffer.from(jwk.y, 'base64url')]]));
+
+    expect((await amb.req('POST', '/auth/passkeys/opcoes', { origem: 'http://192.168.0.10:47800' }, helena)).corpo.message).toMatch(/endereço IP/);
+    const op = (await amb.req('POST', '/auth/passkeys/opcoes', { origem }, helena)).corpo;
+    expect(op.rp.id).toBe('localhost');
+    const authData = Buffer.concat([rpHash, Buffer.from([0x41]), Buffer.alloc(4), Buffer.alloc(16), Buffer.from([0, 16]), credId, cose]);
+    const clientData = Buffer.from(JSON.stringify({ type: 'webauthn.create', challenge: op.challenge, origin: origem, crossOrigin: false }));
+    const att = cbor(new Map<string, unknown>([['fmt', 'none'], ['attStmt', new Map()], ['authData', authData]]));
+    const cad = await amb.req('POST', '/auth/passkeys', {
+      nome: 'Chave de teste',
+      resposta: { id: b64(credId), rawId: b64(credId), type: 'public-key', clientExtensionResults: {}, response: { clientDataJSON: b64(clientData), attestationObject: b64(att), transports: ['usb'] } },
+    }, helena);
+    expect(cad.status).toBe(201);
+    expect((await amb.req('GET', '/auth/passkeys', undefined, helena)).corpo.map((k: { nome: string }) => k.nome)).toEqual(['Chave de teste']);
+    expect((await amb.req('GET', '/auth/eu', undefined, helena)).corpo.passkeys).toBe(1);
+
+    // Login: depois da senha, pede a chave.
+    const passo1 = (await amb.req('POST', '/auth/entrar', { email: 'helena@demo.sciadv.test', senha: 'sciadv123', origem })).corpo;
+    expect(passo1).toMatchObject({ precisaCodigo: true, codigo: false });
+    expect(passo1.passkey.allowCredentials[0].id).toBe(b64(credId));
+    const assertar = (desafio: string, contador: number) => {
+      const ad = Buffer.concat([rpHash, Buffer.from([0x01]), Buffer.from([0, 0, 0, contador])]);
+      const cd = Buffer.from(JSON.stringify({ type: 'webauthn.get', challenge: desafio, origin: origem, crossOrigin: false }));
+      const sig = assinar('sha256', Buffer.concat([ad, hash('sha256').update(cd).digest()]), privateKey);
+      return { id: b64(credId), rawId: b64(credId), type: 'public-key', clientExtensionResults: {}, response: { clientDataJSON: b64(cd), authenticatorData: b64(ad), signature: b64(sig) } };
+    };
+    const assercao = assertar(passo1.passkey.challenge, 1);
+    const entrou = await amb.req('POST', '/auth/entrar', { email: 'helena@demo.sciadv.test', senha: 'sciadv123', origem, assercao });
+    expect(entrou.status).toBe(200);
+    expect(entrou.corpo.token).toBeTruthy();
+    // A mesma assinatura não serve de novo (o desafio é de uso único).
+    expect((await amb.req('POST', '/auth/entrar', { email: 'helena@demo.sciadv.test', senha: 'sciadv123', origem, assercao })).status).toBe(401);
+    // Assinatura com outra chave é recusada.
+    const p2 = (await amb.req('POST', '/auth/entrar', { email: 'helena@demo.sciadv.test', senha: 'sciadv123', origem })).corpo;
+    const falsa = assertar(p2.passkey.challenge, 2);
+    falsa.response.signature = b64(assinar('sha256', Buffer.from('outra coisa'), generateKeyPairSync('ec', { namedCurve: 'P-256' }).privateKey));
+    expect((await amb.req('POST', '/auth/entrar', { email: 'helena@demo.sciadv.test', senha: 'sciadv123', origem, assercao: falsa })).status).toBe(401);
+    // Pelo IP da rede, sem o aplicativo autenticador, não há como confirmar.
+    expect((await amb.req('POST', '/auth/entrar', { email: 'helena@demo.sciadv.test', senha: 'sciadv123', origem: 'http://192.168.0.10:47800' })).corpo.message).toMatch(/chave de segurança/);
+
+    const id = (await amb.req('GET', '/auth/passkeys', undefined, helena)).corpo[0].id;
+    expect((await amb.req('DELETE', `/auth/passkeys/${id}`, undefined, luisa)).status).toBe(400);
+    expect((await amb.req('DELETE', `/auth/passkeys/${id}`, undefined, helena)).status).toBe(200);
+    expect((await amb.req('POST', '/auth/entrar', { email: 'helena@demo.sciadv.test', senha: 'sciadv123' })).corpo.token).toBeTruthy();
+  });
+
+  it('titular: relatório do que guardamos, pedido com prazo de 15 dias e eliminação quando nada obriga a guardar', async () => {
+    const c = await amb.req('POST', '/clientes', { nome: 'Titular de Teste', email: 'titular@exemplo.com', telefone: '(31) 99999-0000' }, luisa);
+    expect(c.status).toBe(201);
+    const pessoa = c.corpo.id as string;
+    const doc = await amb.req('POST', '/documentos', { pessoaId: pessoa, tipo: 'documento_pessoal', arquivoNome: 'rg.pdf', mime: 'application/pdf', arquivoBase64: Buffer.from('%PDF-1.4 rg').toString('base64') }, luisa);
+    expect(doc.status).toBe(201);
+    expect((await amb.req('GET', `/clientes/${pessoa}/titular`, undefined, luisa)).status).toBe(403);
+    const rel = (await amb.req('GET', `/clientes/${pessoa}/titular`, undefined, helena)).corpo;
+    expect(rel.campos.map((x: { campo: string }) => x.campo)).toEqual(expect.arrayContaining(['nome', 'email', 'telefone']));
+    expect(rel).toMatchObject({ podeEliminar: true, guarda: [], quantidades: { documentos: 1 } });
+
+    const pedido = await amb.req('POST', '/lgpd/solicitacoes', { tipo: 'eliminacao', pessoaId: pessoa, recebidaEm: '2026-12-01', canal: 'e-mail' }, rafael);
+    expect(pedido.corpo).toMatchObject({ titular: 'Titular de Teste', status: 'aberta', recebida_em: '2026-12-01', prazo: '2026-12-16' });
+    expect((await amb.req('GET', '/lgpd/solicitacoes', undefined, luisa)).status).toBe(403);
+
+    expect((await amb.req('POST', `/clientes/${pessoa}/titular/eliminar`, { confirmacao: 'ELIMINAR' }, rafael)).status).toBe(403);
+    expect((await amb.req('POST', `/clientes/${pessoa}/titular/eliminar`, {}, helena)).status).toBe(400);
+    const el = await amb.req('POST', `/clientes/${pessoa}/titular/eliminar`, { confirmacao: 'ELIMINAR', solicitacaoId: pedido.corpo.id }, helena);
+    expect(el.corpo).toMatchObject({ ok: true, documentos: 1, pendencias: [] });
+    const depois = (await amb.req('GET', `/clientes/${pessoa}/titular`, undefined, helena)).corpo;
+    expect(depois.pessoa).toMatchObject({ eliminada: true });
+    expect(depois.campos.map((x: { campo: string }) => x.campo)).toEqual(['nome', 'tipo']);
+    expect((await fetch(`${amb.api}/documentos/${doc.corpo.id}/arquivo`, { headers: { authorization: `Bearer ${helena}` } })).status).toBe(404);
+    expect((await amb.req('GET', '/lgpd/solicitacoes', undefined, helena)).corpo.find((s: { id: string }) => s.id === pedido.corpo.id).status).toBe('atendida');
+
+    // Cliente com processo em andamento: precisa guardar, e o relatório diz por quê.
+    const marcos = (await amb.req('GET', `/processos/${DEMO.procMarcos}`, undefined, helena)).corpo.partes.find((p: { eh_cliente: boolean; pessoa_id: string | null }) => p.eh_cliente && p.pessoa_id);
+    const comProcesso = (await amb.req('GET', `/clientes/${marcos.pessoa_id}/titular`, undefined, helena)).corpo;
+    expect(comProcesso.podeEliminar).toBe(false);
+    expect(comProcesso.guarda[0].motivo).toMatch(/em andamento/);
+    expect((await amb.req('POST', `/clientes/${marcos.pessoa_id}/titular/eliminar`, { confirmacao: 'ELIMINAR' }, helena)).corpo.message).toMatch(/precisam ser guardados/);
+  });
+
+  it('pedidos: resposta registrada e aviso à gestão quando o prazo está perto', async () => {
+    const quatorze = new Date(Date.now() - 14 * 86_400_000).toISOString().slice(0, 10);
+    const p = await amb.req('POST', '/lgpd/solicitacoes', { tipo: 'acesso', titular: 'Pessoa Sem Cadastro', recebidaEm: quatorze }, helena);
+    expect(p.status).toBe(201);
+    const aviso = await esperarAte(() => alertasDe(rafael), (a) => a.some((x) => x.tipo === 'lgpd_prazo'));
+    expect(aviso.some((x) => x.tipo === 'lgpd_prazo')).toBe(true);
+    expect((await amb.req('PATCH', `/lgpd/solicitacoes/${p.corpo.id}`, { status: 'atendida' }, helena)).status).toBe(400);
+    expect((await amb.req('PATCH', `/lgpd/solicitacoes/${p.corpo.id}`, { status: 'atendida', resposta: 'Relatório enviado por e-mail.' }, helena)).corpo).toMatchObject({ status: 'atendida' });
+  });
+
+  it('guarda: processo encerrado há mais de 10 anos tem os documentos eliminados com confirmação; o ativo não', async () => {
+    const p = await amb.req('POST', '/processos', { numeroCnj: cnj(9802), cliente: 'Cliente Antiquíssimo' }, helena);
+    expect(p.status).toBe(201);
+    const doc = await amb.req('POST', '/documentos', { processoId: p.corpo.id, tipo: 'peca', arquivoNome: 'inicial.pdf', mime: 'application/pdf', arquivoBase64: Buffer.from('%PDF-1.4 inicial').toString('base64') }, helena);
+    expect((await amb.req('POST', `/processos/${p.corpo.id}/encerrar`, { resultado: 'procedente', encerradoEm: '2014-03-10' }, helena)).status).toBe(200);
+    const g = (await amb.req('GET', '/lgpd/guarda', undefined, helena)).corpo;
+    expect(g.anos).toBe(10);
+    expect(g.processos.find((x: { id: string }) => x.id === p.corpo.id)).toMatchObject({ guarda_ate: '2024-03-10', documentos: 1 });
+    expect((await amb.req('POST', '/lgpd/guarda/eliminar', { processos: [p.corpo.id], confirmacao: 'ELIMINAR' }, rafael)).status).toBe(403);
+    expect((await amb.req('POST', '/lgpd/guarda/eliminar', { processos: [DEMO.procMarcos], confirmacao: 'ELIMINAR' }, helena)).corpo.message).toMatch(/prazo de guarda/);
+    const r = await amb.req('POST', '/lgpd/guarda/eliminar', { processos: [p.corpo.id], confirmacao: 'ELIMINAR' }, helena);
+    expect(r.corpo).toMatchObject({ processos: 1, documentos: 1 });
+    expect((await fetch(`${amb.api}/documentos/${doc.corpo.id}/arquivo`, { headers: { authorization: `Bearer ${helena}` } })).status).toBe(404);
+    expect((await amb.req('GET', '/lgpd/guarda', undefined, helena)).corpo.processos.some((x: { id: string }) => x.id === p.corpo.id)).toBe(false);
+  });
+
+  it('RIPD: montado com o que o escritório usa; só a gestão vê', async () => {
+    const r = (await amb.req('GET', '/lgpd/ripd', undefined, helena)).corpo;
+    expect(r.escritorio.nome).toBeTruthy();
+    expect(r.volumes.processos).toBeGreaterThan(0);
+    expect(r.servicos).toMatchObject({ asaas: true, zapsign: true });
+    expect((await amb.req('GET', '/lgpd/ripd', undefined, luisa)).status).toBe(403);
   });
 });
 

@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Delete, Get, NotFoundException, Param, ParseUUIDPipe, Post, Query, Res, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, NotFoundException, Param, ParseUUIDPipe, Post, Query, Res, UseGuards } from '@nestjs/common';
 import type { Response } from 'express';
 import { BancoService } from '../banco/banco.service.js';
 import { Contexto, ContextoGuard, type ContextoRequisicao } from '../auth/contexto.js';
@@ -6,6 +6,7 @@ import { guardarArquivo, lerArquivo } from '../arquivos.js';
 import { exigirPermissao } from '../seguranca/senha.js';
 import { texto, umDe, uuid } from '../validacao.js';
 import { DocumentosService } from './documentos.service.js';
+import { marcarPdf } from './marca-dagua.js';
 
 const TIPOS = ['peca', 'decisao', 'procuracao', 'contrato', 'documento_pessoal', 'documento_cliente', 'outro'] as const;
 // Abertos direto na janela (visualização); o resto vai como download.
@@ -83,24 +84,59 @@ export class DocumentosController {
     });
   }
 
-  /** O arquivo em si. Só sai se o documento é visível para quem pede (RLS, inclusive sigilo do processo). */
+  /**
+   * O arquivo em si. Só sai se o documento é visível para quem pede (RLS, inclusive sigilo do
+   * processo). Cada abertura fica na auditoria (backlog 133); PDF baixado por quem não é sócio sai
+   * com marca d'água com o nome e a data (134), se o escritório deixou ligada.
+   */
   @Get(':id/arquivo')
   async arquivo(@Contexto() ctx: ContextoRequisicao, @Param('id', ParseUUIDPipe) id: string, @Res() res: Response) {
-    const doc = await this.banco.comEscritorio(ctx, async (c) => (await c.query<{ nome_arquivo: string; storage_key: string; mime_type: string }>(
-      'select nome_arquivo, storage_key, mime_type from app.documentos where id = $1 and excluido_em is null', [id])).rows[0]);
-    if (!doc) throw new NotFoundException('Documento não encontrado.');
+    const r = await this.banco.comEscritorio(ctx, async (c) => {
+      const doc = (await c.query<{ nome_arquivo: string; storage_key: string; mime_type: string; processo_id: string | null; pessoa_id: string | null }>(
+        'select nome_arquivo, storage_key, mime_type, processo_id, pessoa_id from app.documentos where id = $1 and excluido_em is null', [id])).rows[0];
+      if (!doc) return null;
+      const quem = (await c.query<{ nome: string; papel: string; marca: boolean; agora: string }>(
+        `select u.nome, u.papel, e.marca_dagua marca, to_char(now() at time zone e.fuso_horario, 'DD/MM/YYYY HH24:MI') agora
+           from app.usuarios u join app.escritorios e on e.id = u.escritorio_id where u.id = app.usuario_atual()`)).rows[0]!;
+      await c.query('select audit.evento(app.tenant_atual(), app.usuario_atual(), $1, $2)',
+        ['documento_aberto', { documento_id: id, nome: doc.nome_arquivo, processo_id: doc.processo_id, pessoa_id: doc.pessoa_id }]);
+      return { doc, quem };
+    });
+    if (!r) throw new NotFoundException('Documento não encontrado.');
+    const { doc, quem } = r;
     let conteudo: Buffer;
     try {
       conteudo = await lerArquivo(doc.storage_key);
     } catch {
       throw new NotFoundException('O arquivo deste documento não está mais na pasta de arquivos.');
     }
+    if (doc.mime_type === 'application/pdf' && quem.marca && quem.papel !== 'socio_admin') {
+      const marcado = await marcarPdf(conteudo, `${quem.nome} · ${quem.agora} · SciAdv`);
+      if (marcado) {
+        conteudo = marcado;
+        res.setHeader('x-sciadv-marca-dagua', '1');
+      }
+    }
     const modo = VISUALIZAVEIS.test(doc.mime_type) ? 'inline' : 'attachment';
     res.setHeader('content-type', doc.mime_type);
     res.setHeader('content-length', String(conteudo.length));
     res.setHeader('content-disposition', `${modo}; filename*=UTF-8''${encodeURIComponent(doc.nome_arquivo)}`);
     res.setHeader('x-content-type-options', 'nosniff');
+    res.setHeader('cache-control', 'private, no-store');
     res.end(conteudo);
+  }
+
+  /** Quem abriu ou baixou o documento (backlog 133): gestão ou quem tem a permissão de auditoria. */
+  @Get(':id/acessos')
+  async acessos(@Contexto() ctx: ContextoRequisicao, @Param('id', ParseUUIDPipe) id: string) {
+    return this.banco.comEscritorio(ctx, async (c) => {
+      const pode = (await c.query<{ ok: boolean }>(`select app.papel_atual() in ('socio_admin', 'coordenador') or app.pode('auditoria') ok`)).rows[0]?.ok;
+      if (!pode) throw new ForbiddenException('Somente a gestão ou quem tem a permissão de auditoria vê os acessos.');
+      return (await c.query(
+        `select l.criado_em, u.nome, host(l.ip) ip from audit.logs l left join app.usuarios u on u.id = l.usuario_id
+          where l.tabela = 'acesso' and l.depois->>'acao' = 'documento_aberto' and l.depois->>'documento_id' = $1
+          order by l.criado_em desc limit 200`, [id])).rows;
+    });
   }
 
   /** Exclusão reversível (o arquivo fica guardado). Comprovante de baixa de prazo não sai. */

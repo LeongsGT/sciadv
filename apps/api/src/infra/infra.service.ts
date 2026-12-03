@@ -9,6 +9,7 @@ import { AnexosNuvemService } from './anexos-nuvem.service.js';
 
 const UMA_HORA = 60 * 60 * 1000;
 const INTERVALO_VERIFICACOES = Number(process.env.SCIADV_VERIFICACOES_INTERVALO_MS) || 30 * 60 * 1000;
+const INTERVALO_LGPD = Number(process.env.SCIADV_LGPD_INTERVALO_MS) || 60 * 60 * 1000;
 const INTERVALO_COMPACTACAO = Number(process.env.SCIADV_COMPACTACAO_INTERVALO_MS) || 24 * UMA_HORA;
 /** Aviso de disco: menos de 10% livre ou menos de 2 GB (o que vier primeiro). */
 const DISCO_MINIMO_PCT = Number(process.env.SCIADV_DISCO_MINIMO_PCT) || 10;
@@ -50,6 +51,7 @@ export class InfraService implements OnApplicationBootstrap {
   private readonly log = new Logger('Infra');
   private ultimaVerificacao = 0;
   private ultimaCompactacao = 0;
+  private ultimaLgpd = 0;
 
   constructor(
     private readonly banco: BancoService,
@@ -134,6 +136,41 @@ export class InfraService implements OnApplicationBootstrap {
       avisos.push('copia_verificacao');
     }
     return { avisos };
+  }
+
+  /**
+   * Avisos da LGPD (backlog 131 e 132), uma vez por hora: pedido de titular com prazo terminando
+   * (3 dias) para a gestão, e processos com a guarda terminando nos próximos 30 dias (um aviso por mês)
+   * para o sócio administrador. Vale também na versão hospedada.
+   */
+  async lgpd(forcar = false) {
+    if (!forcar && Date.now() - this.ultimaLgpd < INTERVALO_LGPD) return null;
+    this.ultimaLgpd = Date.now();
+    return this.banco.comoSistema(async (c) => {
+      const prazos = await c.query(
+        `insert into app.alertas (escritorio_id, destinatario_id, nivel, tipo, titulo, corpo, chave_dedup)
+         select s.escritorio_id, u.id, 'alto', 'lgpd_prazo', 'Pedido de titular (LGPD) vence em ' || to_char(s.prazo, 'DD/MM'),
+                s.titular || ' pediu ' || s.tipo || ' em ' || to_char(s.recebida_em, 'DD/MM') || '. A LGPD dá 15 dias para responder. Veja em LGPD.',
+                'lgpd_prazo:' || s.id
+           from app.solicitacoes_titular s
+           join app.escritorios e on e.id = s.escritorio_id
+           join app.usuarios u on u.escritorio_id = s.escritorio_id and u.ativo and u.papel in ('socio_admin', 'coordenador')
+          where s.status = 'aberta' and s.prazo <= (now() at time zone e.fuso_horario)::date + 3
+         on conflict (escritorio_id, destinatario_id, chave_dedup) do nothing`);
+      const guarda = await c.query(
+        `insert into app.alertas (escritorio_id, destinatario_id, nivel, tipo, titulo, corpo, chave_dedup)
+         select e.id, u.id, 'medio', 'guarda_terminando', x.n || ' processo(s) encerrado(s) com a guarda terminando',
+                'A guarda de ' || e.guarda_anos || ' anos dos dados desses processos termina nos próximos 30 dias (ou já terminou). Revise em LGPD e elimine os documentos que não precisam mais ficar.',
+                'guarda:' || to_char(now(), 'YYYY-MM')
+           from app.escritorios e
+           cross join lateral (select count(*) n from app.processos pr where pr.escritorio_id = e.id and pr.status = 'arquivado'
+                                  and pr.dados_eliminados_em is null
+                                  and coalesce(pr.encerrado_em, pr.atualizado_em::date) + make_interval(years => e.guarda_anos) <= current_date + 30) x
+           join app.usuarios u on u.escritorio_id = e.id and u.ativo and u.papel = 'socio_admin'
+          where e.guarda_anos is not null and x.n > 0
+         on conflict (escritorio_id, destinatario_id, chave_dedup) do nothing`);
+      return { prazos: prazos.rowCount ?? 0, guarda: guarda.rowCount ?? 0 };
+    });
   }
 
   /**

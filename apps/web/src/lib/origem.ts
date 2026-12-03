@@ -24,3 +24,13 @@ export function acessoExterno(h: Headers): boolean {
   if (/\.(local|lan|home|internal|intranet|localdomain|home\.arpa)$/.test(host)) return false;
   return true;
 }
+
+/** Aparelho e IP de quem pediu, repassados à API (sessões por aparelho e aviso de login suspeito). */
+export function aparelho(h: Headers): Record<string, string> {
+  const r: Record<string, string> = {};
+  const ua = h.get('user-agent');
+  if (ua) r['x-sciadv-ua'] = ua.replace(/[^ -~]/g, '').slice(0, 300);
+  const ip = h.get('cf-connecting-ip') ?? h.get('x-forwarded-for')?.split(',')[0]?.trim();
+  if (ip && /^[0-9a-fA-F:.]{2,45}$/.test(ip)) r['x-sciadv-ip'] = ip;
+  return r;
+}

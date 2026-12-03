@@ -27,7 +27,7 @@ const navegacao = [
 export default function LayoutPrincipal({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-screen md:flex">
-      <aside className="flex flex-col border-b border-borda bg-superficie md:min-h-screen md:w-56 md:shrink-0 md:border-r md:border-b-0">
+      <aside className="flex flex-col border-b border-borda bg-superficie md:min-h-screen md:w-56 md:shrink-0 md:border-r md:border-b-0 print:hidden">
         <div className="flex items-center justify-between px-4 py-4">
           <span className="text-[15px] font-semibold tracking-tight">SciAdv</span>
           <Suspense fallback={null}>
@@ -100,11 +100,14 @@ async function UsuarioAtual() {
       <div>
         <p className="truncate text-sm font-medium">{eu.nome}</p>
         <p className="truncate text-xs text-texto-suave">{papelCurto(eu.papel)} · {eu.escritorio}</p>
+        {eu.somenteLeitura && <p className="text-xs font-medium text-atencao">Acesso somente leitura{eu.acessoAte ? ` até ${eu.acessoAte.split("-").reverse().join("/")}` : ""}</p>}
+        {!eu.somenteLeitura && eu.acessoAte && <p className="text-xs text-atencao">Acesso até {eu.acessoAte.split("-").reverse().join("/")}</p>}
         <span className="flex flex-wrap gap-x-3 gap-y-0.5 whitespace-nowrap">
           <Link href="/seguranca" className="text-xs text-destaque hover:underline">Minha segurança</Link>
           {(eu.papel === "socio_admin" || eu.papel === "coordenador") && process.env.SCIADV_HOSPEDADO !== "sim" && (
             <Link href="/servidor" className="text-xs text-destaque hover:underline">Servidor</Link>
           )}
+          {(eu.papel === "socio_admin" || eu.papel === "coordenador") && <Link href="/lgpd" className="text-xs text-destaque hover:underline">LGPD</Link>}
           <Link href="/sobre" className="text-xs text-destaque hover:underline">Sobre</Link>
           <BotaoAjuda />
         </span>

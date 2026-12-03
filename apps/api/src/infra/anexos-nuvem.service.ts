@@ -108,6 +108,25 @@ export class AnexosNuvemService {
     await this.carregar();
   }
 
+  /** Eliminação (LGPD): apaga do S3 e tira do manifesto. */
+  async eliminar(chaves: string[]): Promise<string[]> {
+    const g = await this.ler<ConfigAnexos>('anexos_nuvem');
+    if (!g || !chaves.length) return [];
+    const s3 = this.s3De(g);
+    const manifesto = this.lerManifesto();
+    const falhas: string[] = [];
+    for (const k of chaves) {
+      try {
+        await s3.apagar(chaveNaNuvem(k));
+        manifesto.delete(k);
+      } catch (erro) {
+        falhas.push(`S3: ${(erro as Error).message}`);
+      }
+    }
+    this.gravarManifesto(manifesto);
+    return falhas;
+  }
+
   private lerManifesto(): Set<string> {
     try {
       return new Set(readFileSync(join(config.pastaArquivos, MANIFESTO), 'utf8').split('\n').filter(Boolean));

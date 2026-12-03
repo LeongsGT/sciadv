@@ -4,7 +4,7 @@ import { refresh } from 'next/cache';
 import { cookies, headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { api, apiPublica, COOKIE_PASSE, COOKIE_SESSAO, entrarNaApi, ErroApi, registrarErroNaApi } from '@/lib/api';
-import { guardarSessao, tentar, txt, type Estado } from './_apoio';
+import { guardarSessao, origemNavegador, tentar, txt, type Estado } from './_apoio';
 
 // --- Sessão ------------------------------------------------------------------
 
@@ -12,13 +12,15 @@ export async function entrar(_: Estado, fd: FormData): Promise<Estado> {
   const email = txt(fd, 'email');
   const senha = typeof fd.get('senha') === 'string' ? (fd.get('senha') as string) : '';
   if (!email || !senha) return { erro: 'Informe e-mail e senha.' };
-  let r: { token?: string; precisaCodigo?: boolean };
+  let r: Awaited<ReturnType<typeof entrarNaApi>>;
+  const assercao = txt(fd, 'assercao');
   try {
-    r = await entrarNaApi(email, senha, txt(fd, 'codigo'));
+    r = await entrarNaApi(email, senha, txt(fd, 'codigo'), { origem: await origemNavegador(), ...(assercao ? { assercao: JSON.parse(assercao) as unknown } : {}) });
   } catch (erro) {
-    return { erro: erro instanceof ErroApi ? erro.message : 'Não foi possível entrar.', precisaCodigo: !!txt(fd, 'codigo') };
+    const segundaEtapa = !!txt(fd, 'codigo') || !!assercao;
+    return { erro: erro instanceof ErroApi ? erro.message : 'Não foi possível entrar.', precisaCodigo: segundaEtapa, temCodigo: fd.get('temCodigo') !== 'nao' };
   }
-  if (r.precisaCodigo) return { precisaCodigo: true };
+  if (r.precisaCodigo) return { precisaCodigo: true, temCodigo: r.codigo, opcoesChave: r.passkey };
   await guardarSessao(r.token!);
   redirect('/');
 }
@@ -46,13 +48,25 @@ export async function confirmarCodigoExterno(_: Estado, fd: FormData): Promise<E
   if (!passe) return { erro: 'O login demorou demais. Volte e entre de novo com o Google ou a Microsoft.' };
   let token: string;
   try {
-    ({ token } = await apiPublica.loginExternoCodigo({ passe, codigo: txt(fd, 'codigo') }));
+    const assercao = txt(fd, 'assercao');
+    ({ token } = await apiPublica.loginExternoCodigo({ passe, codigo: txt(fd, 'codigo'), ...(assercao ? { assercao: JSON.parse(assercao) as unknown } : {}) }));
   } catch (erro) {
     return { erro: erro instanceof ErroApi ? erro.message : 'Não foi possível entrar.' };
   }
   (await cookies()).delete(COOKIE_PASSE);
   await guardarSessao(token);
   redirect('/');
+}
+
+/** Desafio da chave de segurança depois do Google/Microsoft. */
+export async function opcoesChaveExterno(): Promise<{ opcoes?: object; erro?: string }> {
+  const passe = (await cookies()).get(COOKIE_PASSE)?.value;
+  if (!passe) return { erro: 'O login demorou demais. Volte e entre de novo com o Google ou a Microsoft.' };
+  try {
+    return { opcoes: await apiPublica.loginExternoChave({ passe, origem: await origemNavegador() }) };
+  } catch (erro) {
+    return { erro: erro instanceof ErroApi ? erro.message : 'Não foi possível usar a chave.' };
+  }
 }
 
 export async function sair() {
@@ -198,4 +212,41 @@ export async function concluirTour() {
 export async function refazerTour() {
   try { await api.marcarTour(true); } catch { /* idem */ }
   refresh();
+}
+
+// --- Sessões por aparelho e chaves de segurança (backlog 135 e 139) ------------------------------
+
+export async function encerrarSessao(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    await api.encerrarSessao(txt(fd, 'id')!);
+    refresh();
+    return { ok: 'Sessão encerrada: quem estiver lá precisa entrar de novo.' };
+  });
+}
+
+/** Desafio para cadastrar uma chave (o navegador cria a chave em seguida). */
+export async function opcoesCadastroChave(): Promise<{ opcoes?: object; erro?: string }> {
+  try {
+    return { opcoes: await api.opcoesChave(await origemNavegador()) };
+  } catch (erro) {
+    return { erro: erro instanceof ErroApi ? erro.message : 'Não foi possível começar o cadastro da chave.' };
+  }
+}
+
+export async function cadastrarChave(resposta: unknown, nome: string): Promise<{ ok?: string; erro?: string }> {
+  try {
+    const r = await api.cadastrarChave(resposta, nome);
+    refresh();
+    return { ok: `Chave "${r.nome}" cadastrada. No próximo login, use-a no lugar do código.` };
+  } catch (erro) {
+    return { erro: erro instanceof ErroApi ? erro.message : 'Não foi possível cadastrar a chave.' };
+  }
+}
+
+export async function removerChave(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    await api.removerChave(txt(fd, 'id')!);
+    refresh();
+    return { ok: 'Chave removida.' };
+  });
 }

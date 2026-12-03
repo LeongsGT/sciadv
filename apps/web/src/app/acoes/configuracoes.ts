@@ -38,6 +38,15 @@ export async function editarUsuario(_: Estado, fd: FormData): Promise<Estado> {
   });
 }
 
+/** Somente leitura e fim do acesso (auditoria externa, estagiário temporário; backlog 140). */
+export async function definirAcessoRestrito(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    await api.editarUsuario(txt(fd, 'id')!, { somenteLeitura: fd.get('somenteLeitura') === 'on', acessoAte: txt(fd, 'acessoAte') ?? '' });
+    refresh();
+    return { ok: 'Acesso atualizado.' };
+  });
+}
+
 export async function redefinirSenha(_: Estado, fd: FormData): Promise<Estado> {
   return tentar(async () => {
     await api.redefinirSenha(txt(fd, 'id')!, (fd.get('senha') as string) ?? '');

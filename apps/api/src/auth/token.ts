@@ -35,16 +35,18 @@ export interface Sessao {
   e: string; // escritório
   exp: number; // epoch em segundos
   i?: number; // emitido em (epoch em ms): sessões anteriores a um "encerrar sessões" deixam de valer
+  s?: string; // sessão (auth.sessoes): pode ser encerrada sozinha, de outro aparelho
 }
 
-const VALIDADE_S = 12 * 60 * 60;
+export const VALIDADE_S = 12 * 60 * 60;
 
 function assinar(carga: string): string {
   return createHmac('sha256', config.segredoSessao).update(carga).digest('base64url');
 }
 
-export function emitirToken(usuarioId: string, escritorioId: string): string {
-  const sessao: Sessao = { u: usuarioId, e: escritorioId, exp: Math.floor(Date.now() / 1000) + VALIDADE_S, i: Date.now() };
+/** Use abrirSessao (auth/sessoes.ts), que registra a sessão; este só monta o token. */
+export function emitirToken(usuarioId: string, escritorioId: string, sessaoId?: string): string {
+  const sessao: Sessao = { u: usuarioId, e: escritorioId, exp: Math.floor(Date.now() / 1000) + VALIDADE_S, i: Date.now(), ...(sessaoId ? { s: sessaoId } : {}) };
   const carga = Buffer.from(JSON.stringify(sessao)).toString('base64url');
   return `${carga}.${assinar(carga)}`;
 }
