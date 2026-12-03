@@ -1,9 +1,9 @@
 'use server';
 
 import { refresh } from 'next/cache';
-import { cookies } from 'next/headers';
+import { cookies, headers } from 'next/headers';
 import { redirect } from 'next/navigation';
-import { api, apiPublica, COOKIE_SESSAO, entrarNaApi, ErroApi, registrarErroNaApi, type CalculoPrazo } from '@/lib/api';
+import { api, apiPublica, COOKIE_PASSE, COOKIE_SESSAO, entrarNaApi, ErroApi, registrarErroNaApi, type CalculoPrazo } from '@/lib/api';
 
 // Ações dos formulários. Cada uma devolve { erro } para mostrar na tela ou redireciona.
 // A autorização é sempre conferida pela API (sessão) e pelo banco (RLS e travas).
@@ -41,8 +41,42 @@ export async function entrar(_: Estado, fd: FormData): Promise<Estado> {
   redirect('/');
 }
 
+/** Pelo túnel (https), o cookie da sessão só viaja cifrado. */
+const pedidoHttps = async () => (await headers()).get('x-forwarded-proto')?.split(',')[0]?.trim() === 'https';
+
 const guardarSessao = async (token: string) =>
-  (await cookies()).set(COOKIE_SESSAO, token, { httpOnly: true, sameSite: 'lax', path: '/', maxAge: 12 * 60 * 60 });
+  (await cookies()).set(COOKIE_SESSAO, token, { httpOnly: true, sameSite: 'lax', path: '/', maxAge: 12 * 60 * 60, secure: await pedidoHttps() });
+
+/** Login com Google ou Microsoft (backlog 21): vai para a tela do provedor. */
+export async function entrarComProvedor(fd: FormData) {
+  const h = await headers();
+  const proto = h.get('x-forwarded-proto')?.split(',')[0]?.trim() || 'http';
+  const host = h.get('x-forwarded-host') ?? h.get('host');
+  let url: string;
+  try {
+    ({ url } = await apiPublica.loginExternoInicio({
+      escritorioId: txt(fd, 'escritorioId'), provedor: txt(fd, 'provedor'), redirectUri: `${proto}://${host}/entrar/externo/retorno`,
+    }));
+  } catch (erro) {
+    redirect(`/entrar?erroExterno=${encodeURIComponent(erro instanceof ErroApi ? erro.message : 'Não foi possível começar o login.')}`);
+  }
+  redirect(url);
+}
+
+/** Código de verificação em duas etapas depois do Google/Microsoft. */
+export async function confirmarCodigoExterno(_: Estado, fd: FormData): Promise<Estado> {
+  const passe = (await cookies()).get(COOKIE_PASSE)?.value;
+  if (!passe) return { erro: 'O login demorou demais. Volte e entre de novo com o Google ou a Microsoft.' };
+  let token: string;
+  try {
+    ({ token } = await apiPublica.loginExternoCodigo({ passe, codigo: txt(fd, 'codigo') }));
+  } catch (erro) {
+    return { erro: erro instanceof ErroApi ? erro.message : 'Não foi possível entrar.' };
+  }
+  (await cookies()).delete(COOKIE_PASSE);
+  await guardarSessao(token);
+  redirect('/');
+}
 
 export async function sair() {
   (await cookies()).delete(COOKIE_SESSAO);
@@ -666,6 +700,17 @@ export async function cancelarNota(_: Estado, fd: FormData): Promise<Estado> {
   });
 }
 
+export async function salvarLoginExterno(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    await api.salvarConfigLoginExterno({
+      googleClientId: txt(fd, 'googleClientId'), googleSegredo: txt(fd, 'googleSegredo'),
+      microsoftClientId: txt(fd, 'microsoftClientId'), microsoftSegredo: txt(fd, 'microsoftSegredo'), microsoftTenant: txt(fd, 'microsoftTenant'),
+    });
+    refresh();
+    return { ok: 'Login com Google e Microsoft salvo. Os botões aparecem na tela de entrada.' };
+  });
+}
+
 // --- Integrações: agenda do Google/Outlook e diários fora do DJEN (backlog 71 e 45) --------
 
 export async function ligarAgendaExterna(_: Estado, fd: FormData): Promise<Estado> {
@@ -1093,7 +1138,7 @@ export async function salvarPolitica(_: Estado, fd: FormData): Promise<Estado> {
     await api.salvarPolitica({
       senhaMinima: txt(fd, 'senhaMinima'), senhaVariada: fd.get('senhaVariada') === 'on',
       senhaValidadeDias: txt(fd, 'senhaValidadeDias') ?? '', exigir2fa: fd.get('exigir2fa') === 'on',
-      inatividadeMinutos: txt(fd, 'inatividadeMinutos') ?? '',
+      inatividadeMinutos: txt(fd, 'inatividadeMinutos') ?? '', acessoExterno: txt(fd, 'acessoExterno'),
     });
     refresh();
     return { ok: 'Política salva.' };

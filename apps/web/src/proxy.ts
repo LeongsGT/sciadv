@@ -7,9 +7,11 @@ export function proxy(req: NextRequest) {
   const naEntrada = req.nextUrl.pathname === '/entrar';
   // Primeiro acesso (criar o escritório) e convite são as outras telas abertas sem sessão.
   // O link de assinatura da agenda (/ical/...) é lido pelo Outlook sem sessão; vale pelo token.
-  const publica = naEntrada || req.nextUrl.pathname === '/comecar' || req.nextUrl.pathname === '/convite' || req.nextUrl.pathname.startsWith('/ical/');
+  const publica = naEntrada || req.nextUrl.pathname === '/comecar' || req.nextUrl.pathname === '/convite' || req.nextUrl.pathname.startsWith('/ical/')
+    || req.nextUrl.pathname.startsWith('/entrar/externo/'); // volta do Google/Microsoft e código de verificação
   if (!temSessao && !publica) return NextResponse.redirect(new URL('/entrar', req.url));
-  if (temSessao && naEntrada && !req.nextUrl.searchParams.has('expirou')) {
+  const aviso = ['expirou', 'fora', 'erroExterno'].some((p) => req.nextUrl.searchParams.has(p));
+  if (temSessao && naEntrada && !aviso) {
     return NextResponse.redirect(new URL('/', req.url));
   }
   return NextResponse.next();

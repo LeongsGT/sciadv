@@ -89,7 +89,7 @@ trabalho será revisado e juntado ao `main`.
 - **Migrações:** `db/migrations`. A **0030 é do Financeiro** e a **0040 das Integrações**: use **0031 a 0039**.
   Rode `pnpm db:verificar`.
 - **Auditoria:** `audit.evento(escritorio, usuario, acao, detalhe)` aceita uma lista fechada de
-  ações; a versão mais recente está em `0028_infraestrutura.sql`. Para ações novas, recrie a
+  ações; a versão mais recente está em `0041_acesso_plataforma.sql` (no main). Para ações novas, recrie a
   função na sua migração com a lista completa mais as suas.
 - **Testes**
   - `apps/api/test/api.e2e.test.ts`, com ambiente falso em `test/ambiente.ts` (SMTP, DJEN,

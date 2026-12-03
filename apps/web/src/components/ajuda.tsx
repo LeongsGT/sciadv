@@ -46,7 +46,7 @@ const AJUDA: [string, string, string[]][] = [
     'Só quem tem a permissão de financeiro vê esta tela.',
   ]],
   ['/auditoria', 'Auditoria', ['Quem fez o quê e quando, inclusive entradas no sistema. Os registros não podem ser alterados.']],
-  ['/configuracoes', 'Configurações', ['OABs e nomes monitorados, equipe, escritório, aparência, permissões, salas, notificações, e-mail, assistente de IA, cobrança e nota fiscal, diários fora do DJEN e sua agenda do Google ou do Outlook.', 'Senha, verificação em duas etapas e sessões ficam em "Minha segurança".']],
+  ['/configuracoes', 'Configurações', ['OABs e nomes monitorados, equipe, escritório, aparência, permissões, salas, notificações, e-mail, assistente de IA, cobrança e nota fiscal, diários fora do DJEN, sua agenda do Google ou do Outlook, acesso de fora do escritório e login com Google ou Microsoft.', 'Senha, verificação em duas etapas e sessões ficam em "Minha segurança".']],
   ['/seguranca', 'Minha segurança', ['Troque a senha, ligue a verificação em duas etapas (código do celular) e encerre sessões em outros computadores.']],
   ['/sobre', 'Sobre o SciAdv', ['Versão, pastas, atualização e o pacote para o suporte.', 'O sócio guarda aqui a chave de recuperação dos anexos e exporta os dados do escritório.']],
   ['/', 'Meu dia', ['O que pede atenção hoje: alertas críticos, prazos fatais dos próximos 5 dias úteis, audiências, revisões e intimações para triar.', 'Clique em cada item para ir direto ao processo ou à tarefa.']],

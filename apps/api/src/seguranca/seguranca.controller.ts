@@ -3,7 +3,7 @@ import type pg from 'pg';
 import { BancoService } from '../banco/banco.service.js';
 import { cifrar, decifrar } from '../cifra.js';
 import { PERMISSOES } from '../auth/auth.controller.js';
-import { Contexto, ContextoGuard, type ContextoRequisicao, esquecerSessao } from '../auth/contexto.js';
+import { Contexto, ContextoGuard, type ContextoRequisicao, esquecerSessao, esquecerTodas } from '../auth/contexto.js';
 import { emitirToken } from '../auth/token.js';
 import { exigirPermissao } from './senha.js';
 import { conferirCodigo, novoSegredo, urlOtpauth } from './totp.js';
@@ -126,7 +126,7 @@ export class SegurancaController {
   @Get('seguranca/politica')
   async politica(@Contexto() ctx: ContextoRequisicao) {
     return this.banco.comEscritorio(ctx, async (c) => (await c.query(
-      `select senha_minima, senha_variada, senha_validade_dias, exigir_2fa, inatividade_minutos
+      `select senha_minima, senha_variada, senha_validade_dias, exigir_2fa, inatividade_minutos, acesso_externo
          from app.escritorios where id = app.tenant_atual()`)).rows[0]);
   }
 
@@ -143,12 +143,16 @@ export class SegurancaController {
       numero(b.senhaMinima ?? 8, 'Tamanho mínimo da senha', 8, 64, false), sim(b.senhaVariada),
       numero(b.senhaValidadeDias, 'Validade da senha (dias)', 30, 365, true), sim(b.exigir2fa),
       numero(b.inatividadeMinutos, 'Bloqueio por inatividade (minutos)', 5, 480, true),
+      b.acessoExterno === undefined ? null : ['bloqueado', 'com_2fa', 'liberado'].includes(String(b.acessoExterno)) ? String(b.acessoExterno)
+        : (() => { throw new BadRequestException('Acesso de fora do escritório: escolha desligado, só com verificação em duas etapas ou liberado.'); })(),
     ];
     return this.banco.comEscritorio(ctx, async (c) => {
       await exigirSocio(c);
       await c.query(
-        `update app.escritorios set senha_minima = $1, senha_variada = $2, senha_validade_dias = $3, exigir_2fa = $4, inatividade_minutos = $5
+        `update app.escritorios set senha_minima = $1, senha_variada = $2, senha_validade_dias = $3, exigir_2fa = $4, inatividade_minutos = $5,
+                acesso_externo = coalesce($6, acesso_externo)
           where id = app.tenant_atual()`, dados);
+      esquecerTodas();
       return { ok: true };
     });
   }

@@ -1,9 +1,9 @@
-import { Body, Controller, Get, HttpCode, HttpException, HttpStatus, Post, Req, UnauthorizedException, UseGuards } from '@nestjs/common';
+import { Body, Controller, ForbiddenException, Get, HttpCode, HttpException, HttpStatus, Post, Req, UnauthorizedException, UseGuards } from '@nestjs/common';
 import type { Request } from 'express';
 import { BancoService } from '../banco/banco.service.js';
 import { decifrar } from '../cifra.js';
 import { conferirCodigo } from '../seguranca/totp.js';
-import { Contexto, ContextoGuard, type ContextoRequisicao } from './contexto.js';
+import { Contexto, ContextoGuard, type ContextoRequisicao, motivoRecusaExterno, pedidoExterno } from './contexto.js';
 import { conferirSenha, emitirToken } from './token.js';
 
 interface LinhaLogin {
@@ -69,6 +69,7 @@ export class AuthController {
     }
 
     const ctx: ContextoRequisicao = { escritorioId: linha.escritorio_id, usuarioId: linha.usuario_id, ip: req.ip };
+    if (pedidoExterno(req)) await this.conferirExterno(linha.escritorio_id, linha.usuario_id, linha.totp_ativo);
     if (linha.totp_ativo) {
       if (!corpo.codigo?.trim()) return { precisaCodigo: true };
       let segredo: string;
@@ -88,10 +89,21 @@ export class AuthController {
 
     await this.banco.comEscritorio(ctx, async (c) => {
       await c.query('update app.usuarios set ultimo_acesso_em = now() where id = app.usuario_atual()');
-      await c.query('select audit.evento(app.tenant_atual(), app.usuario_atual(), $1)', ['login']);
+      await c.query('select audit.evento(app.tenant_atual(), app.usuario_atual(), $1, $2)', ['login', pedidoExterno(req) ? { externo: true } : null]);
     });
     this.falhas.delete(chave);
     return { token: emitirToken(linha.usuario_id, linha.escritorio_id) };
+  }
+
+  /** Entrada de fora do escritório: segue a política (desligado, só com 2FA ou liberado). */
+  async conferirExterno(escritorioId: string, usuarioId: string, totpAtivo: boolean) {
+    const acesso = await this.banco.semEscritorio(async (c) =>
+      (await c.query<{ a: string }>('select auth.acesso_externo($1) a', [escritorioId])).rows[0]?.a ?? 'bloqueado');
+    const motivo = motivoRecusaExterno(acesso, totpAtivo);
+    if (motivo) {
+      await this.banco.semEscritorio((c) => c.query('select audit.evento($1, $2, $3)', [escritorioId, usuarioId, 'acesso_externo_recusado'])).catch(() => null);
+      throw new ForbiddenException(motivo);
+    }
   }
 
   /** Quem está logado, o que pode fazer e o que a política do escritório pede dela. */

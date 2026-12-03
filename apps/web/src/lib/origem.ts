@@ -1,0 +1,24 @@
+// Pedido de dentro ou de fora do escritório (backlog 14). A API aplica a política do escritório
+// (desligado, só com verificação em duas etapas, liberado) aos pedidos marcados como "de fora".
+//
+// 1. Porta de acesso externo do app de desktop (túnel do Tailscale ou do Cloudflare): ela sempre
+//    marca x-sciadv-externo = 1, e o navegador não consegue tirar essa marca.
+// 2. Na porta normal, o endereço usado: IP da rede local, "localhost" ou o nome do computador
+//    contam como dentro; domínio (ex.: escritorio.ts.net) ou IP da internet/Tailscale, como fora.
+
+const PRIVADO = [/^127\./, /^10\./, /^192\.168\./, /^172\.(1[6-9]|2\d|3[01])\./, /^169\.254\./, /^::1$/, /^fe80:/i, /^f[cd][0-9a-f]{2}:/i, /^::ffff:(127\.|10\.|192\.168\.)/i];
+export const ipPrivado = (ip: string) => PRIVADO.some((r) => r.test(ip.trim()));
+
+export function acessoExterno(h: Headers): boolean {
+  if (h.get('x-sciadv-externo') === '1') return true;
+  const cf = h.get('cf-connecting-ip');
+  if (cf) return !ipPrivado(cf);
+  const ip = h.get('x-forwarded-for')?.split(',')[0]?.trim();
+  if (ip && !ipPrivado(ip)) return true;
+  const host = (h.get('host') ?? '').toLowerCase().replace(/^\[([^\]]+)\](:\d+)?$/, '$1').replace(/:\d+$/, '');
+  if (!host || host === 'localhost' || host.endsWith('.localhost')) return false;
+  if (/^\d+\.\d+\.\d+\.\d+$/.test(host) || host.includes(':')) return !ipPrivado(host);
+  if (!host.includes('.')) return false; // nome do computador na rede (ex.: SERVIDOR)
+  if (/\.(local|lan|home|internal|intranet|localdomain|home\.arpa)$/.test(host)) return false;
+  return true;
+}

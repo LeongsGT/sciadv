@@ -1,8 +1,9 @@
 import { hostname } from "node:os";
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import Link from "next/link";
 import { Suspense } from "react";
-import { cancelarRestauracao, capturarNome, salvarConfigEmail, salvarPreferencias, testarEmail, capturarOab, convidarDeNovo, criarNomeMonitorado, criarOab, editarNomeMonitorado, excluirNomeMonitorado, pedirBackup, restaurarBackup, criarUsuario, editarEscritorio, editarOab, editarUsuario, redefinirSenha, desligar2faDe, encerrarSessoesDe, salvarPermissoes, salvarPolitica, criarSala, editarSala, removerIa, salvarIa, testarIa, salvarConfigCobranca, testarCobranca, ligarAgendaExterna, sincronizarAgendaExterna, desligarAgendaExterna, criarDiario, mudarDiario, lerDiario } from "@/app/acoes";
+import { cancelarRestauracao, capturarNome, salvarConfigEmail, salvarPreferencias, testarEmail, capturarOab, convidarDeNovo, criarNomeMonitorado, criarOab, editarNomeMonitorado, excluirNomeMonitorado, pedirBackup, restaurarBackup, criarUsuario, editarEscritorio, editarOab, editarUsuario, redefinirSenha, desligar2faDe, encerrarSessoesDe, salvarPermissoes, salvarPolitica, criarSala, editarSala, removerIa, salvarIa, testarIa, salvarConfigCobranca, testarCobranca, salvarLoginExterno, ligarAgendaExterna, sincronizarAgendaExterna, desligarAgendaExterna, criarDiario, mudarDiario, lerDiario } from "@/app/acoes";
 import { AssinaturaAgenda } from "@/components/assinatura-agenda";
 import { Aparencia } from "@/components/aparencia";
 import { FormAcao, SelectSalva } from "@/components/formularios";
@@ -265,6 +266,7 @@ async function Conteudo() {
       {socio && (
         <Suspense fallback={null}>
           <PoliticaSeguranca />
+          <LoginExterno socio={socio} />
           <Permissoes />
         </Suspense>
       )}
@@ -642,7 +644,82 @@ async function PoliticaSeguranca() {
           <label className="flex items-center gap-2 text-sm sm:col-span-3"><input type="checkbox" name="senhaVariada" defaultChecked={p.senha_variada} /> Senha precisa ter letras e números</label>
           <label className="flex items-center gap-2 text-sm sm:col-span-3"><input type="checkbox" name="exigir2fa" defaultChecked={p.exigir_2fa} /> Verificação em duas etapas obrigatória para todos (quem não tiver é levado a ligar no próximo acesso)</label>
           <p className="text-xs text-texto-suave sm:col-span-3">A regra de senha vale para as próximas trocas. Senha vencida leva a pessoa à tela &quot;Minha segurança&quot; até trocar.</p>
+          <div className="sm:col-span-3">
+            <label className={rotuloCampo} htmlFor="ps-fora">Acesso de fora do escritório (celular, casa, fórum)</label>
+            <select id="ps-fora" name="acessoExterno" defaultValue={p.acesso_externo} className={`${campo} max-w-md`}>
+              <option value="bloqueado">Desligado: só na rede do escritório</option>
+              <option value="com_2fa">Só para quem tem verificação em duas etapas (recomendado)</option>
+              <option value="liberado">Liberado para todos</option>
+            </select>
+          </div>
         </FormAcao>
+        <details className="mt-3 text-sm">
+          <summary className="cursor-pointer font-medium text-destaque">Como acessar de fora do escritório</summary>
+          <div className="mt-2 flex flex-col gap-2 text-texto-suave">
+            <p>O SciAdv continua no computador servidor; um túnel seguro leva até ele, sem abrir portas no roteador. O servidor tem uma
+              porta própria para isso, <span className="font-mono">47801</span>, que marca todo acesso como &quot;de fora&quot;.</p>
+            <p><strong className="text-texto">Tailscale (recomendado)</strong>: instale o Tailscale (tailscale.com) no servidor e no celular ou notebook de cada
+              pessoa, todos na mesma conta do escritório. No servidor, abra o Prompt de Comando e rode <span className="font-mono">tailscale serve --bg 47801</span>.
+              O endereço fica como <span className="font-mono">https://nome-do-servidor.sua-rede.ts.net</span>. Só quem está na rede do Tailscale do escritório alcança.</p>
+            <p><strong className="text-texto">Cloudflare Tunnel</strong>: para um endereço próprio (ex.: sciadv.seuescritorio.com.br), crie um túnel no painel da
+              Cloudflare apontando para <span className="font-mono">http://localhost:47801</span> e instale o conector no servidor. Fica aberto na internet:
+              use com a opção &quot;só com verificação em duas etapas&quot;.</p>
+          </div>
+        </details>
+      </div>
+    </Secao>
+  );
+}
+
+/** Login com Google ou Microsoft (backlog 21): o escritório registra o app e cola aqui os dados. */
+async function LoginExterno({ socio }: { socio: boolean }) {
+  const cfg = await api.configLoginExterno().catch(() => null);
+  if (!cfg) return null;
+  const h = await headers();
+  const retorno = `${h.get("x-forwarded-proto")?.split(",")[0] || "http"}://${h.get("x-forwarded-host") ?? h.get("host")}/entrar/externo/retorno`;
+  return (
+    <Secao titulo="Login com Google ou Microsoft">
+      <div className="flex flex-col gap-3 px-4 py-3 text-sm">
+        <p className="text-texto-suave">
+          A equipe entra com a conta Google (Workspace) ou Microsoft 365 do escritório, sem outra senha. Só entra quem tem o mesmo e-mail
+          de uma pessoa ativa da equipe; quem tem verificação em duas etapas no SciAdv digita o código depois.
+        </p>
+        <p>Situação: Google {cfg.google ? <strong>ligado</strong> : "desligado"} · Microsoft {cfg.microsoft ? <strong>ligado</strong> : "desligado"}</p>
+        <div className="rounded-md bg-fundo px-3 py-2 text-xs">
+          <p>Endereço de retorno para cadastrar no Google Cloud (credencial &quot;Aplicativo da Web&quot;) e no Microsoft Entra (plataforma &quot;Web&quot;):</p>
+          <p className="mt-1 break-all font-mono">{retorno}</p>
+          <p className="mt-1 text-texto-suave">O Google e a Microsoft só aceitam endereço com https (pelo túnel de acesso externo) ou http://localhost.
+            Cadastre o endereço de cada forma de acesso que a equipe usa.</p>
+        </div>
+        {socio ? (
+          <FormAcao acao={salvarLoginExterno} rotulo="Salvar">
+            <div className="grid gap-3 sm:grid-cols-6">
+              <div className="sm:col-span-3">
+                <label className={rotuloCampo} htmlFor="lx-gid">Google: ID do cliente</label>
+                <input id="lx-gid" name="googleClientId" defaultValue={cfg.googleClientId ?? ""} placeholder="....apps.googleusercontent.com" className={`${campo} font-mono`} />
+              </div>
+              <div className="sm:col-span-3">
+                <label className={rotuloCampo} htmlFor="lx-gs">Google: chave secreta {cfg.google ? "(em branco: mantém)" : ""}</label>
+                <input id="lx-gs" name="googleSegredo" type="password" autoComplete="off" className={`${campo} font-mono`} />
+              </div>
+              <div className="sm:col-span-2">
+                <label className={rotuloCampo} htmlFor="lx-mid">Microsoft: ID do aplicativo</label>
+                <input id="lx-mid" name="microsoftClientId" defaultValue={cfg.microsoftClientId ?? ""} placeholder="00000000-0000-..." className={`${campo} font-mono`} />
+              </div>
+              <div className="sm:col-span-2">
+                <label className={rotuloCampo} htmlFor="lx-ms">Microsoft: segredo do cliente {cfg.microsoft ? "(em branco: mantém)" : ""}</label>
+                <input id="lx-ms" name="microsoftSegredo" type="password" autoComplete="off" className={`${campo} font-mono`} />
+              </div>
+              <div className="sm:col-span-2">
+                <label className={rotuloCampo} htmlFor="lx-mt">Microsoft: ID do locatário</label>
+                <input id="lx-mt" name="microsoftTenant" defaultValue={cfg.microsoftTenant} className={`${campo} font-mono`} />
+              </div>
+            </div>
+            <p className="text-xs text-texto-suave">Para desligar, apague o ID e salve. Na Microsoft, use o ID do locatário do escritório (mais seguro que &quot;organizations&quot;).</p>
+          </FormAcao>
+        ) : (
+          <p className="text-xs text-texto-suave">Só o sócio administrador configura.</p>
+        )}
       </div>
     </Secao>
   );

@@ -12,7 +12,7 @@
 //   2. API    (NestJS, sempre só em 127.0.0.1)
 //   3. web    (Next.js standalone)
 
-const { app, BrowserWindow, Menu, Tray, dialog, ipcMain, shell, clipboard } = require('electron');
+const { app, BrowserWindow, Menu, Tray, dialog, ipcMain, shell, clipboard, safeStorage, session } = require('electron');
 const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const http = require('node:http');
@@ -20,6 +20,8 @@ const net = require('node:net');
 const path = require('node:path');
 const rede = require('./rede.cjs');
 const manutencao = require('./manutencao.cjs');
+const { abrirPortaExterna, PORTA_EXTERNA_PADRAO } = require('./externo.cjs');
+const { criarOffline } = require('./offline.cjs');
 
 const PORTA_PADRAO = 47800;
 
@@ -50,6 +52,7 @@ let encerrando = false;
 let saindo = false;
 let config = null;
 let urlInterface = null;
+let offline = null;
 
 // --- Configuração ------------------------------------------------------------------
 
@@ -273,7 +276,11 @@ async function subirServicos(modo) {
   });
   const url = `http://127.0.0.1:${portaWeb}`;
   await esperarHttp(url, 60_000);
-  if (servidor) rede.anunciar(portaWeb, () => 'SciAdv');
+  if (servidor) {
+    rede.anunciar(portaWeb, () => 'SciAdv');
+    // Entrada dos túneis de acesso externo (Tailscale/Cloudflare), só neste computador.
+    abrirPortaExterna({ portaWeb, porta: config.portaExterna || PORTA_EXTERNA_PADRAO, registro });
+  }
   return url;
 }
 
@@ -366,6 +373,22 @@ function criarJanela(urlWeb) {
     }
   });
 
+  // Computador conectado ao servidor: guarda o pacote do modo offline e reage à queda do servidor.
+  if (config.modo === 'cliente' && offline) {
+    const guardar = () => offline.atualizar(urlWeb).then(() => offline.sincronizar(urlWeb)).catch(() => {});
+    let primeira = true;
+    janela.webContents.on('did-finish-load', () => { if (primeira) { primeira = false; setTimeout(guardar, 10_000); } });
+    setInterval(guardar, 15 * 60 * 1000).unref();
+    const ERROS_DE_REDE = new Set([-2, -7, -21, -100, -101, -102, -104, -105, -106, -109, -118, -130, -137]);
+    janela.webContents.on('did-fail-load', async (_e, codigo, _desc, _url, principal) => {
+      if (!principal || !ERROS_DE_REDE.has(codigo) || emOffline) return;
+      janela.hide();
+      await modoOffline();
+      janela.loadURL(urlWeb);
+      janela.show();
+    });
+  }
+
   janela.loadURL(urlWeb);
   janela.once('ready-to-show', () => {
     if (!iniciadoOculto) {
@@ -430,6 +453,51 @@ function sair() {
   app.quit();
 }
 
+// --- Modo offline (backlog 13) ----------------------------------------------------------
+
+let emOffline = false;
+
+/** Mostra os dados guardados e anota tarefas até o servidor voltar. Resolve com o endereço do servidor. */
+function modoOffline() {
+  emOffline = true;
+  return new Promise((resolve) => {
+    let terminou = false;
+    const tela = new BrowserWindow({
+      width: 1200, height: 820, show: false, backgroundColor: '#111112', autoHideMenuBar: true, title: 'SciAdv (sem conexão)',
+      webPreferences: { contextIsolation: true, sandbox: true, preload: path.join(__dirname, 'preload-offline.cjs') },
+    });
+    const verificar = async () => {
+      if (terminou) return true;
+      const t = await testarServidor(config.servidor);
+      if (!t.ok) return false;
+      await offline.sincronizar(config.servidor);
+      fim();
+      return true;
+    };
+    const timer = setInterval(() => { verificar().catch(() => {}); }, 30_000);
+    ipcMain.handle('offline:dados', () => offline.dados());
+    ipcMain.handle('offline:anotar', (_e, item) => offline.anotar(item));
+    ipcMain.handle('offline:reconectar', () => verificar());
+    function fim() {
+      terminou = true;
+      emOffline = false;
+      clearInterval(timer);
+      for (const canal of ['offline:dados', 'offline:anotar', 'offline:reconectar']) ipcMain.removeHandler(canal);
+      registro.info('servidor de volta: saindo do modo offline');
+      if (!tela.isDestroyed()) tela.destroy();
+      resolve(config.servidor);
+    }
+    tela.on('closed', () => { if (!terminou) sair(); });
+    tela.loadFile(path.join(__dirname, 'offline.html'));
+    tela.once('ready-to-show', () => {
+      if (abertura && !abertura.isDestroyed()) abertura.hide();
+      tela.maximize();
+      tela.show();
+    });
+    registro.info('modo offline: servidor fora do ar');
+  });
+}
+
 // --- Início --------------------------------------------------------------------------
 
 async function abrirCliente() {
@@ -438,10 +506,16 @@ async function abrirCliente() {
     const t = await testarServidor(config.servidor);
     if (t.ok) return config.servidor;
     if (abertura && !abertura.isDestroyed()) abertura.hide();
+    const semConexao = offline?.temPacote();
     const r = await dialog.showMessageBox({
-      type: 'warning', buttons: ['Tentar de novo', 'Escolher outro servidor', 'Sair'], defaultId: 0, cancelId: 2,
-      title: 'SciAdv', message: 'Não foi possível conectar ao servidor do escritório.', detail: t.mensagem,
+      type: 'warning', buttons: ['Tentar de novo', 'Escolher outro servidor', 'Sair', ...(semConexao ? ['Abrir sem conexão'] : [])],
+      defaultId: 0, cancelId: 2,
+      title: 'SciAdv', message: 'Não foi possível conectar ao servidor do escritório.',
+      detail: semConexao ? `${t.mensagem}
+
+"Abrir sem conexão" mostra seus prazos, agenda e contatos guardados neste computador e deixa anotar tarefas.` : t.mensagem,
     });
+    if (r.response === 3) return modoOffline();
     if (r.response === 2) { sair(); return null; }
     if (r.response === 1) {
       config = await perguntarModo();
@@ -479,6 +553,7 @@ async function iniciar() {
     atualizador, registro, sair,
   });
   registro.info(`modo ${config.modo}`);
+  if (config.modo === 'cliente') offline = criarOffline({ pastaDados, registro, safeStorage, session });
 
   criarAbertura();
   try {

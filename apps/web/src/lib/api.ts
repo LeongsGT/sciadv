@@ -1,5 +1,6 @@
 import 'server-only';
-import { cookies } from 'next/headers';
+import { cookies, headers } from 'next/headers';
+import { acessoExterno } from './origem';
 import { redirect } from 'next/navigation';
 import { connection } from 'next/server';
 
@@ -7,9 +8,20 @@ import { connection } from 'next/server';
 // A sessão de login fica no cookie httpOnly COOKIE_SESSAO e vai para a API como Bearer.
 
 export const COOKIE_SESSAO = 'sciadv_sessao';
+/** Passe curto entre o Google/Microsoft e o código de verificação em duas etapas. */
+export const COOKIE_PASSE = 'sciadv_passe';
 
 // Lido a cada chamada: no app de desktop a porta da API muda a cada abertura.
 const apiUrl = () => process.env.SCIADV_API_URL ?? 'http://127.0.0.1:3001';
+
+/** Marca o pedido como "de fora do escritório" para a API (ver lib/origem.ts). */
+async function origem(): Promise<Record<string, string>> {
+  try {
+    return acessoExterno(await headers()) ? { 'x-sciadv-externo': '1' } : {};
+  } catch {
+    return {}; // fora de um pedido (não acontece nas telas)
+  }
+}
 
 export class ErroApi extends Error {
   constructor(mensagem: string, readonly status: number) {
@@ -28,14 +40,17 @@ async function chamar<T>(metodo: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE', ca
   try {
     resposta = await fetch(`${apiUrl()}${caminho}`, {
       method: metodo,
-      headers: { authorization: `Bearer ${token}`, ...(corpo !== undefined ? { 'content-type': 'application/json' } : {}) },
+      headers: { authorization: `Bearer ${token}`, ...(corpo !== undefined ? { 'content-type': 'application/json' } : {}), ...(await origem()) },
       body: corpo !== undefined ? JSON.stringify(corpo) : undefined,
       cache: 'no-store',
     });
   } catch {
     throw new ErroApi('O serviço de dados do SciAdv não respondeu. Feche e abra o SciAdv de novo.', 0);
   }
-  if (resposta.status === 401) redirect('/entrar?expirou=1');
+  if (resposta.status === 401) {
+    const motivo = ((await resposta.json().catch(() => null)) as { message?: string } | null)?.message ?? '';
+    redirect(/fora do escritório/.test(motivo) ? `/entrar?fora=${encodeURIComponent(motivo)}` : '/entrar?expirou=1');
+  }
   const json = (await resposta.json().catch(() => null)) as { message?: string | string[] } | null;
   if (!resposta.ok) {
     const msg = Array.isArray(json?.message) ? json.message.join(' ') : json?.message;
@@ -49,7 +64,7 @@ export async function baixarDocumento(id: string): Promise<Response> {
   const token = (await cookies()).get(COOKIE_SESSAO)?.value;
   if (!token) return new Response('Sessão expirada. Entre de novo no SciAdv.', { status: 401 });
   try {
-    return await fetch(`${apiUrl()}/documentos/${encodeURIComponent(id)}/arquivo`, { headers: { authorization: `Bearer ${token}` }, cache: 'no-store' });
+    return await fetch(`${apiUrl()}/documentos/${encodeURIComponent(id)}/arquivo`, { headers: { authorization: `Bearer ${token}`, ...(await origem()) }, cache: 'no-store' });
   } catch {
     return new Response('O serviço de dados do SciAdv não respondeu.', { status: 503 });
   }
@@ -60,7 +75,7 @@ export async function baixarPlanilhaProcessos(consultaUrl: string): Promise<Resp
   const token = (await cookies()).get(COOKIE_SESSAO)?.value;
   if (!token) return new Response('Sessão expirada. Entre de novo no SciAdv.', { status: 401 });
   try {
-    return await fetch(`${apiUrl()}/relatorios/processos.xlsx?${consultaUrl}`, { headers: { authorization: `Bearer ${token}` }, cache: 'no-store' });
+    return await fetch(`${apiUrl()}/relatorios/processos.xlsx?${consultaUrl}`, { headers: { authorization: `Bearer ${token}`, ...(await origem()) }, cache: 'no-store' });
   } catch {
     return new Response('O serviço de dados do SciAdv não respondeu.', { status: 503 });
   }
@@ -93,9 +108,24 @@ export async function baixarDaApi(caminho: string): Promise<Response> {
   const token = (await cookies()).get(COOKIE_SESSAO)?.value;
   if (!token) return new Response('Sessão expirada. Entre de novo no SciAdv.', { status: 401 });
   try {
-    return await fetch(`${apiUrl()}${caminho}`, { headers: { authorization: `Bearer ${token}` }, cache: 'no-store' });
+    return await fetch(`${apiUrl()}${caminho}`, { headers: { authorization: `Bearer ${token}`, ...(await origem()) }, cache: 'no-store' });
   } catch {
     return new Response('O serviço de dados do SciAdv não respondeu.', { status: 503 });
+  }
+}
+
+/** Envia JSON para a API com a sessão e devolve a resposta como veio (modo offline do desktop). */
+export async function postarNaApi(caminho: string, corpo: unknown): Promise<Response> {
+  const token = (await cookies()).get(COOKIE_SESSAO)?.value;
+  if (!token) return Response.json({ message: 'Sessão expirada. Entre de novo no SciAdv.' }, { status: 401 });
+  try {
+    const r = await fetch(`${apiUrl()}${caminho}`, {
+      method: 'POST', cache: 'no-store', body: JSON.stringify(corpo),
+      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', ...(await origem()) },
+    });
+    return new Response(r.body, { status: r.status, headers: { 'content-type': r.headers.get('content-type') ?? 'application/json' } });
+  } catch {
+    return Response.json({ message: 'O serviço de dados do SciAdv não respondeu.' }, { status: 503 });
   }
 }
 
@@ -115,7 +145,7 @@ async function publico<T>(metodo: 'GET' | 'POST', caminho: string, corpo?: unkno
   try {
     resposta = await fetch(`${apiUrl()}${caminho}`, {
       method: metodo, cache: 'no-store',
-      headers: corpo !== undefined ? { 'content-type': 'application/json' } : {},
+      headers: { ...(corpo !== undefined ? { 'content-type': 'application/json' } : {}), ...(await origem()) },
       body: corpo !== undefined ? JSON.stringify(corpo) : undefined,
     });
   } catch {
@@ -133,6 +163,10 @@ export const apiPublica = {
   situacao: () => publico<{ podeCriarEscritorio: boolean; demonstracaoAtiva: boolean }>('GET', '/onboarding/situacao'),
   criarEscritorio: (corpo: object) => publico<{ token: string }>('POST', '/onboarding/escritorio', corpo),
   aceitarConvite: (corpo: object) => publico<{ token: string }>('POST', '/auth/convite', corpo),
+  provedoresLogin: () => publico<{ escritorio_id: string; escritorio: string; provedor: 'google' | 'microsoft' }[]>('GET', '/auth/externo/provedores'),
+  loginExternoInicio: (corpo: object) => publico<{ url: string }>('POST', '/auth/externo/inicio', corpo),
+  loginExternoRetorno: (corpo: object) => publico<{ token?: string; precisaCodigo?: boolean; passe?: string }>('POST', '/auth/externo/retorno', corpo),
+  loginExternoCodigo: (corpo: object) => publico<{ token: string }>('POST', '/auth/externo/codigo', corpo),
 };
 
 /** Login: não usa sessão. Devolve o token ou lança ErroApi com a mensagem para a tela. */
@@ -141,7 +175,7 @@ export async function entrarNaApi(email: string, senha: string, codigo?: string)
   try {
     resposta = await fetch(`${apiUrl()}/auth/entrar`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', ...(await origem()) },
       body: JSON.stringify({ email, senha, codigo }),
       cache: 'no-store',
     });
@@ -188,7 +222,8 @@ export interface Eu {
   permissoes: Permissao[]; totpAtivo: boolean; senhaVencida: boolean; precisa2fa: boolean; inatividadeMinutos: number | null;
   tourConcluido: boolean;
 }
-export interface PoliticaSeguranca { senha_minima: number; senha_variada: boolean; senha_validade_dias: number | null; exigir_2fa: boolean; inatividade_minutos: number | null }
+export interface PoliticaSeguranca { senha_minima: number; senha_variada: boolean; senha_validade_dias: number | null; exigir_2fa: boolean; inatividade_minutos: number | null; acesso_externo: 'bloqueado' | 'com_2fa' | 'liberado' }
+export interface ConfigLoginExterno { googleClientId: string | null; google: boolean; microsoftClientId: string | null; microsoft: boolean; microsoftTenant: string }
 export interface PermissaoPapel { papel: 'coordenador' | 'associado' | 'estagiario'; permissao: Permissao; permitido: boolean }
 export interface SegurancaPessoa { usuario_id: string; totp_ativo: boolean; senha_definida_em: string | null }
 export interface RegistroAuditoria {
@@ -587,6 +622,8 @@ export const api = {
 
   equipe: () => chamar<PessoaEquipe[]>('GET', '/equipe'),
   escritorio: () => chamar<Escritorio>('GET', '/escritorio'),
+  configLoginExterno: () => chamar<ConfigLoginExterno>('GET', '/seguranca/login-externo'),
+  salvarConfigLoginExterno: (corpo: object) => chamar<{ ok: true }>('PUT', '/seguranca/login-externo', corpo),
   agendasExternas: () => chamar<AgendaExternaLigada[]>('GET', '/agendas-externas'),
   ligarAgendaExterna: (corpo: object) => chamar<{ id: string; eventos: number }>('POST', '/agendas-externas', corpo),
   sincronizarAgendaExterna: (id: string) => chamar<{ eventos: number }>('POST', `/agendas-externas/${id}/sincronizar`, {}),

@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+  <title>SciAdv · Sem conexão com o servidor</title>
+  <style>
+    :root { --fundo: #111112; --sup: #18181a; --borda: #2a2a2d; --texto: #ececea; --suave: #9a9a95; --destaque: #7c9cf5; --critico: #ff7b72; --ok: #7bc47f; --atencao: #e3b341; }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; }
+    body { background: var(--fundo); color: var(--texto); font: 14px/1.45 "Segoe UI", system-ui, sans-serif; padding: 20px 28px 40px; }
+    .aviso { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; border: 1px solid #5a4a1a; background: #2a2412; border-radius: 10px; color: var(--atencao); }
+    .aviso strong { color: var(--texto); }
+    h1 { font-size: 18px; margin: 0; }
+    h2 { font-size: 15px; margin: 0 0 8px; }
+    .grade { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; margin-top: 16px; }
+    section { border: 1px solid var(--borda); background: var(--sup); border-radius: 10px; padding: 14px 16px; }
+    ul { list-style: none; margin: 0; padding: 0; }
+    li { padding: 6px 0; border-top: 1px solid var(--borda); }
+    li:first-child { border-top: 0; }
+    .suave { color: var(--suave); font-size: 12px; }
+    .data { font-variant-numeric: tabular-nums; color: var(--destaque); margin-right: 6px; }
+    .vencido .data { color: var(--critico); font-weight: 600; }
+    input, textarea { width: 100%; padding: 7px 9px; border-radius: 6px; border: 1px solid var(--borda); background: var(--fundo); color: var(--texto); font: inherit; }
+    input:focus, textarea:focus { outline: none; border-color: var(--destaque); }
+    button { padding: 7px 14px; border-radius: 6px; border: 1px solid var(--borda); background: var(--sup); color: var(--texto); font: inherit; cursor: pointer; }
+    button.primario { background: #2f5bd3; border-color: #2f5bd3; color: #fff; font-weight: 600; }
+    form { display: grid; gap: 8px; }
+    .linha { display: flex; gap: 8px; }
+    .msg { font-size: 13px; min-height: 18px; }
+    .ok { color: var(--ok); } .erro { color: var(--critico); }
+  </style>
+</head>
+<body>
+  <div class="aviso">
+    <div>
+      <h1>Sem conexão com o servidor do escritório</h1>
+      <div id="quando">Mostrando os dados guardados neste computador.</div>
+    </div>
+    <div class="linha"><span id="estado" class="suave">Tentando de novo a cada 30 segundos…</span><button id="tentar" class="primario">Tentar conectar agora</button></div>
+  </div>
+
+  <div class="grade">
+    <section><h2>Meus prazos</h2><ul id="prazos"></ul></section>
+    <section><h2>Agenda</h2><ul id="eventos"></ul></section>
+    <section>
+      <h2>Anotar tarefa</h2>
+      <p class="suave">Vai para o SciAdv, em seu nome, quando o servidor voltar.</p>
+      <form id="anotar">
+        <input name="titulo" placeholder="O que precisa ser feito" required maxlength="300">
+        <div class="linha"><input name="data" type="date" title="Para quando"><button class="primario" type="submit">Anotar</button></div>
+        <textarea name="descricao" rows="3" placeholder="Detalhes (opcional)"></textarea>
+        <div id="msg" class="msg"></div>
+      </form>
+      <h2 style="margin-top:14px">Anotadas aqui, aguardando o servidor</h2><ul id="pendentes"></ul>
+    </section>
+    <section><h2>Minhas tarefas</h2><ul id="tarefas"></ul></section>
+    <section>
+      <h2>Contatos dos clientes</h2>
+      <input id="busca" placeholder="Procurar cliente">
+      <ul id="clientes" style="margin-top:8px"></ul>
+    </section>
+  </div>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const br = (d) => (d ? d.split('-').reverse().join('/') : '');
+    const item = (html, classe) => { const li = document.createElement('li'); if (classe) li.className = classe; li.innerHTML = html; return li; };
+    const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const vazio = (ul, texto) => { if (!ul.children.length) ul.append(item(`<span class="suave">${texto}</span>`)); };
+    let clientes = [];
+
+    function mostrarClientes() {
+      const termo = $('busca').value.trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+      const ul = $('clientes'); ul.innerHTML = '';
+      clientes.filter((c) => !termo || c.nome.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').includes(termo)).slice(0, 60)
+        .forEach((c) => ul.append(item(`${esc(c.nome)}<div class="suave">${[c.whatsapp || c.telefone, c.email].filter(Boolean).map(esc).join(' · ') || 'sem contato'}</div>`)));
+      vazio(ul, 'Nenhum cliente.');
+    }
+
+    async function carregar() {
+      const { pacote, pendentes } = await window.sciadvOffline.dados();
+      if (pacote) {
+        $('quando').textContent = `Dados de ${new Date(pacote.geradoEm).toLocaleString('pt-BR')} · ${pacote.usuario} · ${pacote.escritorio}. Alterações só quando o servidor voltar.`;
+        const hoje = pacote.hoje;
+        $('prazos').innerHTML = '';
+        pacote.prazos.forEach((p) => $('prazos').append(item(`<span class="data">${br(p.data_vencimento)}</span>${esc(p.descricao)}<div class="suave">${esc(p.numero_cnj)}${p.clientes ? ' · ' + esc(p.clientes) : ''}</div>`, p.data_vencimento < hoje ? 'vencido' : '')));
+        vazio($('prazos'), 'Nenhum prazo nos próximos 45 dias.');
+        $('eventos').innerHTML = '';
+        pacote.eventos.forEach((e) => $('eventos').append(item(`<span class="data">${br(e.data)} ${esc(e.hora_inicio)}</span>${esc(e.titulo)}<div class="suave">${[e.numero_cnj, e.endereco, e.link_sala].filter(Boolean).map(esc).join(' · ')}</div>`)));
+        vazio($('eventos'), 'Nada na agenda nos próximos 30 dias.');
+        $('tarefas').innerHTML = '';
+        pacote.tarefas.forEach((t) => $('tarefas').append(item(`${t.data ? `<span class="data">${br(t.data)}</span>` : ''}${esc(t.titulo)}<div class="suave">${esc(t.numero_cnj)}</div>`)));
+        vazio($('tarefas'), 'Nenhuma tarefa aberta.');
+        clientes = pacote.clientes;
+        mostrarClientes();
+      } else {
+        $('quando').textContent = 'Este computador ainda não guardou dados do escritório (eles são guardados enquanto o SciAdv está conectado).';
+      }
+      $('pendentes').innerHTML = '';
+      pendentes.forEach((p) => $('pendentes').append(item(`${p.data ? `<span class="data">${br(p.data)}</span>` : ''}${esc(p.titulo)}`)));
+      vazio($('pendentes'), 'Nenhuma.');
+    }
+
+    $('busca').addEventListener('input', mostrarClientes);
+    $('anotar').addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const f = new FormData(ev.target);
+      const r = await window.sciadvOffline.anotar({ titulo: f.get('titulo'), data: f.get('data'), descricao: f.get('descricao') });
+      $('msg').className = `msg ${r.erro ? 'erro' : 'ok'}`;
+      $('msg').textContent = r.erro ?? 'Anotada. Vai para o SciAdv quando o servidor voltar.';
+      if (!r.erro) { ev.target.reset(); carregar(); }
+    });
+    $('tentar').addEventListener('click', async () => {
+      $('estado').textContent = 'Conectando…';
+      const ok = await window.sciadvOffline.reconectar();
+      $('estado').textContent = ok ? 'Conectado. Abrindo o SciAdv…' : `Ainda sem conexão (${new Date().toLocaleTimeString('pt-BR')}).`;
+    });
+    carregar();
+  </script>
+</body>
+</html>

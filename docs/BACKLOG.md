@@ -42,8 +42,8 @@ Prioridade: **P0**, sem isso não serve para um escritório; **P1**, essencial n
 10. ✅ **P1**: tela "Sobre", com versão, pasta de dados, logs e botão "abrir pasta".
 11. ✅ **P1**: exportação completa dos dados (LGPD e portabilidade) em ZIP.
 12. ✅ **P1**: criptografia dos arquivos anexados em repouso. **[SLP]** crypto-vault
-13. **P2**: modo offline com sincronização quando o servidor voltar.
-14. **P2**: versão web (o mesmo Next) para acesso fora do escritório.
+13. ✅ **P2**: modo offline com sincronização quando o servidor voltar.
+14. ✅ **P2**: versão web (o mesmo Next) para acesso fora do escritório.
 15. **P2**: app de celular para notificações e consulta (PWA). **[SLP]** PWA
 
 ## Segurança e acesso
@@ -53,7 +53,7 @@ Prioridade: **P0**, sem isso não serve para um escritório; **P1**, essencial n
 18. ✅ **P1**: bloqueio por inatividade e encerramento de sessão em outros dispositivos.
 19. ✅ **P1**: recuperação de senha pelo sócio administrador.
 20. ✅ **P1**: tela de auditoria (quem fez o quê, quando), lendo `audit.*`.
-21. **P2**: login com Google ou Microsoft.
+21. ✅ **P2**: login com Google ou Microsoft.
 22. ✅ **P2**: política de senha do escritório (tamanho, troca periódica).
 
 ## Clientes e contatos

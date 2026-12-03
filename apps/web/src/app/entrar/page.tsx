@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import Link from "next/link";
 import { ContasDemo } from "@/components/formularios";
+import { entrarComProvedor } from "@/app/acoes";
 import { apiPublica } from "@/lib/api";
 import { EntrarForm } from "./form";
 
@@ -28,6 +29,9 @@ export default function Entrar({ searchParams }: PageProps<"/entrar">) {
             <Aviso searchParams={searchParams} />
           </Suspense>
           <EntrarForm />
+          <Suspense>
+            <Provedores />
+          </Suspense>
         </div>
         <Suspense>
           <Acessos />
@@ -38,12 +42,34 @@ export default function Entrar({ searchParams }: PageProps<"/entrar">) {
 }
 
 async function Aviso({ searchParams }: { searchParams: PageProps<"/entrar">["searchParams"] }) {
-  const { expirou, inativo } = await searchParams;
-  if (!expirou && !inativo) return null;
+  const { expirou, inativo, fora, erroExterno } = await searchParams;
+  const texto = typeof fora === "string" ? fora
+    : typeof erroExterno === "string" ? erroExterno
+      : inativo ? "A sessão foi encerrada por inatividade, para proteger os dados do escritório. Entre de novo."
+        : expirou ? "Sua sessão expirou. Entre de novo." : null;
+  if (!texto) return null;
+  return <p className="mb-3 rounded-md bg-atencao-fundo px-3 py-2 text-sm text-atencao">{texto.slice(0, 300)}</p>;
+}
+
+const NOME_PROVEDOR = { google: "Google", microsoft: "Microsoft" } as const;
+
+/** Botões "Entrar com Google/Microsoft" quando o escritório configurou (backlog 21). */
+async function Provedores() {
+  const provedores = await apiPublica.provedoresLogin().catch(() => []);
+  if (!provedores.length) return null;
+  const variosEscritorios = new Set(provedores.map((p) => p.escritorio_id)).size > 1;
   return (
-    <p className="mb-3 rounded-md bg-atencao-fundo px-3 py-2 text-sm text-atencao">
-      {inativo ? 'A sessão foi encerrada por inatividade, para proteger os dados do escritório. Entre de novo.' : 'Sua sessão expirou. Entre de novo.'}
-    </p>
+    <div className="mt-4 flex flex-col gap-2 border-t border-borda pt-4">
+      {provedores.map((p) => (
+        <form key={`${p.escritorio_id}-${p.provedor}`} action={entrarComProvedor}>
+          <input type="hidden" name="escritorioId" value={p.escritorio_id} />
+          <input type="hidden" name="provedor" value={p.provedor} />
+          <button type="submit" className="w-full rounded-md border border-borda px-3 py-2 text-sm font-medium hover:bg-fundo">
+            Entrar com {NOME_PROVEDOR[p.provedor]}{variosEscritorios ? ` (${p.escritorio})` : ""}
+          </button>
+        </form>
+      ))}
+    </div>
   );
 }
 

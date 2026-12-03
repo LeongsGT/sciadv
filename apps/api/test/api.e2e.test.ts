@@ -1833,6 +1833,139 @@ describe('integrações: diários fora do DJEN e agenda do Google/Outlook', () =
   });
 });
 
+describe('acesso e plataforma: acesso de fora, login com Google/Microsoft e modo offline', () => {
+  const FORA = { 'x-sciadv-externo': '1' };
+  const entrarFora = (email: string, senha: string, codigo?: string) => amb.req('POST', '/auth/entrar', { email, senha, codigo }, undefined, FORA);
+  const politica = async (acessoExterno: string) => {
+    const p = (await amb.req('GET', '/seguranca/politica', undefined, helena)).corpo;
+    return amb.req('PUT', '/seguranca/politica', {
+      senhaMinima: p.senha_minima, senhaVariada: p.senha_variada, senhaValidadeDias: p.senha_validade_dias, exigir2fa: p.exigir_2fa,
+      inatividadeMinutos: p.inatividade_minutos, acessoExterno,
+    }, helena);
+  };
+  const comDoisFatores = { email: 'fora.2fa.e2e@demo.sciadv.test', segredo: '', id: '' };
+
+  it('acesso de fora do escritório: desligado por padrão, só com 2FA ou liberado; vale no login e em cada pedido', async () => {
+    expect((await amb.req('GET', '/seguranca/politica', undefined, helena)).corpo.acesso_externo).toBe('bloqueado');
+    expect((await amb.req('POST', '/auth/entrar', { email: 'rafael@demo.sciadv.test', senha: 'sciadv123' })).corpo.token).toBeTruthy();
+    const fora = await entrarFora('rafael@demo.sciadv.test', 'sciadv123');
+    expect(fora.status).toBe(403);
+    expect(fora.corpo.message).toMatch(/desligado/);
+    expect((await amb.req('GET', '/auth/eu', undefined, rafael, FORA)).status).toBe(401);
+    expect((await amb.req('GET', '/auth/eu', undefined, rafael)).status).toBe(200);
+
+    // Pessoa com verificação em duas etapas, para a regra "só com 2FA".
+    const novo = await amb.req('POST', '/usuarios', { nome: 'Pessoa de fora', email: comDoisFatores.email, papel: 'associado', senha: 'senha-e2e-123' }, helena);
+    comDoisFatores.id = novo.corpo.id;
+    const token = await amb.entrar(comDoisFatores.email, 'senha-e2e-123');
+    comDoisFatores.segredo = (await amb.req('POST', '/seguranca/2fa/preparar', {}, token)).corpo.segredo;
+    await amb.req('POST', '/seguranca/2fa/confirmar', { codigo: codigoNoPasso(comDoisFatores.segredo, passoAtual()) }, token);
+
+    expect((await amb.req('PUT', '/seguranca/politica', { acessoExterno: 'qualquer' }, helena)).status).toBe(400);
+    expect((await politica('com_2fa')).status).toBe(200);
+    expect((await entrarFora('rafael@demo.sciadv.test', 'sciadv123')).corpo.message).toMatch(/verificação em duas etapas/);
+    expect((await amb.req('GET', '/auth/eu', undefined, rafael, FORA)).status).toBe(401);
+    expect((await entrarFora(comDoisFatores.email, 'senha-e2e-123')).corpo).toEqual({ precisaCodigo: true });
+    expect((await amb.req('GET', '/auth/eu', undefined, token, FORA)).status).toBe(200);
+
+    expect((await politica('liberado')).status).toBe(200);
+    expect((await entrarFora('rafael@demo.sciadv.test', 'sciadv123')).corpo.token).toBeTruthy();
+    expect((await amb.req('GET', '/auth/eu', undefined, rafael, FORA)).status).toBe(200);
+    expect((await politica('bloqueado')).status).toBe(200);
+    expect((await amb.req('GET', '/auth/eu', undefined, rafael, FORA)).status).toBe(401);
+  });
+
+  it('login com Google: configura, confere PKCE, assinatura, nonce e e-mail; só entra quem é do escritório', async () => {
+    expect((await amb.req('GET', '/auth/externo/provedores')).corpo).toEqual([]);
+    expect((await amb.req('PUT', '/seguranca/login-externo', { googleClientId: 'x.apps.googleusercontent.com', googleSegredo: 's' }, rafael)).status).toBe(403);
+    expect((await amb.req('PUT', '/seguranca/login-externo', { googleClientId: 'errado', googleSegredo: 's' }, helena)).status).toBe(400);
+    const clientId = 'sciadv-teste.apps.googleusercontent.com';
+    expect((await amb.req('PUT', '/seguranca/login-externo', { googleClientId: clientId, googleSegredo: 'segredo-de-teste' }, helena)).status).toBe(200);
+    expect((await amb.req('GET', '/seguranca/login-externo', undefined, helena)).corpo).toMatchObject({ google: true, microsoft: false, googleClientId: clientId });
+    expect((await amb.req('GET', '/auth/externo/provedores')).corpo).toEqual([{ escritorio_id: DEMO.escritorio, escritorio: expect.any(String), provedor: 'google' }]);
+
+    const redirectUri = 'http://localhost:3000/entrar/externo/retorno';
+    const iniciar = async () => {
+      const r = await amb.req('POST', '/auth/externo/inicio', { escritorioId: DEMO.escritorio, provedor: 'google', redirectUri });
+      expect(r.corpo.url.startsWith(`${amb.oidc}/google/auth?`)).toBe(true);
+      const q = new URL(r.corpo.url).searchParams;
+      expect(q.get('code_challenge_method')).toBe('S256');
+      expect(q.get('redirect_uri')).toBe(redirectUri);
+      return { state: q.get('state')!, nonce: q.get('nonce')!, desafio: q.get('code_challenge')! };
+    };
+    expect((await amb.req('POST', '/auth/externo/inicio', { escritorioId: DEMO.escritorio, provedor: 'google', redirectUri: 'https://mau.exemplo/x' })).status).toBe(400);
+
+    let p = await iniciar();
+    amb.oidcCodigos.set('c1', { desafio: p.desafio, clientId, declaracoes: { email: 'RAFAEL@demo.sciadv.test', email_verified: true, nonce: p.nonce } });
+    const ok = await amb.req('POST', '/auth/externo/retorno', { state: p.state, code: 'c1' });
+    expect(ok.corpo.token).toBeTruthy();
+    expect((await amb.req('GET', '/auth/eu', undefined, ok.corpo.token)).corpo.email).toBe('rafael@demo.sciadv.test');
+    expect((await amb.req('POST', '/auth/externo/retorno', { state: p.state, code: 'c1' })).status).toBe(400); // state já usado
+
+    p = await iniciar();
+    amb.oidcCodigos.set('c2', { desafio: p.desafio, clientId, declaracoes: { email: 'estranho@gmail.com', email_verified: true, nonce: p.nonce } });
+    const estranho = await amb.req('POST', '/auth/externo/retorno', { state: p.state, code: 'c2' });
+    expect(estranho.status).toBe(401);
+    expect(estranho.corpo.message).toMatch(/não é de nenhuma pessoa ativa/);
+
+    p = await iniciar();
+    amb.oidcCodigos.set('c3', { desafio: p.desafio, clientId, declaracoes: { email: 'rafael@demo.sciadv.test', email_verified: false, nonce: p.nonce } });
+    expect((await amb.req('POST', '/auth/externo/retorno', { state: p.state, code: 'c3' })).corpo.message).toMatch(/e-mail verificado/);
+
+    p = await iniciar();
+    amb.oidcCodigos.set('c4', { desafio: p.desafio, clientId, declaracoes: { email: 'rafael@demo.sciadv.test', email_verified: true, nonce: 'outro' } });
+    expect((await amb.req('POST', '/auth/externo/retorno', { state: p.state, code: 'c4' })).corpo.message).toMatch(/não corresponde/);
+
+    p = await iniciar();
+    amb.oidcCodigos.set('c5', { desafio: 'desafio-errado', clientId, declaracoes: { email: 'rafael@demo.sciadv.test', email_verified: true, nonce: p.nonce } });
+    expect((await amb.req('POST', '/auth/externo/retorno', { state: p.state, code: 'c5' })).status).toBe(400);
+
+    // Quem tem 2FA digita o código depois do Google.
+    p = await iniciar();
+    amb.oidcCodigos.set('c6', { desafio: p.desafio, clientId, declaracoes: { email: comDoisFatores.email, email_verified: true, nonce: p.nonce } });
+    const dois = await amb.req('POST', '/auth/externo/retorno', { state: p.state, code: 'c6' });
+    expect(dois.corpo).toMatchObject({ precisaCodigo: true });
+    expect((await amb.req('POST', '/auth/externo/codigo', { passe: dois.corpo.passe, codigo: '000000' })).status).toBe(401);
+    const fim = await amb.req('POST', '/auth/externo/codigo', { passe: dois.corpo.passe, codigo: codigoNoPasso(comDoisFatores.segredo, passoAtual() + 1) });
+    expect(fim.corpo.token).toBeTruthy();
+    expect((await amb.req('POST', '/auth/externo/codigo', { passe: 'falso.passe', codigo: '123456' })).status).toBe(401);
+  });
+
+  it('login com Microsoft: emissor por tenant e nome de login da conta', async () => {
+    const clientId = '11111111-2222-3333-4444-555555555555';
+    expect((await amb.req('PUT', '/seguranca/login-externo', {
+      googleClientId: 'sciadv-teste.apps.googleusercontent.com', microsoftClientId: clientId, microsoftSegredo: 'segredo-de-teste', microsoftTenant: 'organizations',
+    }, helena)).status).toBe(200);
+    expect((await amb.req('GET', '/seguranca/login-externo', undefined, helena)).corpo).toMatchObject({ google: true, microsoft: true });
+    const r = await amb.req('POST', '/auth/externo/inicio', { escritorioId: DEMO.escritorio, provedor: 'microsoft', redirectUri: 'https://escritorio.exemplo/entrar/externo/retorno' });
+    expect(r.corpo.url.startsWith(`${amb.oidc}/ms/organizations/v2.0/auth?`)).toBe(true);
+    const q = new URL(r.corpo.url).searchParams;
+    amb.oidcCodigos.set('m1', { desafio: q.get('code_challenge')!, clientId, declaracoes: { tid: 'tenant-do-escritorio', preferred_username: 'luisa@demo.sciadv.test', email: 'outro@x.com', nonce: q.get('nonce') } });
+    const ok = await amb.req('POST', '/auth/externo/retorno', { state: q.get('state'), code: 'm1' });
+    expect((await amb.req('GET', '/auth/eu', undefined, ok.corpo.token)).corpo.email).toBe('luisa@demo.sciadv.test');
+    // Desliga o Google: some da tela de entrada.
+    await amb.req('PUT', '/seguranca/login-externo', { microsoftClientId: clientId, microsoftTenant: 'organizations' }, helena);
+    expect((await amb.req('GET', '/auth/externo/provedores')).corpo.map((x: { provedor: string }) => x.provedor)).toEqual(['microsoft']);
+    await amb.req('PUT', '/seguranca/login-externo', {}, helena);
+    expect((await amb.req('GET', '/auth/externo/provedores')).corpo).toEqual([]);
+  });
+
+  it('modo offline: pacote com o essencial e tarefas anotadas sem servidor chegam uma vez só', async () => {
+    const pacote = (await amb.req('GET', '/offline/pacote', undefined, helena)).corpo;
+    expect(pacote).toMatchObject({ usuario: 'Helena Andrade', escritorio: expect.any(String), hoje: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) });
+    for (const k of ['prazos', 'eventos', 'tarefas', 'clientes']) expect(Array.isArray(pacote[k])).toBe(true);
+    expect(pacote.clientes.some((c: { nome: string }) => c.nome === 'Marcos Pereira')).toBe(true);
+
+    const id = '7a1d3c5e-0000-4000-8000-0000000000f1';
+    const item = { id, tipo: 'tarefa', titulo: 'Ligar para o cliente sobre a audiência', descricao: 'Anotado no fórum', data: '2026-12-20', criadoEm: '2026-12-02T14:00:00Z' };
+    expect((await amb.req('POST', '/offline/sincronizar', { itens: [item] }, helena)).corpo).toEqual({ recebidos: 1, novos: 1 });
+    expect((await amb.req('POST', '/offline/sincronizar', { itens: [item] }, helena)).corpo).toEqual({ recebidos: 1, novos: 0 });
+    expect((await amb.req('POST', '/offline/sincronizar', { itens: [{ ...item, id: 'nao-e-uuid' }] }, helena)).status).toBe(400);
+    const depois = (await amb.req('GET', '/offline/pacote', undefined, helena)).corpo.tarefas as { titulo: string; data: string }[];
+    expect(depois).toContainEqual(expect.objectContaining({ titulo: 'Ligar para o cliente sobre a audiência', data: '2026-12-20' }));
+  });
+});
+
 describe('convite de usuário', () => {
   it('sócia convida sem senha; código errado não entra; o certo define a senha uma única vez', async () => {
     const r = await amb.req('POST', '/usuarios', { nome: 'Convidada E2E', email: 'convidada.e2e@demo.sciadv.test', papel: 'estagiario' }, helena);

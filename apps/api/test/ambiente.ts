@@ -1,6 +1,7 @@
 // Ambiente de teste de ponta a ponta: banco PGlite em memória, API compilada (dist/main.js)
 // e DJEN e DataJud falsos, cada um em porta livre. Mesma forma como o app de desktop roda a API.
 import { type ChildProcess, spawn } from 'node:child_process';
+import { createHash, generateKeyPairSync, sign } from 'node:crypto';
 import { createServer, type Server } from 'node:http';
 import { createServer as createNetServer, connect } from 'node:net';
 import { mkdtempSync } from 'node:fs';
@@ -147,6 +148,54 @@ export class Ambiente {
   portaArquivos = 0;
   get siteFalso() { return `http://127.0.0.1:${this.portaArquivos}`; }
 
+  /**
+   * Google e Microsoft falsos (OpenID Connect). O teste registra o código que o "provedor" devolveu,
+   * com o desafio PKCE e as declarações da conta; o servidor confere o verificador e assina o id_token.
+   */
+  oidcCodigos = new Map<string, { desafio: string; clientId: string; declaracoes: Record<string, unknown> }>();
+  private oidcChaves = generateKeyPairSync('rsa', { modulusLength: 2048 });
+  private oidcServidor?: Server;
+  portaOidc = 0;
+  get oidc() { return `http://127.0.0.1:${this.portaOidc}`; }
+
+  private criarOidc() {
+    return createServer((req, res) => {
+      let bruto = '';
+      req.on('data', (d) => { bruto += d; });
+      req.on('end', () => {
+        const url = new URL(req.url ?? '/', 'http://x');
+        const responder = (status: number, corpo: unknown) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(JSON.stringify(corpo)); };
+        const [, prov, ...resto] = url.pathname.split('/');
+        const base = `${this.oidc}/${prov}`;
+        const emissor = prov === 'ms' ? `${base}/{tenantid}/v2.0` : base;
+        const caminho = resto.join('/');
+        if (caminho.endsWith('.well-known/openid-configuration')) {
+          const pref = prov === 'ms' ? `${base}/${resto[0]}/v2.0` : base;
+          return responder(200, { issuer: emissor, authorization_endpoint: `${pref}/auth`, token_endpoint: `${pref}/token`, jwks_uri: `${pref}/jwks` });
+        }
+        if (caminho.endsWith('jwks')) {
+          return responder(200, { keys: [{ ...this.oidcChaves.publicKey.export({ format: 'jwk' }), kid: 'k1', alg: 'RS256', use: 'sig' }] });
+        }
+        if (caminho.endsWith('token') && req.method === 'POST') {
+          const f = new URLSearchParams(bruto);
+          const c = this.oidcCodigos.get(f.get('code') ?? '');
+          this.oidcCodigos.delete(f.get('code') ?? '');
+          const desafio = createHash('sha256').update(f.get('code_verifier') ?? '').digest('base64url');
+          if (!c || c.desafio !== desafio || f.get('client_secret') !== 'segredo-de-teste' || f.get('client_id') !== c.clientId) {
+            return responder(400, { error: 'invalid_grant', error_description: 'Código inválido' });
+          }
+          const tid = String(c.declaracoes.tid ?? '');
+          const dec = { iss: prov === 'ms' ? `${base}/${tid}/v2.0` : base, aud: c.clientId, exp: Math.floor(Date.now() / 1000) + 600, iat: Math.floor(Date.now() / 1000), sub: 'x', ...c.declaracoes };
+          const h = Buffer.from(JSON.stringify({ alg: 'RS256', kid: 'k1', typ: 'JWT' })).toString('base64url');
+          const p = Buffer.from(JSON.stringify(dec)).toString('base64url');
+          const assinatura = sign('RSA-SHA256', Buffer.from(`${h}.${p}`), this.oidcChaves.privateKey).toString('base64url');
+          return responder(200, { access_token: 'x', token_type: 'Bearer', id_token: `${h}.${p}.${assinatura}` });
+        }
+        return responder(404, { error: 'not_found' });
+      });
+    });
+  }
+
   /** Mensagens recebidas pelo SMTP falso (texto bruto de cada DATA). */
   emails: { de: string; para: string[]; dados: string }[] = [];
   private smtp?: import('node:net').Server;
@@ -183,6 +232,10 @@ export class Ambiente {
     });
     await new Promise<void>((r) => this.anthropicServidor!.listen(portaAnthropic, '127.0.0.1', () => r()));
     this.portaAnthropic = portaAnthropic;
+
+    this.portaOidc = await portaLivre();
+    this.oidcServidor = this.criarOidc();
+    await new Promise<void>((r) => this.oidcServidor!.listen(this.portaOidc, '127.0.0.1', () => r()));
 
     this.portaArquivos = await portaLivre();
     this.arquivosServidor = createServer((req, res) => {
@@ -257,6 +310,8 @@ export class Ambiente {
       SCIADV_BACKUP_DIR: this.pastaBackups,
       ANTHROPIC_BASE_URL: `http://127.0.0.1:${this.portaAnthropic}`, ANTHROPIC_API_KEY: '', ANTHROPIC_AUTH_TOKEN: '',
       SCIADV_ASAAS_URL: `http://127.0.0.1:${this.portaAsaas}/v3`,
+      SCIADV_OIDC_GOOGLE: `${this.oidc}/google/.well-known/openid-configuration`,
+      SCIADV_OIDC_MICROSOFT: `${this.oidc}/ms/{tenant}/v2.0/.well-known/openid-configuration`,
     });
     this.api = `http://127.0.0.1:${portaApi}`;
     await esperar(async () => (await fetch(`${this.api}/saude`)).ok, 60_000, 'a API');
@@ -302,6 +357,7 @@ export class Ambiente {
     await new Promise<void>((r) => (this.anthropicServidor ? this.anthropicServidor.close(() => r()) : r()));
     await new Promise<void>((r) => (this.asaasServidor ? this.asaasServidor.close(() => r()) : r()));
     await new Promise<void>((r) => (this.arquivosServidor ? this.arquivosServidor.close(() => r()) : r()));
+    await new Promise<void>((r) => (this.oidcServidor ? this.oidcServidor.close(() => r()) : r()));
   }
 
   registros() {
@@ -316,10 +372,10 @@ export class Ambiente {
     return (r.corpo as { token: string }).token;
   }
 
-  async req(metodo: string, caminho: string, corpo?: unknown, token?: string): Promise<{ status: number; corpo: any }> {
+  async req(metodo: string, caminho: string, corpo?: unknown, token?: string, cabecalhos: Record<string, string> = {}): Promise<{ status: number; corpo: any }> {
     const resp = await fetch(`${this.api}${caminho}`, {
       method: metodo,
-      headers: { ...(token ? { authorization: `Bearer ${token}` } : {}), ...(corpo !== undefined ? { 'content-type': 'application/json' } : {}) },
+      headers: { ...(token ? { authorization: `Bearer ${token}` } : {}), ...(corpo !== undefined ? { 'content-type': 'application/json' } : {}), ...cabecalhos },
       body: corpo !== undefined ? JSON.stringify(corpo) : undefined,
     });
     return { status: resp.status, corpo: await resp.json().catch(() => null) };
