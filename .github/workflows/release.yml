@@ -16,6 +16,18 @@ jobs:
     env:
       CI: 'true'
       CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      # Assinatura de código (backlog 6, docs/ASSINATURA-DE-CODIGO.md). Sem o segredo
+      # SCIADV_ASSINATURA, o instalador sai sem assinatura, como antes.
+      SCIADV_ASSINATURA: ${{ secrets.SCIADV_ASSINATURA }}
+      CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+      CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+      AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+      AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+      AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+      SCIADV_AZURE_ENDPOINT: ${{ secrets.SCIADV_AZURE_ENDPOINT }}
+      SCIADV_AZURE_CONTA: ${{ secrets.SCIADV_AZURE_CONTA }}
+      SCIADV_AZURE_PERFIL: ${{ secrets.SCIADV_AZURE_PERFIL }}
+      SCIADV_ASSINAR_CMD: ${{ secrets.SCIADV_ASSINAR_CMD }}
     steps:
       - uses: actions/checkout@v7
 
@@ -40,6 +52,15 @@ jobs:
       - name: Montar banco, API e web para o app
         run: node scripts/montar-desktop.mjs
 
+      - name: Preparar a assinatura pelo Azure Trusted Signing
+        if: env.SCIADV_ASSINATURA == 'azure'
+        shell: pwsh
+        run: |
+          nuget install Microsoft.Trusted.Signing.Client -OutputDirectory "$env:RUNNER_TEMP\ts" -ExcludeVersion
+          $dlib = Get-ChildItem "$env:RUNNER_TEMP\ts" -Recurse -Filter Azure.CodeSigning.Dlib.dll | Where-Object { $_.FullName -match 'x64' } | Select-Object -First 1
+          if (-not $dlib) { throw 'Azure.CodeSigning.Dlib.dll não encontrada' }
+          "SCIADV_AZURE_DLIB=$($dlib.FullName)" >> $env:GITHUB_ENV
+
       - name: Gerar instalador
         shell: bash
         working-directory: apps/desktop
@@ -47,6 +68,15 @@ jobs:
           VERSAO="${GITHUB_REF_NAME#v}"
           node scripts/gerar-icone.mjs
           ./node_modules/.bin/electron-builder --win --publish never -c.extraMetadata.version="$VERSAO"
+
+      - name: Conferir a assinatura do instalador
+        if: env.SCIADV_ASSINATURA != ''
+        shell: pwsh
+        run: |
+          $versao = "$env:GITHUB_REF_NAME".TrimStart('v')
+          $s = Get-AuthenticodeSignature "apps/desktop/release/SciAdv-Setup-$versao.exe"
+          Write-Host "Assinatura: $($s.Status) · $($s.SignerCertificate.Subject)"
+          if ($s.Status -ne 'Valid') { throw "Instalador sem assinatura válida ($($s.Status)): nada é publicado." }
 
       - name: Montar zip do código
         shell: bash

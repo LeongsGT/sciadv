@@ -23,6 +23,11 @@ win:
       arch: [x64]
   icon: build/icon.png
   artifactName: SciAdv-Setup-${version}.${ext}
+  # Assinatura de código (backlog 6): scripts/assinar.cjs decide pelo SCIADV_ASSINATURA
+  # (pfx, azure ou comando); sem ela, o instalador sai sem assinatura, como antes.
+  signtoolOptions:
+    sign: scripts/assinar.cjs
+    signingHashAlgorithms: [sha256]
 
 nsis:
   oneClick: false

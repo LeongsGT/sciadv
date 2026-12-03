@@ -35,7 +35,7 @@ Prioridade: **P0**, sem isso não serve para um escritório; **P1**, essencial n
 3. ✅ **P0**: convite de usuário por e-mail ou código, com primeiro acesso definindo a senha.
 4. ✅ **P0**: backup automático diário do banco, com restauração pela tela de configurações.
 5. ✅ **P0**: atualização automática do app (electron-updater com as releases do GitHub). (Pronta no app; depende de as releases ficarem acessíveis sem login.)
-6. **P1**: assinatura de código do instalador, para eliminar o aviso do SmartScreen.
+6. ✅ **P1**: assinatura de código do instalador, para eliminar o aviso do SmartScreen. (Pronta: pfx, Azure Trusted Signing ou serviço na nuvem; falta comprar o certificado, ver docs/ASSINATURA-DE-CODIGO.md.)
 7. ✅ **P1**: corrigir a falha "não foi possível desinstalar o app antigo" ao atualizar por cima. (Validar no próximo instalador.)
 8. ✅ **P1**: unificar a instalação: remover a 0.3 por máquina e migrar os atalhos. (Validar no próximo instalador.)
 9. ✅ **P1**: registro de erros com envio opcional (Sentry ou arquivo para suporte).
