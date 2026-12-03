@@ -1,0 +1,38 @@
+import AxeBuilder from '@axe-core/playwright';
+import { expect, test } from '@playwright/test';
+import { DEMO, entrar, semTour } from './apoio.ts';
+
+// Acessibilidade (backlog 115): leitor de tela, contraste e teclado nas telas principais, pelas regras
+// automáticas do axe (WCAG 2 A e AA). Falha com violação grave ou crítica, nos temas claro e escuro.
+
+const TELAS = ['/', '/intimacoes', '/prazos', '/processos', `/processos/${DEMO.procMarcos}`, '/clientes', '/agenda', '/tarefas',
+  '/documentos', '/financeiro', '/relatorios', '/configuracoes', '/seguranca', '/timesheet', '/sobre'];
+
+async function analisar(page: import('@playwright/test').Page) {
+  const r = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
+  return r.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical')
+    .map((v) => `${v.id} (${v.impact}): ${v.help} → ${v.nodes.slice(0, 3).map((n) => n.target.join(' ')).join(' | ')}${v.nodes.length > 3 ? ` (+${v.nodes.length - 3})` : ''}`);
+}
+
+for (const tema of ['dark', 'light'] as const) {
+  test.describe(`tema ${tema === 'dark' ? 'escuro' : 'claro'}`, () => {
+    test.use({ colorScheme: tema });
+
+    test('tela de entrada', async ({ page }) => {
+      await page.goto('/entrar');
+      expect(await analisar(page)).toEqual([]);
+    });
+
+    test('telas do dia a dia', async ({ page }) => {
+      await entrar(page, DEMO.helena);
+      const problemas: string[] = [];
+      for (const tela of TELAS) {
+        await page.goto(tela);
+        await page.waitForLoadState('networkidle');
+        await semTour(page);
+        for (const p of await analisar(page)) problemas.push(`${tela}: ${p}`);
+      }
+      expect(problemas).toEqual([]);
+    });
+  });
+}

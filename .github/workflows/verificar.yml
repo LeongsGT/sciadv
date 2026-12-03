@@ -1,5 +1,7 @@
-# Verifica cada envio para a main e cada pull request: typecheck, lint e testes
-# (motor de prazos, schema do banco e testes de ponta a ponta da API).
+# Verifica cada envio para a main e cada pull request:
+# 1. typecheck, lint e testes (motor de prazos, schema do banco, API de ponta a ponta, lógica da
+#    interface e módulos do desktop), no Linux e no Windows, onde o SciAdv roda de verdade;
+# 2. testes no navegador (Playwright): fluxos críticos, acessibilidade e, no Windows, regressão visual.
 name: Verificar
 
 on:
@@ -9,7 +11,11 @@ on:
 
 jobs:
   verificar:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
     env:
       CI: 'true'
     steps:
@@ -26,8 +32,58 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Typecheck, lint e testes
+        shell: bash
         run: |
           pnpm --filter @sciadv/prazos build
           pnpm typecheck
           pnpm lint
           pnpm test
+
+  navegador:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      CI: 'true'
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Instalar dependências
+        run: pnpm install --frozen-lockfile
+
+      - name: Montar API e interface
+        shell: bash
+        run: |
+          pnpm --filter @sciadv/prazos build
+          pnpm --filter @sciadv/api build
+          pnpm --filter @sciadv/web build
+
+      - name: Instalar o Chromium
+        working-directory: apps/e2e
+        run: pnpm exec playwright install --with-deps chromium
+
+      # As telas de referência (regressão visual) são do Windows: no Linux, os fluxos e a acessibilidade.
+      - name: Testes no navegador
+        working-directory: apps/e2e
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = "Windows" ]; then pnpm exec playwright test; else pnpm exec playwright test --grep-invert @visual; fi
+
+      - name: Relatório dos testes (se falhar)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-${{ matrix.os }}
+          path: |
+            apps/e2e/playwright-report
+            apps/e2e/test-results
+          retention-days: 7

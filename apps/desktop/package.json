@@ -9,7 +9,8 @@
   "scripts": {
     "icone": "node scripts/gerar-icone.mjs",
     "iniciar": "electron .",
-    "empacotar": "node scripts/gerar-icone.mjs && electron-builder --win --publish never"
+    "empacotar": "node scripts/gerar-icone.mjs && electron-builder --win --publish never",
+    "test": "node --test test/"
   },
   "devDependencies": {
     "electron": "45.5.0",

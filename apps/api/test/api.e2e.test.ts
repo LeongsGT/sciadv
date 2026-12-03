@@ -1563,6 +1563,15 @@ describe('infraestrutura: anexos cifrados, exportação e registro de erros', ()
     expect(s.node).toMatch(/^v\d+/);
     expect(s.documentos).toBeGreaterThanOrEqual(1);
     expect((await amb.req('GET', '/diagnostico')).status).toBe(401);
+
+    // Painel de erros para o suporte (backlog 116): agrupado pela mensagem, só o sócio vê.
+    await amb.req('POST', '/diagnostico/erro', { mensagem: 'Erro de teste E2E', url: '/agenda', digest: 'def' });
+    await new Promise((r) => setTimeout(r, 300));
+    expect((await amb.req('GET', '/diagnostico/erros', undefined, luisa)).status).toBe(403);
+    const erros = (await amb.req('GET', '/diagnostico/erros', undefined, helena)).corpo as { mensagem: string; vezes: number; tela: string }[];
+    expect(erros.find((e) => e.mensagem === 'Erro de teste E2E')).toMatchObject({ vezes: 2, tela: '/agenda' });
+    expect((await amb.req('DELETE', '/diagnostico/erros', undefined, helena)).status).toBe(200);
+    expect((await amb.req('GET', '/diagnostico/erros', undefined, helena)).corpo).toEqual([]);
   });
 });
 

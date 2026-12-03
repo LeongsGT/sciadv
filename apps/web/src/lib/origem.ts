@@ -15,7 +15,9 @@ export function acessoExterno(h: Headers): boolean {
   if (cf) return !ipPrivado(cf);
   const ip = h.get('x-forwarded-for')?.split(',')[0]?.trim();
   if (ip && !ipPrivado(ip)) return true;
-  const host = (h.get('host') ?? '').toLowerCase().replace(/^\[([^\]]+)\](:\d+)?$/, '$1').replace(/:\d+$/, '');
+  const bruto = (h.get('host') ?? '').toLowerCase();
+  // IPv6 vem entre colchetes ([::1]:3000); só fora deles o ":porta" é a porta.
+  const host = bruto.startsWith('[') ? bruto.slice(1, bruto.indexOf(']') > 0 ? bruto.indexOf(']') : undefined) : bruto.replace(/:\d+$/, '');
   if (!host || host === 'localhost' || host.endsWith('.localhost')) return false;
   if (/^\d+\.\d+\.\d+\.\d+$/.test(host) || host.includes(':')) return !ipPrivado(host);
   if (!host.includes('.')) return false; // nome do computador na rede (ex.: SERVIDOR)

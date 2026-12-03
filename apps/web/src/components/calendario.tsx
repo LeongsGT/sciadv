@@ -193,7 +193,7 @@ function Chip({ seg, choque, abrir }: { seg: Segmento; choque: boolean; abrir: (
             title={`${seg.item.titulo}${seg.diaInteiro ? "" : ` · ${seg.item.inicio}–${seg.item.fim ?? ""}`}${choque ? " · conflito de horário" : ""}`}
             className={`w-full truncate rounded border px-1.5 py-0.5 text-left text-[11px] leading-tight ${cor.chip}`}>
       {choque && "⚠ "}
-      {!seg.diaInteiro && <span className="mr-1 font-mono opacity-80">{paraHora(seg.inicioMin)}</span>}
+      {!seg.diaInteiro && <span className="mr-1 font-mono">{paraHora(seg.inicioMin)}</span>}
       {seg.item.tipo === "tarefa" && "☐ "}{seg.item.titulo}
     </button>
   );
@@ -218,8 +218,8 @@ function GradeMes({ ano, mes, hoje, segmentos, choques, abrir, novo, abrirDia }:
           return (
             <div key={dia} onClick={(e) => e.target === e.currentTarget && novo(dia)}
                  className={`flex min-h-26 cursor-pointer flex-col gap-1 border-b border-r border-borda p-1.5 hover:bg-fundo/60 ${m === mes ? "" : "bg-fundo/50"}`}>
-              <button type="button" onClick={() => abrirDia(dia)} aria-label={`Abrir ${dia.split("-").reverse().join("/")}`}
-                      className={`flex h-6 w-6 items-center justify-center self-start rounded-full text-xs font-medium ${dia === hoje ? "bg-destaque text-superficie" : m === mes ? "hover:bg-borda" : "text-texto-suave/60 hover:bg-borda"}`}>
+              <button type="button" onClick={() => abrirDia(dia)} aria-label={`${d}: abrir o dia ${dia.split("-").reverse().join("/")}`}
+                      className={`flex h-6 w-6 items-center justify-center self-start rounded-full text-xs font-medium ${dia === hoje ? "bg-destaque text-superficie" : m === mes ? "hover:bg-borda" : "text-texto-suave hover:bg-borda"}`}>
                 {d}
               </button>
               {segs.slice(0, MAX).map((s) => <Chip key={s.item.chave} seg={s} choque={choques.has(s.item.chave)} abrir={abrir} />)}
@@ -257,7 +257,7 @@ function GradeHorario({ dias, hoje, relogio, segmentos, choques, abrir, novo, ab
       <div className="grid border-b border-borda" style={{ gridTemplateColumns: colunas }}>
         <div />
         {dias.map((dia) => (
-          <button key={dia} type="button" onClick={() => abrirDia(dia)} aria-label={`Abrir ${dataPorExtenso(dia)}`} className="flex flex-col items-center py-2 hover:bg-fundo">
+          <button key={dia} type="button" onClick={() => abrirDia(dia)} aria-label={`${DIAS_SEMANA[diaDaSemana(dia)]} ${partes(dia).d}: abrir ${dataPorExtenso(dia)}`} className="flex flex-col items-center py-2 hover:bg-fundo">
             <span className={`text-[11px] font-medium uppercase ${dia === hoje ? "text-destaque" : "text-texto-suave"}`}>{DIAS_SEMANA[diaDaSemana(dia)]}</span>
             <span className={`flex h-9 w-9 items-center justify-center rounded-full text-lg font-semibold ${dia === hoje ? "bg-destaque text-superficie" : ""}`}>{partes(dia).d}</span>
           </button>

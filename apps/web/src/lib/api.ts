@@ -737,6 +737,8 @@ export const api = {
   editarEvento: (id: string, corpo: object) => chamar<{ id: string; alterados: number }>('PATCH', `/agenda/${id}`, corpo),
   salas: () => chamar<Sala[]>('GET', '/salas'),
   marcarTour: (refazer = false) => chamar<{ ok: true }>('POST', '/notificacoes/tour', { refazer }),
+  errosInterface: () => chamar<{ mensagem: string; vezes: number; ultimo: string; primeiro: string; tela: string | null; referencia: string | null; navegador: string | null }[]>('GET', '/diagnostico/erros'),
+  limparErrosInterface: () => chamar<{ ok: true }>('DELETE', '/diagnostico/erros'),
   diagnostico: () => chamar<{ banco: string; node: string; documentos: number; documentosCifrados: number; noArSeg: number }>('GET', '/diagnostico'),
   configIa: () => chamar<ConfigIa>('GET', '/ia/config'),
   salvarIa: (corpo: object) => chamar<{ ok: true }>('PUT', '/ia/config', corpo),

@@ -1,0 +1,145 @@
+# SciAdv: como o sistema é montado
+
+Guia para quem for manter o projeto. Para o que o sistema faz, veja `docs/BACKLOG.md` e
+`docs/BACKLOG-2.md`.
+
+## Visão geral
+
+```
+apps/desktop   App Windows (Electron): sobe banco, API e web como processos filhos
+apps/web       Interface (Next.js 16, App Router, Server Actions)
+apps/api       API (NestJS 12, ESM), a única que fala com o banco
+apps/e2e       Testes no navegador (Playwright)
+packages/prazos Motor de cálculo de prazos (sem dependências; testes próprios)
+db/            Migrações SQL, sementes de demonstração e o servidor do banco (PGlite)
+scripts/       Montagem do pacote do desktop
+```
+
+Caminho de um pedido: navegador → web (Next, porta 3000 ou 47800) → API (127.0.0.1, porta
+livre) → banco (PGlite, 127.0.0.1). Só a web fica exposta na rede. A API e o banco escutam
+apenas no próprio computador.
+
+## Banco (`db/`)
+
+- **PGlite** (Postgres em WebAssembly) dentro do processo do banco. Aceita **uma conexão por vez**.
+  Na API, `PG_POOL_MAX` é 1.
+- **Migrações** em `db/migrations/NNNN_nome.sql`. São aplicadas em ordem, uma vez só, e não podem
+  ser editadas depois de publicadas. Use sempre `create ... if not exists` e
+  `drop ... if exists` antes de recriar.
+- `pnpm db:verificar` testa um banco novo e a atualização a partir da versão 0.2.1.
+- **Segurança no banco**:
+  - RLS em toda tabela de escritório, com a política `isolamento_escritorio`, e camadas
+    restritivas por cima: `sigilo_interno` (processo sigiloso), `so_gestao` (financeiro),
+    `so_dono` (agenda externa, celular).
+  - Papéis: `sciadv_app` (pedidos de usuário, com RLS) e `sciadv_worker` (rotinas do sistema,
+    com `BYPASSRLS`).
+  - Funções `SECURITY DEFINER` para o que precisa passar da RLS de forma controlada: login,
+    portal do cliente, "está configurado?".
+- **Auditoria**:
+  - O gatilho `audit.registrar()` grava as alterações.
+  - `audit.evento(escritorio, usuario, acao, detalhe)` grava os eventos de acesso, a partir de uma
+    lista fechada de ações. A versão mais recente da lista está na última migração que recria a
+    função. Para incluir uma ação, recrie a função com a lista inteira.
+
+## API (`apps/api`)
+
+- **Contexto**:
+  - `ContextoGuard` lê o token (`Authorization: Bearer`) e confere se a pessoa está ativa, se a
+    sessão foi encerrada e a política de acesso de fora.
+  - `banco.comEscritorio(ctx, fn)` abre a transação com o escritório e a pessoa: a RLS vale.
+  - `banco.comoSistema(fn)` é para as rotinas do sistema.
+- **Regra de ouro (uma conexão por vez)**: nunca abra uma conexão dentro de outra, e nunca chame a
+  internet com a conexão aberta. O padrão é ler, fechar, chamar o serviço de fora e só então gravar.
+  Veja `financeiro/cobrancas.service.ts`.
+- **Rotinas em segundo plano**: `alertas/vigia.service.ts` roda a cada 5 minutos
+  (`SCIADV_VIGIA_INTERVALO_MS`). Ele cuida de:
+  - prazos e escalonamento;
+  - captura do DJEN e diários;
+  - andamentos do DataJud;
+  - e-mails;
+  - texto e OCR dos documentos;
+  - cobranças e notas (Asaas);
+  - assinaturas (ZapSign);
+  - agendas externas;
+  - inteiro teor;
+  - avisos no celular.
+- **Segredos** guardados no banco (SMTP, IA, Asaas, ZapSign, Google/Microsoft, VAPID) são cifrados
+  com `cifra.ts` (AES-256-GCM, chave derivada do segredo do servidor e da finalidade). Eles ficam
+  fora da exportação de dados (`exportacao.controller.ts`, lista `FORA`).
+- **Arquivos** em `SCIADV_ARQUIVOS_DIR`, cifrados (`arquivos.ts`). Para gravar um arquivo que veio
+  de fora (inteiro teor, contrato assinado), use `documentos/salvar.ts`.
+- **Serviços de fora**: cada um tem uma variável de ambiente que troca o endereço, usada pelos
+  testes:
+  - `SCIADV_DJEN_URL`, `SCIADV_DATAJUD_URL`;
+  - `ANTHROPIC_BASE_URL`;
+  - `SCIADV_ASAAS_URL`, `SCIADV_ZAPSIGN_URL`;
+  - `SCIADV_OIDC_GOOGLE`, `SCIADV_OIDC_MICROSOFT`.
+
+## Web (`apps/web`)
+
+- **Next.js 16**:
+  - `cacheComponents` ligado; use `connection()` nos dados por pedido.
+  - O proxy de rotas fica em `src/proxy.ts`: telas públicas e o redirecionamento para a entrada.
+  - Tipos de rota: `next typegen`.
+- **Dados**: os componentes de servidor chamam a API por `src/lib/api.ts` (`chamar` com a sessão,
+  `apiPublica` sem). Toda chamada leva a marca de "pedido de fora" (`src/lib/origem.ts`).
+- **Formulários**: as Server Actions ficam em `src/app/acoes/<assunto>.ts`, cada arquivo com
+  `'use server'`. Importe sempre de `@/app/acoes`. Os ajudantes (`tentar`, `txt`, `guardarSessao`)
+  ficam em `acoes/_apoio.ts`, que não é ação.
+- **Estilos**: Tailwind 4, com tokens de cor em `globals.css` (claro, escuro e "igual ao sistema").
+  As classes de campo e botão ficam em `src/lib/estilos.ts`. Não importe essas constantes de um
+  módulo `'use client'` numa página do servidor: a página recebe uma referência, não o texto.
+- **Celular**: `app/manifest.ts`, `public/sw.js` e `public/offline.html`. O service worker só guarda
+  arquivos estáticos.
+
+## Desktop (`apps/desktop`)
+
+- **Modos** (`src/main.cjs`):
+  - `local`: tudo neste computador.
+  - `servidor`: a web fica na rede, na porta 47800, e há a porta 47801 para túneis
+    (`src/externo.cjs`).
+  - `cliente`: abre a web do servidor, com modo offline (`src/offline.cjs`).
+- Banco, API e web rodam como processos filhos do próprio executável (`ELECTRON_RUN_AS_NODE`).
+  `scripts/montar-desktop.mjs` monta `build/desktop/`.
+- Instalador NSIS: `electron-builder.yml` e `build/instalador.nsh`.
+- Atualização automática: `src/manutencao.cjs`.
+- Assinatura de código: `scripts/assinar.cjs` (ver `docs/ASSINATURA-DE-CODIGO.md`).
+
+## Testes
+
+| Onde | O quê | Comando |
+|---|---|---|
+| `packages/prazos` | motor de prazos | `pnpm --filter @sciadv/prazos test` |
+| `db` | schema, RLS e migrações | `pnpm db:verificar` |
+| `apps/api/test` | API de ponta a ponta (banco e API reais; DJEN, DataJud, Anthropic, Asaas, ZapSign, Google/Microsoft, SMTP e push falsos) e unidades (OCR, iCal, diários) | `pnpm --filter @sciadv/api test` (faz `nest build` antes) |
+| `apps/web/test` | lógica da interface (origem do acesso, agenda, formatação) | `pnpm --filter @sciadv/web test` |
+| `apps/desktop/test` | porta externa, offline e assinatura | `pnpm --filter @sciadv/desktop test` |
+| `apps/e2e` | navegador: fluxos críticos, acessibilidade (axe), interações e visual | `pnpm --filter @sciadv/api build && pnpm --filter @sciadv/web build && pnpm --filter @sciadv/e2e e2e` |
+
+Os testes visuais (`@visual`) comparam com as telas de `apps/e2e/testes/telas/win32/`. Depois de
+mudar o visual de propósito, refaça as referências com:
+
+```
+pnpm --filter @sciadv/e2e e2e:visual -- --update-snapshots
+```
+
+O CI (`.github/workflows/verificar.yml`) roda tudo no Linux e no Windows. As releases
+(`release.yml`) saem de tags `v*`.
+
+## Armadilhas conhecidas
+
+- **Versões de pacotes**: o pnpm 11 recusa versões com menos de 2 semanas (`minimumReleaseAge`).
+  Pacote com script de instalação precisa entrar em `allowBuilds`, no `pnpm-workspace.yaml`.
+- **Build x servidor de desenvolvimento**:
+  - `pnpm --filter @sciadv/api build` apaga a `dist` que o servidor de desenvolvimento usa:
+    reinicie-o depois.
+  - `next build` pode deixar velho o cache do servidor de desenvolvimento: apague
+    `apps/web/.next/dev`.
+- **`montar-desktop.mjs`** reinstala as dependências durante a montagem: não rode outros comandos
+  pnpm ao mesmo tempo.
+- **Textos com acento e escapes**: ao editar código por script (heredoc, Python), `\d`, `\n` e `\u`
+  se perdem ou viram outro caractere. Prefira o editor, ou confira o resultado.
+- **Lint do React**:
+  - nada de JSX dentro de try/catch;
+  - nada de setState dentro de useEffect (use `useSyncExternalStore`);
+  - um `route.ts` só exporta handlers.

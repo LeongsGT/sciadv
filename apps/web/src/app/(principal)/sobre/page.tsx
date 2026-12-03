@@ -4,6 +4,8 @@ import { Suspense } from "react";
 import { Carregando, Secao } from "@/components/estado";
 import { SobreDesktop } from "@/components/sobre-desktop";
 import { api } from "@/lib/api";
+import { limparErrosInterface } from "@/app/acoes";
+import { FormAcao } from "@/components/formularios";
 
 export const metadata: Metadata = { title: "Sobre o SciAdv" };
 
@@ -49,6 +51,11 @@ async function Conteudo() {
       </Secao>
 
       {socio && (
+        <Suspense fallback={null}>
+          <ErrosDeTela />
+        </Suspense>
+      )}
+      {socio && (
         <Secao titulo="Exportar os dados do escritório">
           <div className="flex flex-col gap-2 px-4 py-3 text-sm">
             <p className="text-texto-suave">
@@ -61,5 +68,36 @@ async function Conteudo() {
         </Secao>
       )}
     </>
+  );
+}
+
+/** Erros de tela recentes (backlog 116), para o sócio repassar ao suporte. */
+async function ErrosDeTela() {
+  const erros = await api.errosInterface().catch(() => null);
+  if (!erros) return null;
+  return (
+    <Secao titulo="Erros de tela (últimos 30 dias)" contagem={erros.reduce((s, e) => s + e.vezes, 0)}>
+      {erros.length === 0 ? (
+        <p className="px-4 py-3 text-sm text-texto-suave">Nenhum erro registrado. 🎉</p>
+      ) : (
+        <>
+          <ul className="divide-y divide-borda">
+            {erros.map((e) => (
+              <li key={e.mensagem} className="px-4 py-2.5 text-sm">
+                <p className="font-medium">{e.mensagem}</p>
+                <p className="text-xs text-texto-suave">
+                  {[`${e.vezes} vez(es)`, `última em ${new Date(e.ultimo).toLocaleString("pt-BR")}`, e.tela ? `tela ${e.tela}` : null,
+                    e.referencia ? `ref. ${e.referencia}` : null].filter(Boolean).join(" · ")}
+                </p>
+              </li>
+            ))}
+          </ul>
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-borda px-4 py-2 text-xs text-texto-suave">
+            <span>Os detalhes completos vão no pacote para o suporte (acima). Depois de resolvido, limpe a lista.</span>
+            <FormAcao acao={limparErrosInterface} rotulo="Limpar a lista" variante="secundario" className="flex items-center gap-2">{null}</FormAcao>
+          </div>
+        </>
+      )}
+    </Secao>
   );
 }

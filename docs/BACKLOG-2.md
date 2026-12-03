@@ -43,16 +43,16 @@ Prioridade: **P0**, risco para o uso real; **P1**, importante nos primeiros mese
 
 ## Qualidade e testes
 
-111. **P0**: testes de interface ponta a ponta no navegador (Playwright) dos fluxos críticos: entrar, triar intimação, criar e baixar prazo, receber.
-112. **P1**: testes de componentes do web (formulários, calendário, rateio).
-113. **P1**: teste automático do app de desktop: abrir instalado, modo servidor e cliente, offline.
-114. **P1**: rodar os testes também no Windows no CI (hoje só Linux), já que o produto roda no Windows.
-115. **P1**: revisão de acessibilidade (leitor de tela, contraste, teclado) com correções.
-116. **P1**: monitorar erros de tela em produção: o registro já existe, falta um painel para o suporte.
-117. **P2**: testes de regressão visual das telas principais (claro e escuro).
-118. **P2**: medir e reduzir o tamanho do instalador (hoje leva banco, API, web e o OCR).
-119. **P2**: separar os controladores grandes (financeiro, configurações) em módulos menores.
-120. **P2**: documentação técnica para outra pessoa conseguir manter o projeto.
+111. ✅ **P0**: testes de interface ponta a ponta no navegador (Playwright) dos fluxos críticos: entrar, triar intimação, criar e baixar prazo, receber.
+112. ✅ **P1**: testes de componentes do web (formulários, calendário, rateio). (lógica da interface com vitest; agenda e divisão de honorários testadas no navegador)
+113. ✅ **P1**: teste automático do app de desktop: abrir instalado, modo servidor e cliente, offline. (porta externa, offline e assinatura; o app instalado de ponta a ponta fica para o item 101)
+114. ✅ **P1**: rodar os testes também no Windows no CI (hoje só Linux), já que o produto roda no Windows.
+115. ✅ **P1**: revisão de acessibilidade (leitor de tela, contraste, teclado) com correções. (axe nas telas principais, claro e escuro; leitor de tela real ainda não)
+116. ✅ **P1**: monitorar erros de tela em produção: o registro já existe, falta um painel para o suporte. (tela Sobre do sócio)
+117. ✅ **P2**: testes de regressão visual das telas principais (claro e escuro). (referências do Windows)
+118. ✅ **P2**: medir e reduzir o tamanho do instalador (hoje leva banco, API, web e o OCR).
+119. ✅ **P2**: separar os controladores grandes (financeiro, configurações) em módulos menores. (ações dos formulários por assunto; Configurações em seções)
+120. ✅ **P2**: documentação técnica para outra pessoa conseguir manter o projeto. (docs/ARQUITETURA.md)
 
 ## Infraestrutura e dados
 

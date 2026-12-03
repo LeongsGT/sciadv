@@ -6,7 +6,7 @@
 //
 // Tudo é copiado sem links simbólicos, para a pasta funcionar em qualquer computador.
 import { execSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -52,6 +52,41 @@ rmSync(destino, { recursive: true, force: true });
 rmSync(tmp, { recursive: true, force: true });
 mkdirSync(destino, { recursive: true });
 
+/**
+ * Tira do pacote o que o app não usa para rodar (backlog 118): mapas e tipos do TypeScript,
+ * documentação, as cópias para navegador do motor de OCR e o idioma que não usamos.
+ * Devolve quantos MB saíram.
+ */
+function enxugar(pasta) {
+  let bytes = 0;
+  const apagar = (caminho) => {
+    if (!existsSync(caminho)) return;
+    const st = statSync(caminho);
+    bytes += st.isDirectory() ? tamanhoPasta(caminho) : st.size;
+    rmSync(caminho, { recursive: true, force: true });
+  };
+  const tamanhoPasta = (p) => readdirSync(p, { withFileTypes: true })
+    .reduce((t, e) => t + (e.isDirectory() ? tamanhoPasta(join(p, e.name)) : statSync(join(p, e.name)).size), 0);
+  const varrer = (p) => {
+    for (const e of readdirSync(p, { withFileTypes: true })) {
+      const c = join(p, e.name);
+      if (e.isDirectory()) { if (e.name === '__tests__') apagar(c); else varrer(c); }
+      else if (/\.(map|d\.ts|d\.mts|d\.cts)$/.test(e.name) || /^(CHANGELOG|HISTORY)(\.md)?$/i.test(e.name)) apagar(c);
+    }
+  };
+  const modulos = join(pasta, 'node_modules');
+  if (!existsSync(modulos)) return 0;
+  varrer(modulos);
+  // OCR: no Node o tesseract.js carrega o .js + .wasm do núcleo; os .wasm.js são as cópias para
+  // navegador (wasm embutido em base64). Todas as variantes do núcleo ficam: a escolha depende do
+  // processador (simd) e de um detalhe da própria biblioteca.
+  const core = join(modulos, 'tesseract.js-core');
+  if (existsSync(core)) for (const f of readdirSync(core)) if (/\.wasm\.js$/.test(f)) apagar(join(core, f));
+  apagar(join(modulos, '@tesseract.js-data', 'por', '4.0.0')); // usamos o 4.0.0_best_int
+  apagar(join(modulos, '@anthropic-ai', 'sdk', 'src')); // fontes TypeScript; o pacote roda do .js
+  return Math.round(bytes / 1024 / 1024);
+}
+
 // 1. Builds
 rodar('pnpm --filter @sciadv/prazos build');
 rodar('pnpm --filter @sciadv/api build');
@@ -62,6 +97,7 @@ for (const [pacote, pasta] of [['@sciadv/api', 'api'], ['@sciadv/db', 'db']]) {
   const saida = join(tmp, pasta);
   rodar(`pnpm --filter ${pacote} --config.node-linker=hoisted deploy --prod --legacy "${saida}"`);
   copiar(saida, join(destino, pasta));
+  console.log(`${pasta}: ${enxugar(join(destino, pasta))} MB a menos no pacote`);
 }
 
 // 3. Web: servidor standalone + arquivos estáticos.
@@ -80,6 +116,7 @@ if (!existsSync(join(standalone, 'apps', 'web', 'server.js'))) {
 }
 copiar(standalone, join(destino, 'web'));
 console.log(`web: ${achatarPnpm(join(destino, 'web'))} pacotes achatados no node_modules principal`);
+console.log(`web: ${enxugar(join(destino, 'web'))} MB a menos no pacote`);
 copiar(join(web, '.next', 'static'), join(destino, 'web', 'apps', 'web', '.next', 'static'));
 if (existsSync(join(web, 'public'))) copiar(join(web, 'public'), join(destino, 'web', 'apps', 'web', 'public'));
 // Configuração local de desenvolvimento não vai para o app.
