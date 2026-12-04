@@ -48,7 +48,7 @@ function somarMeses(iso: string, meses: number): string {
 
 const SELECT_LANCAMENTO = `
   select l.id, l.natureza, l.categoria, l.descricao, l.valor, l.vencimento::text vencimento, l.pago_em::text pago_em,
-         l.valor_pago, l.forma_pagamento, l.pessoa_id, pe.nome pessoa, l.processo_id, app.cnj_formatar(pr.numero_cnj) numero_cnj,
+         l.valor_pago, l.forma_pagamento, l.pessoa_id, pe.nome pessoa, l.processo_id, (select app.cnj_formatar(pr.numero_cnj) from app.processos pr where pr.id = l.processo_id) numero_cnj,
          l.contrato_id, l.parcela, l.parcelas, l.reembolsavel, l.reembolso_de_id, l.observacoes, l.cancelado_em,
          case when l.cancelado_em is not null then 'cancelado' when l.pago_em is not null then 'pago'
               when l.vencimento < h.hoje then 'vencido' else 'aberto' end situacao,
@@ -63,7 +63,6 @@ const SELECT_LANCAMENTO = `
     from app.lancamentos l
     cross join lateral (select (now() at time zone e.fuso_horario)::date hoje from app.escritorios e where e.id = l.escritorio_id) h
     left join app.pessoas pe on pe.id = l.pessoa_id
-    left join app.processos pr on pr.id = l.processo_id
     left join app.usuarios u on u.id = l.criado_por`;
 
 @Controller('financeiro')

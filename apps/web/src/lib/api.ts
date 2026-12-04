@@ -1092,6 +1092,10 @@ export const api = {
   paginaPublica: () => chamar<PaginaPublica>('GET', '/pagina-publica'),
   definirPaginaPublica: (corpo: object) => chamar<PaginaPublica>('PUT', '/pagina-publica', corpo),
   gravarAtendimento: (id: string, corpo: object) => chamar<{ id: string; documentoId: string | null }>('POST', `/clientes/${id}/atendimentos/gravacao`, corpo),
+  sugestoes: () => chamar<{ id: string; tipo: string; texto: string; tela: string | null; com_diagnostico: boolean; encaminhada_em: string | null; erro_envio: string | null;
+    resolvida_em: string | null; criado_em: string; autor: string }[]>('GET', '/sugestoes'),
+  enviarSugestao: (corpo: object) => chamar<{ id: string; encaminhar: boolean }>('POST', '/sugestoes', corpo),
+  sugestaoResolvida: (id: string) => chamar<{ id: string }>('POST', `/sugestoes/${id}/resolvida`, {}),
   ausencias: () => chamar<{ hoje: string; itens: Ausencia[] }>('GET', '/ausencias'),
   novaAusencia: (corpo: object) => chamar<{ id: string }>('POST', '/ausencias', corpo),
   cancelarAusencia: (id: string) => chamar<{ id: string }>('POST', `/ausencias/${id}/cancelar`, {}),

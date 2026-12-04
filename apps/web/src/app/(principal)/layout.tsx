@@ -24,6 +24,7 @@ const navegacao = [
   { href: "/relatorios", rotulo: "Relatórios" },
   { href: "/equipe", rotulo: "Equipe" },
   { href: "/configuracoes", rotulo: "Configurações" },
+  { href: "/sugestao", rotulo: "Enviar sugestão" },
 ];
 
 export default function LayoutPrincipal({ children }: { children: React.ReactNode }) {

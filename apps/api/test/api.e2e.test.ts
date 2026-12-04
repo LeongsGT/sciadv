@@ -3593,6 +3593,28 @@ describe('equipe e gestão (segunda rodada)', () => {
   });
 });
 
+describe('validação (segunda rodada)', () => {
+  it('sugestão de dentro do app: diagnóstico só com consentimento, sem nomes; o sócio vê todas; vai ao suporte', async () => {
+    expect((await amb.req('POST', '/sugestoes', { tipo: 'problema', texto: 'oi' }, luisa)).status).toBe(400);
+    const sem = (await amb.req('POST', '/sugestoes', { tipo: 'sugestao', texto: 'Seria bom ter atalho para o prazo de hoje.', tela: '/prazos' }, luisa)).corpo;
+    expect(sem).toMatchObject({ encaminhar: true, diagnostico: null });
+    const com = (await amb.req('POST', '/sugestoes', { tipo: 'problema', texto: 'A tela de documentos demorou para abrir.', tela: '/documentos', anexarDiagnostico: true, navegador: 'Teste/1.0' }, luisa)).corpo;
+    expect(com.diagnostico).toMatchObject({ navegador: 'Teste/1.0', contagens: { processos: expect.any(Number) } });
+    expect(JSON.stringify(com.diagnostico)).not.toMatch(/Luísa|luisa@|Helena/);
+    expect(((await amb.req('GET', '/sugestoes', undefined, luisa)).corpo as { id: string }[]).map((s) => s.id).sort()).toEqual([com.id, sem.id].sort());
+    expect(((await amb.req('GET', '/sugestoes', undefined, rafael)).corpo as { id: string }[]).some((s) => s.id === com.id)).toBe(false);
+    expect(((await amb.req('GET', '/sugestoes', undefined, helena)).corpo as { id: string }[]).some((s) => s.id === com.id)).toBe(true);
+    // Encaminhada ao destino do suporte, sem o nome de quem mandou.
+    const fim = Date.now() + 10_000;
+    while (!amb.chatRecebidos.some((m) => m.caminho === '/chat/feedback' && m.corpo.id === com.id) && Date.now() < fim) await new Promise((r) => setTimeout(r, 200));
+    const enviado = amb.chatRecebidos.find((m) => m.caminho === '/chat/feedback' && m.corpo.id === com.id)!;
+    expect(enviado.corpo).toMatchObject({ tipo: 'problema', tela: '/documentos' });
+    expect(JSON.stringify(enviado.corpo)).not.toMatch(/Luísa|luisa@/);
+    expect((await amb.req('POST', `/sugestoes/${com.id}/resolvida`, {}, luisa)).status).toBe(403);
+    expect((await amb.req('POST', `/sugestoes/${com.id}/resolvida`, {}, helena)).status).toBe(200);
+  });
+});
+
 describe('convite de usuário', () => {
   it('sócia convida sem senha; código errado não entra; o certo define a senha uma única vez', async () => {
     const r = await amb.req('POST', '/usuarios', { nome: 'Convidada E2E', email: 'convidada.e2e@demo.sciadv.test', papel: 'estagiario' }, helena);

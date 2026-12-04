@@ -63,6 +63,13 @@ if (urlPostgres) {
     : await PGlite.create();
   const aplicados = await aplicarPendentes(db);
   console.log(`[db] Banco ${pasta ? `em ${pasta}` : 'em memória'}: ${aplicados.length} arquivo(s) aplicado(s)${aplicados.length ? `: ${aplicados.join(', ')}` : ''}`);
+  // Só para medições (backlog 106 e 107), com o banco em memória: um SQL extra depois das migrações.
+  if (!pasta && process.env.SCIADV_SQL_EXTRA) {
+    const { readFileSync } = await import('node:fs');
+    const inicio = Date.now();
+    await db.exec(readFileSync(process.env.SCIADV_SQL_EXTRA, 'utf8'));
+    console.log(`[db] SQL extra aplicado em ${Math.round((Date.now() - inicio) / 1000)} s.`);
+  }
 
   const servidor = new PGLiteSocketServer({ db, port: porta, host: '127.0.0.1' });
   await servidor.start();

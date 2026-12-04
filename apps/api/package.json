@@ -8,7 +8,8 @@
     "dev": "nest start --watch",
     "start": "node dist/main.js",
     "typecheck": "tsc --noEmit",
-    "test": "nest build && vitest run"
+    "test": "nest build && vitest run",
+    "medir": "nest build && vitest run --config vitest.desempenho.config.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.8.0",

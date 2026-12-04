@@ -1,0 +1,201 @@
+{
+  "quando": "2026-12-04T13:14:46.906Z",
+  "node": "v26.13.1",
+  "telas": [
+    {
+      "tela": "Meu dia",
+      "caminho": "/cockpit",
+      "status": 200,
+      "mediana": 59,
+      "max": 82,
+      "kb": 186
+    },
+    {
+      "tela": "Processos (lista)",
+      "caminho": "/processos",
+      "status": 200,
+      "mediana": 36,
+      "max": 42,
+      "kb": 129
+    },
+    {
+      "tela": "Processos (todos)",
+      "caminho": "/processos?status=todos",
+      "status": 200,
+      "mediana": 37,
+      "max": 41,
+      "kb": 129
+    },
+    {
+      "tela": "Processos (busca)",
+      "caminho": "/processos?busca=Volume%2002500",
+      "status": 200,
+      "mediana": 51,
+      "max": 54,
+      "kb": 0
+    },
+    {
+      "tela": "Ficha do processo",
+      "caminho": "/processos/89d34b09-9139-4331-a9d2-a416ae4488e5",
+      "status": 200,
+      "mediana": 155,
+      "max": 247,
+      "kb": 4
+    },
+    {
+      "tela": "Linha do tempo",
+      "caminho": "/processos/89d34b09-9139-4331-a9d2-a416ae4488e5/linha-do-tempo",
+      "status": 200,
+      "mediana": 18,
+      "max": 26,
+      "kb": 2
+    },
+    {
+      "tela": "Prazos abertos",
+      "caminho": "/prazos",
+      "status": 200,
+      "mediana": 33,
+      "max": 38,
+      "kb": 234
+    },
+    {
+      "tela": "Prazos por pessoa",
+      "caminho": "/prazos/painel",
+      "status": 200,
+      "mediana": 54,
+      "max": 59,
+      "kb": 287
+    },
+    {
+      "tela": "Tarefas (todas)",
+      "caminho": "/tarefas?escopo=todas",
+      "status": 200,
+      "mediana": 69,
+      "max": 113,
+      "kb": 1203
+    },
+    {
+      "tela": "Agenda (2 semanas)",
+      "caminho": "/agenda?de=2026-12-04&ate=2026-12-17",
+      "status": 200,
+      "mediana": 52,
+      "max": 68,
+      "kb": 409
+    },
+    {
+      "tela": "Intimações",
+      "caminho": "/intimacoes",
+      "status": 200,
+      "mediana": 5,
+      "max": 7,
+      "kb": 2
+    },
+    {
+      "tela": "Clientes",
+      "caminho": "/clientes",
+      "status": 200,
+      "mediana": 71,
+      "max": 78,
+      "kb": 75
+    },
+    {
+      "tela": "Ficha do cliente",
+      "caminho": "/clientes/b10ea20c-c41a-47ed-b4c1-98ab1f6f4587",
+      "status": 200,
+      "mediana": 124,
+      "max": 135,
+      "kb": 1
+    },
+    {
+      "tela": "Alertas",
+      "caminho": "/alertas",
+      "status": 200,
+      "mediana": 4,
+      "max": 5,
+      "kb": 37
+    },
+    {
+      "tela": "Financeiro (resumo)",
+      "caminho": "/financeiro/resumo",
+      "status": 200,
+      "mediana": 394,
+      "max": 437,
+      "kb": 22
+    },
+    {
+      "tela": "Financeiro (a receber)",
+      "caminho": "/financeiro/lancamentos?natureza=receita&situacao=pendente",
+      "status": 200,
+      "mediana": 251,
+      "max": 264,
+      "kb": 325
+    },
+    {
+      "tela": "DRE do ano",
+      "caminho": "/financeiro/dre",
+      "status": 200,
+      "mediana": 80,
+      "max": 138,
+      "kb": 1
+    },
+    {
+      "tela": "Fluxo projetado",
+      "caminho": "/financeiro/fluxo-projetado",
+      "status": 200,
+      "mediana": 132,
+      "max": 134,
+      "kb": 1
+    },
+    {
+      "tela": "Relatório de processos",
+      "caminho": "/relatorios/processos?status=todos",
+      "status": 200,
+      "mediana": 263,
+      "max": 319,
+      "kb": 3150
+    },
+    {
+      "tela": "Produtividade",
+      "caminho": "/equipe/produtividade",
+      "status": 200,
+      "mediana": 65,
+      "max": 69,
+      "kb": 1
+    },
+    {
+      "tela": "Modo apresentação",
+      "caminho": "/apresentacao",
+      "status": 200,
+      "mediana": 261,
+      "max": 325,
+      "kb": 1
+    }
+  ],
+  "carga": {
+    "pessoas": 20,
+    "segundos": 60,
+    "pedidos": 801,
+    "erros": 0,
+    "porSegundo": 13.4,
+    "p50": 105,
+    "p95": 725,
+    "max": 1434,
+    "porTipo": {
+      "leitura": {
+        "n": 488,
+        "p50": 59,
+        "p95": 525
+      },
+      "ficha": {
+        "n": 240,
+        "p50": 194,
+        "p95": 975
+      },
+      "escrita": {
+        "n": 73,
+        "p50": 9,
+        "p95": 565
+      }
+    }
+  }
+}

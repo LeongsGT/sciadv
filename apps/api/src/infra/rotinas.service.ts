@@ -26,6 +26,7 @@ export const ROTINAS: Record<string, string> = {
   avisos_cliente: 'Avisos de andamento ao cliente (rascunhos)',
   datas_clientes: 'Aniversários e datas dos clientes',
   chat: 'Alertas no Teams e no Slack',
+  sugestoes: 'Sugestões encaminhadas ao suporte',
   assinaturas_asaas: 'Mensalidades recorrentes (Asaas)',
   copia_externa: 'Cópia externa do backup',
   anexos_nuvem: 'Anexos no armazenamento S3',

@@ -429,6 +429,9 @@ export class Ambiente {
   emails: { de: string; para: string[]; dados: string }[] = [];
   private smtp?: import('node:net').Server;
 
+  /** SQL extra aplicado no banco antes da API subir (medições de desempenho, backlog 106 e 107). */
+  sqlExtra?: string;
+
   async iniciar() {
     const [portaDb, portaApi, portaDjen, portaDatajud, portaSmtp] = [await portaLivre(), await portaLivre(), await portaLivre(), await portaLivre(), await portaLivre()];
     this.smtp = this.criarSmtp();
@@ -571,14 +574,15 @@ export class Ambiente {
 
     // SCIADV_TESTE_POSTGRES_URL: roda tudo contra um PostgreSQL de verdade (CI, backlog 123).
     const postgres = process.env.SCIADV_TESTE_POSTGRES_URL;
-    iniciarProcesso(join(raizDb, 'scripts', 'servidor-dev.mjs'), raizDb, { DB_PORTA: String(portaDb), ...(postgres ? { SCIADV_POSTGRES_URL: postgres } : {}) });
-    await esperar(() => portaAberta(portaDb), 60_000, 'o banco');
+    iniciarProcesso(join(raizDb, 'scripts', 'servidor-dev.mjs'), raizDb, { DB_PORTA: String(portaDb), ...(postgres ? { SCIADV_POSTGRES_URL: postgres } : {}),
+      ...(this.sqlExtra ? { SCIADV_SQL_EXTRA: this.sqlExtra } : {}) });
+    await esperar(() => portaAberta(portaDb), this.sqlExtra ? 900_000 : 60_000, 'o banco');
 
     iniciarProcesso(join(raizApi, 'dist', 'main.js'), join(raizApi, 'test'), {
       DATABASE_URL: postgres ?? `postgres://postgres:postgres@127.0.0.1:${portaDb}/postgres`,
       DB_ROLE: 'sciadv_app', PG_POOL_MAX: postgres ? '5' : '1', API_PORT: String(portaApi), AUTH_MODE: 'token',
       SCIADV_SEGREDO_SESSAO: 'segredo-de-teste', SCIADV_ARQUIVOS_DIR: join(raizApi, 'test', '.arquivos'),
-      SCIADV_DJEN_URL: `http://127.0.0.1:${portaDjen}/comunicacao`, SCIADV_VIGIA_INTERVALO_MS: '1500', SCIADV_LGPD_INTERVALO_MS: '1000', SCIADV_CAIXA_SEM_TLS: 'sim', SCIADV_WHATSAPP_URL: `http://127.0.0.1:${this.portaWhatsapp}`, SCIADV_ESAJ_URL: `http://127.0.0.1:${this.portaEsaj}`, SCIADV_BCB_URL: `http://127.0.0.1:${this.portaBcb}`,
+      SCIADV_DJEN_URL: `http://127.0.0.1:${portaDjen}/comunicacao`, SCIADV_VIGIA_INTERVALO_MS: '1500', SCIADV_LGPD_INTERVALO_MS: '1000', SCIADV_CAIXA_SEM_TLS: 'sim', SCIADV_WHATSAPP_URL: `http://127.0.0.1:${this.portaWhatsapp}`, SCIADV_ESAJ_URL: `http://127.0.0.1:${this.portaEsaj}`, SCIADV_BCB_URL: `http://127.0.0.1:${this.portaBcb}`, SCIADV_FEEDBACK_URL: `http://127.0.0.1:${this.portaArquivos}/chat/feedback`,
       SCIADV_CAPTURA: 'desligada', NODE_ENV: 'test',
       SCIADV_DATAJUD_URL: `http://127.0.0.1:${portaDatajud}`, SCIADV_DATAJUD_PAUSA_MS: '50',
       SCIADV_ANDAMENTOS_AUTOMATICO: 'desligado', SCIADV_DJEN_PAUSA_MS: '10', SCIADV_EMAIL_FIM_DE_SEMANA: 'sim',

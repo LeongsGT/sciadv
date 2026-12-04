@@ -67,7 +67,11 @@ jobs:
         run: |
           VERSAO="${GITHUB_REF_NAME#v}"
           node scripts/gerar-icone.mjs
-          ./node_modules/.bin/electron-builder --win --publish never -c.extraMetadata.version="$VERSAO"
+          # Onde o app procura as atualizações (backlog 102): repositório público só de releases
+          # (variável RELEASES_REPO, ex.: LeongsGT/sciadv-releases) ou um endereço próprio (ATUALIZACOES_URL).
+          URL_ATUALIZACOES="${{ vars.ATUALIZACOES_URL }}"
+          if [ -z "$URL_ATUALIZACOES" ] && [ -n "${{ vars.RELEASES_REPO }}" ]; then URL_ATUALIZACOES="https://github.com/${{ vars.RELEASES_REPO }}/releases/latest/download"; fi
+          ./node_modules/.bin/electron-builder --win --publish never -c.extraMetadata.version="$VERSAO" ${URL_ATUALIZACOES:+-c.publish.url="$URL_ATUALIZACOES"}
 
       - name: Conferir a assinatura do instalador
         if: env.SCIADV_ASSINATURA != ''
@@ -95,3 +99,17 @@ jobs:
             "SciAdv-codigo-${GITHUB_REF_NAME}.zip" \
             --title "SciAdv ${GITHUB_REF_NAME}" \
             --notes-file .github/release-notes.md
+
+      - name: Publicar os instaladores no repositório público de releases
+        if: vars.RELEASES_REPO != ''
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+        run: |
+          VERSAO="${GITHUB_REF_NAME#v}"
+          # Só o instalador e o latest.yml: o código continua no repositório privado.
+          gh release create "$GITHUB_REF_NAME" --repo "${{ vars.RELEASES_REPO }}" \
+            "apps/desktop/release/SciAdv-Setup-${VERSAO}.exe" \
+            "apps/desktop/release/SciAdv-Setup-${VERSAO}.exe.blockmap" \
+            "apps/desktop/release/latest.yml" \
+            --title "SciAdv ${GITHUB_REF_NAME}" --notes-file .github/release-notes.md

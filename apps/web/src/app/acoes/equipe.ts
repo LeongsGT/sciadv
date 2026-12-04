@@ -4,6 +4,24 @@ import { refresh } from 'next/cache';
 import { api } from '@/lib/api';
 import { tentar, txt, type Estado } from './_apoio';
 
+// --- Sugestões (backlog 110) ---------------------------------------------------------------------------
+
+export async function enviarSugestao(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    const r = await api.enviarSugestao({ tipo: txt(fd, 'tipo'), texto: txt(fd, 'texto'), tela: txt(fd, 'tela'), anexarDiagnostico: fd.get('anexarDiagnostico') === 'on', navegador: txt(fd, 'navegador') });
+    refresh();
+    return { ok: r.encaminhar ? 'Obrigado! Sua mensagem segue para o suporte, e o sócio do escritório também vê.' : 'Obrigado! O sócio do escritório vê a sua mensagem.' };
+  });
+}
+
+export async function marcarSugestaoResolvida(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    await api.sugestaoResolvida(txt(fd, 'id')!);
+    refresh();
+    return { ok: 'Marcada como resolvida.' };
+  });
+}
+
 // --- Equipe e gestão (backlog 191 a 200) --------------------------------------------------------------
 
 export async function novaAusencia(_: Estado, fd: FormData): Promise<Estado> {
