@@ -6,6 +6,7 @@ import { agendarAudiencia, criarPrazo, criarTarefa, inteiroTeor, pedirRascunhoIa
 import { FormAcao, NovoPrazo } from "@/components/formularios";
 import { campo, rotuloCampo } from "@/lib/estilos";
 import { Carregando, ErroCarga, Secao } from "@/components/estado";
+import { CienciaDoPortal } from "@/components/prazos3";
 import { api, ErroApi, type Eu, type Intimacao, type ProcessoResumo, type SugestaoIaOk, type TipoPrazo, type Usuario } from "@/lib/api";
 import { acaoTriagem, dataBr } from "@/lib/formato";
 
@@ -87,6 +88,7 @@ async function Conteudo({ params }: { params: PageProps<"/intimacoes/[id]">["par
     throw erro;
   }
   const pendente = i.status === "pendente" || i.status === "verificar";
+  const portal = i.origem === "portal" ? await api.cienciaPortal(i.id).catch(() => null) : null;
   const iaOk = i.sugestao?.ia && !i.sugestao.ia.erro ? (i.sugestao.ia as SugestaoIaOk) : null;
 
   return (
@@ -97,6 +99,11 @@ async function Conteudo({ params }: { params: PageProps<"/intimacoes/[id]">["par
             {[i.orgao, i.tipo_comunicacao, i.numero_cnj].filter(Boolean).join(" · ")}
             {i.data_publicacao && ` · publicação ${dataBr(i.data_publicacao)}`}
           </p>
+          {i.origem === "portal" && (
+            <Suspense fallback={null}>
+              <CienciaDoPortal id={i.id} />
+            </Suspense>
+          )}
           <Teor texto={i.teor} />
           <InteiroTeor i={i} />
         </div>
@@ -141,7 +148,8 @@ async function Conteudo({ params }: { params: PageProps<"/intimacoes/[id]">["par
               </FormAcao>
               <NovoPrazo acao={criarPrazo} processoId={i.processo_id} intimacaoId={i.id}
                          sugestao={iaOk?.tipoPrazoId && iaOk.quantidade ? { tipoPrazoId: iaOk.tipoPrazoId, quantidade: iaOk.quantidade, unidade: iaOk.unidade } : i.sugestao?.prazo ?? null}
-                         dataInicial={i.data_disponibilizacao.slice(0, 10)} tipos={tipos} usuarios={usuarios} euId={eu.id} />
+                         dataInicial={portal?.ciencia ?? i.data_disponibilizacao.slice(0, 10)} referenciaInicial={portal ? "publicacao" : "disponibilizacao"}
+                         tipos={tipos} usuarios={usuarios} euId={eu.id} />
             </div>
           </Secao>
         )}

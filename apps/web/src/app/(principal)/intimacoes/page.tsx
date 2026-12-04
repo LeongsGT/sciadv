@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
+import { AcertoLeitura } from "@/components/prazos3";
 import { Carregando, ErroCarga, Vazio } from "@/components/estado";
 import { CaixaParaTriar } from "@/components/intimacoes";
 import { api, ErroApi, type EstatisticasIntimacoes, type IntimacaoResumo } from "@/lib/api";
@@ -71,6 +72,9 @@ async function Caixa({ searchParams }: { searchParams: PageProps<"/intimacoes">[
       </div>}
       <Suspense fallback={null}>
         <SaudeCaptura />
+      </Suspense>
+      <Suspense fallback={null}>
+        <AcertoLeitura />
       </Suspense>
     </>
   );

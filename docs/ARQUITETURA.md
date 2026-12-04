@@ -152,6 +152,17 @@ apenas no próprio computador.
   - O cliente S3 é próprio (`s3.ts`, assinatura V4, sem o SDK da AWS).
   - A configuração da instalação fica em `app.config_instalacao`, com os segredos cifrados.
   - Com `SCIADV_HOSPEDADO=sim`, essas telas não aparecem.
+- **Prazos e intimações, terceira rodada** (migração 0056):
+  - prescrição e decadência: motor em `packages/prazos/src/material.ts` (CC, art. 132; interrupção,
+    suspensão; decadência sem nenhuma das duas), tabela `app.prescricoes`, rotas em `prazos/prescricoes.controller.ts`
+    e avisos 180/90/30/7 dias pelo vigia;
+  - ciência no portal (`cienciaNoPortal`, Lei 11.419/2006, art. 5º) para intimações com `origem = 'portal'`
+    (`intimacoes/portal.controller.ts`), com aviso 2 dias antes da ciência automática;
+  - taxa de acerto: o prazo criado da intimação guarda a sugestão (`prazos.sugestao`, `sugestao_resultado`);
+  - `app.gerar_calendario_nacional(ano)` gera os feriados nacionais, a Sexta-feira Santa e o recesso de
+    qualquer ano; a rotina "feriados" garante o ano seguinte e pede a revisão em novembro (`app.calendario_revisoes`);
+  - pauta semanal (`GET /agenda/pauta`, tela `/imprimir/pauta`) e lembrete de audiência por e-mail
+    (`agenda/pauta.ts`, `app.lembretes_evento`, opcional por escritório).
 - **Operação** (`infra/operacao.ts`, `infra/registro.ts`, migração 0055):
   - **registro**: com `SCIADV_LOG_DIR`, cada mensagem da API vira uma linha JSON em `api.jsonl`, com rodízio
     por tamanho (5 arquivos de 5 MB); a tela Servidor e dados lê com filtro (`GET /servidor/registro`);

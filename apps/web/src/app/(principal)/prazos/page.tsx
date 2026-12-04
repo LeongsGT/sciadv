@@ -1,13 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { conferirPrazo, definirConferenciaDupla, excluirEventoCalendario, importarCatalogoFeriados, reabrirPrazo, recalcularPrazo } from "@/app/acoes";
+import { conferirPrazo, definirConferenciaDupla, exigirConferenciaDupla, excluirEventoCalendario, importarCatalogoFeriados, reabrirPrazo, recalcularPrazo } from "@/app/acoes";
 import { PainelPrazosPessoas } from "@/components/painel-prazos";
 import { Carregando, ErroCarga, Secao, Vazio } from "@/components/estado";
 import { FormAcao } from "@/components/formularios";
 import { campo, rotuloCampo } from "@/lib/estilos";
 import { Calculadora, EditorEsteira, FormCalendario, ImportarCalendario } from "@/components/prazos";
 import { api, ErroApi, type PrazoLista } from "@/lib/api";
+import { ListaPrescricoes, RevisaoETransferencia } from "@/components/prazos3";
 import { dataBr, dataLocal, diasAte, hojeLocal, rotuloDias, statusPrazo, tomDias, unidade } from "@/lib/formato";
 
 export const metadata: Metadata = { title: "Prazos" };
@@ -19,6 +20,7 @@ const ABAS = [
   { id: "calculadora", rotulo: "Calculadora" },
   { id: "esteiras", rotulo: "Esteiras de tarefas" },
   { id: "conferencia", rotulo: "Conferência" },
+  { id: "prescricao", rotulo: "Prescrição" },
 ] as const;
 const FILTROS = [
   { id: "abertos", rotulo: "Em aberto" },
@@ -60,6 +62,8 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/prazos">["
         {aba === "calendario" && <Calendario ano={typeof sp.ano === "string" ? Number(sp.ano) : undefined} />}
         {aba === "calendario" && <Catalogo uf={typeof sp.uf === "string" ? sp.uf : ""} municipio={typeof sp.municipio === "string" ? sp.municipio : ""} />}
         {aba === "conferencia" && <Conferencia />}
+        {aba === "prescricao" && <Prescricoes todas={sp.todas === "1"} />}
+        {aba === "calendario" && <RevisaoETransferencia ano={(typeof sp.ano === "string" ? Number(sp.ano) : new Date().getFullYear()) + (typeof sp.ano === "string" ? 0 : 1)} />}
         {aba === "calculadora" && <AbaCalculadora />}
         {aba === "esteiras" && <Esteiras />}
       </Suspense>
@@ -136,6 +140,11 @@ async function Lista({ filtro, responsavel }: { filtro: string; responsavel: str
                       <Link href={`/prazos/${p.id}/historico`} className="self-center text-texto-suave hover:text-texto hover:underline">Histórico</Link>
                       {aberto && p.criado_por_id !== eu.id && (!p.conferido_em || (p.conferencias_exigidas === 2 && !p.conferido2_em && p.conferido_por !== eu.nome)) && (
                         <FormAcao acao={conferirPrazo} rotulo="Conferir" variante="secundario" pendente="…" className="flex items-center gap-2">
+                          <input type="hidden" name="id" value={p.id} />
+                        </FormAcao>
+                      )}
+                      {aberto && p.conferencias_exigidas === 1 && (p.criado_por_id === eu.id || papel === "socio_admin" || papel === "coordenador") && (
+                        <FormAcao acao={exigirConferenciaDupla} rotulo="Exigir 2 conferências" variante="secundario" pendente="…" className="flex items-center gap-2">
                           <input type="hidden" name="id" value={p.id} />
                         </FormAcao>
                       )}
@@ -344,7 +353,7 @@ async function Catalogo({ uf, municipio }: { uf: string; municipio: string }) {
                   <label className="flex items-start gap-2">
                     <input type="checkbox" name="ids" value={i.id} disabled={!gestor || i.datas.every((d) => d.importado)} className="mt-1" />
                     <span>
-                      {i.descricao} <span className="text-xs text-texto-suave">({i.abrangencia === "movel" ? "móvel" : i.abrangencia === "estadual" ? `estadual, ${i.uf}` : `municipal, ${i.municipio}`})</span>
+                      {i.descricao} <span className="text-xs text-texto-suave">({i.abrangencia === "movel" ? "móvel" : i.abrangencia === "forense" ? "Justiça Federal" : i.abrangencia === "estadual" ? `estadual, ${i.uf}` : `municipal, ${i.municipio}`})</span>
                       <span className="block text-xs text-texto-suave">Fonte: {i.fonte}</span>
                     </span>
                   </label>
@@ -387,6 +396,21 @@ async function Conferencia() {
           </div>
         </FormAcao>
       </div>
+    </Secao>
+  );
+}
+
+/** Prescrições e decadências do escritório (backlog 233). Cadastro na ficha do processo. */
+async function Prescricoes({ todas }: { todas: boolean }) {
+  const itens = await api.prescricoes({ todas }).catch(() => null);
+  if (!itens) return null;
+  return (
+    <Secao titulo="Prescrição e decadência" contagem={itens.length}>
+      <p className="px-4 pt-3 text-xs text-texto-suave">
+        Prazos de direito material dos processos e clientes. Cadastre na ficha do processo; o responsável é avisado 180, 90, 30 e 7 dias antes.
+        {" "}<Link href={todas ? "/prazos?aba=prescricao" : "/prazos?aba=prescricao&todas=1"} className="text-destaque underline">{todas ? "Só as em aberto" : "Ver também as resolvidas"}</Link>
+      </p>
+      <ListaPrescricoes itens={itens} mostrarProcesso />
     </Secao>
   );
 }

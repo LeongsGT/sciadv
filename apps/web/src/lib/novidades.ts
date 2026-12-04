@@ -15,6 +15,8 @@ export const NOVIDADES: Novidade[] = [
         'Central de ajuda com busca, "Pedir ajuda" com código do caso e resposta do suporte dentro do app.',
       ] },
       { area: 'Intimações e prazos', itens: [
+        'Prescrição e decadência com interrupção e suspensão, intimação do portal com ciência automática, pauta semanal para imprimir e lembrete de audiência ao cliente e às testemunhas.',
+        'Calendário nacional dos anos seguintes gerado sozinho, revisão anual, feriados da Justiça Federal e transferência do calendário entre instalações.',
         'Conferência diária da captura: o DJEN e o DataJud são consultados de novo e o que faltar é recapturado.',
         'Prazos em horas, ritos (Juizado, trabalhista, penal), portarias de suspensão e conferência de prazos.',
       ] },

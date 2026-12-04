@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { IntimacaoPortal, PrescricoesDoProcesso } from "@/components/prazos3";
 import { atualizarAndamentos, baixarPrazo, cancelarPrazo, criarPrazo, criarTarefa, editarProcesso, editarTarefa, resumirProcesso } from "@/app/acoes";
 import { BaixaPrazo, FormAcao, NovoPrazo, SelectSalva } from "@/components/formularios";
 import { campo, rotuloCampo } from "@/lib/estilos";
@@ -146,6 +147,11 @@ async function Conteudo({ params }: { params: PageProps<"/processos/[id]">["para
           </div>
         </details>
       </Secao>
+
+      <Suspense fallback={null}>
+        <PrescricoesDoProcesso processoId={p.id} />
+      </Suspense>
+      <div className="px-1"><IntimacaoPortal processoId={p.id} /></div>
 
       <Secao titulo="Tarefas" contagem={p.tarefas.length}>
         {p.tarefas.length === 0 ? <Vazio texto="Nenhuma tarefa neste processo." /> : (

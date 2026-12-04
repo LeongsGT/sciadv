@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { connection } from "next/server";
+import Link from "next/link";
 import { Suspense } from "react";
 import { Calendario } from "@/components/calendario";
 import { Carregando, ErroCarga } from "@/components/estado";
@@ -46,7 +47,12 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/agenda">["
   } : undefined;
 
   return (
-    <Calendario visao={visao} ancora={ancora} hoje={hoje} escopo={escopo} agenda={agenda}
-                usuarios={usuarios} processos={processos} euId={eu?.id ?? ""} salas={salas} novoInicial={novoInicial} />
+    <>
+      <p className="flex justify-end text-sm print:hidden">
+        <Link href={`/imprimir/pauta?inicio=${ancora}${eu ? `&pessoa=${eu.id}` : ""}`} className="text-destaque underline">Pauta da semana para imprimir</Link>
+      </p>
+      <Calendario visao={visao} ancora={ancora} hoje={hoje} escopo={escopo} agenda={agenda}
+                  usuarios={usuarios} processos={processos} euId={eu?.id ?? ""} salas={salas} novoInicial={novoInicial} />
+    </>
   );
 }

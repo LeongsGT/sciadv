@@ -5,6 +5,7 @@ import { BancoService } from '../banco/banco.service.js';
 import { PrazosCalculoService, type Resultado } from './calculo.service.js';
 import { Contexto, ContextoGuard, type ContextoRequisicao, exigirGestor } from '../auth/contexto.js';
 import { guardarArquivo } from '../arquivos.js';
+import { sugestaoDaIntimacao } from '../intimacoes/portal.controller.js';
 import { alertar, quemSouEu } from '../alertas/alertar.js';
 import { exigirPermissao } from '../seguranca/senha.js';
 import { data, texto, umDe, uuid } from '../validacao.js';
@@ -69,6 +70,10 @@ export class PrazosController {
       if (!p) throw new NotFoundException('Prazo não encontrado.');
       if (p.status !== 'aberto') throw new BadRequestException('Só prazos em aberto são conferidos.');
       if (p.criado_por === ctx.usuarioId) throw new BadRequestException('A conferência precisa ser feita por outra pessoa, não por quem cadastrou o prazo.');
+      // Quem confere é advogado (backlog 234): estagiário cadastra, mas não confirma a data.
+      if ((await c.query<{ p: string }>('select app.papel_atual() p')).rows[0]!.p === 'estagiario') {
+        throw new BadRequestException('A conferência é de advogado: estagiário não confere prazo.');
+      }
       if (!p.conferido_por) {
         await c.query('update app.prazos set conferido_por = app.usuario_atual(), conferido_em = now() where id = $1', [id]);
         return { id, conferencias: 1, faltam: p.conferencias_exigidas - 1 };
@@ -77,6 +82,28 @@ export class PrazosController {
       if (p.conferido_por === ctx.usuarioId) throw new BadRequestException('A segunda conferência precisa ser de outra pessoa.');
       await c.query('update app.prazos set conferido2_por = app.usuario_atual(), conferido2_em = now() where id = $1', [id]);
       return { id, conferencias: 2, faltam: 0 };
+    });
+  }
+
+  /**
+   * Conferência dupla neste prazo (backlog 234): o sócio, a coordenação ou quem cadastrou escolhe um
+   * prazo fatal para valer só depois de dois advogados conferirem. Desligar só antes da segunda.
+   */
+  @Post(':id/conferencia-dupla')
+  @HttpCode(200)
+  async exigirDupla(@Contexto() ctx: ContextoRequisicao, @Param('id', ParseUUIDPipe) id: string, @Body() b: Record<string, unknown>) {
+    const dupla = b.dupla !== false && b.dupla !== 'false';
+    return this.banco.comEscritorio(ctx, async (c) => {
+      const p = (await c.query<{ criado_por: string; status: string; conferido2_por: string | null; papel: string }>(
+        'select criado_por, status, conferido2_por, app.papel_atual() papel from app.prazos where id = $1', [id])).rows[0];
+      if (!p) throw new NotFoundException('Prazo não encontrado.');
+      if (p.status !== 'aberto') throw new BadRequestException('Só prazos em aberto.');
+      if (p.criado_por !== ctx.usuarioId && !['socio_admin', 'coordenador'].includes(p.papel)) {
+        throw new BadRequestException('Quem escolhe a conferência dupla é o sócio, a coordenação ou quem cadastrou o prazo.');
+      }
+      if (!dupla && p.conferido2_por) throw new BadRequestException('O prazo já teve as duas conferências.');
+      await c.query('update app.prazos set conferencias_exigidas = $2 where id = $1', [id, dupla ? 2 : 1]);
+      return { id, conferenciasExigidas: dupla ? 2 : 1 };
     });
   }
 
@@ -238,6 +265,15 @@ export class PrazosController {
           JSON.stringify({ ...resultado, marcos }), resultado.versaoMotor, responsavelId, resultado.horaVencimento ?? null],
       );
       const prazoId = rows[0]!.id;
+
+      // Taxa de acerto da leitura automática (backlog 235): a sugestão que a tela mostrava, e se foi seguida.
+      if (intimacaoId) {
+        const sug = await sugestaoDaIntimacao(c, intimacaoId);
+        if (sug) {
+          const seguida = sug.tipoPrazoId === tipoPrazoId && sug.quantidade === Number(b.quantidade);
+          await c.query('update app.prazos set sugestao = $2, sugestao_resultado = $3 where id = $1', [prazoId, JSON.stringify(sug), seguida ? 'seguida' : 'corrigida']);
+        }
+      }
 
       for (const m of marcos) {
         await c.query(

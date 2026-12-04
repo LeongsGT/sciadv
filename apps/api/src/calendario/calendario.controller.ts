@@ -97,6 +97,93 @@ export class CalendarioController {
     exigirGestor((await c.query<{ papel: string }>('select app.papel_atual() papel')).rows[0]?.papel);
   }
 
+  // --- 231: revisão anual do calendário ----------------------------------------------------------
+
+  /** O que há no calendário do ano e se o escritório já conferiu. */
+  @Get('revisao')
+  async revisao(@Contexto() ctx: ContextoRequisicao, @Query('ano') ano?: string) {
+    const a = ano && /^\d{4}$/.test(ano) ? Number(ano) : new Date().getFullYear() + 1;
+    await this.banco.comoSistema((s) => s.query('select app.gerar_calendario_nacional($1)', [a]));
+    return this.banco.comEscritorio(ctx, async (c) => {
+      const r = (await c.query<{ nacionais: number; recesso: boolean; locais: number; do_catalogo: number }>(
+        `select (select count(*)::int from ref.calendario_eventos where nivel = 'nacional' and efeito = 'dia_nao_util' and extract(year from data_inicio) = $1) nacionais,
+                exists (select 1 from ref.calendario_eventos where nivel = 'nacional' and efeito = 'suspensao_prazos' and data_inicio = make_date($1::int, 12, 20)) recesso,
+                (select count(*)::int from app.calendario_escritorio where extract(year from data_inicio) = $1) locais,
+                (select count(*)::int from app.calendario_escritorio where catalogo_id is not null and extract(year from data_inicio) = $1) do_catalogo`, [a])).rows[0]!;
+      const revisao = (await c.query<{ conferido_em: string; observacao: string | null; por: string }>(
+        `select r.conferido_em, r.observacao, u.nome por from app.calendario_revisoes r join app.usuarios u on u.id = r.conferido_por where r.ano = $1`, [a])).rows[0] ?? null;
+      return { ano: a, ...r, revisao };
+    });
+  }
+
+  @Post('revisao')
+  async marcarRevisao(@Contexto() ctx: ContextoRequisicao, @Body() b: Record<string, unknown>) {
+    const ano = Number(b.ano);
+    if (!Number.isInteger(ano) || ano < 2000 || ano > 2200) throw new BadRequestException('Ano inválido.');
+    const observacao = texto(b.observacao, 'a observação', { max: 1000, obrigatorio: false });
+    return this.banco.comEscritorio(ctx, async (c) => {
+      await this.gestao(c);
+      await c.query(
+        `insert into app.calendario_revisoes (ano, observacao) values ($1, $2)
+         on conflict (escritorio_id, ano) do update set observacao = excluded.observacao, conferido_por = app.usuario_atual(), conferido_em = now()`, [ano, observacao]);
+      return { ano };
+    });
+  }
+
+  // --- 240: exportar e importar o calendário do escritório ---------------------------------------
+
+  /** Arquivo com os feriados e as suspensões do escritório, para levar a outra instalação. */
+  @Get('escritorio/exportar')
+  async exportarCalendario(@Contexto() ctx: ContextoRequisicao, @Query('ano') ano?: string) {
+    const a = ano && /^\d{4}$/.test(ano) ? Number(ano) : null;
+    return this.banco.comEscritorio(ctx, async (c) => ({
+      formato: 'sciadv-calendario', versao: 1, exportadoEm: new Date().toISOString(),
+      eventos: (await c.query(
+        `select c.descricao, c.efeito, c.data_inicio::text inicio, c.data_fim::text fim, c.abrangencia, c.uf, t.sigla tribunal, c.comarca, c.fonte
+           from app.calendario_escritorio c left join ref.tribunais t on t.id = c.tribunal_id
+          where $1::int is null or extract(year from c.data_inicio) = $1 or extract(year from c.data_fim) = $1
+          order by c.data_inicio, c.descricao`, [a])).rows,
+    }));
+  }
+
+  /** Importa um arquivo exportado por outra instalação. Repetidos ficam de fora; os prazos atingidos são recalculados. */
+  @Post('escritorio/importar')
+  async importarCalendario(@Contexto() ctx: ContextoRequisicao, @Body() b: Record<string, unknown>) {
+    const arq = b.arquivo as { formato?: unknown; eventos?: unknown } | undefined;
+    if (!arq || arq.formato !== 'sciadv-calendario' || !Array.isArray(arq.eventos)) throw new BadRequestException('Arquivo de calendário inválido: use o exportado pelo SciAdv.');
+    if (arq.eventos.length > 2000) throw new BadRequestException('Arquivo grande demais (até 2.000 eventos).');
+    return this.banco.comEscritorio(ctx, async (c) => {
+      await this.gestao(c);
+      let novos = 0;
+      const ignorados: string[] = [];
+      const datas: string[] = [];
+      for (const [k, ev] of (arq.eventos as Record<string, unknown>[]).entries()) {
+        try {
+          const inicio = dataFlexivel(String(ev.inicio ?? ''));
+          const fim = dataFlexivel(String(ev.fim ?? ev.inicio ?? ''));
+          if (!inicio || !fim || fim < inicio) throw new BadRequestException('datas inválidas');
+          const tribunal = ev.tribunal ? (await c.query<{ id: number }>('select id from ref.tribunais where sigla = $1', [String(ev.tribunal)])).rows[0]?.id : null;
+          if (ev.tribunal && !tribunal) throw new BadRequestException(`tribunal ${String(ev.tribunal)} desconhecido`);
+          const e = lerEscopo({ ...ev, tribunalId: tribunal ?? undefined });
+          const descricao = texto(ev.descricao, 'a descrição', { max: 300 })!;
+          const existe = (await c.query(
+            `select 1 from app.calendario_escritorio where descricao = $1 and data_inicio = $2 and data_fim = $3 and abrangencia = $4
+                and uf is not distinct from $5 and tribunal_id is not distinct from $6 and coalesce(comarca, '') = coalesce($7, '')`,
+            [descricao, inicio, fim, e.abrangencia, e.uf, e.tribunalId, e.comarca])).rowCount;
+          if (existe) continue;
+          await inserir(c, { ...e, fonte: e.fonte ? `${e.fonte} (importado)` : 'Importado de outra instalação do SciAdv' }, descricao, inicio, fim);
+          datas.push(inicio, fim);
+          novos++;
+        } catch (erro) {
+          ignorados.push(`Linha ${k + 1}: ${(erro as Error).message}`);
+        }
+      }
+      datas.sort();
+      const recalculados = datas.length ? await this.recalcularAfetados(c, datas[0]!, datas.at(-1)!, 'Calendário importado') : [];
+      return { novos, ignorados, recalculados };
+    });
+  }
+
   /** Eventos do ano: os de referência (nacionais e por tribunal) e os do escritório. */
   @Get('eventos')
   async listar(@Contexto() ctx: ContextoRequisicao, @Query('ano') ano?: string) {
@@ -178,9 +265,9 @@ export class CalendarioController {
     return this.banco.comEscritorio(ctx, async (c) => {
       const itens = (await c.query<ItemCatalogo>(
         `select * from ref.feriados_catalogo
-          where abrangencia = 'movel' or (abrangencia = 'estadual' and uf = $1)
+          where abrangencia in ('movel', 'forense') or (abrangencia = 'estadual' and uf = $1)
              or (abrangencia = 'municipal' and uf = $1 and ($2::text is null or app.normalizar(municipio) = app.normalizar($2)))
-          order by case abrangencia when 'estadual' then 1 when 'municipal' then 2 else 3 end, municipio, mes, dia, id`, [u, municipio?.trim() || null])).rows;
+          order by case abrangencia when 'estadual' then 1 when 'municipal' then 2 when 'forense' then 4 else 3 end, municipio, mes, dia, id`, [u, municipio?.trim() || null])).rows;
       const importados = new Set((await c.query<{ chave: string }>(
         `select catalogo_id || ':' || extract(year from data_inicio) chave from app.calendario_escritorio where catalogo_id is not null`)).rows.map((x) => x.chave));
       const municipios = (await c.query<{ municipio: string }>(

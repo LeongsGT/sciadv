@@ -132,8 +132,10 @@ export function intervalosExcluidos(dias: CalculoPrazo['diasExcluidos']): string
  * Criação de prazo: escolhe o tipo, informa a data do Diário, vê o cálculo (vencimento,
  * marcos e dias excluídos) e confirma. O cálculo final é refeito no servidor ao salvar.
  */
-export function NovoPrazo({ acao, processoId, intimacaoId, dataInicial, tipos, usuarios, euId, sugestao }: {
+export function NovoPrazo({ acao, processoId, intimacaoId, dataInicial, referenciaInicial = 'disponibilizacao', tipos, usuarios, euId, sugestao }: {
   acao: Acao; processoId: string; intimacaoId?: string; dataInicial?: string;
+  /** Intimação do portal (backlog 237): a data é a da ciência, que vale como publicação. */
+  referenciaInicial?: 'disponibilizacao' | 'publicacao';
   tipos: TipoPrazo[]; usuarios: Usuario[]; euId: string;
   /** Sugestão lida do teor da intimação: já vem escolhida, a pessoa confere. */
   sugestao?: { tipoPrazoId: string; quantidade: number; unidade: string } | null;
@@ -217,7 +219,7 @@ export function NovoPrazo({ acao, processoId, intimacaoId, dataInicial, tipos, u
           ) : (
             <div>
               <label className={rotuloCampo} htmlFor="referencia">A data é de</label>
-              <select id="referencia" name="referencia" defaultValue="disponibilizacao" className={campo}>
+              <select id="referencia" name="referencia" defaultValue={referenciaInicial} className={campo}>
                 <option value="disponibilizacao">disponibilização no Diário</option>
                 <option value="publicacao">publicação / ciência</option>
               </select>

@@ -349,7 +349,7 @@ export interface PainelPrazos {
   prazos: { id: string; descricao: string; data_vencimento: string; responsavel_id: string; processo_id: string; numero_cnj: string; conferido: boolean; vencido: boolean }[];
 }
 export interface ItemCatalogoFeriado {
-  id: number; abrangencia: 'estadual' | 'municipal' | 'movel'; uf: string | null; municipio: string | null; regra: string | null; descricao: string; fonte: string;
+  id: number; abrangencia: 'estadual' | 'municipal' | 'movel' | 'forense'; uf: string | null; municipio: string | null; regra: string | null; descricao: string; fonte: string;
   datas: { ano: number; data: string; importado: boolean }[];
 }
 export interface ModeloEsteira {
@@ -413,6 +413,8 @@ export interface IntimacaoResumo {
 }
 
 export interface Intimacao extends Omit<IntimacaoResumo, 'resumo'> {
+  /** Intimação do portal do tribunal (backlog 237). */
+  origem?: string; portal_envio?: string | null; portal_consulta?: string | null; portal_sistema?: string | null;
   teor: string; classe: string | null; sugestao: SugestaoIntimacao; responsavel_id: string | null;
   inteiro_teor: string | null; inteiro_teor_status: 'obtido' | 'indisponivel' | 'erro' | null; inteiro_teor_mensagem: string | null;
   inteiro_teor_em: string | null; inteiro_teor_documento_id: string | null; link_teor: string | null;
@@ -612,4 +614,25 @@ export interface Integridade { em: string; ok: boolean; tabelas: number; linhas:
 export interface UsoLimites {
   max_usuarios: number | null; max_armazenamento_mb: number | null; max_ia_mes: number | null;
   usuarios: number; armazenamento_mb: number; ia_mes: number;
+}
+
+// --- Prazos e intimações, terceira rodada (backlog 231 a 240) --------------------------------------
+
+export interface RevisaoCalendario { ano: number; nacionais: number; recesso: boolean; locais: number; do_catalogo: number; revisao: { conferido_em: string; observacao: string | null; por: string } | null }
+export interface ResultadoPrescricao { natureza: 'prescricao' | 'decadencia'; inicio: string; termo: string; vencimento: string; diasSuspensos: number; prorrogadoDe: string | null; avisos: string[] }
+export interface Prescricao {
+  id: string; natureza: 'prescricao' | 'decadencia'; descricao: string; fundamento: string | null; marco_inicial: string; anos: number; meses: number; dias: number;
+  interrupcao: string | null; suspensoes: { inicio: string; fim: string; motivo?: string }[]; vencimento: string; memoria: ResultadoPrescricao;
+  status: 'aberta' | 'resolvida'; resolucao: string | null; processo_id: string | null; numero_cnj: string | null; pessoa_id: string | null; cliente: string | null;
+  responsavel_id: string; responsavel: string; dias_restantes: number;
+}
+export interface CienciaPortal { ciencia: string; motivo: 'consulta' | 'tacita'; limiteConsulta: string; prorrogadoDe: string | null; avisos: string[] }
+export interface AcertoLeitura {
+  geral: { prazos: number; seguidas: number; acerto: number | null }; ia: { prazos: number; seguidas: number; acerto: number | null }; regras: { prazos: number; seguidas: number; acerto: number | null };
+  porTipo: { origem: string; classificacao: string; seguidas: number; corrigidas: number; tipo_trocado: number; quantidade_trocada: number }[];
+}
+export interface PautaSemana {
+  pessoa: { id: string; nome: string }; inicio: string;
+  dias: { dia: string; eventos: { hora: string; fim: string | null; tipoRotulo: string; titulo: string; endereco: string | null; link_sala: string | null; sala: string | null; numero_cnj: string | null; cliente: string | null }[];
+    prazos: { hora: string | null; descricao: string; numero_cnj: string; conferido: boolean }[]; tarefas: { titulo: string; numero_cnj: string | null }[] }[];
 }

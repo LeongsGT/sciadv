@@ -67,16 +67,16 @@ Prioridade: **P0**, risco para o uso real; **P1**, importante nos primeiros mese
 
 ## Prazos e intimações
 
-231. **P0**: calendário de 2027 conferido: feriados e recessos dos TJs, TRFs e TRTs mais usados, com aviso anual para revisar o ano seguinte.
-232. **P1**: Domicílio Judicial Eletrônico (CNJ): citações e intimações das empresas clientes chegando na caixa de intimações. **[ext]**
-233. **P1**: prescrição e decadência: prazos de direito material com marco inicial, causas de interrupção e aviso com meses de antecedência.
-234. **P1**: conferência dupla para prazos fatais escolhidos: o prazo só fica confirmado depois que dois advogados conferem.
-235. **P1**: taxa de acerto da leitura automática das intimações. Mostra quantas vezes o prazo sugerido foi corrigido, por tipo de intimação, para saber onde confiar.
-236. **P1**: leitura automática das portarias de suspensão nos sites dos tribunais mais usados (completa o 144). **[ext]**
-237. **P2**: ciência tácita: aviso de intimação no portal do tribunal que vai ser considerada lida em 10 dias.
-238. **P2**: pauta semanal por advogado, imprimível: audiências, prazos e diligências.
-239. **P2**: lembrete de audiência e perícia para o cliente e as testemunhas, com local e horário.
-240. **P2**: compartilhar o calendário de feriados entre instalações (exportar e importar).
+231. 🟡 **P0**: calendário de 2027 conferido: feriados e recessos dos TJs, TRFs e TRTs mais usados, com aviso anual para revisar o ano seguinte. (calendário nacional de qualquer ano gerado sozinho, com Sexta-feira Santa e recesso, para o ano seguinte nunca faltar; feriados forenses da Justiça Federal no catálogo; revisão anual com aviso em novembro e marca de quem conferiu; os calendários próprios de cada TJ e TRT ainda precisam ser conferidos por gente na fonte)
+232. **P1**: Domicílio Judicial Eletrônico (CNJ): citações e intimações das empresas clientes chegando na caixa de intimações. **[ext]** (não iniciado: depende de credenciamento no PDPJ-Br e de certificado da empresa cliente)
+233. ✅ **P1**: prescrição e decadência: prazos de direito material com marco inicial, causas de interrupção e aviso com meses de antecedência. (motor com CC, art. 132, interrupção, suspensão e decadência; casos calculados à mão nos testes; cadastro na ficha do processo, aba Prescrição e avisos 180/90/30/7 dias; as regras entram na conferência do advogado, como as do 109)
+234. ✅ **P1**: conferência dupla para prazos fatais escolhidos: o prazo só fica confirmado depois que dois advogados conferem. ("Exigir 2 conferências" em qualquer prazo, pelo sócio, coordenação ou quem cadastrou; estagiário não confere; soma-se à conferência dupla por tipo do 142)
+235. ✅ **P1**: taxa de acerto da leitura automática das intimações. Mostra quantas vezes o prazo sugerido foi corrigido, por tipo de intimação, para saber onde confiar. (o prazo criado da intimação guarda a sugestão da IA ou das regras e se foi seguida; a caixa de intimações mostra o acerto geral, por origem e por tipo, e se o erro foi no tipo ou nos dias)
+236. **P1**: leitura automática das portarias de suspensão nos sites dos tribunais mais usados (completa o 144). **[ext]** (não iniciado: cada tribunal publica as portarias num formato; a prorrogação pela portaria cadastrada à mão já existe, item 144)
+237. ✅ **P2**: ciência tácita: aviso de intimação no portal do tribunal que vai ser considerada lida em 10 dias. (intimação do portal cadastrada na ficha do processo, ciência na consulta ou em 10 dias corridos com o dia útil seguinte, aviso 2 dias antes e prazo já com a data da ciência)
+238. ✅ **P2**: pauta semanal por advogado, imprimível: audiências, prazos e diligências. (pauta da semana por pessoa, para imprimir, com compromissos, prazos fatais e tarefas; link na agenda)
+239. ✅ **P2**: lembrete de audiência e perícia para o cliente e as testemunhas, com local e horário. (e-mail ao cliente e às testemunhas e peritos do processo, de 1 a 10 dias antes da audiência ou perícia, uma vez por pessoa; ligado em Configurações)
+240. ✅ **P2**: compartilhar o calendário de feriados entre instalações (exportar e importar). (arquivo do calendário do escritório para baixar e importar em outra instalação, sem repetir e recalculando os prazos atingidos)
 
 ## Produção jurídica
 

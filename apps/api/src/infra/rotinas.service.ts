@@ -37,6 +37,9 @@ export const ROTINAS: Record<string, string> = {
   integridade: 'Integridade do banco de dados',
   relatorio_saude: 'Relatório mensal da saúde do servidor',
   limites: 'Limites do plano',
+  prescricoes: 'Avisos de prescrição e decadência',
+  ciencia_portal: 'Ciência automática no portal',
+  lembretes_audiencia: 'Lembretes de audiência ao cliente e às testemunhas',
 };
 
 /**

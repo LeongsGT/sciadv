@@ -14,6 +14,7 @@ import { Notificacoes, EmailEscritorio, AgendaExterna, CelularSecao } from "./_s
 import { Permissoes, PoliticaSeguranca, LoginExterno } from "./_secoes/seguranca";
 import { Salas, AssistenteIa, Cobranca, AssinaturaEletronica } from "./_secoes/servicos";
 import { PlanoLimites } from "./_secoes/plano";
+import { LembreteCliente } from "@/components/prazos3";
 import { CaixaIntimacoes, Plantoes, WhatsappEscritorio } from "./_secoes/plantao";
 export const metadata: Metadata = { title: "Configurações" };
 
@@ -329,6 +330,11 @@ async function Conteudo() {
       {gestor && (
         <Suspense fallback={null}>
           <EmailEscritorio />
+        </Suspense>
+      )}
+      {gestor && (
+        <Suspense fallback={null}>
+          <LembreteCliente />
         </Suspense>
       )}
       {gestor && (

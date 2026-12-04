@@ -44,8 +44,22 @@ export class FeriadosService {
   async renovar(hoje = new Date()): Promise<number> {
     if (this.ultima && Date.now() - this.ultima < 24 * 60 * 60 * 1000) return 0;
     this.ultima = Date.now();
-    if (hoje.getUTCMonth() !== 11) return 0;
     const ano = hoje.getUTCFullYear();
+    // Backlog 231: o calendário nacional do ano seguinte existe sempre (prazos longos atravessam o ano).
+    await this.banco.comoSistema((c) => c.query('select app.gerar_calendario_nacional($1), app.gerar_calendario_nacional($1 + 1)', [ano]));
+    // Em novembro e dezembro, a gestão é lembrada de revisar o calendário do ano seguinte.
+    if (hoje.getUTCMonth() >= 10) {
+      await this.banco.comoSistema((c) => c.query(
+        `insert into app.alertas (escritorio_id, destinatario_id, nivel, tipo, titulo, corpo, chave_dedup)
+         select u.escritorio_id, u.id, 'medio', 'revisar_calendario', 'Revise o calendário de ' || $1::text,
+                'Confira os feriados do tribunal e da comarca e as portarias de ' || $1::text || ' em Prazos › Calendário e marque como conferido.',
+                'calendario:' || $1::text
+           from app.usuarios u
+          where u.ativo and u.papel in ('socio_admin', 'coordenador')
+            and not exists (select 1 from app.calendario_revisoes r where r.escritorio_id = u.escritorio_id and r.ano = $1)
+         on conflict (escritorio_id, destinatario_id, chave_dedup) do nothing`, [ano + 1]));
+    }
+    if (hoje.getUTCMonth() !== 11) return 0;
     return this.banco.comoSistema(async (c) => {
       const linhas = (await c.query<ItemCatalogo & { escritorio_id: string; ev_abrangencia: string; ev_uf: string | null; ev_tribunal: number | null; ev_comarca: string | null; criado_por: string }>(
         `select f.*, c.escritorio_id, c.abrangencia ev_abrangencia, c.uf ev_uf, c.tribunal_id ev_tribunal, c.comarca ev_comarca, c.criado_por

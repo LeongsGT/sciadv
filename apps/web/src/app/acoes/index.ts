@@ -17,3 +17,4 @@ export * from './comunicacao';
 export * from './relacionamento';
 export * from './equipe';
 export * from './implantacao';
+export * from './prazos3';

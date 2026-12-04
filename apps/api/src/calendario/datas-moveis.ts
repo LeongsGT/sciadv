@@ -18,7 +18,7 @@ const somar = (iso: string, dias: number) => {
   return d.toISOString().slice(0, 10);
 };
 
-export interface ItemCatalogo { id: number; abrangencia: 'estadual' | 'municipal' | 'movel'; uf: string | null; municipio: string | null; dia: number | null; mes: number | null; regra: RegraMovel | null; descricao: string; fonte: string }
+export interface ItemCatalogo { id: number; abrangencia: 'estadual' | 'municipal' | 'movel' | 'forense'; uf: string | null; municipio: string | null; dia: number | null; mes: number | null; regra: RegraMovel | null; descricao: string; fonte: string }
 
 /** Data do feriado no ano (fixo ou móvel). */
 export function dataNoAno(item: Pick<ItemCatalogo, 'dia' | 'mes' | 'regra'>, ano: number): string {

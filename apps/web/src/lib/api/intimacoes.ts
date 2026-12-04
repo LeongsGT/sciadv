@@ -1,6 +1,6 @@
 // Chamadas da API: Intimações, prazos, calendário, OABs, diários e captura.
 import { chamar } from './nucleo';
-import type { CaixaIntimacoes, CalculoPrazo, CarteiraOab, ConferenciaCaptura, DiarioComplementar, EstatisticasIntimacoes, EventoCalendarioEscritorio, HistoricoPrazo, Intimacao, IntimacaoResumo, ItemCatalogoFeriado, LeituraDiario, ModeloEsteira, NomeMonitorado, Oab, PainelPrazos, Plantao, PrazoAfetado, PrazoLista, PrazoRecalculado, ResultadoConferencia, TipoPrazo } from './tipos';
+import type { AcertoLeitura, CaixaIntimacoes, CalculoPrazo, CarteiraOab, CienciaPortal, ConferenciaCaptura, DiarioComplementar, EstatisticasIntimacoes, EventoCalendarioEscritorio, HistoricoPrazo, Intimacao, IntimacaoResumo, ItemCatalogoFeriado, LeituraDiario, ModeloEsteira, NomeMonitorado, Oab, PainelPrazos, PautaSemana, Plantao, PrazoAfetado, PrazoLista, PrazoRecalculado, Prescricao, ResultadoConferencia, ResultadoPrescricao, RevisaoCalendario, TipoPrazo } from './tipos';
 
 export const apiIntimacoes = {
   sugestaoIa: (id: string) => chamar<object>('POST', `/intimacoes/${id}/sugestao-ia`, {}),
@@ -66,4 +66,20 @@ export const apiIntimacoes = {
   criarOab: (corpo: object) => chamar<{ id: string }>('POST', '/oabs', corpo),
   editarOab: (id: string, corpo: object) => chamar<{ id: string }>('PATCH', `/oabs/${id}`, corpo),
   capturarOab: (id: string) => chamar<{ recebidas: number; novas: number; mensagem: string }>('POST', `/oabs/${id}/capturar`, {}),
+  // Terceira rodada (backlog 231 a 240)
+  revisaoCalendario: (ano: number) => chamar<RevisaoCalendario>('GET', `/calendario/revisao?ano=${ano}`),
+  marcarRevisaoCalendario: (ano: number, observacao?: string) => chamar<{ ano: number }>('POST', '/calendario/revisao', { ano, observacao }),
+  importarCalendarioArquivo: (arquivo: unknown) => chamar<{ novos: number; ignorados: string[]; recalculados: PrazoRecalculado[] }>('POST', '/calendario/escritorio/importar', { arquivo }),
+  prescricoes: (f: { processoId?: string; todas?: boolean } = {}) => chamar<Prescricao[]>('GET', `/prescricoes?${new URLSearchParams({ ...(f.processoId ? { processoId: f.processoId } : {}), ...(f.todas ? { todas: '1' } : {}) })}`),
+  criarPrescricao: (corpo: object) => chamar<ResultadoPrescricao & { id: string }>('POST', '/prescricoes', corpo),
+  editarPrescricao: (id: string, corpo: object) => chamar<ResultadoPrescricao & { id: string }>('PATCH', `/prescricoes/${id}`, corpo),
+  resolverPrescricao: (id: string, resolucao: string) => chamar<{ id: string }>('POST', `/prescricoes/${id}/resolver`, { resolucao }),
+  exigirConferenciaDupla: (id: string, dupla: boolean) => chamar<{ id: string; conferenciasExigidas: number }>('POST', `/prazos/${id}/conferencia-dupla`, { dupla }),
+  registrarIntimacaoPortal: (corpo: object) => chamar<CienciaPortal & { id: string }>('POST', '/intimacoes/portal', corpo),
+  cienciaPortal: (id: string) => chamar<CienciaPortal>('GET', `/intimacoes/${id}/ciencia`),
+  consultaPortal: (id: string, data: string) => chamar<CienciaPortal>('POST', `/intimacoes/${id}/consulta`, { data }),
+  acertoLeitura: () => chamar<AcertoLeitura>('GET', '/intimacoes/acerto/estatisticas'),
+  pauta: (inicio?: string, pessoaId?: string) => chamar<PautaSemana>('GET', `/agenda/pauta?${new URLSearchParams({ ...(inicio ? { inicio } : {}), ...(pessoaId ? { pessoaId } : {}) })}`),
+  lembreteCliente: () => chamar<{ dias: number | null; enviados: { enviado_em: string; papel: string; erro: string | null; pessoa: string; titulo: string; inicio: string }[] }>('GET', '/agenda/lembrete-cliente'),
+  configurarLembreteCliente: (dias: number | null) => chamar<{ dias: number | null }>('PUT', '/agenda/lembrete-cliente', { dias }),
 };
