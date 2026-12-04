@@ -1,0 +1,21 @@
+{
+  "versao": "v0.2.1",
+  "arquivos": {
+    "migrations/0001_fundacao.sql": "7cc6d1bc005ed88ade3da6e55603d1b9b318f3f2a71f313b38fa59ccd6686f26",
+    "migrations/0002_referencia.sql": "981156ec316a9807ea7e0d76d3afd80cb293d25b5e8a88c525ff99ac8f9a664d",
+    "migrations/0003_ingestao.sql": "d205b5ec461aee6dae510ae18db88901ca1331eb2504a6727567626a1b56b869",
+    "migrations/0004_escritorios_usuarios.sql": "64e53f834e13e060b4d52a93d7317eb7e5e7efc9bcf9a0a86e9aaa681e456c12",
+    "migrations/0005_processos.sql": "7a86a63dc4be15b5b15b5b1b77b5debee62bec37df4b59f4b3e1bbe60ab324c0",
+    "migrations/0006_intimacoes_prazos.sql": "1a6b01aebe9a808019aaff2ed5cc9b52269758514847e72e2c006f6a09d5904d",
+    "migrations/0007_tarefas.sql": "df2d198d7f1f53508aea241eb65eb2bd8f146ea852f2188ebfd3edb7d24706f9",
+    "migrations/0008_agenda.sql": "e25c50d60c540c3031e35ea7dd16b6b1951a6404e94476e9d54bd7c67b3df1a6",
+    "migrations/0009_alertas.sql": "7c03964b353c13f3c61bd41514d96cf268182a204020be7aeb3b44fb6d7202da",
+    "migrations/0010_auditoria.sql": "b2e2d813f70c830b18f868c85edd15fd9faf11367687839e163a57f06acc5f16",
+    "migrations/0011_rls_permissoes.sql": "b6ba2a761f4d82514f89ba40ab4cd3549e90ddfab0162159ee9071795b4559d9",
+    "migrations/0012_onboarding.sql": "233b4994f0eda0768b00947e48111ffd124df0e2d9859f11cfa9ee03c6c1869a",
+    "seeds/0001_tribunais.sql": "f78ca35fe2dd8615d291a82207825cbfdcccd0c178302d147691a4ee7f1ae13a",
+    "seeds/0002_tipos_prazo.sql": "702d03715cf64df1036347bb27b39014a88c9611483f3463cf830e9bfb046d32",
+    "seeds/0003_calendario_nacional.sql": "43d738487609970de7603d9a3e8acff02e98291e92a14321576564af25bbdfcb",
+    "dev/demo.sql": "007e19bdeac9a10395617d9b9a14b5101b758c2a3282fe81027d798053d3e4b2"
+  }
+}

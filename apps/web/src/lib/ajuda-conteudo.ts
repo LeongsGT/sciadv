@@ -1,0 +1,89 @@
+// Conteúdo da ajuda (backlog 100 e 206): a ajuda de cada tela (F1) e os guias da Central de ajuda.
+
+/** Ajuda de cada tela: [prefixo do caminho, título, itens]. Do mais específico ao mais geral. */
+export const AJUDA: [string, string, string[]][] = [
+  ['/implantacao', 'Implantação', ['Primeiros passos: o que o escritório precisa configurar; o SciAdv marca sozinho o que já consegue ver.', 'O que falta para usar de verdade: conferências com contas reais, o piloto e os prazos conferidos por advogado. O sócio marca cada uma quando testar.', 'Apagar a demonstração remove o escritório de exemplo por inteiro, sem tocar nos seus dados.']],
+  ['/ajuda', 'Central de ajuda', ['Busque por qualquer palavra: a busca olha a ajuda de todas as telas e os guias.', 'Não achou? "Pedir ajuda" abre um pedido ao suporte com código do caso.']],
+  ['/sugestao', 'Enviar sugestão e pedir ajuda', ['Escolha "Preciso de ajuda" para abrir um pedido ao suporte: ele ganha um código e a resposta aparece aqui e no sino.', 'Ideias, problemas e elogios também chegam ao sócio do escritório.']],
+  ['/novidades', 'O que mudou', ['As novidades de cada versão, da mais nova para a mais antiga.']],
+  ['/termos', 'Termos de uso e privacidade', ['A versão atual dos termos. Quando o texto muda, todos aceitam de novo no próximo acesso.']],
+  ['/intimacoes', 'Intimações', ['Abra a intimação para ler o teor completo e decidir: criar prazo (o SciAdv sugere o tipo e a contagem), vincular a um processo, agendar a audiência ou dar ciência.', 'A etiqueta (Sentença, Decisão, Para se manifestar...) é a classificação automática pelo texto.', '"Verificar: possível homônimo" aparece quando a intimação veio pelo nome e pode ser de outra pessoa.', 'Marque várias para dar ciência de uma vez.']],
+  ['/prazos', 'Prazos', ['Os prazos abertos do escritório, do mais urgente ao mais distante.', 'Prazo novo: na ficha do processo ou pela intimação. O cálculo mostra os dias excluídos (feriados, suspensões) e o rito (Juizado, trabalhista, penal).', 'Baixa: anexe o comprovante de protocolo. Sem comprovante, só sócio ou coordenação, com justificativa.']],
+  ['/tarefas', 'Tarefas', ['Arraste os cartões entre as colunas para mudar a situação.', 'Clique no cartão para abrir: checklist, comentários (@nome avisa alguém), revisor e repetição.', '▶ no cartão liga o cronômetro; as horas vão para "Horas".']],
+  ['/agenda/disponibilidade', 'Achar horário livre', ['Marque as pessoas (e a sala, se precisar) e veja os horários livres em comum, das 8h às 19h.', 'Clique num horário para abrir o compromisso já preenchido.']],
+  ['/agenda', 'Agenda', ['Clique num horário vazio para marcar; clique num compromisso para ver, editar ou cancelar.', 'Atalhos: T (hoje), ← → (navegar), D S M A (dia, semana, mês, ano), N (novo).', 'Compromissos podem repetir (toda semana, todo mês...) e reservar uma sala do escritório.', 'Sua agenda do Google ou do Outlook aparece aqui (em verde-azulado) depois de ligada em Configurações › Minha agenda no Google e no Outlook.']],
+  ['/clientes/importar', 'Importar clientes', ['Envie uma planilha .xlsx ou .csv com uma linha de títulos (Nome, CPF, Celular...).', 'Nada é gravado antes de você conferir a prévia; linhas com problema ficam de fora com o motivo.']],
+  ['/clientes', 'Clientes', ['A ficha do cliente reúne processos, prazos, documentos, atendimentos e financeiro.', 'Daqui também: Contatos (parte contrária, peritos...), Captação (funil de novos clientes) e importar planilha.', 'O aviso amarelo de conflito de interesses aparece quando o cliente já foi parte contrária.']],
+  ['/contatos', 'Contatos', ['Parte contrária, advogado da outra parte, perito, testemunha e correspondente, cadastrados uma vez.', 'Na ficha do processo, escolha o contato em Partes ou Envolvidos.']],
+  ['/captacao', 'Captação', ['Cada cartão é um contato interessado: de "Primeiro contato" a "Fechado" (vira cliente) ou "Perdido".', 'A data de retorno fica vermelha quando passa.']],
+  ['/processos/', 'Ficha do processo', ['Dados, partes, envolvidos, prazos, tarefas, andamentos do tribunal (DataJud) e linha do tempo.', 'Editar dados: classe, vara, juiz e o rito (muda as regras de prazo).', 'Gerar documento: procuração, contrato e outros modelos já preenchidos.', 'Com o assistente de IA ligado: "Resumir o processo".']],
+  ['/processos', 'Processos', ['Filtre por responsável, área, situação, risco e etiquetas; salve filtros que usa sempre.', 'Novo processo: com número CNJ, ou caso consultivo/administrativo sem número.', 'Importar: a carteira pela OAB (DJEN) ou por planilha.']],
+  ['/modelos', 'Modelos', ['Modelos com campos como {{cliente.nome}} que se preenchem sozinhos.', 'Os padrão não se alteram: duplique para editar.', '"Usar" abre a prévia; daí dá para guardar em Word, baixar ou imprimir.']],
+  ['/documentos', 'Documentos', ['Busque por qualquer trecho de dentro dos PDFs e documentos do Word, sem se preocupar com acentos.', 'PDF digitalizado (só imagem) não tem texto pesquisável.']],
+  ['/timesheet', 'Horas', ['Lance horas à mão (1:30, 45min, 2) ou use o cronômetro.', 'Totais por advogado, cliente e processo; baixe a planilha do período.']],
+  ['/relatorios', 'Relatórios', ['Processos por cliente: imprimir em PDF ou baixar em Excel.', 'Painel da gestão e indicadores de êxito: para quem tem a permissão de relatórios.']],
+  ['/financeiro', 'Financeiro', [
+    'Lançamentos, contratos de honorários, recibos e prestação de contas por cliente.',
+    'Em cada receita: "Cobrar" emite boleto e PIX pelo Asaas ou gera o PIX copia e cola com a chave do escritório; "Nota fiscal" emite a NFS-e ou registra a nota feita na prefeitura.',
+    'Em Contratos, "Dividir honorários" define a parte de cada sócio e correspondente; cada recebimento gera os repasses, que você paga na aba Repasses.',
+    'Só quem tem a permissão de financeiro vê esta tela.',
+  ]],
+  ['/auditoria', 'Auditoria', ['Quem fez o quê e quando, inclusive entradas no sistema. Os registros não podem ser alterados.']],
+  ['/configuracoes', 'Configurações', ['OABs e nomes monitorados, equipe, escritório, aparência, permissões, salas, notificações, e-mail, assistente de IA, cobrança e nota fiscal, diários fora do DJEN, sua agenda do Google ou do Outlook, acesso de fora do escritório, login com Google ou Microsoft e assinatura eletrônica.', 'Senha, verificação em duas etapas e sessões ficam em "Minha segurança".']],
+  ['/seguranca', 'Minha segurança', ['Troque a senha, ligue a verificação em duas etapas (código do celular) e encerre sessões em outros computadores.']],
+  ['/sobre', 'Sobre o SciAdv', ['Versão, pastas, atualização e o pacote para o suporte.', 'O sócio guarda aqui a chave de recuperação dos anexos e exporta os dados do escritório.']],
+  ['/', 'Meu dia', ['O que pede atenção hoje: alertas críticos, prazos fatais dos próximos 5 dias úteis, audiências, revisões e intimações para triar.', 'Clique em cada item para ir direto ao processo ou à tarefa.']],
+];
+
+
+export interface Guia { id: string; titulo: string; resumo: string; passos: string[]; link?: { href: string; rotulo: string } }
+
+/** Guias da Central de ajuda: tarefas que atravessam várias telas. */
+export const GUIAS: Guia[] = [
+  { id: 'primeiros-passos', titulo: 'Primeiros passos do escritório', resumo: 'O que configurar na primeira semana.', link: { href: '/implantacao', rotulo: 'Abrir a Implantação' }, passos: [
+    'Dados do escritório (CNPJ e endereço) em Configurações › Escritório.',
+    'OABs dos advogados em Configurações › OABs: as intimações do DJEN chegam por elas.',
+    'Equipe em Configurações › Equipe: cada pessoa recebe um código de convite.',
+    'Carteira de processos em Processos › Importar (pela OAB, por planilha ou de outro sistema).',
+    'Feriados municipais em Prazos › Calendário.',
+    'E-mail do escritório, cópia externa do backup e a sua verificação em duas etapas.',
+    'Depois de criar o escritório de verdade, apague a demonstração na tela Implantação.',
+  ] },
+  { id: 'computador-novo', titulo: 'Restaurar num computador novo', resumo: 'O servidor queimou, foi roubado ou vai ser trocado.', passos: [
+    'Instale o SciAdv no computador novo e abra. Na tela de entrada, escolha "Criar o escritório".',
+    'Em "Já uso o SciAdv: restaurar de uma cópia externa", informe onde está a cópia (pasta ou S3) e a senha da cópia.',
+    'Escolha a cópia mais recente, digite RESTAURAR e aguarde baixar o banco e os documentos.',
+    'Feche e abra o SciAdv: a restauração termina na abertura e todos entram com as senhas de antes.',
+    'Confira a última intimação e o último lançamento, e ligue de novo a cópia externa em Servidor e dados.',
+  ] },
+  { id: 'backup', titulo: 'Backup e cópia externa', resumo: 'Onde ficam as cópias e como saber se estão em dia.', link: { href: '/servidor', rotulo: 'Abrir Servidor e dados' }, passos: [
+    'O SciAdv faz backup do banco e dos documentos todo dia, na pasta de backups deste computador.',
+    'A cópia externa leva o backup cifrado para fora do computador (outra pasta, disco de rede ou S3). Sem ela, um problema no computador leva o backup junto.',
+    'Anote a senha da cópia fora do computador: sem ela não há como restaurar.',
+    'Os sócios recebem aviso quando o backup atrasa, falha ou quando o teste de restauração mensal não passa.',
+  ] },
+  { id: 'atualizacao', titulo: 'Atualizações', resumo: 'Como o SciAdv se atualiza.', link: { href: '/novidades', rotulo: 'Ver o que mudou' }, passos: [
+    'O app procura versões novas sozinho e instala ao fechar. O banco é atualizado na abertura seguinte.',
+    'Antes de atualizar, o SciAdv faz um backup.',
+    'Depois de atualizar, um aviso no topo leva ao "O que mudou".',
+  ] },
+  { id: 'prazos', titulo: 'Como o prazo é calculado', resumo: 'Disponibilização, publicação, início e vencimento.', passos: [
+    'Publicação: o primeiro dia útil depois da disponibilização no Diário.',
+    'Início: o primeiro dia útil depois da publicação. O dia do começo não conta; o do vencimento conta.',
+    'Dias úteis pulam fins de semana, feriados e suspensões (como o recesso de 20/12 a 20/01). Dias corridos contam tudo, mas o vencimento em dia sem expediente vai para o próximo dia útil.',
+    'Em dobro para Fazenda, Defensoria e MP; nunca nos Juizados. No penal, os prazos são corridos e o recesso não suspende.',
+    'A memória de cálculo de cada prazo mostra os dias pulados. A conferência final é sempre do advogado.',
+  ] },
+  { id: 'validacao', titulo: 'Validação em uso real', resumo: 'O que conferir antes de confiar só no SciAdv.', link: { href: '/implantacao', rotulo: 'Abrir a Implantação' }, passos: [
+    'Captura: deixe a conferência diária completar 7 dias sem nada faltando (Servidor e dados).',
+    'Integrações: teste Asaas, ZapSign e o login com Google ou Microsoft com contas de teste antes de usar com clientes.',
+    'Prazos: peça a um advogado para conferir os casos de referência do cálculo.',
+    'Restauração: faça uma vez a restauração num computador de teste.',
+    'Marque cada item na tela Implantação à medida que conferir.',
+  ] },
+  { id: 'suporte', titulo: 'Pedir ajuda ao suporte', resumo: 'Como abrir um pedido e acompanhar a resposta.', link: { href: '/sugestao?tipo=ajuda', rotulo: 'Pedir ajuda' }, passos: [
+    'Em "Enviar sugestão", escolha "Preciso de ajuda", conte o que aconteceu e, se quiser, anexe o diagnóstico técnico.',
+    'O pedido ganha um código (como ABCD-2345). Use o código se falar com o suporte por outro meio.',
+    'A resposta aparece na mesma tela e no sino de alertas.',
+  ] },
+];

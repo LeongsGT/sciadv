@@ -8,6 +8,7 @@ import { Contexto, ContextoGuard, type ContextoRequisicao, motivoRecusaExterno, 
 import { abrirSessao } from './sessoes.js';
 import { conferirLogin, opcoesLogin } from '../seguranca/passkeys.js';
 import { conferirSenha } from './token.js';
+import { TERMOS_VERSAO } from '../infra/implantacao.js';
 
 interface LinhaLogin {
   usuario_id: string;
@@ -127,10 +128,11 @@ export class AuthController {
                 array(select p from unnest($1::text[]) p where app.pode(p)) permissoes,
                 s.totp_ativo "totpAtivo", s.senha_vencida "senhaVencida", s.precisa_2fa "precisa2fa",
                 s.inatividade_minutos "inatividadeMinutos", s.passkeys, s.somente_leitura "somenteLeitura", s.acesso_ate "acessoAte",
-                exists (select 1 from app.preferencias_usuario pu where pu.usuario_id = u.id and pu.tour_concluido_em is not null) "tourConcluido"
+                exists (select 1 from app.preferencias_usuario pu where pu.usuario_id = u.id and pu.tour_concluido_em is not null) "tourConcluido",
+                not exists (select 1 from app.termos_aceites ta where ta.usuario_id = u.id and ta.versao = $2) "termosPendentes"
            from app.usuarios u join app.escritorios e on e.id = u.escritorio_id
            cross join auth.minha_seguranca() s
-          where u.id = app.usuario_atual() and u.ativo`, [PERMISSOES]);
+          where u.id = app.usuario_atual() and u.ativo`, [PERMISSOES, TERMOS_VERSAO]);
       if (!rows[0]) throw new UnauthorizedException('Usuário não encontrado ou desativado.');
       return rows[0];
     });

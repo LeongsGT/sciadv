@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { Suspense } from "react";
 import { compactarAgora, configurarCompactacao, testarRestauracao, verificarServidor } from "@/app/acoes";
 import { Carregando, ErroCarga, Secao } from "@/components/estado";
@@ -29,7 +30,7 @@ export default function Servidor() {
     <div className="mx-auto flex max-w-4xl flex-col gap-5">
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Servidor e dados</h1>
-        <p className="mt-1 text-sm text-texto-suave">Saúde do computador servidor, backups e onde ficam os dados do escritório.</p>
+        <p className="mt-1 text-sm text-texto-suave">Saúde do computador servidor, backups e onde ficam os dados do escritório. O que ainda falta conferir antes de usar de verdade está em <Link href="/implantacao" className="text-destaque underline">Implantação</Link>.</p>
       </div>
       <Suspense fallback={<Carregando />}>
         <Conteudo />

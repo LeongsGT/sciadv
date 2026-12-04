@@ -9,12 +9,15 @@ export function FormSugestao() {
   const [estado, enviar, ocupado] = useActionState(enviarSugestao, null);
   const [tela, setTela] = useState('');
   const [navegador, setNavegador] = useState('');
+  const [tipo, setTipo] = useState('sugestao');
   useEffect(() => {
     // Só no navegador: de qual tela a pessoa veio e qual navegador usa.
     const ref = document.referrer ? new URL(document.referrer) : null;
     queueMicrotask(() => {
       setTela(ref && ref.origin === location.origin ? ref.pathname + ref.search : '');
       setNavegador(navigator.userAgent);
+      // "Pedir ajuda" (F1 e Central de ajuda) chega com ?tipo=ajuda.
+      if (new URLSearchParams(location.search).get('tipo') === 'ajuda') setTipo('ajuda');
     });
   }, []);
   if (estado?.ok) return <p role="status" className="rounded-md bg-fundo px-4 py-3 text-sm text-ok">{estado.ok}</p>;
@@ -23,8 +26,8 @@ export function FormSugestao() {
       <input type="hidden" name="navegador" value={navegador} />
       <fieldset className="flex flex-wrap gap-3">
         <legend className={rotuloCampo}>É sobre</legend>
-        {[['sugestao', 'Uma ideia ou melhoria'], ['problema', 'Algo que não funcionou'], ['elogio', 'Um elogio']].map(([v, r]) => (
-          <label key={v} className="flex items-center gap-1"><input type="radio" name="tipo" value={v} defaultChecked={v === 'sugestao'} /> {r}</label>
+        {[['ajuda', 'Preciso de ajuda'], ['sugestao', 'Uma ideia ou melhoria'], ['problema', 'Algo que não funcionou'], ['elogio', 'Um elogio']].map(([v, r]) => (
+          <label key={v} className="flex items-center gap-1"><input type="radio" name="tipo" value={v} checked={tipo === v} onChange={() => setTipo(v!)} /> {r}</label>
         ))}
       </fieldset>
       <div>
@@ -32,7 +35,7 @@ export function FormSugestao() {
         <input id="sg-tela" name="tela" value={tela} onChange={(e) => setTela(e.target.value)} maxLength={300} className={campo} />
       </div>
       <div>
-        <label className={rotuloCampo} htmlFor="sg-texto">Conte o que aconteceu ou o que você gostaria</label>
+        <label className={rotuloCampo} htmlFor="sg-texto">{tipo === 'ajuda' ? 'O que você estava tentando fazer e o que aconteceu' : 'Conte o que aconteceu ou o que você gostaria'}</label>
         <textarea id="sg-texto" name="texto" required minLength={5} maxLength={5000} rows={6} className={campo} />
       </div>
       <label className="flex items-start gap-2">

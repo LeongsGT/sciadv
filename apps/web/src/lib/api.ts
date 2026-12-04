@@ -186,6 +186,9 @@ async function publico<T>(metodo: 'GET' | 'POST', caminho: string, corpo?: unkno
 export const apiPublica = {
   situacao: () => publico<{ podeCriarEscritorio: boolean; demonstracaoAtiva: boolean }>('GET', '/onboarding/situacao'),
   criarEscritorio: (corpo: object) => publico<{ token: string }>('POST', '/onboarding/escritorio', corpo),
+  copiasNovas: (corpo: object) => publico<{ destino: string; copias: { nome: string; tamanho: number; em: string }[] }>('POST', '/onboarding/copias', corpo),
+  trazerNova: (corpo: object) => publico<{ ok: true }>('POST', '/onboarding/trazer', corpo),
+  trazerNovaSituacao: () => publico<{ etapa: string; ok: boolean | null; erro: string | null; documentos: number | null; concluidoEm: string | null } | null>('GET', '/onboarding/trazer'),
   aceitarConvite: (corpo: object) => publico<{ token: string }>('POST', '/auth/convite', corpo),
   portal: (token: string) => publico<DadosPortal>('GET', `/portal/${encodeURIComponent(token)}`),
   conversaPortal: (token: string) => publico<{ mensagens: { id: string; direcao: 'entrada' | 'saida'; texto: string; criado_em: string; numero_cnj: string | null; autor: string | null }[]; enviados: { id: string; nome: string; criado_em: string }[] }>('GET', `/portal/${encodeURIComponent(token)}/conversa`),
@@ -263,10 +266,21 @@ export interface ResumoCarteira {
   periodo: { de: string; ate: string; novos: number; encerrados: number } | null;
 }
 const consulta = (f: Record<string, string | undefined>) => new URLSearchParams(Object.entries(f).filter((x): x is [string, string] => !!x[1])).toString();
+export interface MarcaImplantacao { situacao: 'feito' | 'testado' | 'dispensado'; observacao: string | null; marcado_em: string; por: string }
+export interface Implantacao {
+  passos: { id: string; titulo: string; descricao: string; automatico: boolean; feito: boolean; marca: MarcaImplantacao | null }[];
+  validacoes: { chave: string; item: number; titulo: string; descricao: string; automatico: 'nao_configurado' | 'configurado' | 'testado' | null;
+    marca: MarcaImplantacao | null; situacao: 'pendente' | 'configurado' | 'testado' | 'dispensado'; diasSemFalta?: number }[];
+  progresso: { passos: number; totalPassos: number; validacoes: number; totalValidacoes: number };
+  primeirosPassosConcluidos: boolean;
+  demonstracao: { existe: boolean; ativa: boolean; ehEsta: boolean };
+}
 export interface Eu {
   id: string; nome: string; email: string; papel: Papel; escritorio: string;
   permissoes: Permissao[]; totpAtivo: boolean; senhaVencida: boolean; precisa2fa: boolean; inatividadeMinutos: number | null;
   tourConcluido: boolean;
+  /** Termos de uso da versão atual ainda não aceitos (backlog 207). */
+  termosPendentes?: boolean;
   /** Chaves de segurança cadastradas; somente leitura e fim do acesso temporário (backlog 139 e 140). */
   passkeys?: number; somenteLeitura?: boolean; acessoAte?: string | null; whatsapp?: string | null;
 }
@@ -1097,8 +1111,16 @@ export const api = {
     itens: { dia: string; fonte: string; alvo: string; esperado: number; encontrado: number; faltando: number; erro: string | null }[] }>('GET', '/conferencia-captura'),
   conferirCaptura: () => chamar<{ escritorios: number; djenFaltando: number; datajudFaltando: number }>('POST', '/conferencia-captura/agora', {}),
   sugestoes: () => chamar<{ id: string; tipo: string; texto: string; tela: string | null; com_diagnostico: boolean; encaminhada_em: string | null; erro_envio: string | null;
-    resolvida_em: string | null; criado_em: string; autor: string }[]>('GET', '/sugestoes'),
-  enviarSugestao: (corpo: object) => chamar<{ id: string; encaminhar: boolean }>('POST', '/sugestoes', corpo),
+    resolvida_em: string | null; criado_em: string; autor: string; codigo: string | null; resposta: string | null; respondida_em: string | null }[]>('GET', '/sugestoes'),
+  enviarSugestao: (corpo: object) => chamar<{ id: string; codigo: string | null; encaminhar: boolean }>('POST', '/sugestoes', corpo),
+  implantacao: () => chamar<Implantacao>('GET', '/implantacao'),
+  marcarImplantacao: (corpo: { chave: string; situacao?: string; observacao?: string }) => chamar<{ chave: string; situacao: string | null }>('POST', '/implantacao/marcar', corpo),
+  apagarDemonstracao: (confirmacao: string) => chamar<{ linhas: number }>('POST', '/implantacao/apagar-demonstracao', { confirmacao }),
+  termos: () => chamar<{ versao: string; aceitoEm: string | null }>('GET', '/termos'),
+  aceitarTermos: (versao: string) => chamar<{ versao: string }>('POST', '/termos/aceitar', { versao }),
+  termosAceites: () => chamar<{ nome: string; papel: string; aceito_em: string | null }[]>('GET', '/termos/aceites'),
+  novidadesSituacao: (versao: string) => chamar<{ mostrar: boolean; versaoVista: string | null }>('GET', `/novidades/situacao?versao=${encodeURIComponent(versao)}`),
+  novidadesVista: (versao: string) => chamar<{ versao: string }>('POST', '/novidades/vista', { versao }),
   sugestaoResolvida: (id: string) => chamar<{ id: string }>('POST', `/sugestoes/${id}/resolvida`, {}),
   ausencias: () => chamar<{ hoje: string; itens: Ausencia[] }>('GET', '/ausencias'),
   novaAusencia: (corpo: object) => chamar<{ id: string }>('POST', '/ausencias', corpo),

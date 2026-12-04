@@ -15,6 +15,15 @@ Depois de instalar, confira:
 - [ ] A atualização automática acha a versão nova. Isso depende do item 102.
 - [ ] "Enviar sugestão" funciona e "Servidor e dados" mostra a conferência da captura.
 
+## Restauração num computador novo (backlog 203)
+
+Teste uma vez antes de precisar, num computador de teste:
+
+1. Instale o SciAdv e abra. Em "Criar o escritório", abra "Já uso o SciAdv: restaurar de uma cópia externa".
+2. Informe a pasta (ou o S3) da cópia externa e a senha da cópia. Escolha a cópia mais recente, digite RESTAURAR e aguarde.
+3. Feche e abra o SciAdv. Entre com um usuário de verdade e confira a última intimação, o último lançamento e um documento.
+4. Marque "Restauração num computador novo" como testada na tela Implantação.
+
 ## 102. Onde ficam as releases
 
 O repositório do código é privado. Por isso o app instalado não consegue baixar atualizações dele. O fluxo `release.yml` já aceita as duas saídas abaixo. Escolha uma e configure em GitHub, Settings, Secrets and variables, Actions.

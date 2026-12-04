@@ -148,6 +148,15 @@ apenas no próprio computador.
   - O cliente S3 é próprio (`s3.ts`, assinatura V4, sem o SDK da AWS).
   - A configuração da instalação fica em `app.config_instalacao`, com os segredos cifrados.
   - Com `SCIADV_HOSPEDADO=sim`, essas telas não aparecem.
+- **Implantação** (`infra/implantacao.ts`, migração 0054):
+  - primeiros passos e validações em uso real, com as marcas do sócio em `app.implantacao_marcas`;
+  - termos de uso (`TERMOS_VERSAO`; aceites em `app.termos_aceites`; a web leva a `/termos` enquanto
+    faltar o aceite) e novidades da versão (`app.novidades_vistas`; conteúdo em `apps/web/src/lib/novidades.ts`);
+  - `app.apagar_demonstracao()` (só o papel de sistema) apaga o escritório de demonstração inteiro,
+    descobrindo a ordem pelas chaves estrangeiras. Depois disso, `aplicarPendentes` registra sem rodar
+    os arquivos novos de `db/dev`;
+  - computador novo: `onboarding/copias` e `onboarding/trazer` trazem a cópia externa sem login,
+    só enquanto não há escritório de verdade.
 - **Validação** (`infra/sugestoes.ts`, `infra/conferencia.ts`):
   - **Enviar sugestão**: fica em `app.sugestoes`, com diagnóstico opcional, e é encaminhada para
     `SCIADV_FEEDBACK_URL` (webhook) e/ou `SCIADV_SUPORTE_EMAIL` pela rotina `sugestoes`;
@@ -225,7 +234,12 @@ O CI (`.github/workflows/verificar.yml`) faz quatro coisas:
 - monta a imagem Docker;
 - sobe a versão hospedada com o docker compose.
 
-As releases (`release.yml`) saem de tags `v*`.
+As releases (`release.yml`) saem de tags `v*`. Antes de criar a tag:
+
+- registre os arquivos do banco da versão com `node db/scripts/registrar-versao.mjs vX.Y.Z --atual` e faça
+  commit de `db/versoes/vX.Y.Z.json`. O teste `db/tests/atualizacao.mjs` passa a conferir que eles não
+  mudam mais e que um banco daquela versão atualiza até a atual;
+- acrescente a entrada da versão em `apps/web/src/lib/novidades.ts`.
 
 ## Armadilhas conhecidas
 

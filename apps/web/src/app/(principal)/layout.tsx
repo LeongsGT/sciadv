@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Avisador } from "@/components/avisador";
-import { ExigirSeguranca, Inatividade } from "@/components/seguranca";
+import { ExigirSeguranca, ExigirTermos, Inatividade } from "@/components/seguranca";
+import { AvisoNovidades } from "@/components/novidades";
 import { CronometroAtivo } from "@/components/cronometro";
 import { Ajuda, BotaoAjuda } from "@/components/ajuda";
 import { Suspense } from "react";
@@ -61,7 +62,12 @@ export default function LayoutPrincipal({ children }: { children: React.ReactNod
           </Suspense>
         </div>
       </aside>
-      <main className="min-w-0 flex-1 px-4 py-6 md:px-8">{children}</main>
+      <main className="min-w-0 flex-1 px-4 py-6 md:px-8">
+        <Suspense fallback={null}>
+          <AvisoNovidades />
+        </Suspense>
+        {children}
+      </main>
       <Avisador />
       <Suspense fallback={null}>
         <Seguranca />
@@ -89,8 +95,9 @@ async function Seguranca() {
   return (
     <>
       <Inatividade minutos={eu.inatividadeMinutos} />
-      <Ajuda mostrarTour={!eu.tourConcluido && !eu.senhaVencida && !eu.precisa2fa} />
+      <Ajuda mostrarTour={!eu.tourConcluido && !eu.senhaVencida && !eu.precisa2fa && !eu.termosPendentes} />
       <ExigirSeguranca pendente={eu.senhaVencida || eu.precisa2fa} />
+      <ExigirTermos pendente={Boolean(eu.termosPendentes) && !eu.senhaVencida && !eu.precisa2fa} />
     </>
   );
 }
@@ -111,6 +118,8 @@ async function UsuarioAtual() {
             <Link href="/servidor" className="text-xs text-destaque hover:underline">Servidor</Link>
           )}
           {(eu.papel === "socio_admin" || eu.papel === "coordenador") && <Link href="/lgpd" className="text-xs text-destaque hover:underline">LGPD</Link>}
+          {(eu.papel === "socio_admin" || eu.papel === "coordenador") && <Link href="/implantacao" className="text-xs text-destaque hover:underline">Implantação</Link>}
+          <Link href="/ajuda" className="text-xs text-destaque hover:underline">Central de ajuda</Link>
           <Link href="/sobre" className="text-xs text-destaque hover:underline">Sobre</Link>
           <BotaoAjuda />
         </span>

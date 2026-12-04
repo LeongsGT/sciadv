@@ -31,6 +31,10 @@ const ATE_V021 = [
   'seeds/0001_', 'seeds/0002_', 'seeds/0003_', 'dev/demo.sql',
 ];
 
+const DEMO = '5c1ad000-0000-4000-8000-000000000001';
+const demonstracaoExiste = async (db) =>
+  (await db.query('select exists (select 1 from app.escritorios where id = $1) as existe', [DEMO])).rows[0]?.existe === true;
+
 /**
  * Aplica só o que ainda não foi aplicado, registrando cada arquivo em public.sciadv_migracoes.
  * Usado pelo banco persistente do app de desktop: atualizar o app atualiza o banco.
@@ -55,6 +59,12 @@ export async function aplicarPendentes(db, pastas = ['migrations', 'seeds', 'dev
   const aplicados = [];
   for (const chave of todos) {
     if (ja.has(chave)) continue;
+    // Demonstração apagada pelo escritório (backlog 205): os arquivos novos de demonstração de
+    // versões seguintes não têm onde entrar. Ficam registrados sem rodar.
+    if (chave.startsWith('dev/') && chave !== 'dev/demo.sql' && !(await demonstracaoExiste(db))) {
+      await db.query('insert into public.sciadv_migracoes (arquivo) values ($1)', [chave]);
+      continue;
+    }
     await executar(db, chave);
     await db.query('insert into public.sciadv_migracoes (arquivo) values ($1)', [chave]);
     aplicados.push(chave);

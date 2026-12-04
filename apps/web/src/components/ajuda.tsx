@@ -2,7 +2,9 @@
 
 import { usePathname } from 'next/navigation';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import Link from 'next/link';
 import { concluirTour, refazerTour } from '@/app/acoes';
+import { AJUDA } from '@/lib/ajuda-conteudo';
 
 // Tour de primeiro uso e ajuda de cada tela (backlog 100).
 
@@ -23,34 +25,6 @@ const PASSOS: Passo[] = [
   { titulo: 'Pronto', texto: 'Em qualquer tela, aperte F1 (ou "Ajuda" no canto da barra lateral) para ver o que dá para fazer ali.' },
 ];
 
-const AJUDA: [string, string, string[]][] = [
-  ['/intimacoes', 'Intimações', ['Abra a intimação para ler o teor completo e decidir: criar prazo (o SciAdv sugere o tipo e a contagem), vincular a um processo, agendar a audiência ou dar ciência.', 'A etiqueta (Sentença, Decisão, Para se manifestar...) é a classificação automática pelo texto.', '"Verificar: possível homônimo" aparece quando a intimação veio pelo nome e pode ser de outra pessoa.', 'Marque várias para dar ciência de uma vez.']],
-  ['/prazos', 'Prazos', ['Os prazos abertos do escritório, do mais urgente ao mais distante.', 'Prazo novo: na ficha do processo ou pela intimação. O cálculo mostra os dias excluídos (feriados, suspensões) e o rito (Juizado, trabalhista, penal).', 'Baixa: anexe o comprovante de protocolo. Sem comprovante, só sócio ou coordenação, com justificativa.']],
-  ['/tarefas', 'Tarefas', ['Arraste os cartões entre as colunas para mudar a situação.', 'Clique no cartão para abrir: checklist, comentários (@nome avisa alguém), revisor e repetição.', '▶ no cartão liga o cronômetro; as horas vão para "Horas".']],
-  ['/agenda/disponibilidade', 'Achar horário livre', ['Marque as pessoas (e a sala, se precisar) e veja os horários livres em comum, das 8h às 19h.', 'Clique num horário para abrir o compromisso já preenchido.']],
-  ['/agenda', 'Agenda', ['Clique num horário vazio para marcar; clique num compromisso para ver, editar ou cancelar.', 'Atalhos: T (hoje), ← → (navegar), D S M A (dia, semana, mês, ano), N (novo).', 'Compromissos podem repetir (toda semana, todo mês...) e reservar uma sala do escritório.', 'Sua agenda do Google ou do Outlook aparece aqui (em verde-azulado) depois de ligada em Configurações › Minha agenda no Google e no Outlook.']],
-  ['/clientes/importar', 'Importar clientes', ['Envie uma planilha .xlsx ou .csv com uma linha de títulos (Nome, CPF, Celular...).', 'Nada é gravado antes de você conferir a prévia; linhas com problema ficam de fora com o motivo.']],
-  ['/clientes', 'Clientes', ['A ficha do cliente reúne processos, prazos, documentos, atendimentos e financeiro.', 'Daqui também: Contatos (parte contrária, peritos...), Captação (funil de novos clientes) e importar planilha.', 'O aviso amarelo de conflito de interesses aparece quando o cliente já foi parte contrária.']],
-  ['/contatos', 'Contatos', ['Parte contrária, advogado da outra parte, perito, testemunha e correspondente, cadastrados uma vez.', 'Na ficha do processo, escolha o contato em Partes ou Envolvidos.']],
-  ['/captacao', 'Captação', ['Cada cartão é um contato interessado: de "Primeiro contato" a "Fechado" (vira cliente) ou "Perdido".', 'A data de retorno fica vermelha quando passa.']],
-  ['/processos/', 'Ficha do processo', ['Dados, partes, envolvidos, prazos, tarefas, andamentos do tribunal (DataJud) e linha do tempo.', 'Editar dados: classe, vara, juiz e o rito (muda as regras de prazo).', 'Gerar documento: procuração, contrato e outros modelos já preenchidos.', 'Com o assistente de IA ligado: "Resumir o processo".']],
-  ['/processos', 'Processos', ['Filtre por responsável, área, situação, risco e etiquetas; salve filtros que usa sempre.', 'Novo processo: com número CNJ, ou caso consultivo/administrativo sem número.', 'Importar: a carteira pela OAB (DJEN) ou por planilha.']],
-  ['/modelos', 'Modelos', ['Modelos com campos como {{cliente.nome}} que se preenchem sozinhos.', 'Os padrão não se alteram: duplique para editar.', '"Usar" abre a prévia; daí dá para guardar em Word, baixar ou imprimir.']],
-  ['/documentos', 'Documentos', ['Busque por qualquer trecho de dentro dos PDFs e documentos do Word, sem se preocupar com acentos.', 'PDF digitalizado (só imagem) não tem texto pesquisável.']],
-  ['/timesheet', 'Horas', ['Lance horas à mão (1:30, 45min, 2) ou use o cronômetro.', 'Totais por advogado, cliente e processo; baixe a planilha do período.']],
-  ['/relatorios', 'Relatórios', ['Processos por cliente: imprimir em PDF ou baixar em Excel.', 'Painel da gestão e indicadores de êxito: para quem tem a permissão de relatórios.']],
-  ['/financeiro', 'Financeiro', [
-    'Lançamentos, contratos de honorários, recibos e prestação de contas por cliente.',
-    'Em cada receita: "Cobrar" emite boleto e PIX pelo Asaas ou gera o PIX copia e cola com a chave do escritório; "Nota fiscal" emite a NFS-e ou registra a nota feita na prefeitura.',
-    'Em Contratos, "Dividir honorários" define a parte de cada sócio e correspondente; cada recebimento gera os repasses, que você paga na aba Repasses.',
-    'Só quem tem a permissão de financeiro vê esta tela.',
-  ]],
-  ['/auditoria', 'Auditoria', ['Quem fez o quê e quando, inclusive entradas no sistema. Os registros não podem ser alterados.']],
-  ['/configuracoes', 'Configurações', ['OABs e nomes monitorados, equipe, escritório, aparência, permissões, salas, notificações, e-mail, assistente de IA, cobrança e nota fiscal, diários fora do DJEN, sua agenda do Google ou do Outlook, acesso de fora do escritório, login com Google ou Microsoft e assinatura eletrônica.', 'Senha, verificação em duas etapas e sessões ficam em "Minha segurança".']],
-  ['/seguranca', 'Minha segurança', ['Troque a senha, ligue a verificação em duas etapas (código do celular) e encerre sessões em outros computadores.']],
-  ['/sobre', 'Sobre o SciAdv', ['Versão, pastas, atualização e o pacote para o suporte.', 'O sócio guarda aqui a chave de recuperação dos anexos e exporta os dados do escritório.']],
-  ['/', 'Meu dia', ['O que pede atenção hoje: alertas críticos, prazos fatais dos próximos 5 dias úteis, audiências, revisões e intimações para triar.', 'Clique em cada item para ir direto ao processo ou à tarefa.']],
-];
 
 function ajudaDa(caminho: string) {
   // A lista vai do mais específico ao mais geral; "/processos/" pega as fichas, "/processos" a lista.
@@ -158,6 +132,8 @@ export function Ajuda({ mostrarTour }: { mostrarTour: boolean }) {
         </ul>
         <footer className="flex flex-wrap items-center gap-3 border-t border-borda px-5 py-3 text-sm">
           <button type="button" onClick={() => { setAjudaAberta(false); setPasso(0); void refazerTour(); }} className="rounded-md border border-borda px-3 py-1.5 hover:bg-fundo">Refazer o tour</button>
+          <Link href="/ajuda" onClick={() => setAjudaAberta(false)} className="text-destaque hover:underline">Central de ajuda</Link>
+          <Link href="/sugestao?tipo=ajuda" onClick={() => setAjudaAberta(false)} className="text-destaque hover:underline">Pedir ajuda</Link>
           <span className="text-xs text-texto-suave">F1 abre esta ajuda em qualquer tela · Ctrl K busca</span>
         </footer>
       </dialog>

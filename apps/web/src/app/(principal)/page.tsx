@@ -39,6 +39,12 @@ async function ConteudoMeuDia() {
         </div>
       </header>
 
+      {(usuario.papel === "socio_admin" || usuario.papel === "coordenador") && (
+        <Suspense fallback={null}>
+          <CartaoImplantacao />
+        </Suspense>
+      )}
+
       {dados.alertasCriticos.length > 0 && (
         <section aria-label="Alertas críticos" className="flex flex-col gap-2">
           {dados.alertasCriticos.map((a) => (
@@ -177,5 +183,21 @@ function LinhaPrazo({ prazo, hoje }: { prazo: PrazoCockpit; hoje: string }) {
         </div>
       </Link>
     </li>
+  );
+}
+
+/** Enquanto os primeiros passos do escritório não acabam (backlog 204), um lembrete com o progresso. */
+async function CartaoImplantacao() {
+  const d = await api.implantacao().catch(() => null);
+  if (!d || d.primeirosPassosConcluidos) return null;
+  const proximo = d.passos.find((p) => !p.feito);
+  return (
+    <section aria-label="Implantação" className="flex flex-col gap-2 rounded-lg border border-destaque/40 bg-superficie px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+      <div>
+        <p className="text-sm font-semibold">Implantação: {d.progresso.passos} de {d.progresso.totalPassos} primeiros passos</p>
+        {proximo && <p className="mt-0.5 text-sm text-texto-suave">Próximo: {proximo.titulo}. {proximo.descricao}</p>}
+      </div>
+      <Link href="/implantacao" className="shrink-0 rounded-md border border-borda px-3 py-2 text-sm hover:bg-fundo">Continuar</Link>
+    </section>
   );
 }

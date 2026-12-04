@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { Carregando } from "@/components/estado";
 import { FormComecar } from "@/components/acesso";
+import { RestaurarCopiaNova } from "@/components/restaurar-nova";
 import { apiPublica } from "@/lib/api";
 
 export const metadata: Metadata = { title: "Criar o escritório" };
@@ -28,7 +29,17 @@ export default function Comecar() {
 
 async function Conteudo() {
   const s = await apiPublica.situacao().catch(() => null);
-  if (s?.podeCriarEscritorio) return <FormComecar demonstracaoAtiva={s.demonstracaoAtiva} />;
+  if (s?.podeCriarEscritorio) {
+    return (
+      <div className="flex flex-col gap-5">
+        <FormComecar demonstracaoAtiva={s.demonstracaoAtiva} />
+        <details className="border-t border-borda pt-4 text-sm">
+          <summary className="cursor-pointer font-medium text-destaque">Já uso o SciAdv: restaurar de uma cópia externa</summary>
+          <div className="mt-3"><RestaurarCopiaNova /></div>
+        </details>
+      </div>
+    );
+  }
   return (
     <div className="flex flex-col gap-3 text-sm">
       <p>O escritório já foi criado {s ? "neste servidor" : "(ou o serviço não respondeu)"}. Para entrar, peça um convite ao sócio administrador.</p>

@@ -1,5 +1,6 @@
 import { createHash, randomInt, randomUUID } from 'node:crypto';
 import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpCode, HttpException, HttpStatus, Post, Req } from '@nestjs/common';
+import { CopiaExternaService, ErroCopia } from '../backups/copia-externa.js';
 import type { Request } from 'express';
 import { BancoService } from '../banco/banco.service.js';
 import { EstadoService } from '../estado.js';
@@ -39,7 +40,54 @@ function emailValido(v: unknown): string {
  */
 @Controller()
 export class OnboardingController {
-  constructor(private readonly banco: BancoService, private readonly estado: EstadoService) {}
+  constructor(private readonly banco: BancoService, private readonly estado: EstadoService, private readonly copia: CopiaExternaService) {}
+
+  // --- Computador novo (backlog 203): trazer a cópia externa antes de existir escritório -----
+  // Só enquanto não há escritório de verdade (a mesma condição do primeiro acesso): numa
+  // instalação em uso, a restauração é do sócio, em Servidor e dados.
+
+  private async exigirInstalacaoNova() {
+    if (!(await this.situacao()).podeCriarEscritorio) {
+      throw new ForbiddenException('Este servidor já tem um escritório. Para restaurar, entre como sócio e use Servidor e dados.');
+    }
+    if (!this.copia.disponivel()) throw new BadRequestException('A restauração pela cópia externa é do app de desktop.');
+    if (await this.estado.bloqueio('onboarding:copia')) {
+      throw new HttpException('Muitas tentativas com a senha da cópia. Tente de novo em 15 minutos.', HttpStatus.TOO_MANY_REQUESTS);
+    }
+  }
+
+  private async comCopia<T>(fn: () => Promise<T>): Promise<T> {
+    try {
+      return await fn();
+    } catch (erro) {
+      if (erro instanceof HttpException) throw erro;
+      const msg = (erro as Error).message;
+      if (/senha/i.test(msg)) await this.estado.falha('onboarding:copia', { limite: 10, janelaMs: 15 * 60_000, bloqueioMs: 15 * 60_000 });
+      throw new BadRequestException(erro instanceof ErroCopia ? msg : `Não deu certo: ${msg}`);
+    }
+  }
+
+  @Post('onboarding/copias')
+  @HttpCode(200)
+  async copias(@Body() b: Record<string, unknown>) {
+    await this.exigirInstalacaoNova();
+    return this.comCopia(() => this.copia.listarCopias({ ...b, usarSalvo: false }));
+  }
+
+  @Post('onboarding/trazer')
+  @HttpCode(202)
+  async trazer(@Body() b: Record<string, unknown>) {
+    await this.exigirInstalacaoNova();
+    if (String(b.confirmacao ?? '').trim().toUpperCase() !== 'RESTAURAR') throw new BadRequestException('Digite RESTAURAR para confirmar.');
+    return this.comCopia(() => this.copia.trazer({ ...b, usarSalvo: false }, null));
+  }
+
+  /** Andamento de "trazer" (só a etapa: sem destino nem nomes). */
+  @Get('onboarding/trazer')
+  async trazerSituacao() {
+    const t = (await this.copia.situacao()).trazer;
+    return t ? { etapa: t.etapa, ok: t.ok ?? null, erro: t.erro ?? null, documentos: t.documentos ?? null, concluidoEm: t.concluidoEm ?? null } : null;
+  }
 
   @Get('onboarding/situacao')
   async situacao() {

@@ -338,6 +338,8 @@ export class Ambiente {
   arquivos = new Map<string, { tipo: string; corpo: Buffer | string }>();
   /** Mensagens recebidas pelos webhooks falsos de Slack/Teams (caminho /chat/...). */
   chatRecebidos: { caminho: string; corpo: Record<string, unknown> }[] = [];
+  /** Respostas do suporte falso, pelo código do pedido de ajuda. */
+  respostasSuporte = new Map<string, string>();
   /** Notificações recebidas pelo "serviço de push" falso (POST em /push/...); /push/morto responde 410. */
   pushRecebidos: { caminho: string; cabecalhos: Record<string, unknown>; tamanho: number }[] = [];
   private arquivosServidor?: Server;
@@ -495,6 +497,13 @@ export class Ambiente {
     this.portaArquivos = await portaLivre();
     this.arquivosServidor = createServer((req, res) => {
       const caminho = new URL(req.url ?? '/', 'http://x').pathname;
+      // Suporte falso (backlog 208): a resposta ao pedido de ajuda, pelo código do caso.
+      if (req.method === 'GET' && caminho.startsWith('/chat/feedback/')) {
+        const resposta = this.respostasSuporte.get(decodeURIComponent(caminho.slice('/chat/feedback/'.length)));
+        res.writeHead(resposta ? 200 : 404, { 'content-type': 'application/json' });
+        res.end(JSON.stringify(resposta ? { resposta } : { erro: 'sem resposta' }));
+        return;
+      }
       if (req.method === 'POST' && caminho.startsWith('/chat/')) {
         let bruto = '';
         req.on('data', (d: Buffer) => { bruto += d.toString('utf8'); });

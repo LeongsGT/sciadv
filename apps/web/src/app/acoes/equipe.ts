@@ -10,6 +10,11 @@ export async function enviarSugestao(_: Estado, fd: FormData): Promise<Estado> {
   return tentar(async () => {
     const r = await api.enviarSugestao({ tipo: txt(fd, 'tipo'), texto: txt(fd, 'texto'), tela: txt(fd, 'tela'), anexarDiagnostico: fd.get('anexarDiagnostico') === 'on', navegador: txt(fd, 'navegador') });
     refresh();
+    if (r.codigo) {
+      return { ok: r.encaminhar
+        ? `Pedido de ajuda ${r.codigo} enviado ao suporte. A resposta aparece aqui e no sino; guarde o código se for falar com o suporte.`
+        : `Pedido de ajuda ${r.codigo} registrado. Este servidor não tem suporte configurado: o sócio do escritório vê o pedido.` };
+    }
     return { ok: r.encaminhar ? 'Obrigado! Sua mensagem segue para o suporte, e o sócio do escritório também vê.' : 'Obrigado! O sócio do escritório vê a sua mensagem.' };
   });
 }

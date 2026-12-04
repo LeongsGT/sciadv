@@ -1,0 +1,38 @@
+// O que mudou em cada versão (backlog 209). A versão mais nova primeiro. Ao preparar uma release,
+// acrescente a entrada com o número da tag (sem o "v"): é ela que aparece depois de atualizar.
+
+export interface Novidade { versao: string; data: string; destaques: { area: string; itens: string[] }[] }
+
+export const NOVIDADES: Novidade[] = [
+  {
+    versao: '0.4.0',
+    data: '2026-12',
+    destaques: [
+      { area: 'Implantação', itens: [
+        'Tela "Implantação" com os primeiros passos do escritório e o que falta conferir antes de confiar no sistema.',
+        'Restaurar a cópia externa direto no primeiro acesso de um computador novo.',
+        'Apagar a demonstração com um clique, depois de criar o escritório de verdade.',
+        'Central de ajuda com busca, "Pedir ajuda" com código do caso e resposta do suporte dentro do app.',
+      ] },
+      { area: 'Intimações e prazos', itens: [
+        'Conferência diária da captura: o DJEN e o DataJud são consultados de novo e o que faltar é recapturado.',
+        'Prazos em horas, ritos (Juizado, trabalhista, penal), portarias de suspensão e conferência de prazos.',
+      ] },
+      { area: 'Processos, documentos e IA', itens: [
+        'Consulta pública dos tribunais, linha do tempo, jurisprudência ligada ao processo e protocolo assistido.',
+        'Versões e pastas de documentos, modelos condicionais, Word para PDF, assinatura com certificado A1 e digitalização.',
+      ] },
+      { area: 'Financeiro', itens: [
+        'Conciliação OFX, DRE, fluxo projetado, régua de cobrança, horas, centros de custo, metas e adiantamentos.',
+      ] },
+      { area: 'Clientes e equipe', itens: [
+        'Pré-cadastro, portal com mensagens, avisos de andamento, pesquisa de satisfação e página do escritório.',
+        'Ausências com substituto, produtividade, carteiras por área, correspondentes, filiais, treinamento e alertas no Teams ou Slack.',
+      ] },
+      { area: 'Infraestrutura e segurança', itens: [
+        'Cópia externa cifrada, PostgreSQL como opção, servidor reserva, chaves de acesso, ferramentas LGPD e acessibilidade.',
+        'Enviar sugestão de dentro do app.',
+      ] },
+    ],
+  },
+];

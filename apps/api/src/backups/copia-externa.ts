@@ -337,7 +337,7 @@ export class CopiaExternaService {
    * agendada, os documentos que faltam vão para a pasta de arquivos e a chave dos anexos, se for
    * outra, fica para o app de desktop importar na próxima abertura. Roda em segundo plano.
    */
-  async trazer(b: DestinoInformado & { senha?: unknown; usarSalvo?: unknown; nome?: unknown }, usuario: string) {
+  async trazer(b: DestinoInformado & { senha?: unknown; usarSalvo?: unknown; nome?: unknown }, usuario: string | null) {
     if (!this.disponivel()) throw new ErroCopia('Disponível só no app de desktop.');
     const nome = str(b.nome);
     if (!ehBackup(nome)) throw new ErroCopia('Escolha uma das cópias da lista.');

@@ -3200,7 +3200,9 @@ describe('financeiro (segunda rodada)', () => {
     // O Asaas gera a do mês seguinte; a primeira é paga.
     const primeira = [...amb.asaasCobrancas.values()].find((c) => c.subscription === a.corpo.assinatura)!;
     amb.asaasCobrancas.set('pay_e2e_mes2', { id: 'pay_e2e_mes2', subscription: a.corpo.assinatura, billingType: 'PIX', value: 500, dueDate: somar(hoje, 40), status: 'PENDING' });
-    expect((await amb.req('POST', '/financeiro/assinaturas/atualizar', {}, helena)).corpo).toEqual({ novas: 1 });
+    // A rotina automática pode importar antes da chamada manual: o que importa é a do mês 2 aparecer.
+    expect((await amb.req('POST', '/financeiro/assinaturas/atualizar', {}, helena)).status).toBe(200);
+    expect(await mensais()).toHaveLength(2);
     Object.assign(primeira, { status: 'RECEIVED', paymentDate: hoje, billingType: 'PIX' });
     await amb.req('POST', '/financeiro/cobrancas/atualizar', {}, helena);
     expect((await mensais()).map((l) => l.situacao).sort()).toEqual(['aberto', 'pago']);

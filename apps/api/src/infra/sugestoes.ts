@@ -2,12 +2,16 @@ import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpCod
 import { Contexto, ContextoGuard, type ContextoRequisicao } from '../auth/contexto.js';
 import { BancoService } from '../banco/banco.service.js';
 import { EmailService } from '../notificacoes/email.service.js';
+import { novoCodigoConvite } from '../auth/onboarding.controller.js';
 import { texto, umDe } from '../validacao.js';
 
 // Canal de sugestões (backlog 110). A sugestão fica no SciAdv (o sócio vê todas) e, se a instalação
 // tiver um destino de suporte, é encaminhada: SCIADV_FEEDBACK_URL (POST com JSON) e/ou
 // SCIADV_SUPORTE_EMAIL (pelo e-mail do escritório). Nunca vão nomes, e-mails nem dados de clientes;
 // o diagnóstico (versões, erros de tela, rotinas com falha e contagens) só com o consentimento.
+// Pedido de ajuda (backlog 208): ganha um código do caso (ABCD-1234). Com SCIADV_FEEDBACK_URL, a
+// rotina pergunta ao suporte por GET <url>/<código>; a resposta ({ resposta }) aparece no app e avisa
+// quem pediu.
 
 const curto = (v: unknown, max: number) => (typeof v === 'string' ? v.replace(/[\r\n]+/g, ' ').trim().slice(0, max) : null);
 
@@ -18,15 +22,21 @@ export class SugestoesService {
   constructor(private readonly banco: BancoService, private readonly email: EmailService) {}
 
   async encaminharPendentes(): Promise<number> {
+    const enviadas = await this.encaminhar();
+    await this.buscarRespostas().catch((e: Error) => this.log.warn(`Respostas do suporte: ${e.message}`));
+    return enviadas;
+  }
+
+  private async encaminhar(): Promise<number> {
     const url = process.env.SCIADV_FEEDBACK_URL;
     const suporte = process.env.SCIADV_SUPORTE_EMAIL;
     if (!url && !suporte) return 0;
-    const fila = await this.banco.comoSistema(async (c) => (await c.query<{ id: string; escritorio_id: string; tipo: string; texto: string; tela: string | null; diagnostico: unknown; criado_em: string }>(
-      `select id, escritorio_id, tipo, texto, tela, diagnostico, criado_em from app.sugestoes
+    const fila = await this.banco.comoSistema(async (c) => (await c.query<{ id: string; escritorio_id: string; tipo: string; texto: string; tela: string | null; diagnostico: unknown; codigo: string | null; criado_em: string }>(
+      `select id, escritorio_id, tipo, texto, tela, diagnostico, codigo, criado_em from app.sugestoes
         where encaminhada_em is null and criado_em > now() - interval '30 days' order by criado_em limit 20`)).rows);
     let n = 0;
     for (const s of fila) {
-      const corpo = { id: s.id, tipo: s.tipo, texto: s.texto, tela: s.tela, diagnostico: s.diagnostico, versao: process.env.SCIADV_VERSAO ?? null, criadoEm: s.criado_em };
+      const corpo = { id: s.id, codigo: s.codigo, tipo: s.tipo, texto: s.texto, tela: s.tela, diagnostico: s.diagnostico, versao: process.env.SCIADV_VERSAO ?? null, criadoEm: s.criado_em };
       let erro: string | null = null;
       try {
         if (url) {
@@ -34,8 +44,8 @@ export class SugestoesService {
           if (!r.ok) throw new Error(`o destino respondeu HTTP ${r.status}`);
         }
         if (suporte) {
-          const txt = `${s.tipo.toUpperCase()} · ${s.tela ?? ''}\n\n${s.texto}\n\n${s.diagnostico ? JSON.stringify(s.diagnostico, null, 2) : 'Sem diagnóstico.'}`;
-          await this.email.enviar(s.escritorio_id, suporte, `[SciAdv] ${s.tipo}: ${s.texto.slice(0, 60)}`, txt, `<pre>${txt.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</pre>`);
+          const txt = `${s.tipo.toUpperCase()}${s.codigo ? ` ${s.codigo}` : ''} · ${s.tela ?? ''}\n\n${s.texto}\n\n${s.diagnostico ? JSON.stringify(s.diagnostico, null, 2) : 'Sem diagnóstico.'}`;
+          await this.email.enviar(s.escritorio_id, suporte, `[SciAdv] ${s.codigo ? `Ajuda ${s.codigo}` : s.tipo}: ${s.texto.slice(0, 60)}`, txt, `<pre>${txt.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</pre>`);
         }
         n++;
       } catch (e) {
@@ -44,6 +54,34 @@ export class SugestoesService {
       }
       await this.banco.comoSistema((c) => c.query('update app.sugestoes set encaminhada_em = case when $2::text is null then now() end, erro_envio = $2 where id = $1', [s.id, erro]));
       if (erro) break;
+    }
+    return n;
+  }
+
+  /** Respostas do suporte aos pedidos de ajuda ainda abertos (até 60 dias). */
+  async buscarRespostas(): Promise<number> {
+    const url = process.env.SCIADV_FEEDBACK_URL;
+    if (!url) return 0;
+    const abertos = await this.banco.comoSistema(async (c) => (await c.query<{ id: string; escritorio_id: string; usuario_id: string; codigo: string }>(
+      `select id, escritorio_id, usuario_id, codigo from app.sugestoes
+        where tipo = 'ajuda' and codigo is not null and resposta is null and encaminhada_em is not null
+          and resolvida_em is null and criado_em > now() - interval '60 days' order by criado_em limit 20`)).rows);
+    let n = 0;
+    for (const a of abertos) {
+      const r = await fetch(`${url.replace(/\/$/, '')}/${encodeURIComponent(a.codigo)}`, { signal: AbortSignal.timeout(15_000) });
+      if (r.status === 404) continue;
+      if (!r.ok) throw new Error(`o suporte respondeu HTTP ${r.status}`);
+      const corpo = (await r.json().catch(() => null)) as { resposta?: unknown } | null;
+      const resposta = typeof corpo?.resposta === 'string' ? corpo.resposta.trim().slice(0, 10_000) : '';
+      if (!resposta) continue;
+      await this.banco.comoSistema(async (c) => {
+        await c.query('update app.sugestoes set resposta = $2, respondida_em = now() where id = $1 and resposta is null', [a.id, resposta]);
+        await c.query(
+          `insert into app.alertas (escritorio_id, destinatario_id, nivel, tipo, titulo, corpo, chave_dedup)
+           values ($1, $2, 'informativo', 'suporte_resposta', $3, $4, $5) on conflict do nothing`,
+          [a.escritorio_id, a.usuario_id, `O suporte respondeu o pedido ${a.codigo}`, resposta.slice(0, 300), `suporte:${a.codigo}`]);
+      });
+      n++;
     }
     return n;
   }
@@ -56,7 +94,7 @@ export class SugestoesController {
 
   @Post()
   async enviar(@Contexto() ctx: ContextoRequisicao, @Body() b: Record<string, unknown>) {
-    const tipo = umDe(b.tipo ?? 'sugestao', 'o tipo', ['sugestao', 'problema', 'elogio'] as const)!;
+    const tipo = umDe(b.tipo ?? 'sugestao', 'o tipo', ['sugestao', 'problema', 'elogio', 'ajuda'] as const)!;
     const corpo = texto(b.texto, 'a mensagem', { max: 5000 })!;
     if (corpo.length < 5) throw new BadRequestException('Escreva um pouco mais.');
     const tela = curto(b.tela, 300);
@@ -81,17 +119,19 @@ export class SugestoesController {
           errosDeTela: instalacao.erros, rotinasComFalha: instalacao.rotinas, noArSeg: Math.round(process.uptime()),
         };
       }
-      const r = (await c.query<{ id: string }>('insert into app.sugestoes (tipo, texto, tela, diagnostico) values ($1, $2, $3, $4) returning id',
-        [tipo, corpo, tela, diagnostico ? JSON.stringify(diagnostico) : null])).rows[0]!;
+      const codigo = tipo === 'ajuda' ? novoCodigoConvite() : null;
+      const r = (await c.query<{ id: string }>('insert into app.sugestoes (tipo, texto, tela, diagnostico, codigo) values ($1, $2, $3, $4, $5) returning id',
+        [tipo, corpo, tela, diagnostico ? JSON.stringify(diagnostico) : null, codigo])).rows[0]!;
       setImmediate(() => void this.servico.encaminharPendentes());
-      return { id: r.id, encaminhar: Boolean(process.env.SCIADV_FEEDBACK_URL || process.env.SCIADV_SUPORTE_EMAIL), diagnostico };
+      return { id: r.id, codigo, encaminhar: Boolean(process.env.SCIADV_FEEDBACK_URL || process.env.SCIADV_SUPORTE_EMAIL), diagnostico };
     });
   }
 
   @Get()
   async listar(@Contexto() ctx: ContextoRequisicao) {
     return this.banco.comEscritorio(ctx, async (c) => (await c.query(
-      `select s.id, s.tipo, s.texto, s.tela, s.diagnostico is not null com_diagnostico, s.encaminhada_em, s.erro_envio, s.resolvida_em, s.criado_em, u.nome autor
+      `select s.id, s.tipo, s.texto, s.tela, s.diagnostico is not null com_diagnostico, s.encaminhada_em, s.erro_envio, s.resolvida_em, s.criado_em, u.nome autor,
+              s.codigo, s.resposta, s.respondida_em
          from app.sugestoes s join app.usuarios u on u.id = s.usuario_id order by s.resolvida_em nulls first, s.criado_em desc limit 200`)).rows);
   }
 

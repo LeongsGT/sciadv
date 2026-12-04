@@ -28,15 +28,15 @@ Prioridade: **P0**, risco para o uso real; **P1**, importante nos primeiros mese
 
 ## Lançamento e implantação
 
-201. **P0**: painel "O que falta para usar de verdade" em Servidor e dados: cada pendência externa da segunda rodada (102 a 109, 128, 137 e as demais 🟡) com situação (não configurado, configurado, testado) e o link para o roteiro.
-202. **P0**: atualização testada entre versões: o CI instala a versão publicada anterior com dados, atualiza para a nova e confere que tudo abre e nada se perdeu.
-203. **P0**: restauração completa num computador novo, de ponta a ponta e testada: da cópia externa até a equipe trabalhando, com o passo a passo na tela.
-204. **P1**: implantação guiada: lista de passos com progresso (OABs, equipe, importação, calendário do tribunal, cópia externa, e-mail), que some quando tudo estiver feito.
-205. **P1**: dados de demonstração separados dos reais e apagados com um clique antes de começar.
-206. **P1**: central de ajuda dentro do app, com busca, artigo por tela e o link "ajuda desta tela" em cada página.
-207. **P1**: termos de uso, licença e política de privacidade do próprio SciAdv, aceitos na instalação e no primeiro acesso. **[ext]**
-208. **P1**: atendimento de suporte: "Pedir ajuda" gera um código do caso, envia o diagnóstico e mostra a resposta dentro do app.
-209. **P2**: "O que mudou" depois de cada atualização, com as novidades da versão.
+201. ✅ **P0**: painel "O que falta para usar de verdade" em Servidor e dados: cada pendência externa da segunda rodada (102 a 109, 128, 137 e as demais 🟡) com situação (não configurado, configurado, testado) e o link para o roteiro. (tela Implantação, ligada em Servidor e dados: as validações 101 a 109, 137 e 203 com o que o sistema vê sozinho (Asaas, ZapSign, login externo, diários, semana da conferência) e a marca do sócio com observação)
+202. ✅ **P0**: atualização testada entre versões: o CI instala a versão publicada anterior com dados, atualiza para a nova e confere que tudo abre e nada se perdeu. (db/versoes guarda os arquivos do banco de cada versão publicada; o teste confere que nenhum mudou e atualiza um banco da v0.2.1 e da v0.3.0, com dados, até a versão atual; registrar a versão nova com db/scripts/registrar-versao.mjs antes da tag; reinstalar o instalador anterior no CI ficou de fora)
+203. ✅ **P0**: restauração completa num computador novo, de ponta a ponta e testada: da cópia externa até a equipe trabalhando, com o passo a passo na tela. (no primeiro acesso de um computador novo, "restaurar de uma cópia externa" lista e traz a cópia sem login, só enquanto não há escritório; a restauração termina ao abrir o app de novo; guia na Central de ajuda; o teste num computador real fica na Implantação)
+204. ✅ **P1**: implantação guiada: lista de passos com progresso (OABs, equipe, importação, calendário do tribunal, cópia externa, e-mail), que some quando tudo estiver feito. (9 primeiros passos vistos sozinhos pelo sistema, com progresso, cartão em Meu dia até acabar e "dispensar" para o que não se aplica)
+205. ✅ **P1**: dados de demonstração separados dos reais e apagados com um clique antes de começar. (a demonstração é um escritório separado; "Apagar a demonstração" remove tudo dele, a auditoria continua e as próximas atualizações não a recriam)
+206. ✅ **P1**: central de ajuda dentro do app, com busca, artigo por tela e o link "ajuda desta tela" em cada página. (Central de ajuda com busca sem acento em guias e na ajuda de todas as telas; F1 leva à Central e a "Pedir ajuda")
+207. 🟡 **P1**: termos de uso, licença e política de privacidade do próprio SciAdv, aceitos na instalação e no primeiro acesso. **[ext]** (aceite por versão no primeiro acesso e quando o texto muda, com data e IP, e a lista de quem já aceitou; o texto da versão 2026-12 precisa de revisão jurídica)
+208. 🟡 **P1**: atendimento de suporte: "Pedir ajuda" gera um código do caso, envia o diagnóstico e mostra a resposta dentro do app. ("Preciso de ajuda" gera o código do caso, vai ao suporte com o diagnóstico opcional e a resposta volta para a tela e o sino; falta o serviço do suporte que responde em SCIADV_FEEDBACK_URL/<código>)
+209. ✅ **P2**: "O que mudou" depois de cada atualização, com as novidades da versão. (aviso depois de atualizar e tela "O que mudou"; a entrada de cada versão fica em apps/web/src/lib/novidades.ts)
 210. **P2**: página pública do produto com download, requisitos, preços e contato. **[ext]**
 
 ## Código e manutenção

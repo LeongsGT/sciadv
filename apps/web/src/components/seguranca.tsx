@@ -100,6 +100,16 @@ export function Inatividade({ minutos }: { minutos: number | null }) {
 }
 
 /** Senha vencida ou 2FA obrigatório ainda não ligado: leva para "Minha segurança" até resolver. */
+/** Termos de uso da versão atual ainda não aceitos (backlog 207): leva para /termos. */
+export function ExigirTermos({ pendente }: { pendente: boolean }) {
+  const caminho = usePathname();
+  const router = useRouter();
+  useEffect(() => {
+    if (pendente && !caminho.startsWith('/termos') && !caminho.startsWith('/seguranca')) router.replace('/termos');
+  }, [pendente, caminho, router]);
+  return null;
+}
+
 export function ExigirSeguranca({ pendente }: { pendente: boolean }) {
   const caminho = usePathname();
   const router = useRouter();
