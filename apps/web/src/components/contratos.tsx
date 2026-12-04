@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { mudarContrato } from "@/app/acoes";
+import { cancelarAssinaturaAsaas, criarAssinaturaAsaas, mudarContrato } from "@/app/acoes";
 import { Vazio } from "@/components/estado";
 import { FormAcao } from "@/components/formularios";
 import { EditorRateio, type OpcaoParticipante } from "@/components/rateio";
@@ -42,6 +42,28 @@ export function ListaContratos({ contratos, mostrarCliente = true, participantes
               <div className="mt-2 w-80"><EditorRateio contratoId={c.id} atual={c.rateio} opcoes={participantes} /></div>
             </details>
           )}
+          {c.status === "ativo" && c.tipo === "mensal" && c.valor && (c.assinatura ? (
+            <details className="text-xs">
+              <summary className="cursor-pointer text-ok">Mensalidade automática no Asaas ({c.assinatura_forma === "PIX" ? "PIX" : c.assinatura_forma === "BOLETO" ? "boleto" : "boleto ou PIX"})</summary>
+              <FormAcao acao={cancelarAssinaturaAsaas} rotulo="Parar a mensalidade automática" variante="perigo" className="mt-2 flex flex-col gap-2">
+                <input type="hidden" name="id" value={c.id} />
+              </FormAcao>
+            </details>
+          ) : (
+            <details className="text-xs">
+              <summary className="cursor-pointer text-destaque">Cobrar todo mês pelo Asaas</summary>
+              <FormAcao acao={criarAssinaturaAsaas} rotulo="Criar mensalidade" className="mt-2 flex w-64 flex-col gap-2">
+                <input type="hidden" name="id" value={c.id} />
+                <label className="flex flex-col gap-1">Forma
+                  <select name="forma" className="rounded-md border border-borda bg-superficie px-2 py-1.5"><option value="pix">PIX</option><option value="boleto">Boleto</option><option value="boleto_pix">Boleto ou PIX</option></select>
+                </label>
+                <label className="flex flex-col gap-1">Primeiro vencimento
+                  <input name="primeiroVencimento" type="date" required className="rounded-md border border-borda bg-superficie px-2 py-1.5" />
+                </label>
+                <span className="text-texto-suave">O Asaas gera a cobrança de cada mês e o SciAdv lança e dá baixa sozinho.</span>
+              </FormAcao>
+            </details>
+          ))}
           {c.status === "ativo" && (
             <details className="text-xs">
               <summary className="cursor-pointer text-texto-suave">Encerrar ou cancelar</summary>

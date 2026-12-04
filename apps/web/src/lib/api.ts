@@ -477,6 +477,7 @@ export interface Lancamento {
   reembolsavel: boolean; reembolso_de_id: string | null; observacoes: string | null;
   situacao: 'aberto' | 'vencido' | 'pago' | 'cancelado'; criado_por: string;
   cobranca: CobrancaResumo | null; nota: NotaResumo | null; eh_repasse: boolean;
+  eh_fatura_horas?: boolean;
 }
 export interface CobrancaResumo {
   id: string; forma: 'boleto' | 'pix' | 'boleto_pix'; status: 'pendente' | 'vencida' | 'paga' | 'estornada'; link: string | null;
@@ -519,6 +520,7 @@ export interface ContratoHonorarios {
   id: string; tipo: string; descricao: string; valor: string | null; percentual_exito: string | null; assinado_em: string | null;
   status: string; observacoes: string | null; pessoa_id: string; pessoa: string; processo_id: string | null; numero_cnj: string | null;
   lancado: string; recebido: string; parcelas_abertas: number; rateio: ParticipanteRateio[];
+  assinatura?: string | null; assinatura_forma?: string | null; valor_hora?: string | null;
 }
 export interface Recibo {
   id: string; descricao: string; valor_pago: string; pago_em: string; forma_pagamento: string | null; pagador: string | null;
@@ -663,6 +665,38 @@ export interface DocumentoOrganizado {
   pasta: string | null; etiquetas: string[]; versao: number; numero_cnj: string | null; pessoa: string | null;
 }
 export interface RespostaAcervo { resposta: string; documentos: { n: number; id: string; nome: string; numero_cnj: string | null; pessoa: string | null }[]; citados: number[] }
+
+export interface ItemExtrato {
+  id: string; conta: string; data: string; valor: number; descricao: string; situacao: string; lancamento_id: string | null; lancamento: string | null;
+  sugestoes: { id: string; pontos: number; motivo: string; jaBaixado: boolean; descricao: string; pessoa: string | null; vencimento: string; pago_em: string | null }[];
+}
+export interface LinhaDre { natureza: string; categoria: string; porMes: number[]; total: number }
+export interface Dre { ano: number; meses: string[]; receitas: LinhaDre[]; despesas: LinhaDre[]; totalReceitas: number[]; totalDespesas: number[]; resultado: number[] }
+export interface FluxoProjetado {
+  hoje: string; saldoInicial: number; meses: string[]; entradas: number[]; mensalidades: number[]; exito: number[]; saidas: number[]; fixasEstimadas: number[]; saldo: number[];
+}
+export interface HonorarioPrevisto {
+  id: string; processo_id: string; numero_cnj: string; tipo: 'exito' | 'sucumbencia'; base: string | null; percentual: string | null; valor: string;
+  previsto_para: string | null; observacoes: string | null; chance_exito: number | null; risco: string | null; ponderado: string;
+  situacao: 'previsto' | 'lancado' | 'recebido' | 'perdido'; lancamento_id: string | null; vencimento: string | null; recebido_em: string | null; cliente: string | null;
+}
+export interface Regua { ativa: boolean; dias: number[]; email: boolean; whatsapp: boolean;
+  enviados: { dia: number; canal: string; enviado_em: string | null; erro: string | null; descricao: string; valor: string; vencimento: string; cliente: string | null }[] }
+export interface HorasCliente { pessoaId: string; cliente: string; minutos: number; valor: number; semValor: number;
+  itens: { apontamento_id: string; data: string; usuario: string; descricao: string | null; numero_cnj: string | null; minutos: number; valor_hora: string | null }[] }
+export interface FaturaHoras {
+  id: string; descricao: string; valor: string; vencimento: string; pago_em: string | null; cancelado_em: string | null; cliente: string | null; documento: string | null;
+  escritorio: string; escritorio_cnpj: string | null;
+  itens: { data: string; usuario: string; descricao: string | null; numero_cnj: string | null; minutos: number; valor_hora: string; valor: string }[];
+}
+export interface CentroCusto { id: string; nome: string; usuario_id: string | null; usuario: string | null; ativo: boolean }
+export interface MetaFinanceira { id: string; ano: number; alvo: 'escritorio' | 'socio' | 'area'; usuario_id: string | null; usuario: string | null; area: string | null;
+  valor: string; realizado: string; percentual: number; esperado: number }
+export interface ContaAdiantamento {
+  pessoaId: string; nome: string; saldo: number;
+  movimentos: { id: string; tipo: 'deposito' | 'uso' | 'devolucao'; valor: string; data: string; descricao: string; forma: string | null; numero_cnj: string | null; cancelado_em: string | null; criado_por: string | null }[];
+  reembolsos: { id: string; descricao: string; valor: string; vencimento: string; numero_cnj: string | null }[];
+}
 
 export interface ResultadoBusca {
   id: string; nome_arquivo: string; tipo: string; descricao: string | null; mime_type: string; criado_em: string; processo_id: string | null;
@@ -940,6 +974,44 @@ export const api = {
   baixarLancamento: (id: string, corpo: object) => chamar<{ id: string }>('POST', `/financeiro/lancamentos/${id}/baixa`, corpo),
   estornarLancamento: (id: string) => chamar<{ id: string }>('POST', `/financeiro/lancamentos/${id}/estorno`, {}),
   cancelarLancamento: (id: string) => chamar<{ id: string }>('POST', `/financeiro/lancamentos/${id}/cancelar`, {}),
+  extrato: (situacao = 'pendente') => chamar<{ itens: ItemExtrato[] }>('GET', `/financeiro/extrato?situacao=${situacao}`),
+  importarExtrato: (arquivoBase64: string) => chamar<{ conta: string; itens: number; novos: number; repetidos: number; automaticos: number; saldo: number | null }>('POST', '/financeiro/extrato', { arquivoBase64 }),
+  conciliar: (id: string, lancamentoId: string) => chamar<{ baixado: boolean }>('POST', `/financeiro/extrato/${id}/conciliar`, { lancamentoId }),
+  lancarDoExtrato: (id: string, corpo: { categoria: string; descricao?: string }) => chamar<{ lancamentoId: string }>('POST', `/financeiro/extrato/${id}/lancar`, corpo),
+  ignorarExtrato: (id: string, desfazer = false) => chamar<{ id: string }>('POST', `/financeiro/extrato/${id}/ignorar`, { desfazer }),
+  dre: (ano?: string) => chamar<Dre>('GET', `/financeiro/dre${ano ? `?ano=${ano}` : ''}`),
+  fluxoProjetado: (saldo?: string) => chamar<FluxoProjetado>('GET', `/financeiro/fluxo-projetado${saldo ? `?saldo=${encodeURIComponent(saldo)}` : ''}`),
+  previstos: (processoId?: string) => chamar<HonorarioPrevisto[]>('GET', `/financeiro/honorarios-previstos${processoId ? `?processoId=${processoId}` : ''}`),
+  prever: (processoId: string, corpo: object) => chamar<{ id: string; valor: number }>('POST', `/processos/${processoId}/honorarios-previstos`, corpo),
+  lancarPrevisto: (id: string, corpo: { vencimento?: string; valor?: string }) => chamar<{ lancamentoId: string }>('POST', `/financeiro/honorarios-previstos/${id}/lancar`, corpo),
+  previstoPerdido: (id: string) => chamar<{ id: string }>('POST', `/financeiro/honorarios-previstos/${id}/perdido`, {}),
+  regua: () => chamar<Regua>('GET', '/financeiro/regua'),
+  definirRegua: (corpo: object) => chamar<Regua>('PUT', '/financeiro/regua', corpo),
+  executarRegua: () => chamar<{ enviados: number }>('POST', '/financeiro/regua/executar', {}),
+  valoresHora: () => chamar<{ usuario_id: string; nome: string; valor: string | null }[]>('GET', '/financeiro/valores-hora'),
+  definirValoresHora: (valores: { usuarioId: string; valor: string }[]) => chamar<{ ok: true }>('PUT', '/financeiro/valores-hora', { valores }),
+  horas: (mes?: string) => chamar<{ mes: string; clientes: HorasCliente[] }>('GET', `/financeiro/horas${mes ? `?mes=${mes}` : ''}`),
+  faturarHoras: (corpo: { mes: string; pessoaId: string; vencimento: string }) => chamar<{ lancamentoId: string; valor: number; minutos: number }>('POST', '/financeiro/horas/faturar', corpo),
+  fatura: (id: string) => chamar<FaturaHoras>('GET', `/financeiro/faturas/${id}`),
+  centros: () => chamar<CentroCusto[]>('GET', '/financeiro/centros'),
+  criarCentro: (corpo: { nome: string; usuarioId?: string }) => chamar<{ id: string }>('POST', '/financeiro/centros', corpo),
+  ativarCentro: (id: string, ativo: boolean) => chamar<{ id: string }>('POST', `/financeiro/centros/${id}/ativo`, { ativo }),
+  ratearLancamento: (id: string, partes: { centroId: string; percentual: string }[]) => chamar<{ id: string }>('PUT', `/financeiro/lancamentos/${id}/centros`, { partes }),
+  resultadoCentros: (de?: string, ate?: string) =>
+    chamar<{ de: string; ate: string; centros: { centro: string; receitas: number; despesas: number; resultado: number }[] }>('GET', `/financeiro/centros/resultado?${new URLSearchParams(Object.entries({ de, ate }).filter((e): e is [string, string] => !!e[1]))}`),
+  metas: (ano?: string) => chamar<{ ano: number; fracaoAno: number; metas: MetaFinanceira[] }>('GET', `/financeiro/metas${ano ? `?ano=${ano}` : ''}`),
+  definirMeta: (corpo: object) => chamar<{ id: string }>('PUT', '/financeiro/metas', corpo),
+  apagarMeta: (id: string) => chamar<{ id: string }>('DELETE', `/financeiro/metas/${id}`),
+  planoContas: () => chamar<{ padrao: Record<string, string>; plano: Record<string, string> }>('GET', '/financeiro/plano-contas'),
+  definirPlanoContas: (plano: Record<string, string>) => chamar<{ plano: Record<string, string> }>('PUT', '/financeiro/plano-contas', plano),
+  criarAssinaturaAsaas: (contratoId: string, corpo: { forma: string; primeiroVencimento: string }) => chamar<{ assinatura: string; cobrancas: number }>('POST', `/financeiro/contratos/${contratoId}/assinatura`, corpo),
+  cancelarAssinaturaAsaas: (contratoId: string) => chamar<{ id: string }>('DELETE', `/financeiro/contratos/${contratoId}/assinatura`),
+  atualizarAssinaturas: () => chamar<{ novas: number }>('POST', '/financeiro/assinaturas/atualizar', {}),
+  saldosAdiantamento: () => chamar<{ pessoa_id: string; nome: string; saldo: string; ultimo: string }[]>('GET', '/financeiro/adiantamentos'),
+  contaAdiantamento: (pessoaId: string) => chamar<ContaAdiantamento>('GET', `/financeiro/adiantamentos/${pessoaId}`),
+  movimentarAdiantamento: (corpo: object) => chamar<{ id: string; saldo: number }>('POST', '/financeiro/adiantamentos', corpo),
+  usarAdiantamento: (lancamentoId: string) => chamar<{ id: string; saldo: number }>('POST', '/financeiro/adiantamentos/usar', { lancamentoId }),
+  cancelarAdiantamento: (id: string) => chamar<{ id: string }>('POST', `/financeiro/adiantamentos/${id}/cancelar`, {}),
   contratos: (pessoaId?: string) => chamar<ContratoHonorarios[]>('GET', `/financeiro/contratos${pessoaId ? `?pessoaId=${pessoaId}` : ''}`),
   criarContrato: (corpo: object) => chamar<{ id: string }>('POST', '/financeiro/contratos', corpo),
   mudarContrato: (id: string, status: string) => chamar<{ id: string }>('PATCH', `/financeiro/contratos/${id}`, { status }),

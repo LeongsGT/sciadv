@@ -22,6 +22,8 @@ export const ROTINAS: Record<string, string> = {
   assinaturas: 'Assinaturas (ZapSign)',
   agendas: 'Agendas externas',
   cobrancas: 'Cobranças (Asaas)',
+  regua_cobranca: 'Régua de cobrança (lembretes aos clientes)',
+  assinaturas_asaas: 'Mensalidades recorrentes (Asaas)',
   copia_externa: 'Cópia externa do backup',
   anexos_nuvem: 'Anexos no armazenamento S3',
   verificacoes: 'Disco, backup e avisos',

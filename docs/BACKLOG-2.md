@@ -121,16 +121,16 @@ Prioridade: **P0**, risco para o uso real; **P1**, importante nos primeiros mese
 
 ## Financeiro
 
-171. **P1**: conciliação bancária: importar o extrato (OFX) e casar com os lançamentos.
-172. **P1**: DRE simples e fluxo de caixa projetado (12 meses) com os contratos e parcelas.
-173. **P1**: honorários de êxito e sucumbência: lançar a previsão a partir do processo e acompanhar até o recebimento.
-174. **P1**: régua de cobrança: lembretes automáticos ao cliente antes e depois do vencimento (e-mail e WhatsApp). **[ext]**
-175. **P1**: faturamento por horas: gerar a fatura do mês a partir do timesheet faturável.
-176. **P2**: centros de custo e rateio de despesas por área ou sócio.
-177. **P2**: metas financeiras por sócio e área, com acompanhamento no painel.
-178. **P2**: integração com contabilidade (exportar no formato do contador).
-179. **P2**: Pix automático (recorrente) para mensalidades. **[ext]**
-180. **P2**: adiantamento do cliente (saldo em conta) para custas e despesas.
+171. ✅ **P1**: conciliação bancária: importar o extrato (OFX) e casar com os lançamentos. (OFX dos bancos, SGML ou XML; repetidos não duplicam; sugestão pelo valor, data e nome do cliente; conciliar dá a baixa com a data do banco; tarifa lançada direto do extrato; casa sozinho só o que já tinha baixa igual)
+172. ✅ **P1**: DRE simples e fluxo de caixa projetado (12 meses) com os contratos e parcelas. (DRE por mês e categoria, regime de caixa; fluxo de 12 meses com o lançado, as mensalidades a lançar, o êxito ponderado e a média das despesas fixas)
+173. ✅ **P1**: honorários de êxito e sucumbência: lançar a previsão a partir do processo e acompanhar até o recebimento. (previsão no processo pela base e percentual; ponderada pela chance de êxito; "ganhou" lança a receita e acompanha até receber; "perdeu" tira do fluxo)
+174. 🟡 **P1**: régua de cobrança: lembretes automáticos ao cliente antes e depois do vencimento (e-mail e WhatsApp). **[ext]** (dias antes e depois do vencimento, e-mail e WhatsApp, com link do boleto ou PIX, uma vez por passo, em horário comercial; WhatsApp real não testado, depende de modelo aprovado no Meta)
+175. ✅ **P1**: faturamento por horas: gerar a fatura do mês a partir do timesheet faturável. (valor da hora por pessoa ou por contrato; fatura do mês por cliente com o detalhe para imprimir; cancelar a fatura libera as horas)
+176. ✅ **P2**: centros de custo e rateio de despesas por área ou sócio. (centros por área ou sócio; rateio de cada lançamento somando 100%; resultado por centro no ano)
+177. ✅ **P2**: metas financeiras por sócio e área, com acompanhamento no painel. (meta anual do escritório, por sócio responsável e por área, com o realizado e se está no ritmo)
+178. 🟡 **P2**: integração com contabilidade (exportar no formato do contador). (CSV com débito, crédito e histórico pelo plano de contas do escritório; layouts próprios de cada sistema contábil ainda não)
+179. 🟡 **P2**: Pix automático (recorrente) para mensalidades. **[ext]** (mensalidade recorrente no Asaas por PIX ou boleto: cada cobrança vira lançamento e dá baixa sozinha; o Pix Automático do Banco Central, com débito autorizado, depende do Asaas; Asaas real não testado)
+180. ✅ **P2**: adiantamento do cliente (saldo em conta) para custas e despesas. (depósito e devolução, quita reembolso de despesa com o saldo, nunca fica negativo, fora da DRE)
 
 ## Clientes, atendimento e comunicação
 

@@ -7,8 +7,8 @@ import { data, inteiro, texto, umDe, uuid } from '../validacao.js';
 import { exigirPermissao } from '../seguranca/senha.js';
 import { valorPorExtenso } from './extenso.js';
 
-const CATEGORIAS = ['honorarios', 'exito', 'reembolso', 'custas', 'pericia', 'deslocamento', 'copias', 'aluguel',
-  'salarios', 'impostos', 'sistemas', 'outros'] as const;
+const CATEGORIAS = ['honorarios', 'exito', 'sucumbencia', 'reembolso', 'custas', 'pericia', 'deslocamento', 'copias', 'aluguel',
+  'salarios', 'impostos', 'sistemas', 'tarifas', 'outros'] as const;
 const FORMAS = ['pix', 'boleto', 'transferencia', 'dinheiro', 'cartao', 'cheque', 'outro'] as const;
 const TIPOS_HONORARIO = ['fixo', 'mensal', 'exito', 'por_ato', 'misto'] as const;
 
@@ -22,7 +22,10 @@ export function dinheiro(v: unknown, campo: string, { obrigatorio = true } = {})
   if (typeof v === 'number') n = v;
   else if (typeof v === 'string') {
     const t = v.replace(/[R$\s]/g, '');
-    n = Number(/,\d{1,2}$/.test(t) || (t.includes(',') && !t.includes('.')) ? t.replace(/\./g, '').replace(',', '.') : t.replace(/,/g, ''));
+    // "60.000" e "1.234.567" são milhares com ponto (como se digita no Brasil), não decimais.
+    const milhar = /^\d{1,3}(\.\d{3})+$/.test(t);
+    n = Number(milhar ? t.replace(/\./g, '')
+      : /,\d{1,2}$/.test(t) || (t.includes(',') && !t.includes('.')) ? t.replace(/\./g, '').replace(',', '.') : t.replace(/,/g, ''));
   } else n = NaN;
   if (!Number.isFinite(n) || n <= 0 || n > 999_999_999) throw new BadRequestException(`${campo} inválido.`);
   return Math.round(n * 100) / 100;
@@ -55,7 +58,8 @@ const SELECT_LANCAMENTO = `
             from app.cobrancas cb where cb.lancamento_id = l.id and cb.status <> 'cancelada' order by cb.criado_em desc limit 1) cobranca,
          (select json_build_object('id', n.id, 'status', n.status, 'numero', n.numero, 'link_pdf', n.link_pdf, 'mensagem', n.mensagem)
             from app.notas_fiscais n where n.lancamento_id = l.id and n.status <> 'cancelada' order by n.criado_em desc limit 1) nota,
-         exists (select 1 from app.repasses rp where rp.pagamento_id = l.id) eh_repasse
+         exists (select 1 from app.repasses rp where rp.pagamento_id = l.id) eh_repasse,
+         exists (select 1 from app.fatura_horas fh where fh.lancamento_id = l.id) eh_fatura_horas
     from app.lancamentos l
     cross join lateral (select (now() at time zone e.fuso_horario)::date hoje from app.escritorios e where e.id = l.escritorio_id) h
     left join app.pessoas pe on pe.id = l.pessoa_id
@@ -288,6 +292,7 @@ export class FinanceiroController {
     return this.comGestao(ctx, async (c) => (await c.query(
       `select ct.id, ct.tipo, ct.descricao, ct.valor, ct.percentual_exito, ct.assinado_em::text assinado_em, ct.status, ct.observacoes,
               ct.pessoa_id, pe.nome pessoa, ct.processo_id, app.cnj_formatar(pr.numero_cnj) numero_cnj, ct.criado_em,
+              ct.asaas_assinatura_id assinatura, ct.assinatura_forma, ct.valor_hora,
               coalesce(sum(l.valor) filter (where l.cancelado_em is null), 0) lancado,
               coalesce(sum(l.valor_pago) filter (where l.cancelado_em is null), 0) recebido,
               count(l.id) filter (where l.cancelado_em is null and l.pago_em is null)::int parcelas_abertas,

@@ -8,6 +8,7 @@ import { campo, rotuloCampo } from "@/lib/estilos";
 import type { OpcaoParticipante } from "@/components/rateio";
 import { atualizarCobrancas, desfazerRepasse, pagarRepasse } from "@/app/acoes";
 import { ListaContratos } from "@/components/contratos";
+import { Adiantamentos, CobrancaContador, Conciliacao, Horas, Previstos, Resultados } from "./_abas";
 import { api, type ContratoHonorarios, ErroApi, type Lancamento, type NotaFiscal, type Repasses, type ResumoFinanceiro } from "@/lib/api";
 import { categoriaFinanceira, dataBr, dinheiro, documentoBr, FORMAS_PAGAMENTO, formaPagamento, situacaoNota } from "@/lib/formato";
 
@@ -18,9 +19,15 @@ const ABAS = [
   { id: "receber", rotulo: "A receber" },
   { id: "pagar", rotulo: "A pagar" },
   { id: "pagos", rotulo: "Recebidos e pagos" },
+  { id: "conciliacao", rotulo: "Conciliação bancária" },
   { id: "contratos", rotulo: "Contratos de honorários" },
+  { id: "previstos", rotulo: "Êxito previsto" },
+  { id: "horas", rotulo: "Faturar horas" },
+  { id: "adiantamentos", rotulo: "Adiantamentos" },
   { id: "repasses", rotulo: "Repasses" },
   { id: "notas", rotulo: "Notas fiscais" },
+  { id: "resultados", rotulo: "DRE, fluxo e metas" },
+  { id: "cobranca", rotulo: "Régua e contador" },
 ] as const;
 
 const mudarMes = (mes: string, delta: number) => {
@@ -55,9 +62,10 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/financeiro
   const aba = ABAS.some((a) => a.id === sp.aba) ? (sp.aba as (typeof ABAS)[number]["id"]) : "receber";
 
   let r: ResumoFinanceiro;
-  let clientes: { id: string; nome: string }[], processos: { id: string; nome: string }[];
+  let clientes: { id: string; nome: string }[], processos: { id: string; nome: string }[], usuarios: { id: string; nome: string }[];
   try {
-    const [resumo, cl, pr] = await Promise.all([api.resumoFinanceiro(mesPedido), api.clientes(), api.processos()]);
+    const [resumo, cl, pr, us] = await Promise.all([api.resumoFinanceiro(mesPedido), api.clientes(), api.processos(), api.usuarios()]);
+    usuarios = us.map((u) => ({ id: u.id, nome: u.nome }));
     r = resumo;
     clientes = cl.map((c) => ({ id: c.id, nome: c.nome }));
     processos = pr.map((p) => ({ id: p.id, nome: `${p.numero_cnj}${p.clientes ? ` · ${p.clientes}` : ""}` }));
@@ -152,7 +160,13 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/financeiro
       </nav>
 
       <Suspense fallback={<Carregando />}>
-        {aba === "contratos" ? <Contratos clientes={clientes} processos={processos} hoje={hoje} />
+        {aba === "conciliacao" ? <Conciliacao situacao={["pendente", "conciliado", "ignorado"].includes(String(sp.situacao)) ? String(sp.situacao) : "pendente"} />
+          : aba === "previstos" ? <Previstos processos={processos} hoje={hoje} />
+          : aba === "horas" ? <Horas mes={mes} hoje={hoje} />
+          : aba === "adiantamentos" ? <Adiantamentos clientes={clientes} hoje={hoje} pessoaId={typeof sp.pessoaId === "string" && /^[0-9a-f-]{36}$/.test(sp.pessoaId) ? sp.pessoaId : undefined} />
+          : aba === "resultados" ? <Resultados mes={mes} usuarios={usuarios} ano={typeof sp.ano === "string" && /^\d{4}$/.test(sp.ano) ? sp.ano : String(ano)} saldo={typeof sp.saldo === "string" ? sp.saldo : undefined} />
+          : aba === "cobranca" ? <CobrancaContador hoje={hoje} />
+          : aba === "contratos" ? <Contratos clientes={clientes} processos={processos} hoje={hoje} />
           : aba === "repasses" ? <ListaRepasses hoje={hoje} />
             : aba === "notas" ? <Notas mes={mes} />
               : <Lancamentos aba={aba} mes={mes} clientes={clientes} processos={processos} hoje={hoje} />}

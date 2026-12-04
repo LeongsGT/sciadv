@@ -202,6 +202,7 @@ export class Ambiente {
   asaasClientes: { id: string; cpfCnpj: string; name: string }[] = [];
   asaasCobrancas = new Map<string, Record<string, unknown>>();
   asaasNotas = new Map<string, Record<string, unknown>>();
+  asaasAssinaturas = new Map<string, Record<string, unknown>>();
   asaasPedidos: string[] = [];
   private asaasServidor?: Server;
   portaAsaas = 0;
@@ -297,6 +298,23 @@ export class Ambiente {
           if (partes[2] === 'identificationField') return responder(200, { identificationField: '23793381286000000000000000000000100000000123450' });
           if (partes[2] === 'pixQrCode') return responder(200, { payload: `00020126PIX-ASAAS-${cb.id}`, encodedImage: '' });
           return responder(200, cb);
+        }
+        if (partes[0] === 'subscriptions') {
+          if (req.method === 'POST') {
+            const id = `sub_${this.asaasAssinaturas.size + 1}`;
+            const sub = { ...corpo, id, status: 'ACTIVE' };
+            this.asaasAssinaturas.set(id, sub);
+            // O Asaas já cria a primeira cobrança da assinatura.
+            const pid = `pay_${this.asaasCobrancas.size + 1}`;
+            this.asaasCobrancas.set(pid, { id: pid, subscription: id, customer: corpo.customer, billingType: corpo.billingType, value: corpo.value,
+              dueDate: corpo.nextDueDate, status: 'PENDING', invoiceUrl: `https://asaas.teste/i/${pid}`, description: corpo.description });
+            return responder(200, sub);
+          }
+          const sub = this.asaasAssinaturas.get(partes[1] ?? '');
+          if (!sub) return responder(404, { errors: [{ description: 'Assinatura não encontrada.' }] });
+          if (req.method === 'DELETE') { sub.status = 'INACTIVE'; return responder(200, { deleted: true, id: sub.id }); }
+          if (partes[2] === 'payments') return responder(200, { data: [...this.asaasCobrancas.values()].filter((c) => c.subscription === sub.id) });
+          return responder(200, sub);
         }
         if (partes[0] === 'invoices') {
           if (req.method === 'POST' && !partes[1]) {

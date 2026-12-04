@@ -3029,6 +3029,203 @@ describe('documentos e IA (segunda rodada)', () => {
   });
 });
 
+describe('financeiro (segunda rodada)', () => {
+  const hoje = new Date(Date.now() - 3 * 3600_000).toISOString().slice(0, 10); // fuso de Brasília
+  const somar = (iso: string, d: number) => new Date(Date.parse(`${iso}T00:00:00Z`) + d * 86_400_000).toISOString().slice(0, 10);
+  const ofxData = (iso: string) => iso.replace(/-/g, '');
+  let cliente = '';
+  let processo = '';
+  let receita = '';
+  let tarifa = '';
+
+  it('preparo: cliente com e-mail e WhatsApp e um processo dele', async () => {
+    // CPF válido gerado na hora, para não colidir com os de outros blocos.
+    const base = Array.from({ length: 9 }, (_, i) => (i * 7 + Date.now()) % 10);
+    const dv = (ns: number[]) => { const r = (ns.reduce((s, n, i) => s + n * (ns.length + 1 - i), 0) * 10) % 11; return r === 10 ? 0 : r; };
+    const cpf = [...base, dv(base), dv([...base, dv(base)])].join('');
+    const rc = await amb.req('POST', '/clientes', { nome: 'Joaquim Financeiro Silva', documento: cpf, email: 'joaquim@cliente.test', whatsapp: '(34) 98888-1111' }, helena);
+    expect(rc.corpo).toMatchObject({ id: expect.any(String) });
+    cliente = rc.corpo.id;
+    processo = (await amb.req('POST', '/processos', { numeroCnj: cnj(9971), clienteId: cliente, responsavelId: DEMO.helena, area: 'trabalhista' }, helena)).corpo.id;
+    expect(processo).toBeTruthy();
+    receita = (await amb.req('POST', '/financeiro/lancamentos', { natureza: 'receita', categoria: 'honorarios', descricao: 'Honorários iniciais E2E', valor: '1.234,56', vencimento: hoje, pessoaId: cliente, processoId: processo }, helena)).corpo.ids[0];
+  });
+
+  it('conciliação: OFX importado, sugestão pelo valor e nome, baixa pelo banco, tarifa lançada, repetido não duplica', async () => {
+    const pago = (await amb.req('POST', '/financeiro/lancamentos', { natureza: 'despesa', categoria: 'sistemas', descricao: 'Sistema E2E', valor: 50, vencimento: hoje, jaPago: true, formaPagamento: 'pix' }, helena)).corpo.ids[0];
+    const ofx = `OFXHEADER:100\nDATA:OFXSGML\nCHARSET:1252\n\n<OFX><BANKACCTFROM><BANKID>0341<BRANCHID>1<ACCTID>E2E-1</BANKACCTFROM><BANKTRANLIST>
+<STMTTRN><TRNTYPE>CREDIT<DTPOSTED>${ofxData(hoje)}<TRNAMT>1234.56<FITID>E1<MEMO>PIX RECEBIDO JOAQUIM SILVA
+<STMTTRN><TRNTYPE>DEBIT<DTPOSTED>${ofxData(hoje)}<TRNAMT>-12.34<FITID>E2<NAME>TARIFA PACOTE
+<STMTTRN><TRNTYPE>DEBIT<DTPOSTED>${ofxData(hoje)}<TRNAMT>-50.00<FITID>E3<NAME>SISTEMA
+</BANKTRANLIST></OFX>`;
+    const b64 = Buffer.from(ofx, 'latin1').toString('base64');
+    expect((await amb.req('POST', '/financeiro/extrato', { arquivoBase64: b64 }, luisa)).status).toBe(403);
+    expect((await amb.req('POST', '/financeiro/extrato', { arquivoBase64: Buffer.from('nada').toString('base64') }, helena)).status).toBe(400);
+    const imp = (await amb.req('POST', '/financeiro/extrato', { arquivoBase64: b64 }, helena)).corpo;
+    expect(imp).toMatchObject({ conta: '0341/1/E2E-1', itens: 3, novos: 3, repetidos: 0, automaticos: 1 });
+    const lista = (await amb.req('GET', '/financeiro/extrato', undefined, helena)).corpo.itens as { id: string; valor: number; sugestoes: { id: string; motivo: string }[] }[];
+    const credito = lista.find((i) => i.valor === 1234.56)!;
+    expect(credito.sugestoes[0]).toMatchObject({ id: receita, motivo: expect.stringContaining('nome do cliente') });
+    const conc = await amb.req('POST', `/financeiro/extrato/${credito.id}/conciliar`, { lancamentoId: receita }, helena);
+    expect(conc.corpo).toMatchObject({ baixado: true });
+    const l = (await amb.req('GET', `/financeiro/lancamentos?pessoaId=${cliente}`, undefined, helena)).corpo as { id: string; situacao: string; pago_em: string; forma_pagamento: string }[];
+    expect(l.find((x) => x.id === receita)).toMatchObject({ situacao: 'pago', pago_em: hoje, forma_pagamento: 'transferencia' });
+    const debito = lista.find((i) => i.valor === -12.34)!;
+    tarifa = (await amb.req('POST', `/financeiro/extrato/${debito.id}/lancar`, { categoria: 'tarifas', descricao: 'Tarifa bancária' }, helena)).corpo.lancamentoId;
+    expect((await amb.req('GET', '/financeiro/extrato', undefined, helena)).corpo.itens.filter((i: { descricao: string }) => /E2E|JOAQUIM|TARIFA|SISTEMA/.test(i.descricao))).toEqual([]);
+    const conciliados = (await amb.req('GET', '/financeiro/extrato?situacao=conciliado', undefined, helena)).corpo.itens as { lancamento_id: string }[];
+    expect(conciliados.map((i) => i.lancamento_id)).toEqual(expect.arrayContaining([receita, tarifa, pago]));
+    expect((await amb.req('POST', '/financeiro/extrato', { arquivoBase64: b64 }, helena)).corpo).toMatchObject({ novos: 0, repetidos: 3 });
+  });
+
+  it('DRE do ano e fluxo projetado de 12 meses', async () => {
+    const dre = (await amb.req('GET', `/financeiro/dre?ano=${hoje.slice(0, 4)}`, undefined, helena)).corpo;
+    const mes = Number(hoje.slice(5, 7)) - 1;
+    expect(dre.receitas.find((r: { categoria: string }) => r.categoria === 'honorarios').porMes[mes]).toBeGreaterThanOrEqual(1234.56);
+    expect(dre.despesas.find((r: { categoria: string }) => r.categoria === 'tarifas').porMes[mes]).toBe(12.34);
+    expect(dre.resultado).toHaveLength(12);
+    const fluxo = (await amb.req('GET', '/financeiro/fluxo-projetado?saldo=1000', undefined, helena)).corpo;
+    expect(fluxo).toMatchObject({ saldoInicial: 1000 });
+    expect(fluxo.meses[0]).toBe(hoje.slice(0, 7));
+    expect(fluxo.saldo).toHaveLength(12);
+  });
+
+  it('honorários de êxito previstos: ponderados pela chance, lançados e acompanhados até o recebimento', async () => {
+    const p = await amb.req('POST', `/processos/${processo}/honorarios-previstos`, { tipo: 'exito', base: '100.000,00', percentual: '20', previstoPara: somar(hoje, 200) }, helena);
+    expect(p.corpo.valor).toBe(20000);
+    const s = (await amb.req('POST', `/processos/${processo}/honorarios-previstos`, { tipo: 'sucumbencia', valor: '5.000' }, helena)).corpo.id;
+    await amb.req('PATCH', `/processos/${processo}`, { chanceExito: 70 }, helena);
+    let lista = (await amb.req('GET', `/financeiro/honorarios-previstos?processoId=${processo}`, undefined, helena)).corpo as { id: string; ponderado: string; situacao: string; cliente: string }[];
+    expect(lista.find((x) => x.id === p.corpo.id)).toMatchObject({ ponderado: '14000.00', situacao: 'previsto', cliente: 'Joaquim Financeiro Silva' });
+    const lanc = (await amb.req('POST', `/financeiro/honorarios-previstos/${p.corpo.id}/lancar`, { vencimento: somar(hoje, 30) }, helena)).corpo.lancamentoId;
+    expect((await amb.req('POST', `/financeiro/honorarios-previstos/${p.corpo.id}/lancar`, { vencimento: hoje }, helena)).status).toBe(400);
+    await amb.req('POST', `/financeiro/lancamentos/${lanc}/baixa`, { pagoEm: hoje, formaPagamento: 'pix' }, helena);
+    expect((await amb.req('POST', `/financeiro/honorarios-previstos/${s}/perdido`, {}, helena)).status).toBe(200);
+    lista = (await amb.req('GET', `/financeiro/honorarios-previstos?processoId=${processo}`, undefined, helena)).corpo;
+    expect(lista.map((x) => x.situacao).sort()).toEqual(['perdido', 'recebido']);
+  });
+
+  it('régua de cobrança: e-mail e WhatsApp 3 dias antes, uma vez só', async () => {
+    await amb.req('PUT', '/notificacoes/email', { host: '127.0.0.1', porta: amb.portaSmtp, remetente: 'SciAdv <cobranca@demo.sciadv.test>', ativo: true }, helena);
+    await amb.req('PUT', '/whatsapp/config', { telefoneId: '1234567890', modelo: 'aviso_prazo', token: 'token-whatsapp-teste' }, helena);
+    await amb.req('POST', '/financeiro/lancamentos', { natureza: 'receita', categoria: 'honorarios', descricao: 'Parcela régua E2E', valor: 800, vencimento: somar(hoje, 3), pessoaId: cliente }, helena);
+    expect((await amb.req('PUT', '/financeiro/regua', { ativa: true, dias: '-3, 0, 3', email: false, whatsapp: false }, helena)).status).toBe(400);
+    expect((await amb.req('PUT', '/financeiro/regua', { ativa: true, dias: '0, -3, 3', email: true, whatsapp: true }, helena)).corpo).toMatchObject({ dias: [-3, 0, 3] });
+    const antesEmail = amb.emails.length;
+    const antesWhats = amb.whatsappMensagens.length;
+    expect((await amb.req('POST', '/financeiro/regua/executar', {}, helena)).corpo.enviados).toBeGreaterThanOrEqual(2);
+    const email = amb.emails.slice(antesEmail).find((e) => e.para.some((x) => x.includes('joaquim@cliente.test')))!;
+    expect(email.dados).toContain('Parcela r');
+    const whats = amb.whatsappMensagens.slice(antesWhats).find((w) => (w.corpo as { to: string }).to === '5534988881111')!;
+    expect(JSON.stringify(whats.corpo)).toContain('vence em 3 dias');
+    const depois = amb.emails.length;
+    await amb.req('POST', '/financeiro/regua/executar', {}, helena);
+    expect(amb.emails.slice(depois).filter((e) => e.para.some((x) => x.includes('joaquim@cliente.test')))).toHaveLength(0);
+    expect((await amb.req('GET', '/financeiro/regua', undefined, helena)).corpo.enviados.some((e: { dia: number; canal: string }) => e.dia === -3 && e.canal === 'whatsapp')).toBe(true);
+    await amb.req('PUT', '/financeiro/regua', { ativa: false, dias: '-3,0,3', email: true }, helena);
+  });
+
+  it('faturamento por horas: cobra o mês do cliente pelo valor de cada pessoa; cancelar libera as horas', async () => {
+    const mes = hoje.slice(0, 7);
+    await amb.req('POST', '/timesheet', { data: hoje, tempo: '1:30', processoId: processo, descricao: 'Reunião com o cliente E2E' }, helena);
+    await amb.req('POST', '/timesheet', { data: hoje, tempo: '1', processoId: processo, descricao: 'Pesquisa E2E' }, luisa);
+    await amb.req('POST', '/timesheet', { data: hoje, tempo: '2', processoId: processo, descricao: 'Interno', faturavel: false }, luisa);
+    expect((await amb.req('PUT', '/financeiro/valores-hora', { valores: [{ usuarioId: DEMO.helena, valor: '300' }] }, helena)).status).toBe(200);
+    const venc = somar(hoje, 10);
+    const semValor = await amb.req('POST', '/financeiro/horas/faturar', { mes, pessoaId: cliente, vencimento: venc }, helena);
+    expect(semValor.corpo.message).toMatch(/Falta o valor da hora de Luísa Martins/);
+    await amb.req('PUT', '/financeiro/valores-hora', { valores: [{ usuarioId: DEMO.luisa, valor: '200,00' }] }, helena);
+    const horas = (await amb.req('GET', `/financeiro/horas?mes=${mes}`, undefined, helena)).corpo.clientes.find((c: { pessoaId: string }) => c.pessoaId === cliente);
+    expect(horas).toMatchObject({ minutos: 150, valor: 650, semValor: 0 });
+    const f = (await amb.req('POST', '/financeiro/horas/faturar', { mes, pessoaId: cliente, vencimento: venc }, helena)).corpo;
+    expect(f).toMatchObject({ valor: 650, minutos: 150 });
+    const fatura = (await amb.req('GET', `/financeiro/faturas/${f.lancamentoId}`, undefined, helena)).corpo;
+    expect(fatura.itens.map((i: { usuario: string; valor: string }) => `${i.usuario}:${Number(i.valor)}`).sort()).toEqual(['Helena Andrade:450', 'Luísa Martins:200']);
+    expect((await amb.req('GET', `/financeiro/horas?mes=${mes}`, undefined, helena)).corpo.clientes.some((c: { pessoaId: string }) => c.pessoaId === cliente)).toBe(false);
+    await amb.req('POST', `/financeiro/lancamentos/${f.lancamentoId}/cancelar`, {}, helena);
+    expect((await amb.req('GET', `/financeiro/horas?mes=${mes}`, undefined, helena)).corpo.clientes.find((c: { pessoaId: string }) => c.pessoaId === cliente)).toMatchObject({ minutos: 150 });
+  });
+
+  it('centros de custo com rateio e metas acompanhadas', async () => {
+    const trab = (await amb.req('POST', '/financeiro/centros', { nome: 'Trabalhista E2E' }, helena)).corpo.id;
+    const soc = (await amb.req('POST', '/financeiro/centros', { nome: 'Sócia Helena E2E', usuarioId: DEMO.helena }, helena)).corpo.id;
+    expect((await amb.req('POST', '/financeiro/centros', { nome: 'Trabalhista E2E' }, helena)).status).toBe(400);
+    expect((await amb.req('PUT', `/financeiro/lancamentos/${tarifa}/centros`, { partes: [{ centroId: trab, percentual: 50 }, { centroId: soc, percentual: 40 }] }, helena)).corpo.message).toMatch(/soma 90%/);
+    expect((await amb.req('PUT', `/financeiro/lancamentos/${tarifa}/centros`, { partes: [{ centroId: trab, percentual: '50' }, { centroId: soc, percentual: '50' }] }, helena)).status).toBe(200);
+    await amb.req('PUT', `/financeiro/lancamentos/${receita}/centros`, { partes: [{ centroId: trab, percentual: 100 }] }, helena);
+    const r = (await amb.req('GET', `/financeiro/centros/resultado?de=${hoje}&ate=${hoje}`, undefined, helena)).corpo.centros as { centro: string; receitas: number; despesas: number }[];
+    expect(r.find((x) => x.centro === 'Trabalhista E2E')).toMatchObject({ receitas: 1234.56, despesas: 6.17 });
+    expect(r.find((x) => x.centro === 'Sócia Helena E2E')).toMatchObject({ receitas: 0, despesas: 6.17 });
+
+    const ano = Number(hoje.slice(0, 4));
+    await amb.req('PUT', '/financeiro/metas', { ano, alvo: 'escritorio', valor: '500.000' }, helena);
+    await amb.req('PUT', '/financeiro/metas', { ano, alvo: 'socio', usuarioId: DEMO.helena, valor: '100.000' }, helena);
+    await amb.req('PUT', '/financeiro/metas', { ano, alvo: 'area', area: 'trabalhista', valor: '50.000' }, helena);
+    await amb.req('PUT', '/financeiro/metas', { ano, alvo: 'area', area: 'trabalhista', valor: '60.000' }, helena);
+    expect((await amb.req('PUT', '/financeiro/metas', { ano, alvo: 'area', area: 'astrologia', valor: '1' }, helena)).status).toBe(400);
+    const metas = (await amb.req('GET', `/financeiro/metas?ano=${ano}`, undefined, helena)).corpo;
+    expect(metas.metas).toHaveLength(3);
+    const area = metas.metas.find((m: { alvo: string }) => m.alvo === 'area');
+    expect(Number(area.valor)).toBe(60000);
+    expect(Number(area.realizado)).toBeGreaterThanOrEqual(1234.56 + 20000);
+    expect(metas.fracaoAno).toBeGreaterThan(0.8);
+  });
+
+  it('exportação para o contador com o plano de contas do escritório', async () => {
+    expect((await amb.req('PUT', '/financeiro/plano-contas', { caixa: 'conta inválida!' }, helena)).status).toBe(400);
+    expect((await amb.req('PUT', '/financeiro/plano-contas', { caixa: '1.01', tarifas: '5.09' }, helena)).corpo.plano).toMatchObject({ caixa: '1.01', honorarios: '3.1.1.01' });
+    const r = await fetch(`${amb.api}/financeiro/contabil.csv?de=${hoje}&ate=${hoje}`, { headers: { authorization: `Bearer ${helena}` } });
+    expect(r.headers.get('content-disposition')).toContain(`lancamentos-contabeis-${hoje}`);
+    const csv = await r.text();
+    expect(csv).toContain(';1.01;3.1.1.01;1234,56;Honorários iniciais E2E;');
+    expect(csv).toContain(';5.09;1.01;12,34;Tarifa bancária;');
+    expect((await fetch(`${amb.api}/financeiro/contabil.csv?de=${hoje}&ate=${hoje}`, { headers: { authorization: `Bearer ${luisa}` } })).status).toBe(403);
+  });
+
+  it('mensalidade recorrente por PIX no Asaas: as cobranças do mês viram lançamentos e dão baixa sozinhas', async () => {
+    await amb.req('PUT', '/financeiro/cobranca/config', { asaasChave: amb.asaasChave, ambiente: 'sandbox', pixChave: '12345678000195', pixNome: 'Escritorio Demo', pixCidade: 'Uberaba' }, helena);
+    const fixo = (await amb.req('POST', '/financeiro/contratos', { pessoaId: cliente, tipo: 'fixo', descricao: 'Contrato fixo E2E', valor: '900' }, helena)).corpo.id;
+    expect((await amb.req('POST', `/financeiro/contratos/${fixo}/assinatura`, { forma: 'pix', primeiroVencimento: somar(hoje, 10) }, helena)).corpo.message).toMatch(/Só contrato mensal/);
+    const k = (await amb.req('POST', '/financeiro/contratos', { pessoaId: cliente, tipo: 'mensal', descricao: 'Mensalidade E2E', valor: '500' }, helena)).corpo.id;
+    const a = await amb.req('POST', `/financeiro/contratos/${k}/assinatura`, { forma: 'pix', primeiroVencimento: somar(hoje, 10) }, helena);
+    expect(a.corpo).toMatchObject({ cobrancas: 1 });
+    expect(amb.asaasAssinaturas.get(a.corpo.assinatura)).toMatchObject({ billingType: 'PIX', value: 500, cycle: 'MONTHLY' });
+    expect((await amb.req('POST', `/financeiro/contratos/${k}/assinatura`, { forma: 'pix', primeiroVencimento: somar(hoje, 10) }, helena)).status).toBe(400);
+    const mensais = async () => ((await amb.req('GET', `/financeiro/lancamentos?pessoaId=${cliente}`, undefined, helena)).corpo as { id: string; descricao: string; situacao: string; cobranca: { status: string } | null }[])
+      .filter((l) => l.descricao.startsWith('Mensalidade E2E'));
+    expect((await mensais())).toEqual([expect.objectContaining({ situacao: 'aberto', cobranca: expect.objectContaining({ status: 'pendente' }) })]);
+    // O Asaas gera a do mês seguinte; a primeira é paga.
+    const primeira = [...amb.asaasCobrancas.values()].find((c) => c.subscription === a.corpo.assinatura)!;
+    amb.asaasCobrancas.set('pay_e2e_mes2', { id: 'pay_e2e_mes2', subscription: a.corpo.assinatura, billingType: 'PIX', value: 500, dueDate: somar(hoje, 40), status: 'PENDING' });
+    expect((await amb.req('POST', '/financeiro/assinaturas/atualizar', {}, helena)).corpo).toEqual({ novas: 1 });
+    Object.assign(primeira, { status: 'RECEIVED', paymentDate: hoje, billingType: 'PIX' });
+    await amb.req('POST', '/financeiro/cobrancas/atualizar', {}, helena);
+    expect((await mensais()).map((l) => l.situacao).sort()).toEqual(['aberto', 'pago']);
+    expect((await amb.req('DELETE', `/financeiro/contratos/${k}/assinatura`, undefined, helena)).status).toBe(200);
+    expect(amb.asaasAssinaturas.get(a.corpo.assinatura)!.status).toBe('INACTIVE');
+  });
+
+  it('adiantamento do cliente: depósito, quita reembolso com o saldo, não fica negativo e desfaz', async () => {
+    await amb.req('POST', '/financeiro/lancamentos', { natureza: 'despesa', categoria: 'custas', descricao: 'Custas iniciais E2E', valor: 300, vencimento: hoje, pessoaId: cliente, processoId: processo, reembolsavel: true, jaPago: true, formaPagamento: 'pix' }, helena);
+    expect((await amb.req('POST', '/financeiro/adiantamentos', { pessoaId: cliente, tipo: 'devolucao', valor: 10, data: hoje }, helena)).corpo.message).toMatch(/maior que o saldo/);
+    const dep = (await amb.req('POST', '/financeiro/adiantamentos', { pessoaId: cliente, tipo: 'deposito', valor: '500', data: hoje, forma: 'pix' }, helena)).corpo;
+    expect(dep.saldo).toBe(500);
+    let conta = (await amb.req('GET', `/financeiro/adiantamentos/${cliente}`, undefined, helena)).corpo;
+    const reembolso = conta.reembolsos.find((r: { descricao: string }) => r.descricao.includes('Custas iniciais E2E'));
+    expect(reembolso).toBeTruthy();
+    const uso = (await amb.req('POST', '/financeiro/adiantamentos/usar', { lancamentoId: reembolso.id }, helena)).corpo;
+    expect(uso.saldo).toBe(200);
+    const l = (await amb.req('GET', `/financeiro/lancamentos?pessoaId=${cliente}`, undefined, helena)).corpo.find((x: { id: string }) => x.id === reembolso.id);
+    expect(l).toMatchObject({ situacao: 'pago', forma_pagamento: 'adiantamento' });
+    expect((await amb.req('POST', `/financeiro/adiantamentos/${dep.id}/cancelar`, {}, helena)).corpo.message).toMatch(/já foi usada/);
+    await amb.req('POST', `/financeiro/adiantamentos/${uso.id}/cancelar`, {}, helena);
+    conta = (await amb.req('GET', `/financeiro/adiantamentos/${cliente}`, undefined, helena)).corpo;
+    expect(conta.saldo).toBe(500);
+    expect(conta.reembolsos.some((r: { id: string }) => r.id === reembolso.id)).toBe(true);
+    expect((await amb.req('GET', '/financeiro/adiantamentos', undefined, helena)).corpo.find((s: { pessoa_id: string }) => s.pessoa_id === cliente).saldo).toBe('500.00');
+  });
+});
+
 describe('convite de usuário', () => {
   it('sócia convida sem senha; código errado não entra; o certo define a senha uma única vez', async () => {
     const r = await amb.req('POST', '/usuarios', { nome: 'Convidada E2E', email: 'convidada.e2e@demo.sciadv.test', papel: 'estagiario' }, helena);

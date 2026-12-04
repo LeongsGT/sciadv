@@ -114,6 +114,12 @@ apenas no próprio computador.
     `config_ia.enviar_documentos` ligado pelo sócio; cada envio vira o evento `documento_ia` na auditoria. As respostas são lidas em
     `ia/respostas.ts` (sem banco);
   - modelos: blocos `{{#se}}` em `modelos/preencher.ts` (`resolverCondicoes`) e prévia em `POST /modelos/previa`.
+- **Financeiro (segunda rodada)**: `financeiro/financeiro2.controller.ts`.
+  - Contas sem banco em `analise.ts` (conciliação, DRE, fluxo projetado, rateio, CSV do contador), `ofx.ts` e `regua.ts`;
+  - `financeiro-rotinas.service.ts`: régua de cobrança (rotina `regua_cobranca`, 8h às 20h, `app.lembretes_cobranca` evita repetir) e
+    mensalidades recorrentes do Asaas (rotina `assinaturas_asaas`, antes da consulta das cobranças);
+  - tabelas novas (0050): `extrato_itens`, `honorarios_previstos`, `valores_hora`, `fatura_horas`, `centros_custo`, `lancamento_centros`,
+    `metas_financeiras`, `adiantamentos`; todas só da gestão. O adiantamento é dinheiro do cliente: fica fora da DRE.
 - **Estado temporário** (logins com Google/Microsoft em andamento, limites de tentativas) fica no
   banco (`estado.ts`, `app.estado_temporario`), não na memória da API.
 - **Infraestrutura** (`infra/` e `backups/`):
@@ -218,3 +224,4 @@ As releases (`release.yml`) saem de tags `v*`.
 - **Buffer pequeno e pdf-lib**: um `Buffer` pequeno do Node fica num bloco compartilhado
   (`byteOffset > 0`) e o leitor de JPEG da pdf-lib lê o bloco desde o começo ("SOI not found").
   Passe uma cópia (`Uint8Array.from(buf)`).
+- **Valores com ponto**: "60.000" é lido como sessenta mil (milhar com ponto), "1.234,56" e "1234.56" como decimais.

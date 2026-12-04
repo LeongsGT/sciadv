@@ -125,16 +125,16 @@ export const canalAtendimento = rotulos({
 /** Link do WhatsApp (abre no navegador do sistema). */
 export const linkWhatsapp = (t: string) => `https://wa.me/55${t.replace(/\D/g, '').replace(/^55(?=\d{10,11}$)/, '')}`;
 
-export const CATEGORIAS_RECEITA = ['honorarios', 'exito', 'reembolso', 'outros'];
-export const CATEGORIAS_DESPESA = ['custas', 'pericia', 'deslocamento', 'copias', 'aluguel', 'salarios', 'impostos', 'sistemas', 'outros'];
+export const CATEGORIAS_RECEITA = ['honorarios', 'exito', 'sucumbencia', 'reembolso', 'outros'];
+export const CATEGORIAS_DESPESA = ['custas', 'pericia', 'deslocamento', 'copias', 'aluguel', 'salarios', 'impostos', 'sistemas', 'tarifas', 'outros'];
 export const categoriaFinanceira = rotulos({
   honorarios: 'Honorários', exito: 'Êxito', reembolso: 'Reembolso de despesas', custas: 'Custas processuais', pericia: 'Perícia',
   deslocamento: 'Deslocamento', copias: 'Cópias e cartório', aluguel: 'Aluguel e condomínio', salarios: 'Salários e pró-labore',
-  impostos: 'Impostos', sistemas: 'Sistemas e assinaturas', repasse: 'Repasse de honorários', outros: 'Outros',
+  impostos: 'Impostos', sistemas: 'Sistemas e assinaturas', repasse: 'Repasse de honorários', sucumbencia: 'Sucumbência', tarifas: 'Tarifas bancárias', outros: 'Outros',
 });
 export const FORMAS_PAGAMENTO = ['pix', 'transferencia', 'boleto', 'dinheiro', 'cartao', 'cheque', 'outro'];
 export const formaPagamento = rotulos({
-  pix: 'PIX', transferencia: 'Transferência', boleto: 'Boleto', dinheiro: 'Dinheiro', cartao: 'Cartão', cheque: 'Cheque', outro: 'Outro',
+  pix: 'PIX', transferencia: 'Transferência', boleto: 'Boleto', dinheiro: 'Dinheiro', cartao: 'Cartão', cheque: 'Cheque', adiantamento: 'Adiantamento do cliente', outro: 'Outro',
 });
 export const formaCobranca = rotulos({ boleto: 'Boleto', pix: 'PIX', boleto_pix: 'Boleto ou PIX' });
 export const situacaoCobranca = rotulos({ pendente: 'aguardando pagamento', vencida: 'vencida', paga: 'paga', estornada: 'estornada', cancelada: 'cancelada' });

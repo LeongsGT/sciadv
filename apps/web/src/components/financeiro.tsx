@@ -250,6 +250,7 @@ function AcoesLancamento({ l, hoje }: { l: Lancamento; hoje: string }) {
   return (
     <div className="flex flex-wrap items-center justify-end gap-2 text-xs">
       {l.natureza === "receita" && l.situacao !== "pago" && <Cobrar l={l} />}
+      {l.eh_fatura_horas && l.situacao !== "pago" && <Link href={`/imprimir/fatura/${l.id}`} target="_blank" className={botaoPequeno}>Fatura</Link>}
       {l.natureza === "receita" && <NotaFiscal l={l} hoje={hoje} />}
       {l.situacao !== "pago" ? (
         <details>
@@ -278,6 +279,7 @@ function AcoesLancamento({ l, hoje }: { l: Lancamento; hoje: string }) {
           {l.natureza === "receita" && (
             <Link href={`/imprimir/recibo/${l.id}`} target="_blank" className={botaoPequeno}>Recibo</Link>
           )}
+          {l.eh_fatura_horas && <Link href={`/imprimir/fatura/${l.id}`} target="_blank" className={botaoPequeno}>Fatura</Link>}
           <details>
             <summary className="cursor-pointer text-texto-suave hover:text-texto">Estornar</summary>
             <div className="mt-2">

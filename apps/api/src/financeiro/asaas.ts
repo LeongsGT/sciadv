@@ -82,6 +82,22 @@ export class Asaas {
     return this.pedir<{ deleted: boolean }>('DELETE', `/payments/${encodeURIComponent(id)}`);
   }
 
+  /** Mensalidade recorrente (backlog 179): o Asaas gera uma cobrança por mês, por PIX ou boleto. */
+  criarAssinatura(a: { cliente: string; forma: 'BOLETO' | 'PIX' | 'UNDEFINED'; valor: number; proximoVencimento: string; descricao: string; referencia: string }) {
+    return this.pedir<{ id: string; status: string; nextDueDate: string }>('POST', '/subscriptions', {
+      customer: a.cliente, billingType: a.forma, value: a.valor, nextDueDate: a.proximoVencimento, cycle: 'MONTHLY',
+      description: a.descricao.slice(0, 500), externalReference: a.referencia,
+    });
+  }
+
+  cobrancasDaAssinatura(id: string) {
+    return this.pedir<{ data: CobrancaAsaas[] }>('GET', `/subscriptions/${encodeURIComponent(id)}/payments`);
+  }
+
+  cancelarAssinatura(id: string) {
+    return this.pedir<{ deleted: boolean }>('DELETE', `/subscriptions/${encodeURIComponent(id)}`);
+  }
+
   /** Agenda a NFS-e e pede a emissão imediata na prefeitura. */
   async emitirNota(n: {
     cobranca?: string | null; cliente?: string | null; valor: number; descricao: string; observacoes?: string | null;
