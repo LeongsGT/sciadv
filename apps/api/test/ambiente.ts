@@ -582,7 +582,7 @@ export class Ambiente {
       DATABASE_URL: postgres ?? `postgres://postgres:postgres@127.0.0.1:${portaDb}/postgres`,
       DB_ROLE: 'sciadv_app', PG_POOL_MAX: postgres ? '5' : '1', API_PORT: String(portaApi), AUTH_MODE: 'token',
       SCIADV_SEGREDO_SESSAO: 'segredo-de-teste', SCIADV_ARQUIVOS_DIR: join(raizApi, 'test', '.arquivos'),
-      SCIADV_DJEN_URL: `http://127.0.0.1:${portaDjen}/comunicacao`, SCIADV_VIGIA_INTERVALO_MS: '1500', SCIADV_LGPD_INTERVALO_MS: '1000', SCIADV_CAIXA_SEM_TLS: 'sim', SCIADV_WHATSAPP_URL: `http://127.0.0.1:${this.portaWhatsapp}`, SCIADV_ESAJ_URL: `http://127.0.0.1:${this.portaEsaj}`, SCIADV_BCB_URL: `http://127.0.0.1:${this.portaBcb}`, SCIADV_FEEDBACK_URL: `http://127.0.0.1:${this.portaArquivos}/chat/feedback`,
+      SCIADV_DJEN_URL: `http://127.0.0.1:${portaDjen}/comunicacao`, SCIADV_VIGIA_INTERVALO_MS: '1500', SCIADV_LGPD_INTERVALO_MS: '1000', SCIADV_CAIXA_SEM_TLS: 'sim', SCIADV_WHATSAPP_URL: `http://127.0.0.1:${this.portaWhatsapp}`, SCIADV_ESAJ_URL: `http://127.0.0.1:${this.portaEsaj}`, SCIADV_BCB_URL: `http://127.0.0.1:${this.portaBcb}`, SCIADV_FEEDBACK_URL: `http://127.0.0.1:${this.portaArquivos}/chat/feedback`, SCIADV_CONFERENCIA: 'desligada',
       SCIADV_CAPTURA: 'desligada', NODE_ENV: 'test',
       SCIADV_DATAJUD_URL: `http://127.0.0.1:${portaDatajud}`, SCIADV_DATAJUD_PAUSA_MS: '50',
       SCIADV_ANDAMENTOS_AUTOMATICO: 'desligado', SCIADV_DJEN_PAUSA_MS: '10', SCIADV_EMAIL_FIM_DE_SEMANA: 'sim',

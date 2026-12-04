@@ -148,6 +148,12 @@ apenas no próprio computador.
   - O cliente S3 é próprio (`s3.ts`, assinatura V4, sem o SDK da AWS).
   - A configuração da instalação fica em `app.config_instalacao`, com os segredos cifrados.
   - Com `SCIADV_HOSPEDADO=sim`, essas telas não aparecem.
+- **Validação** (`infra/sugestoes.ts`, `infra/conferencia.ts`):
+  - **Enviar sugestão**: fica em `app.sugestoes`, com diagnóstico opcional, e é encaminhada para
+    `SCIADV_FEEDBACK_URL` (webhook) e/ou `SCIADV_SUPORTE_EMAIL` pela rotina `sugestoes`;
+  - **conferência da captura**: depois das 7h, consulta de novo o DJEN (por OAB) e o DataJud (amostra
+    de 15 processos) do dia anterior, grava em `app.conferencias_captura`, recaptura o que faltou e
+    avisa a gestão. `SCIADV_CONFERENCIA=desligada` desliga a rodada automática (testes).
 - **Serviços de fora**: cada um tem uma variável de ambiente que troca o endereço, usada pelos
   testes:
   - `SCIADV_DJEN_URL`, `SCIADV_DATAJUD_URL`;
@@ -194,12 +200,16 @@ apenas no próprio computador.
 
 | Onde | O quê | Comando |
 |---|---|---|
-| `packages/prazos` | motor de prazos | `pnpm --filter @sciadv/prazos test` |
+| `packages/prazos` | motor de prazos, com os casos de referência de `test/casos/referencia.json` (docs/CASOS-PRAZO.md) | `pnpm --filter @sciadv/prazos test` |
 | `db` | schema, RLS e migrações; backup, retenção e teste de restauração | `pnpm db:verificar`, `pnpm --filter @sciadv/db test` |
 | `apps/api/test` | API de ponta a ponta (banco e API reais; DJEN, DataJud, Anthropic, Asaas, ZapSign, Google/Microsoft, SMTP, push e S3 falsos; o S3 falso confere a assinatura) e unidades (OCR, iCal, diários, assinatura V4 com os exemplos da AWS, formato da cópia) | `pnpm --filter @sciadv/api test` (faz `nest build` antes); com `SCIADV_TESTE_POSTGRES_URL`, roda contra um PostgreSQL |
 | `apps/web/test` | lógica da interface (origem do acesso, agenda, formatação) | `pnpm --filter @sciadv/web test` |
 | `apps/desktop/test` | porta externa, offline e assinatura | `pnpm --filter @sciadv/desktop test` |
 | `apps/e2e` | navegador: fluxos críticos, acessibilidade (axe), interações e visual | `pnpm --filter @sciadv/api build && pnpm --filter @sciadv/web build && pnpm --filter @sciadv/e2e e2e` |
+
+Desempenho (fora do CI): `pnpm --filter @sciadv/api medir` carrega o volume de um escritório médio
+(`test/desempenho/volume.sql`, via `SCIADV_SQL_EXTRA`, que o servidor de desenvolvimento roda depois das
+migrações quando o banco é em memória) e mede telas e carga; resultados em docs/DESEMPENHO.md.
 
 Os testes visuais (`@visual`) comparam com as telas de `apps/e2e/testes/telas/win32/`. Depois de
 mudar o visual de propósito, refaça as referências com:

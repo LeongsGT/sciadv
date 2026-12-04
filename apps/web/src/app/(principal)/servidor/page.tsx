@@ -8,6 +8,7 @@ import { campo, rotuloCampo } from "@/lib/estilos";
 import { tamanhoArquivo } from "@/lib/formato";
 import { Backups } from "../configuracoes/_secoes/rede-backup";
 import { AnexosNaNuvem, CopiaExterna } from "./_copia";
+import { ConferenciaCaptura } from "./_conferencia";
 import { ha, quando } from "./_tempo";
 
 export const metadata: Metadata = { title: "Servidor e dados" };
@@ -32,6 +33,9 @@ export default function Servidor() {
       </div>
       <Suspense fallback={<Carregando />}>
         <Conteudo />
+      </Suspense>
+      <Suspense fallback={null}>
+        <ConferenciaCaptura />
       </Suspense>
     </div>
   );

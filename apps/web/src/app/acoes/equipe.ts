@@ -22,6 +22,16 @@ export async function marcarSugestaoResolvida(_: Estado, fd: FormData): Promise<
   });
 }
 
+export async function conferirCapturaAgora(): Promise<Estado> {
+  return tentar(async () => {
+    const r = await api.conferirCaptura();
+    refresh();
+    return r.djenFaltando || r.datajudFaltando
+      ? { erro: `Faltava: ${r.djenFaltando} publicação(ões) do DJEN e ${r.datajudFaltando} movimento(s) do DataJud. A captura foi refeita.` }
+      : { ok: 'Conferido: nada faltando.' };
+  });
+}
+
 // --- Equipe e gestão (backlog 191 a 200) --------------------------------------------------------------
 
 export async function novaAusencia(_: Estado, fd: FormData): Promise<Estado> {

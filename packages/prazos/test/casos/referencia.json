@@ -1,0 +1,146 @@
+{
+  "sobre": "Casos de referência do motor de prazos (backlog 109). As datas esperadas foram calculadas à mão, dia a dia, e o teste casos.test.ts confere o motor contra elas. Cada caso fica com conferidoPor null até um advogado confirmar a data (ou corrigir: aí o caso muda e o motor também). Calendário usado: feriados nacionais de 2026 e 2027 e o recesso de 20/12 a 20/01 (CPC, art. 220; CLT, art. 775-A).",
+  "eventos": {
+    "carnaval2026": { "descricao": "Carnaval", "efeito": "dia_nao_util", "dataInicio": "2026-02-16", "dataFim": "2026-02-17" },
+    "sextaSanta2026": { "descricao": "Sexta-feira Santa", "efeito": "dia_nao_util", "dataInicio": "2026-04-03", "dataFim": "2026-04-03" },
+    "tiradentes2026": { "descricao": "Tiradentes", "efeito": "dia_nao_util", "dataInicio": "2026-04-21", "dataFim": "2026-04-21" },
+    "trabalho2026": { "descricao": "Dia do Trabalho", "efeito": "dia_nao_util", "dataInicio": "2026-05-01", "dataFim": "2026-05-01" },
+    "corpus2026": { "descricao": "Corpus Christi", "efeito": "dia_nao_util", "dataInicio": "2026-06-04", "dataFim": "2026-06-04" },
+    "independencia2026": { "descricao": "Independência", "efeito": "dia_nao_util", "dataInicio": "2026-09-07", "dataFim": "2026-09-07" },
+    "aparecida2026": { "descricao": "Nossa Senhora Aparecida", "efeito": "dia_nao_util", "dataInicio": "2026-10-12", "dataFim": "2026-10-12" },
+    "finados2026": { "descricao": "Finados", "efeito": "dia_nao_util", "dataInicio": "2026-11-02", "dataFim": "2026-11-02" },
+    "conscienciaNegra2026": { "descricao": "Consciência Negra", "efeito": "dia_nao_util", "dataInicio": "2026-11-20", "dataFim": "2026-11-20" },
+    "recesso2026": { "descricao": "Recesso forense", "efeito": "suspensao_prazos", "dataInicio": "2026-12-20", "dataFim": "2027-01-20" },
+    "confraternizacao2027": { "descricao": "Confraternização Universal", "efeito": "dia_nao_util", "dataInicio": "2027-01-01", "dataFim": "2027-01-01" },
+    "carnaval2027": { "descricao": "Carnaval", "efeito": "dia_nao_util", "dataInicio": "2027-02-08", "dataFim": "2027-02-09" },
+    "foraDoAr2026": { "descricao": "PJe fora do ar o dia todo", "efeito": "indisponibilidade_sistema", "dataInicio": "2026-03-24", "dataFim": "2026-03-24" }
+  },
+  "casos": [
+    {
+      "id": "C01", "titulo": "Comum, 15 dias úteis, sem feriado",
+      "conta": "Disponibilizado seg 02/03; publicado ter 03/03; conta de qua 04/03; 15º dia útil ter 24/03.",
+      "entrada": { "dataDisponibilizacao": "2026-03-02", "quantidade": 15, "unidade": "dias_uteis", "eventos": [] },
+      "esperado": { "dataPublicacao": "2026-03-03", "inicioContagem": "2026-03-04", "vencimento": "2026-03-24" },
+      "conferidoPor": null
+    },
+    {
+      "id": "C02", "titulo": "Comum, 15 dias úteis, Sexta-feira Santa e Tiradentes no caminho",
+      "conta": "Disponibilizado qua 01/04; publicado qui 02/04; sex 03/04 é feriado, conta de seg 06/04; pula 21/04; 15º dia útil seg 27/04.",
+      "entrada": { "dataDisponibilizacao": "2026-04-01", "quantidade": 15, "unidade": "dias_uteis", "eventos": ["sextaSanta2026", "tiradentes2026"] },
+      "esperado": { "dataPublicacao": "2026-04-02", "inicioContagem": "2026-04-06", "vencimento": "2026-04-27" },
+      "conferidoPor": null
+    },
+    {
+      "id": "C03", "titulo": "Disponibilização na véspera de feriado",
+      "conta": "Disponibilizado qui 30/04; sex 01/05 é feriado, publicado seg 04/05; conta de ter 05/05; 5º dia útil seg 11/05.",
+      "entrada": { "dataDisponibilizacao": "2026-04-30", "quantidade": 5, "unidade": "dias_uteis", "eventos": ["trabalho2026"] },
+      "esperado": { "dataPublicacao": "2026-05-04", "inicioContagem": "2026-05-05", "vencimento": "2026-05-11" },
+      "conferidoPor": null
+    },
+    {
+      "id": "C04", "titulo": "Disponibilização na sexta antes de feriado na segunda",
+      "conta": "Disponibilizado sex 04/09; seg 07/09 é feriado, publicado ter 08/09; conta de qua 09/09; 5º dia útil ter 15/09.",
+      "entrada": { "dataDisponibilizacao": "2026-09-04", "quantidade": 5, "unidade": "dias_uteis", "eventos": ["independencia2026"] },
+      "esperado": { "dataPublicacao": "2026-09-08", "inicioContagem": "2026-09-09", "vencimento": "2026-09-15" },
+      "conferidoPor": null
+    },
+    {
+      "id": "C05", "titulo": "Consciência Negra (feriado nacional desde 2024) no meio do prazo",
+      "conta": "Disponibilizado ter 17/11; publicado qua 18/11; conta de qui 19/11; pula sex 20/11; 5º dia útil qui 26/11.",
+      "entrada": { "dataDisponibilizacao": "2026-11-17", "quantidade": 5, "unidade": "dias_uteis", "eventos": ["conscienciaNegra2026"] },
+      "esperado": { "dataPublicacao": "2026-11-18", "inicioContagem": "2026-11-19", "vencimento": "2026-11-26" },
+      "conferidoPor": null
+    },
+    {
+      "id": "C06", "titulo": "Em dobro (Fazenda, Defensoria, MP: CPC arts. 180, 183, 186)",
+      "conta": "Disponibilizado seg 03/08; publicado ter 04/08; conta de qua 05/08; 15 × 2 = 30 dias úteis, pulando 07/09; 30º dia útil qua 16/09.",
+      "entrada": { "dataDisponibilizacao": "2026-08-03", "quantidade": 15, "unidade": "dias_uteis", "emDobro": true, "eventos": ["independencia2026"] },
+      "esperado": { "dataPublicacao": "2026-08-04", "inicioContagem": "2026-08-05", "vencimento": "2026-09-16" },
+      "conferidoPor": null
+    },
+    {
+      "id": "C07", "titulo": "Dias corridos com vencimento em feriado",
+      "conta": "Publicado seg 25/05; conta de ter 26/05; 10º dia corrido qui 04/06 (Corpus Christi); prorroga para sex 05/06.",
+      "entrada": { "dataPublicacao": "2026-05-25", "quantidade": 10, "unidade": "dias_corridos", "eventos": ["corpus2026"] },
+      "esperado": { "dataPublicacao": "2026-05-25", "inicioContagem": "2026-05-26", "vencimento": "2026-06-05" },
+      "conferidoPor": null
+    },
+    {
+      "id": "C08", "titulo": "Dias corridos terminando no domingo antes de feriado",
+      "conta": "Publicado sex 23/10; conta de seg 26/10; 7º dia corrido dom 01/11; seg 02/11 é Finados; prorroga para ter 03/11.",
+      "entrada": { "dataPublicacao": "2026-10-23", "quantidade": 7, "unidade": "dias_corridos", "eventos": ["finados2026"] },
+      "esperado": { "dataPublicacao": "2026-10-23", "inicioContagem": "2026-10-26", "vencimento": "2026-11-03" },
+      "conferidoPor": null
+    },
+    {
+      "id": "C09", "titulo": "Comum, prazo atravessando o recesso",
+      "conta": "Disponibilizado ter 15/12; publicado qua 16/12; conta qui 17/12 e sex 18/12 (2); suspenso de 20/12 a 20/01; retoma qui 21/01; pula o Carnaval 08 e 09/02/2027; 15º dia útil qua 10/02/2027.",
+      "entrada": { "dataDisponibilizacao": "2026-12-15", "quantidade": 15, "unidade": "dias_uteis", "eventos": ["recesso2026", "confraternizacao2027", "carnaval2027"] },
+      "esperado": { "dataPublicacao": "2026-12-16", "inicioContagem": "2026-12-17", "vencimento": "2027-02-10" },
+      "conferidoPor": null
+    },
+    {
+      "id": "C10", "titulo": "Publicação na véspera do recesso: começa em 21/01",
+      "conta": "Disponibilizado qui 17/12; publicado sex 18/12; 21/12 em diante está suspenso; conta de qui 21/01/2027; 5º dia útil qua 27/01/2027.",
+      "entrada": { "dataDisponibilizacao": "2026-12-17", "quantidade": 5, "unidade": "dias_uteis", "eventos": ["recesso2026", "confraternizacao2027"] },
+      "esperado": { "dataPublicacao": "2026-12-18", "inicioContagem": "2027-01-21", "vencimento": "2027-01-27" },
+      "conferidoPor": null
+    },
+    {
+      "id": "C11", "titulo": "Indisponibilidade do sistema no dia do vencimento",
+      "conta": "Mesmo prazo do C01 (vence ter 24/03), mas o PJe ficou fora do ar em 24/03; prorroga para qua 25/03 (Lei 11.419/06, art. 10, § 2º).",
+      "entrada": { "dataDisponibilizacao": "2026-03-02", "quantidade": 15, "unidade": "dias_uteis", "eventos": ["foraDoAr2026"] },
+      "esperado": { "dataPublicacao": "2026-03-03", "inicioContagem": "2026-03-04", "vencimento": "2026-03-25" },
+      "conferidoPor": null
+    },
+    {
+      "id": "C12", "titulo": "Trabalhista, 8 dias úteis atravessando o recesso (CLT, art. 775-A)",
+      "conta": "Disponibilizado ter 15/12; publicado qua 16/12; conta 17/12 e 18/12 (2); suspenso até 20/01; retoma qui 21/01; 8º dia útil qui 28/01/2027.",
+      "entrada": { "dataDisponibilizacao": "2026-12-15", "quantidade": 8, "unidade": "dias_uteis", "rito": "trabalhista", "eventos": ["recesso2026", "confraternizacao2027"] },
+      "esperado": { "dataPublicacao": "2026-12-16", "inicioContagem": "2026-12-17", "vencimento": "2027-01-28" },
+      "conferidoPor": null
+    },
+    {
+      "id": "C13", "titulo": "Juizado Especial, 10 dias úteis, dobro pedido é recusado",
+      "conta": "Disponibilizado seg 05/10; publicado ter 06/10; conta de qua 07/10; pula 12/10; 10º dia útil qua 21/10. O dobro não se aplica (Lei 9.099/95) e o motor avisa.",
+      "entrada": { "dataDisponibilizacao": "2026-10-05", "quantidade": 10, "unidade": "dias_uteis", "emDobro": true, "rito": "juizado_especial", "eventos": ["aparecida2026"] },
+      "esperado": { "dataPublicacao": "2026-10-06", "inicioContagem": "2026-10-07", "vencimento": "2026-10-21", "avisos": 1 },
+      "conferidoPor": null
+    },
+    {
+      "id": "C14", "titulo": "Juizado da Fazenda Pública: sem dobro nem para a Fazenda",
+      "conta": "Disponibilizado seg 03/08; publicado ter 04/08; conta de qua 05/08; 10 dias úteis sem dobro; 10º dia útil ter 18/08.",
+      "entrada": { "dataDisponibilizacao": "2026-08-03", "quantidade": 10, "unidade": "dias_uteis", "emDobro": true, "rito": "juizado_fazenda", "eventos": [] },
+      "esperado": { "dataPublicacao": "2026-08-04", "inicioContagem": "2026-08-05", "vencimento": "2026-08-18", "avisos": 1 },
+      "conferidoPor": null
+    },
+    {
+      "id": "C15", "titulo": "Penal, intimação na sexta: começa na segunda (Súmula 310/STF)",
+      "conta": "Intimado sex 06/03; conta de seg 09/03; 5 dias corridos: 09 a 13/03; vence sex 13/03.",
+      "entrada": { "dataPublicacao": "2026-03-06", "quantidade": 5, "unidade": "dias_corridos", "rito": "penal", "eventos": [] },
+      "esperado": { "dataPublicacao": "2026-03-06", "inicioContagem": "2026-03-09", "vencimento": "2026-03-13" },
+      "conferidoPor": null
+    },
+    {
+      "id": "C16", "titulo": "Penal: o recesso não suspende, mas o vencimento no recesso vai para o primeiro dia útil",
+      "conta": "Intimado qua 16/12; conta de qui 17/12; 5º dia corrido seg 21/12, já no recesso (sem expediente); vai para qui 21/01/2027.",
+      "entrada": { "dataPublicacao": "2026-12-16", "quantidade": 5, "unidade": "dias_corridos", "rito": "penal", "eventos": ["recesso2026", "confraternizacao2027"] },
+      "esperado": { "dataPublicacao": "2026-12-16", "inicioContagem": "2026-12-17", "vencimento": "2027-01-21" },
+      "conferidoPor": null
+    },
+    {
+      "id": "C17", "titulo": "Penal: prazo que corre inteiro dentro do recesso",
+      "conta": "Intimado sex 18/12; conta de seg 21/12 (dia útil no calendário, o recesso não suspende); 10 dias corridos: 21 a 30/12; vence qua 30/12, no recesso; vai para qui 21/01/2027.",
+      "entrada": { "dataPublicacao": "2026-12-18", "quantidade": 10, "unidade": "dias_corridos", "rito": "penal", "eventos": ["recesso2026", "confraternizacao2027"] },
+      "esperado": { "dataPublicacao": "2026-12-18", "inicioContagem": "2026-12-21", "vencimento": "2027-01-21" },
+      "conferidoPor": null
+    },
+    {
+      "id": "C18", "titulo": "Carnaval: disponibilização na sexta antes",
+      "conta": "Disponibilizado sex 13/02; seg 16 e ter 17/02 são Carnaval; publicado qua 18/02; conta de qui 19/02; 5º dia útil qua 25/02.",
+      "entrada": { "dataDisponibilizacao": "2026-02-13", "quantidade": 5, "unidade": "dias_uteis", "eventos": ["carnaval2026"] },
+      "esperado": { "dataPublicacao": "2026-02-18", "inicioContagem": "2026-02-19", "vencimento": "2026-02-25" },
+      "conferidoPor": null
+    }
+  ]
+}

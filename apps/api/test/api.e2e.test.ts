@@ -3613,6 +3613,31 @@ describe('validação (segunda rodada)', () => {
     expect((await amb.req('POST', `/sugestoes/${com.id}/resolvida`, {}, luisa)).status).toBe(403);
     expect((await amb.req('POST', `/sugestoes/${com.id}/resolvida`, {}, helena)).status).toBe(200);
   });
+
+  it('conferência da captura: o DJEN consultado de novo acha o que faltou, recaptura e avisa a gestão', async () => {
+    const antes = amb.djenItens;
+    const ontem = new Date(Date.now() - 27 * 3600_000).toISOString().slice(0, 10);
+    const oab = (await amb.req('POST', '/oabs', { numero: '88888', uf: 'MG', nomeAdvogado: 'Conferência E2E' }, helena)).corpo;
+    expect(oab.id).toBeTruthy();
+    amb.djenItens = [{ id: 987650, numero_processo: cnj(9996), texto: 'Intimação para conferência E2E: manifeste-se em 5 dias.', data_disponibilizacao: ontem }];
+    expect((await amb.req('POST', '/conferencia-captura/agora', {}, luisa)).status).toBe(403);
+    const r = (await amb.req('POST', '/conferencia-captura/agora', {}, helena)).corpo;
+    expect(r.djenFaltando).toBeGreaterThanOrEqual(1);
+    // A captura automática da OAB nova pode chegar antes: a falta aparece em alguma das OABs conferidas.
+    const lista = (await amb.req('GET', '/conferencia-captura', undefined, helena)).corpo;
+    const djen = lista.itens.filter((i: { fonte: string }) => i.fonte === 'djen') as { alvo: string; esperado: number; faltando: number; detalhes: { id: string }[] }[];
+    expect(djen.some((i) => i.alvo === '88888/MG' && i.esperado === 1)).toBe(true);
+    expect(djen.some((i) => i.detalhes.some((d) => d.id === '987650'))).toBe(true);
+    expect((await alertasDe(helena)).some((a) => a.tipo === 'conferencia_captura')).toBe(true);
+    // A recaptura guardou a publicação: na próxima conferência, nada falta.
+    await amb.req('POST', '/conferencia-captura/agora', {}, helena);
+    const depois = (await amb.req('GET', '/conferencia-captura', undefined, helena)).corpo;
+    const djen2 = depois.itens.filter((i: { fonte: string }) => i.fonte === 'djen') as { esperado: number; encontrado: number; faltando: number }[];
+    expect(djen2.length).toBeGreaterThan(0);
+    expect(djen2.every((i) => i.faltando === 0 && i.encontrado === i.esperado)).toBe(true);
+    expect(depois.dias[0]).toHaveProperty('djen_esperado');
+    amb.djenItens = antes;
+  });
 });
 
 describe('convite de usuário', () => {

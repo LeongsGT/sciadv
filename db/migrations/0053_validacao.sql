@@ -31,3 +31,26 @@ grant select, insert, update on app.sugestoes to sciadv_app;
 -- 10 mil lançamentos): a lista do financeiro procurava repasses e itens do extrato linha a linha.
 create index if not exists repasses_pagamento on app.repasses (pagamento_id) where pagamento_id is not null;
 create index if not exists extrato_lancamento on app.extrato_itens (lancamento_id) where lancamento_id is not null;
+
+-- 104: conferência diária da captura. O dia anterior é consultado de novo no DJEN (por OAB) e no
+-- DataJud (uma amostra de processos) e comparado com o que o SciAdv guardou.
+create table if not exists app.conferencias_captura (
+  id             uuid primary key default gen_random_uuid(),
+  escritorio_id  uuid not null references app.escritorios(id),
+  dia            date not null,
+  fonte          text not null check (fonte in ('djen', 'datajud')),
+  alvo           text not null,
+  esperado       integer not null default 0,
+  encontrado     integer not null default 0,
+  faltando       jsonb not null default '[]',
+  erro           text,
+  verificado_em  timestamptz not null default now(),
+  unique (escritorio_id, dia, fonte, alvo)
+);
+alter table app.conferencias_captura enable row level security;
+alter table app.conferencias_captura force row level security;
+drop policy if exists isolamento_escritorio on app.conferencias_captura;
+create policy isolamento_escritorio on app.conferencias_captura
+  using (escritorio_id = app.tenant_atual()) with check (escritorio_id = app.tenant_atual());
+grant select on app.conferencias_captura to sciadv_app;
+grant select, insert, update, delete on app.conferencias_captura to sciadv_worker;

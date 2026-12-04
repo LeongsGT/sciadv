@@ -1092,6 +1092,10 @@ export const api = {
   paginaPublica: () => chamar<PaginaPublica>('GET', '/pagina-publica'),
   definirPaginaPublica: (corpo: object) => chamar<PaginaPublica>('PUT', '/pagina-publica', corpo),
   gravarAtendimento: (id: string, corpo: object) => chamar<{ id: string; documentoId: string | null }>('POST', `/clientes/${id}/atendimentos/gravacao`, corpo),
+  conferenciaCaptura: () => chamar<{ diasSemFalta: number; semanaCompleta: boolean;
+    dias: { dia: string; djen_esperado: number; djen_faltando: number; datajud_conferidos: number; datajud_faltando: number; erros: number }[];
+    itens: { dia: string; fonte: string; alvo: string; esperado: number; encontrado: number; faltando: number; erro: string | null }[] }>('GET', '/conferencia-captura'),
+  conferirCaptura: () => chamar<{ escritorios: number; djenFaltando: number; datajudFaltando: number }>('POST', '/conferencia-captura/agora', {}),
   sugestoes: () => chamar<{ id: string; tipo: string; texto: string; tela: string | null; com_diagnostico: boolean; encaminhada_em: string | null; erro_envio: string | null;
     resolvida_em: string | null; criado_em: string; autor: string }[]>('GET', '/sugestoes'),
   enviarSugestao: (corpo: object) => chamar<{ id: string; encaminhar: boolean }>('POST', '/sugestoes', corpo),

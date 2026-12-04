@@ -20,6 +20,7 @@ import { FinanceiroRotinasService } from '../financeiro/financeiro-rotinas.servi
 import { RelacionamentoService } from '../clientes/relacionamento.service.js';
 import { ChatService } from '../equipe/chat.service.js';
 import { SugestoesService } from '../infra/sugestoes.js';
+import { ConferenciaService } from '../infra/conferencia.js';
 
 // Padrão 5 minutos; SCIADV_VIGIA_INTERVALO_MS permite outro valor (ex.: testes).
 // Escalonamentos encadeados acumulam quem não deu ciência, sem repetir o texto original.
@@ -66,6 +67,7 @@ export class VigiaService implements OnApplicationBootstrap, OnModuleDestroy {
     private readonly relacionamento: RelacionamentoService,
     private readonly chat: ChatService,
     private readonly sugestoes: SugestoesService,
+    private readonly conferencia: ConferenciaService,
   ) {}
 
   /**
@@ -96,6 +98,7 @@ export class VigiaService implements OnApplicationBootstrap, OnModuleDestroy {
     r.disparar('datas_clientes', () => this.relacionamento.lembrarDatas());
     r.disparar('chat', () => this.chat.enviarPendentes());
     r.disparar('sugestoes', () => this.sugestoes.encaminharPendentes());
+    r.disparar('conferencia_captura', () => this.conferencia.conferir());
     r.disparar('andamentos', () => this.andamentos.atualizarPendentes());
     // Infraestrutura (backlog 121 a 130): cada uma decide sozinha se já está na hora.
     r.disparar('verificacoes', () => this.infra.verificar());

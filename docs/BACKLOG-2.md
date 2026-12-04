@@ -31,15 +31,15 @@ Prioridade: **P0**, risco para o uso real; **P1**, importante nos primeiros mese
 ## Validação em uso real
 
 101. **P0**: gerar e instalar o instalador final e validar com o usuário a lista de pendências (atualização automática, NSIS, offline, porta 47801, push).
-102. **P0**: decidir onde ficam as releases para a atualização automática (repositório privado): GitHub público só com os instaladores, ou servidor próprio. **[ext]**
-103. **P0**: roteiro de teste com contas reais em sandbox: Asaas, ZapSign, Google e Microsoft (login e agenda iCal). **[ext]**
-104. **P0**: testar a captura do DJEN e o DataJud de verdade por uma semana e comparar com a publicação oficial (nada pode faltar).
-105. **P1**: escritório piloto: 2 a 4 semanas com um escritório real, com registro de problemas e pedidos.
-106. **P1**: medir o tempo de abertura das telas principais com dados de um escritório médio (5 mil processos, 50 mil andamentos).
-107. **P1**: teste de carga: 20 pessoas usando ao mesmo tempo com o banco embutido, e ver onde trava.
-108. **P1**: conferir os diários estaduais mais usados (endereço do PDF por data) e deixar modelos prontos para eles.
-109. **P1**: validar o cálculo de prazos com casos reais de cada rito, conferidos por um advogado.
-110. **P2**: canal de feedback dentro do app ("Enviar sugestão"), com o pacote de diagnóstico anexado se a pessoa quiser.
+102. 🟡 **P0**: decidir onde ficam as releases para a atualização automática (repositório privado): GitHub público só com os instaladores, ou servidor próprio. **[ext]** (o fluxo de release publica num repositório público só de instaladores (variáveis RELEASES_REPO e RELEASES_TOKEN) ou num endereço próprio (ATUALIZACOES_URL); falta escolher e configurar; docs/VALIDACAO.md)
+103. 🟡 **P0**: roteiro de teste com contas reais em sandbox: Asaas, ZapSign, Google e Microsoft (login e agenda iCal). **[ext]** (roteiro passo a passo em docs/VALIDACAO.md; falta rodar com as contas de sandbox)
+104. 🟡 **P0**: testar a captura do DJEN e o DataJud de verdade por uma semana e comparar com a publicação oficial (nada pode faltar). (conferência diária automática: DJEN por OAB e DataJud por amostra, com recaptura e aviso; tela em Servidor e dados; falta completar a semana com dados reais)
+105. 🟡 **P1**: escritório piloto: 2 a 4 semanas com um escritório real, com registro de problemas e pedidos. (plano do piloto em docs/VALIDACAO.md, com registro pelo "Enviar sugestão"; falta o escritório)
+106. ✅ **P1**: medir o tempo de abertura das telas principais com dados de um escritório médio (5 mil processos, 50 mil andamentos). (volume de teste e medição repetível (pnpm --filter @sciadv/api medir); todas as telas abaixo de 0,4 s; lista de lançamentos corrigida de 1,1 s para 0,25 s; docs/DESEMPENHO.md)
+107. ✅ **P1**: teste de carga: 20 pessoas usando ao mesmo tempo com o banco embutido, e ver onde trava. (20 pessoas por 60 s no banco embutido: 801 pedidos, 0 erros, 95% abaixo de 0,73 s; o limite é a conexão única, acima disso PostgreSQL)
+108. 🟡 **P1**: conferir os diários estaduais mais usados (endereço do PDF por data) e deixar modelos prontos para eles. (a maioria das intimações estaduais já vem pelo DJEN; endereço por data com marcadores documentado em docs/VALIDACAO.md; os endereços de cada diário precisam ser conferidos com o piloto, sem modelos inventados)
+109. 🟡 **P1**: validar o cálculo de prazos com casos reais de cada rito, conferidos por um advogado. (18 casos de referência calculados à mão, por rito, com feriados, recesso, dobro, corridos e indisponibilidade; o motor bate em todos e o teste garante; falta a conferência do advogado; docs/CASOS-PRAZO.md)
+110. ✅ **P2**: canal de feedback dentro do app ("Enviar sugestão"), com o pacote de diagnóstico anexado se a pessoa quiser. (menu "Enviar sugestão" com diagnóstico opcional, lista para o sócio marcar como resolvida e encaminhamento para webhook ou e-mail do suporte)
 
 ## Qualidade e testes
 
