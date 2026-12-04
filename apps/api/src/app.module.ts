@@ -12,6 +12,9 @@ import { IaService } from './ia/ia.service.js';
 import { IaDocumentosService } from './ia/ia-documentos.service.js';
 import { AcervoController } from './documentos/acervo.controller.js';
 import { Financeiro2Controller } from './financeiro/financeiro2.controller.js';
+import { RelacionamentoController } from './clientes/relacionamento.controller.js';
+import { PublicoController } from './clientes/publico.controller.js';
+import { RelacionamentoService } from './clientes/relacionamento.service.js';
 import { FinanceiroRotinasService } from './financeiro/financeiro-rotinas.service.js';
 import { DocumentosService } from './documentos/documentos.service.js';
 import { AlertasController } from './alertas/alertas.controller.js';
@@ -74,9 +77,9 @@ import { EliminacaoService, LgpdController } from './lgpd/lgpd.controller.js';
   controllers: [
     SaudeController, AuthController, UsuariosController, CockpitController,
     ProcessosController, PrazosController, TarefasController, IntimacoesController, AgendaController, AlertasController, OabsController,
-    ClientesController, DocumentosController, BackupsController, OnboardingController, FinanceiroController, CobrancasController, RepassesController, DiariosController, AgendasExternasController, LoginExternoController, OfflineController, InteiroTeorController, AssinaturasController, PortalController, PushController, CalendarioController, EsteirasController, NomesController, FiltrosController, NotificacoesController, SegurancaController, RelatoriosController, SalasController, IcalController, TimesheetController, ModelosController, ContatosController, ImportarClientesController, FunilController, IaController, ExportacaoController, DiagnosticoController, ServidorController, ContaController, LgpdController, PlantaoController, CaixaEmailController, ProcessoVisoesController, CalculosController, AcervoController, Financeiro2Controller,
+    ClientesController, DocumentosController, BackupsController, OnboardingController, FinanceiroController, CobrancasController, RepassesController, DiariosController, AgendasExternasController, LoginExternoController, OfflineController, InteiroTeorController, AssinaturasController, PortalController, PushController, CalendarioController, EsteirasController, NomesController, FiltrosController, NotificacoesController, SegurancaController, RelatoriosController, SalasController, IcalController, TimesheetController, ModelosController, ContatosController, ImportarClientesController, FunilController, IaController, ExportacaoController, DiagnosticoController, ServidorController, ContaController, LgpdController, PlantaoController, CaixaEmailController, ProcessoVisoesController, CalculosController, AcervoController, Financeiro2Controller, RelacionamentoController, PublicoController,
   ],
-  providers: [CalendarioService, PrazosCalculoService, FeriadosService, PlantaoService, WhatsappService, CaixaEmailService, IndicesService, VigiaService, CapturaService, AndamentosService, EmailService, DocumentosService, IaService, IaDocumentosService, FinanceiroRotinasService, CobrancasService, DiariosService, AgendasExternasService, InteiroTeorService, AssinaturasService, PushService,
+  providers: [CalendarioService, PrazosCalculoService, FeriadosService, PlantaoService, WhatsappService, CaixaEmailService, IndicesService, VigiaService, CapturaService, AndamentosService, EmailService, DocumentosService, IaService, IaDocumentosService, FinanceiroRotinasService, RelacionamentoService, CobrancasService, DiariosService, AgendasExternasService, InteiroTeorService, AssinaturasService, PushService,
     EstadoService, RotinasService, InfraService, AnexosNuvemService, CopiaExternaService, EliminacaoService],
 })
 export class AppModule {}

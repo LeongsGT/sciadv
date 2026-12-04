@@ -109,7 +109,21 @@ export class ClientesController {
       try {
         const { rows } = await c.query<{ id: string }>(
           `insert into app.pessoas (${cols.join(', ')}) values (${cols.map((_, i) => `$${i + 1}`).join(', ')}) returning id`, vals);
-        return { id: rows[0]!.id };
+        const id = rows[0]!.id;
+        // Conflito de interesses (backlog 189): o novo cliente já é parte contrária em processo do escritório.
+        const nome = campos.find(([k]) => k === 'nome')?.[1] as string | null;
+        const doc = campos.find(([k]) => k === 'documento')?.[1] as string | null;
+        const conflito = (await conflitos(c, nome, doc)).contrarias;
+        if (conflito.length) {
+          await c.query(
+            `insert into app.alertas (destinatario_id, nivel, tipo, titulo, corpo, processo_id, chave_dedup)
+             select u.id, 'alto', 'conflito_interesses', $1, $2, $3, $4 from app.usuarios u
+              where u.ativo and (u.papel in ('socio_admin', 'coordenador') or u.id = app.usuario_atual())
+             on conflict do nothing`,
+            [`Conflito de interesses: ${nome}`, `${nome} acabou de ser cadastrado como cliente, mas é parte contrária em ${conflito.map((x) => x.numero_cnj).join(', ')}.`,
+              conflito[0]!.processo_id, `conflito:${id}`]);
+        }
+        return { id, conflito };
       } catch (e) {
         throw duplicado(e);
       }

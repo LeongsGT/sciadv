@@ -188,6 +188,17 @@ export const apiPublica = {
   criarEscritorio: (corpo: object) => publico<{ token: string }>('POST', '/onboarding/escritorio', corpo),
   aceitarConvite: (corpo: object) => publico<{ token: string }>('POST', '/auth/convite', corpo),
   portal: (token: string) => publico<DadosPortal>('GET', `/portal/${encodeURIComponent(token)}`),
+  conversaPortal: (token: string) => publico<{ mensagens: { id: string; direcao: 'entrada' | 'saida'; texto: string; criado_em: string; numero_cnj: string | null; autor: string | null }[]; enviados: { id: string; nome: string; criado_em: string }[] }>('GET', `/portal/${encodeURIComponent(token)}/conversa`),
+  mensagemPortal: (token: string, corpo: { texto: string; processoId?: string }) => publico<{ id: string }>('POST', `/portal/${encodeURIComponent(token)}/mensagens`, corpo),
+  documentoPortal: (token: string, corpo: object) => publico<{ id: string }>('POST', `/portal/${encodeURIComponent(token)}/documentos`, corpo),
+  preCadastro: (token: string) => publico<{ escritorio: string; nome: string | null; enviado: boolean }>('GET', `/publico/pre-cadastro/${encodeURIComponent(token)}`),
+  enviarPreCadastro: (token: string, corpo: object) => publico<{ ok: true; escritorio: string }>('POST', `/publico/pre-cadastro/${encodeURIComponent(token)}`, corpo),
+  avaliacao: (token: string) => publico<{ escritorio: string; respondida: boolean }>('GET', `/publico/avaliacao/${encodeURIComponent(token)}`),
+  avaliar: (token: string, corpo: { nota: number; comentario?: string }) => publico<{ ok: true }>('POST', `/publico/avaliacao/${encodeURIComponent(token)}`, corpo),
+  paginaEscritorio: (slug: string) => publico<{ nome: string; cidade: string | null; uf: string | null; apresentacao: string | null; areas: string | null; advogados: { id: string; nome: string; titulo: string; duracao_min: number; modalidade: string }[] }>('GET', `/publico/escritorio/${encodeURIComponent(slug)}`),
+  horariosEscritorio: (slug: string, usuario: string) => publico<{ advogado: string; titulo: string; duracao: number; modalidade: string; horarios: string[] }>('GET', `/publico/escritorio/${encodeURIComponent(slug)}/horarios?usuario=${encodeURIComponent(usuario)}`),
+  contatoEscritorio: (slug: string, corpo: object) => publico<{ ok: true }>('POST', `/publico/escritorio/${encodeURIComponent(slug)}/contato`, corpo),
+  agendarEscritorio: (slug: string, corpo: object) => publico<{ ok: true; horario: string; advogado: string }>('POST', `/publico/escritorio/${encodeURIComponent(slug)}/agendar`, corpo),
   provedoresLogin: () => publico<{ escritorio_id: string; escritorio: string; provedor: 'google' | 'microsoft' }[]>('GET', '/auth/externo/provedores'),
   loginExternoInicio: (corpo: object) => publico<{ url: string }>('POST', '/auth/externo/inicio', corpo),
   loginExternoRetorno: (corpo: object) => publico<{ token?: string; precisaCodigo?: boolean; passe?: string }>('POST', '/auth/externo/retorno', corpo),
@@ -698,6 +709,27 @@ export interface ContaAdiantamento {
   reembolsos: { id: string; descricao: string; valor: string; vencimento: string; numero_cnj: string | null }[];
 }
 
+export interface PreCadastro {
+  id: string; nome_sugerido: string | null; pessoa_id: string | null; pessoa: string | null; status: 'aberto' | 'enviado' | 'aprovado' | 'cancelado';
+  nome_enviado: string | null; arquivos: number; expira_em: string; enviado_em: string | null; aprovado_em: string | null; criado_em: string; criado_por: string; vencido: boolean;
+}
+export interface PreCadastroDetalhe {
+  id: string; nome_sugerido: string | null; pessoa_id: string | null; pessoa: string | null; status: string; dados: Record<string, string> | null;
+  arquivos: { nome: string; mime: string; tamanho: number }[]; expira_em: string; enviado_em: string | null;
+  conflito: { clientes: { id: string; nome: string }[]; contrarias: { processo_id: string; numero_cnj: string; nome: string }[] };
+}
+export interface MensagemCliente {
+  id: string; canal: 'portal' | 'whatsapp' | 'email'; direcao: 'entrada' | 'saida'; texto: string; erro: string | null; lida_em: string | null;
+  criado_em: string; processo_id: string | null; numero_cnj: string | null; autor: string | null;
+}
+export interface AvisoCliente {
+  id: string; processo_id: string; numero_cnj: string; pessoa_id: string; cliente: string; marco: string; texto: string; status: string; canais: string[];
+  pedir_avaliacao: boolean; criado_em: string; decidido_em: string | null; decidido_por: string | null; andamento: string | null; tem_email: boolean; tem_whatsapp: boolean;
+}
+export interface Aniversariante { pessoa_id: string; nome: string; titulo: string; data: string; anual: boolean; email: string | null; fone: string | null; dias: number; proxima: string; idade: number | null }
+export interface AgendaPublica { ativa: boolean; titulo: string; duracao_min: number; dias_semana: number[]; hora_inicio: string; hora_fim: string; antecedencia_horas: number; janela_dias: number; modalidade: string }
+export interface PaginaPublica { ativa: boolean; slug?: string; endereco?: string | null; apresentacao?: string | null; areas?: string | null }
+
 export interface ResultadoBusca {
   id: string; nome_arquivo: string; tipo: string; descricao: string | null; mime_type: string; criado_em: string; processo_id: string | null;
   pessoa_id: string | null; texto_status: string | null; numero_cnj: string | null; pessoa: string | null; trecho: string | null;
@@ -1012,6 +1044,33 @@ export const api = {
   movimentarAdiantamento: (corpo: object) => chamar<{ id: string; saldo: number }>('POST', '/financeiro/adiantamentos', corpo),
   usarAdiantamento: (lancamentoId: string) => chamar<{ id: string; saldo: number }>('POST', '/financeiro/adiantamentos/usar', { lancamentoId }),
   cancelarAdiantamento: (id: string) => chamar<{ id: string }>('POST', `/financeiro/adiantamentos/${id}/cancelar`, {}),
+  gerarPreCadastro: (corpo: { nome?: string; pessoaId?: string; validadeDias?: number }) => chamar<{ id: string; token: string; expiraEm: string }>('POST', '/pre-cadastros', corpo),
+  preCadastros: (status = 'todos') => chamar<PreCadastro[]>('GET', `/pre-cadastros?status=${status}`),
+  preCadastro: (id: string) => chamar<PreCadastroDetalhe>('GET', `/pre-cadastros/${id}`),
+  aprovarPreCadastro: (id: string) => chamar<{ pessoaId: string; documentos: number; conflito: { numero_cnj: string }[] }>('POST', `/pre-cadastros/${id}/aprovar`, {}),
+  cancelarPreCadastro: (id: string) => chamar<{ id: string }>('POST', `/pre-cadastros/${id}/cancelar`, {}),
+  mensagensCliente: (id: string) => chamar<{ pessoa: { nome: string }; itens: MensagemCliente[]; canais: { portal: boolean; email: boolean; whatsapp: boolean } }>('GET', `/clientes/${id}/mensagens`),
+  enviarMensagemCliente: (id: string, corpo: { texto: string; canais: string; processoId?: string }) => chamar<{ canais: { canal: string; ok: boolean; erro?: string }[] }>('POST', `/clientes/${id}/mensagens`, corpo),
+  mensagensNaoLidas: () => chamar<{ pessoa_id: string; nome: string; quantidade: number; ultima: string; texto: string; canal: string }[]>('GET', '/mensagens/nao-lidas'),
+  recebimentoWhatsapp: () => chamar<{ configurado: boolean; verifyToken: string | null; caminho: string }>('GET', '/whatsapp/recebimento'),
+  definirRecebimentoWhatsapp: (corpo: { appSecret: string; verifyToken?: string }) => chamar<{ verifyToken: string; caminho: string }>('PUT', '/whatsapp/recebimento', corpo),
+  avisosCliente: (status = 'rascunho', processoId?: string) => chamar<AvisoCliente[]>('GET', `/avisos-cliente?status=${status}${processoId ? `&processoId=${processoId}` : ''}`),
+  verificarAvisos: () => chamar<{ novos: number }>('POST', '/avisos-cliente/verificar', {}),
+  novoAvisoCliente: (processoId: string, texto: string) => chamar<{ id: string }>('POST', `/processos/${processoId}/avisos-cliente`, { texto }),
+  enviarAvisoCliente: (id: string, corpo: { texto?: string; canais: string; pedirAvaliacao: boolean }) => chamar<{ canais: { canal: string; ok: boolean; erro?: string }[] }>('POST', `/avisos-cliente/${id}/enviar`, corpo),
+  descartarAvisoCliente: (id: string) => chamar<{ id: string }>('POST', `/avisos-cliente/${id}/descartar`, {}),
+  pedirAvaliacao: (id: string, canais: string) => chamar<{ link: string; canais: { canal: string; ok: boolean; erro?: string }[] }>('POST', `/clientes/${id}/nps`, { canais }),
+  nps: (dias?: number) => chamar<{ janela: number; enviadas: number; total: number; promotores: number; neutros: number; detratores: number; nps: number | null; media: number | null;
+    respostas: { nota: number; comentario: string | null; respondida_em: string; cliente: string; pessoa_id: string; numero_cnj: string | null }[] }>('GET', `/nps${dias ? `?dias=${dias}` : ''}`),
+  aniversariantes: (dias = 30) => chamar<Aniversariante[]>('GET', `/aniversariantes?dias=${dias}`),
+  datasCliente: (id: string) => chamar<{ id: string; titulo: string; data: string; anual: boolean }[]>('GET', `/clientes/${id}/datas`),
+  novaDataCliente: (id: string, corpo: { titulo: string; data: string; anual: boolean }) => chamar<{ id: string }>('POST', `/clientes/${id}/datas`, corpo),
+  apagarDataCliente: (id: string) => chamar<{ id: string }>('DELETE', `/datas-cliente/${id}`),
+  minhaAgendaPublica: () => chamar<{ agenda: AgendaPublica | null; slug: string | null; usuarioId: string }>('GET', '/agenda-publica/minha'),
+  definirAgendaPublica: (corpo: object) => chamar<{ ok: true }>('PUT', '/agenda-publica/minha', corpo),
+  paginaPublica: () => chamar<PaginaPublica>('GET', '/pagina-publica'),
+  definirPaginaPublica: (corpo: object) => chamar<PaginaPublica>('PUT', '/pagina-publica', corpo),
+  gravarAtendimento: (id: string, corpo: object) => chamar<{ id: string; documentoId: string | null }>('POST', `/clientes/${id}/atendimentos/gravacao`, corpo),
   contratos: (pessoaId?: string) => chamar<ContratoHonorarios[]>('GET', `/financeiro/contratos${pessoaId ? `?pessoaId=${pessoaId}` : ''}`),
   criarContrato: (corpo: object) => chamar<{ id: string }>('POST', '/financeiro/contratos', corpo),
   mudarContrato: (id: string, status: string) => chamar<{ id: string }>('PATCH', `/financeiro/contratos/${id}`, { status }),

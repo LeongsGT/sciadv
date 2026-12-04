@@ -14,3 +14,4 @@ export * from './integracoes';
 export * from './servidor';
 export * from './lgpd';
 export * from './comunicacao';
+export * from './relacionamento';

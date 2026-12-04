@@ -134,16 +134,16 @@ Prioridade: **P0**, risco para o uso real; **P1**, importante nos primeiros mese
 
 ## Clientes, atendimento e comunicação
 
-181. **P1**: formulário de pré-cadastro para o cliente preencher (link), com documentos.
-182. **P1**: integração com WhatsApp Business (API oficial): histórico das conversas no cliente e avisos. **[ext]**
-183. **P1**: mensagens prontas para avisar o cliente de andamento importante, com aprovação do advogado.
-184. **P1**: portal do cliente com envio de documentos pelo cliente e mensagens com o escritório.
-185. **P2**: pesquisa de satisfação (NPS) depois de marcos do processo.
-186. **P2**: aniversariantes e datas importantes dos clientes.
-187. **P2**: agendamento de atendimento pelo cliente (horários livres da agenda do advogado).
-188. **P2**: captação: página de contato do escritório que cria o lead no funil.
-189. **P2**: conflito de interesses: alerta ao cadastrar cliente ou parte que já é parte contrária em outro processo.
-190. **P2**: gravação e transcrição de reunião (com consentimento) anexada ao atendimento.
+181. ✅ **P1**: formulário de pré-cadastro para o cliente preencher (link), com documentos. (link com validade; o cliente preenche e anexa até 10 documentos; o escritório confere, vê o conflito de interesses e aprova; serve também para atualizar um cliente)
+182. 🟡 **P1**: integração com WhatsApp Business (API oficial): histórico das conversas no cliente e avisos. **[ext]** (histórico de mensagens na ficha; recebidas pelo aviso da Meta com assinatura conferida; resposta em texto livre dentro de 24h, fora disso pelo modelo aprovado; precisa do SciAdv acessível pela internet; WhatsApp real não testado)
+183. ✅ **P1**: mensagens prontas para avisar o cliente de andamento importante, com aprovação do advogado. (sentença, acórdão, acordo, trânsito, alvará, liminar, audiência e perícia viram rascunho em linguagem simples; o advogado edita, escolhe portal, e-mail ou WhatsApp e envia)
+184. ✅ **P1**: portal do cliente com envio de documentos pelo cliente e mensagens com o escritório. (no portal o cliente manda mensagens e documentos, por processo; quem cuida dele recebe aviso; as respostas aparecem no portal)
+185. ✅ **P2**: pesquisa de satisfação (NPS) depois de marcos do processo. (link de uso único junto com o aviso de sentença, acordo ou trânsito, ou pela ficha; nota baixa avisa na hora; NPS dos últimos 6 meses)
+186. ✅ **P2**: aniversariantes e datas importantes dos clientes. (aniversário pelo cadastro e outras datas na ficha; lista dos próximos 30 dias e aviso no dia para quem cuida do cliente)
+187. ✅ **P2**: agendamento de atendimento pelo cliente (horários livres da agenda do advogado). (cada advogado abre a agenda com dias, horário, duração e antecedência; os horários ocupados, inclusive Google e Outlook, não aparecem; o agendamento entra na agenda e no funil)
+188. ✅ **P2**: captação: página de contato do escritório que cria o lead no funil. (página do escritório com endereço próprio, contato com consentimento LGPD e proteção contra robôs; cada contato vira lead em Captação com aviso à gestão)
+189. ✅ **P2**: conflito de interesses: alerta ao cadastrar cliente ou parte que já é parte contrária em outro processo. (o aviso já aparecia nas fichas; agora o cadastro de cliente que é parte contrária gera alerta para a gestão, e o pré-cadastro mostra o conflito antes de aprovar)
+190. 🟡 **P2**: gravação e transcrição de reunião (com consentimento) anexada ao atendimento. (gravação no navegador só com o consentimento registrado, anexada ao atendimento e pesquisável pela transcrição; a transcrição automática usa o serviço de voz do navegador (Chrome ou Edge, ligado pela pessoa); no app de desktop ela é digitada)
 
 ## Equipe e gestão
 

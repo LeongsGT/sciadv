@@ -7,7 +7,8 @@ import { AppModule } from './app.module.js';
 import { ErrosFilter } from './erros.filter.js';
 
 async function iniciar() {
-  const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  // rawBody: a assinatura do WhatsApp (backlog 182) é conferida sobre os bytes exatos do aviso.
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, { rawBody: true });
   // Comprovantes chegam em base64 dentro do JSON (até 50 MB de arquivo).
   app.useBodyParser('json', { limit: '70mb' });
   app.useGlobalFilters(new ErrosFilter());

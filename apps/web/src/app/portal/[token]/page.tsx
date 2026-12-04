@@ -1,6 +1,9 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { documentoPortal, mensagemPortal } from "@/app/acoes";
+import { FormAcao } from "@/components/formularios";
 import { apiPublica, type DadosPortal, ErroApi } from "@/lib/api";
+import { campo, rotuloCampo } from "@/lib/estilos";
 
 // Portal do cliente (backlog 94): página aberta pelo link que o escritório manda. Sem login; nada de
 // dados internos (prazos, anotações, financeiro). Não aparece em buscadores.
@@ -80,7 +83,54 @@ async function Conteudo({ params }: { params: PageProps<"/portal/[token]">["para
           </ul>
         </section>
       )}
+      <Suspense fallback={null}>
+        <Conversa token={token} processos={d.processos.map((p) => ({ id: p.id, numero: p.numero_cnj }))} />
+      </Suspense>
       <p className="text-center text-xs text-texto-suave">Link pessoal: não compartilhe. Atualizado em {dataHora(new Date().toISOString())}.</p>
     </>
+  );
+}
+
+/** Mensagens com o escritório e envio de documentos pelo cliente (backlog 184). */
+async function Conversa({ token, processos }: { token: string; processos: { id: string; numero: string }[] }) {
+  const c = await apiPublica.conversaPortal(token).catch(() => null);
+  if (!c) return null;
+  const escolhaProcesso = processos.length > 1 && (
+    <select name="processoId" aria-label="Sobre qual processo" defaultValue="" className={campo}>
+      <option value="">Assunto geral</option>{processos.map((p) => <option key={p.id} value={p.id}>Processo {p.numero}</option>)}
+    </select>
+  );
+  return (
+    <section className="rounded-lg border border-borda bg-superficie" aria-labelledby="fale">
+      <h2 id="fale" className="border-b border-borda px-4 py-3 font-medium">Fale com o escritório</h2>
+      <div className="flex flex-col gap-4 px-4 py-3">
+        <FormAcao acao={mensagemPortal} rotulo="Enviar mensagem" pendente="Enviando…" limparAoSalvar className="flex flex-col gap-2">
+          <input type="hidden" name="token" value={token} />
+          <label className={rotuloCampo} htmlFor="msg-portal">Sua mensagem</label>
+          <textarea id="msg-portal" name="texto" required rows={3} maxLength={3000} className={campo} />
+          {escolhaProcesso}
+        </FormAcao>
+        <FormAcao acao={documentoPortal} rotulo="Enviar documento" pendente="Enviando…" limparAoSalvar variante="secundario" className="flex flex-col gap-2">
+          <input type="hidden" name="token" value={token} />
+          <label className={rotuloCampo} htmlFor="doc-portal">Documento (PDF ou foto, até 10 MB)</label>
+          <input id="doc-portal" name="arquivo" type="file" required accept="application/pdf,image/jpeg,image/png" className="text-sm" />
+          <input name="descricao" aria-label="O que é o documento" placeholder="O que é (ex.: comprovante de residência)" maxLength={300} className={campo} />
+          {escolhaProcesso}
+        </FormAcao>
+        {c.mensagens.length > 0 && (
+          <ol className="flex flex-col gap-2" aria-label="Conversa">
+            {c.mensagens.map((m) => (
+              <li key={m.id} className={`max-w-[85%] rounded-lg px-3 py-2 text-sm ${m.direcao === "entrada" ? "self-end bg-destaque/10" : "self-start bg-fundo"}`}>
+                <p className="whitespace-pre-wrap">{m.texto}</p>
+                <p className="mt-1 text-[11px] text-texto-suave">{m.direcao === "entrada" ? "Você" : m.autor ?? "Escritório"} · {dataHora(m.criado_em)}{m.numero_cnj ? ` · ${m.numero_cnj}` : ""}</p>
+              </li>
+            ))}
+          </ol>
+        )}
+        {c.enviados.length > 0 && (
+          <p className="text-xs text-texto-suave">Você já enviou: {c.enviados.map((d) => d.nome).join(", ")}.</p>
+        )}
+      </div>
+    </section>
   );
 }

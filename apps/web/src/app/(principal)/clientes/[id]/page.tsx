@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { editarCliente, registrarAtendimento } from "@/app/acoes";
 import { PortalCliente } from "@/components/portal";
+import { ConversaCliente, RelacionamentoCliente } from "@/components/relacionamento";
 import { EnviarDocumento, FormCliente, ListaDocumentos } from "@/components/clientes";
 import { FinanceiroCliente } from "@/components/financeiro-ficha";
 import { Carregando, ErroCarga, Secao, Vazio } from "@/components/estado";
@@ -161,6 +162,10 @@ async function Conteudo({ params }: { params: PageProps<"/clientes/[id]">["param
         </Secao>
       )}
 
+      <Suspense fallback={null}>
+        <ConversaCliente pessoaId={c.id} processos={c.processos.map((p) => ({ id: p.id, numero: p.numero_cnj }))} />
+      </Suspense>
+
       <Secao titulo="Documentos" contagem={c.documentos.length}>
         <ListaDocumentos documentos={c.documentos} mostrarProcesso zapsign={zapsign} />
         <details className="border-t border-borda px-4 py-3">
@@ -168,6 +173,10 @@ async function Conteudo({ params }: { params: PageProps<"/clientes/[id]">["param
           <div className="mt-3"><EnviarDocumento pessoaId={c.id} tipoPadrao="documento_pessoal" /></div>
         </details>
       </Secao>
+
+      <Suspense fallback={null}>
+        <RelacionamentoCliente pessoaId={c.id} processos={c.processos.map((p) => ({ id: p.id, numero: p.numero_cnj }))} />
+      </Suspense>
 
       <Secao titulo="Atendimentos" contagem={c.atendimentos.length}>
         <div className="border-b border-borda px-4 py-3">

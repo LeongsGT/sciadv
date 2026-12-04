@@ -120,6 +120,15 @@ apenas no próprio computador.
     mensalidades recorrentes do Asaas (rotina `assinaturas_asaas`, antes da consulta das cobranças);
   - tabelas novas (0050): `extrato_itens`, `honorarios_previstos`, `valores_hora`, `fatura_horas`, `centros_custo`, `lancamento_centros`,
     `metas_financeiras`, `adiantamentos`; todas só da gestão. O adiantamento é dinheiro do cliente: fica fora da DRE.
+- **Clientes e atendimento**:
+  - `clientes/relacionamento.controller.ts` (escritório) e `clientes/publico.controller.ts` (sem login: pré-cadastro, portal, avaliação,
+    página `/e/<endereço>` e avisos do WhatsApp). O público passa pelo papel do sistema, sempre filtrado pelo escritório do link ou do
+    endereço, com limite de tentativas no `EstadoService`;
+  - `clientes/relacionamento.service.ts`: envio por portal, e-mail e WhatsApp (texto livre só até 24h depois da mensagem do cliente),
+    alertas para quem cuida do cliente e as rotinas `avisos_cliente` e `datas_clientes`; contas sem banco em `clientes/atendimento.ts`;
+  - o aviso do WhatsApp chega pelo web (`/publico/whatsapp/<escritório>`), que repassa os bytes à API; a assinatura é conferida com o
+    `rawBody` do Nest;
+  - tabelas novas (0051): `pre_cadastros`, `mensagens_cliente`, `avisos_cliente`, `pesquisas_nps`, `datas_cliente`, `agenda_publica`.
 - **Estado temporário** (logins com Google/Microsoft em andamento, limites de tentativas) fica no
   banco (`estado.ts`, `app.estado_temporario`), não na memória da API.
 - **Infraestrutura** (`infra/` e `backups/`):
@@ -225,3 +234,5 @@ As releases (`release.yml`) saem de tags `v*`.
   (`byteOffset > 0`) e o leitor de JPEG da pdf-lib lê o bloco desde o começo ("SOI not found").
   Passe uma cópia (`Uint8Array.from(buf)`).
 - **Valores com ponto**: "60.000" é lido como sessenta mil (milhar com ponto), "1.234,56" e "1234.56" como decimais.
+- **Testes de IA no e2e**: as rotinas do vigia também falam com a IA falsa. Para achar um pedido, procure pelo papel dado ao
+  assistente (`system`), não pelo último pedido.

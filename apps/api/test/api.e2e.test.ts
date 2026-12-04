@@ -2993,7 +2993,9 @@ describe('documentos e IA (segunda rodada)', () => {
 
     const resumo = await amb.req('POST', `/documento/${contrato}/resumo-ia`, {}, luisa);
     expect(resumo.corpo.resumo).toMatch(/^Resumo de teste/);
-    expect(String((amb.anthropic.at(-1)!.corpo as { messages: { content: string }[] }).messages[0]!.content)).toContain('Multa de 20%');
+    // Outras rotinas também falam com a IA: pega o pedido do resumo pelo papel dado ao assistente.
+    const pedidoResumo = [...amb.anthropic].reverse().find((a) => String(a.corpo.system ?? '').includes('documentos longos'))!;
+    expect(String((pedidoResumo.corpo as { messages: { content: string }[] }).messages[0]!.content)).toContain('Multa de 20%');
 
     expect((await amb.req('PUT', '/acervo/pontos-revisao', { pontos: 'x' }, luisa)).status).toBe(403);
     const pontos = (await amb.req('GET', '/acervo/pontos-revisao', undefined, luisa)).corpo as string[];
@@ -3014,7 +3016,7 @@ describe('documentos e IA (segunda rodada)', () => {
     const modelo = ((await amb.req('GET', '/modelos', undefined, luisa)).corpo as { id: string; nome: string }[])[0]!;
     const rasc = await amb.req('POST', `/intimacoes/${intimacao.id}/rascunho-ia`, { modeloId: modelo.id, instrucoes: 'Pedir a improcedência.' }, luisa);
     expect(rasc.status).toBe(201);
-    const pedido = amb.anthropic.at(-1)!.corpo as { system: string; messages: { content: string }[] };
+    const pedido = [...amb.anthropic].reverse().find((a) => String(a.corpo.system ?? '').includes('RASCUNHOS'))!.corpo as { system: string; messages: { content: string }[] };
     expect(pedido.system).toContain('RASCUNHOS');
     expect(pedido.messages[0]!.content).toContain(`<modelo_do_escritorio nome="${modelo.nome}"`);
     expect(pedido.messages[0]!.content).toContain('Pedir a improcedência.');
@@ -3223,6 +3225,169 @@ describe('financeiro (segunda rodada)', () => {
     expect(conta.saldo).toBe(500);
     expect(conta.reembolsos.some((r: { id: string }) => r.id === reembolso.id)).toBe(true);
     expect((await amb.req('GET', '/financeiro/adiantamentos', undefined, helena)).corpo.find((s: { pessoa_id: string }) => s.pessoa_id === cliente).saldo).toBe('500.00');
+  });
+});
+
+describe('clientes e atendimento (segunda rodada)', () => {
+  const pdf = Buffer.from('%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF\n', 'latin1').toString('base64');
+  const hoje = new Date(Date.now() - 3 * 3600_000).toISOString().slice(0, 10);
+  const cpfNovo = () => {
+    const base = Array.from({ length: 9 }, (_, i) => (i * 3 + Math.floor(Date.now() / 7)) % 10);
+    const dv = (ns: number[]) => { const r = (ns.reduce((s, n, i) => s + n * (ns.length + 1 - i), 0) * 10) % 11; return r === 10 ? 0 : r; };
+    return [...base, dv(base), dv([...base, dv(base)])].join('');
+  };
+  let cliente = '';
+  let portalToken = '';
+
+  it('pré-cadastro pelo link: o cliente preenche e anexa; o escritório aprova e vira cliente com os documentos', async () => {
+    const g = (await amb.req('POST', '/pre-cadastros', { nome: 'Paula Pré-Cadastro' }, luisa)).corpo;
+    expect(g.token).toMatch(/^[A-Za-z0-9_-]{40,}$/);
+    expect((await amb.req('GET', '/publico/pre-cadastro/token-que-nao-existe-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa')).status).toBe(404);
+    expect((await amb.req('GET', `/publico/pre-cadastro/${g.token}`)).corpo).toMatchObject({ nome: 'Paula Pré-Cadastro', enviado: false });
+    const dados = { nome: 'Paula Pré-Cadastro Souza', documento: cpfNovo(), email: 'paula@cliente.test', whatsapp: '(31) 97777-2222', profissao: 'Engenheira', cidade: 'Belo Horizonte', uf: 'MG' };
+    expect((await amb.req('POST', `/publico/pre-cadastro/${g.token}`, dados)).corpo.message).toMatch(/autoriza/);
+    expect((await amb.req('POST', `/publico/pre-cadastro/${g.token}`, { ...dados, documento: '123.456.789-00', aceite: true })).status).toBe(400);
+    expect((await amb.req('POST', `/publico/pre-cadastro/${g.token}`, { ...dados, aceite: true, arquivos: [{ arquivoNome: 'virus.exe', mime: 'application/x-msdownload', arquivoBase64: 'AAAA' }] })).status).toBe(400);
+    const env = await amb.req('POST', `/publico/pre-cadastro/${g.token}`, { ...dados, aceite: true, arquivos: [{ arquivoNome: 'rg.pdf', mime: 'application/pdf', arquivoBase64: pdf }] });
+    expect(env.status).toBe(201);
+    expect((await amb.req('POST', `/publico/pre-cadastro/${g.token}`, { ...dados, aceite: true })).status).toBe(400);
+    const lista = (await amb.req('GET', '/pre-cadastros?status=enviado', undefined, luisa)).corpo as { id: string; nome_enviado: string; arquivos: number }[];
+    expect(lista.find((p) => p.id === g.id)).toMatchObject({ nome_enviado: 'Paula Pré-Cadastro Souza', arquivos: 1 });
+    expect((await amb.req('GET', `/pre-cadastros/${g.id}`, undefined, luisa)).corpo.dados).toMatchObject({ profissao: 'Engenheira' });
+    const ap = (await amb.req('POST', `/pre-cadastros/${g.id}/aprovar`, {}, luisa)).corpo;
+    cliente = ap.pessoaId;
+    expect(ap.documentos).toBe(1);
+    const ficha = (await amb.req('GET', `/clientes/${cliente}`, undefined, luisa)).corpo;
+    expect(ficha).toMatchObject({ nome: 'Paula Pré-Cadastro Souza', profissao: 'Engenheira', email: 'paula@cliente.test' });
+    expect(ficha.documentos.map((d: { nome_arquivo: string }) => d.nome_arquivo)).toContain('rg.pdf');
+    expect((await amb.req('POST', `/pre-cadastros/${g.id}/aprovar`, {}, luisa)).status).toBe(400);
+  });
+
+  it('portal: o cliente manda mensagem e documento; o escritório lê e responde', async () => {
+    portalToken = (await amb.req('POST', `/clientes/${cliente}/portal`, { validadeDias: 30 }, luisa)).corpo.token;
+    expect((await amb.req('POST', `/portal/${portalToken}/mensagens`, { texto: 'Bom dia, enviei o comprovante de residência.' })).status).toBe(201);
+    expect((await amb.req('POST', `/portal/${portalToken}/documentos`, { arquivoNome: 'comprovante.pdf', mime: 'application/pdf', arquivoBase64: pdf, descricao: 'Comprovante de residência' })).status).toBe(201);
+    expect((await amb.req('POST', `/portal/${portalToken}/mensagens`, { texto: 'x', processoId: DEMO.procMarcos })).status).toBe(404);
+    const naoLidas = (await amb.req('GET', '/mensagens/nao-lidas', undefined, luisa)).corpo as { pessoa_id: string; quantidade: number }[];
+    expect(naoLidas.find((m) => m.pessoa_id === cliente)).toMatchObject({ quantidade: 1 });
+    expect((await alertasDe(luisa)).some((a) => a.tipo === 'documento_cliente')).toBe(true);
+    const r = await amb.req('POST', `/clientes/${cliente}/mensagens`, { texto: 'Recebemos, obrigado!', canais: 'portal,email' }, luisa);
+    expect(r.corpo.canais.find((c: { canal: string }) => c.canal === 'portal')).toMatchObject({ ok: true });
+    const conversa = (await amb.req('GET', `/portal/${portalToken}/conversa`)).corpo;
+    expect(conversa.mensagens.map((m: { direcao: string; texto: string }) => `${m.direcao}:${m.texto}`)).toEqual(
+      expect.arrayContaining(['saida:Recebemos, obrigado!', 'entrada:Bom dia, enviei o comprovante de residência.']));
+    expect(conversa.enviados.map((d: { nome: string }) => d.nome)).toContain('comprovante.pdf');
+    expect(((await amb.req('GET', '/mensagens/nao-lidas', undefined, luisa)).corpo as { pessoa_id: string }[]).some((m) => m.pessoa_id === cliente)).toBe(false);
+  });
+
+  it('WhatsApp: o aviso da Meta só entra com a assinatura certa e vira mensagem do cliente', async () => {
+    expect((await amb.req('PUT', '/whatsapp/recebimento', { appSecret: 'segredo-do-app-e2e', verifyToken: 'verificacao-e2e-123456' }, luisa)).status).toBe(403);
+    const cfg = (await amb.req('PUT', '/whatsapp/recebimento', { appSecret: 'segredo-do-app-e2e', verifyToken: 'verificacao-e2e-123456' }, helena)).corpo;
+    expect(cfg.caminho).toBe(`/publico/whatsapp/${DEMO.escritorio}`);
+    const v = await fetch(`${amb.api}${cfg.caminho}?hub.mode=subscribe&hub.verify_token=verificacao-e2e-123456&hub.challenge=desafio42`);
+    expect(await v.text()).toBe('desafio42');
+    expect((await fetch(`${amb.api}${cfg.caminho}?hub.mode=subscribe&hub.verify_token=errado&hub.challenge=x`)).status).toBe(403);
+    const corpo = JSON.stringify({ entry: [{ changes: [{ value: { messages: [{ id: 'wamid.E2E1', from: '5531977772222', type: 'text', text: { body: 'Oi, tenho uma dúvida sobre o processo' } }] } }] }] });
+    const { createHmac } = await import('node:crypto');
+    const assinar = (s: string) => `sha256=${createHmac('sha256', s).update(corpo).digest('hex')}`;
+    const ruim = await fetch(`${amb.api}${cfg.caminho}`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-hub-signature-256': assinar('outro') }, body: corpo });
+    expect(ruim.status).toBe(403);
+    const ok = await fetch(`${amb.api}${cfg.caminho}`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-hub-signature-256': assinar('segredo-do-app-e2e') }, body: corpo });
+    expect(await ok.json()).toEqual({ recebidas: 1 });
+    await fetch(`${amb.api}${cfg.caminho}`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-hub-signature-256': assinar('segredo-do-app-e2e') }, body: corpo });
+    const msgs = (await amb.req('GET', `/clientes/${cliente}/mensagens`, undefined, luisa)).corpo.itens as { canal: string; direcao: string; texto: string }[];
+    expect(msgs.filter((m) => m.canal === 'whatsapp' && m.direcao === 'entrada')).toEqual([expect.objectContaining({ texto: 'Oi, tenho uma dúvida sobre o processo' })]);
+    // Dentro de 24h da mensagem do cliente, a resposta vai como texto livre.
+    const antes = amb.whatsappMensagens.length;
+    await amb.req('POST', `/clientes/${cliente}/mensagens`, { texto: 'Olá! Pode perguntar.', canais: 'whatsapp' }, luisa);
+    expect(amb.whatsappMensagens.slice(antes)[0]!.corpo).toMatchObject({ type: 'text', to: '5531977772222', text: { body: 'Olá! Pode perguntar.' } });
+  });
+
+  it('aviso de andamento importante: rascunho automático, aprovação do advogado e envio ao portal', async () => {
+    const numero = cnj(9981);
+    const processo = (await amb.req('POST', '/processos', { numeroCnj: numero, clienteId: cliente, responsavelId: DEMO.luisa }, luisa)).corpo.id;
+    const agora = new Date().toISOString();
+    amb.datajudProcessos.set(numero, [{ grau: 'G1', classe: { codigo: 7, nome: 'Procedimento Comum Cível' }, orgaoJulgador: { codigo: 1, nome: '1ª Vara Cível' },
+      movimentos: [{ codigo: 219, nome: 'Julgado procedente o pedido', dataHora: agora }, { codigo: 51, nome: 'Conclusos para despacho', dataHora: agora }] }]);
+    await amb.req('POST', `/processos/${processo}/andamentos`, undefined, luisa);
+    expect((await amb.req('POST', '/avisos-cliente/verificar', {}, luisa)).corpo.novos).toBeGreaterThanOrEqual(1);
+    const avisos = (await amb.req('GET', `/avisos-cliente?processoId=${processo}`, undefined, luisa)).corpo as { id: string; marco: string; texto: string; pedir_avaliacao: boolean }[];
+    expect(avisos).toHaveLength(1);
+    expect(avisos[0]).toMatchObject({ marco: 'sentenca', pedir_avaliacao: true });
+    expect(avisos[0]!.texto).toContain('Saiu a sentença');
+    const texto = `${avisos[0]!.texto}\n\nVamos ligar amanhã para explicar.`;
+    expect((await amb.req('POST', `/avisos-cliente/${avisos[0]!.id}/enviar`, { texto, canais: 'portal', pedirAvaliacao: false }, luisa)).status).toBe(201);
+    expect((await amb.req('POST', `/avisos-cliente/${avisos[0]!.id}/descartar`, {}, luisa)).status).toBe(400);
+    const conversa = (await amb.req('GET', `/portal/${portalToken}/conversa`)).corpo.mensagens as { texto: string }[];
+    expect(conversa.some((m) => m.texto.includes('Vamos ligar amanhã'))).toBe(true);
+    expect((await amb.req('POST', '/avisos-cliente/verificar', {}, luisa)).corpo.novos).toBe(0);
+  });
+
+  it('pesquisa de satisfação: link de uso único, nota baixa avisa quem cuida do cliente e entra no NPS', async () => {
+    const r = (await amb.req('POST', `/clientes/${cliente}/nps`, { canais: 'portal' }, luisa)).corpo;
+    const token = String(r.link).split('/avaliar/')[1]!;
+    expect((await amb.req('POST', `/clientes/${cliente}/nps`, { canais: 'portal' }, luisa)).status).toBe(400);
+    expect((await amb.req('GET', `/publico/avaliacao/${token}`)).corpo).toMatchObject({ respondida: false });
+    expect((await amb.req('POST', `/publico/avaliacao/${token}`, { nota: 11 })).status).toBe(400);
+    expect((await amb.req('POST', `/publico/avaliacao/${token}`, { nota: 4, comentario: 'Demoraram a responder.' })).status).toBe(200);
+    expect((await amb.req('POST', `/publico/avaliacao/${token}`, { nota: 10 })).status).toBe(400);
+    expect((await alertasDe(luisa)).some((a) => a.tipo === 'nps_detrator' && a.nivel === 'alto')).toBe(true);
+    const nps = (await amb.req('GET', '/nps', undefined, luisa)).corpo;
+    expect(nps.total).toBeGreaterThanOrEqual(1);
+    expect(nps.respostas[0]).toMatchObject({ nota: 4, comentario: 'Demoraram a responder.' });
+  });
+
+  it('aniversários e datas importantes', async () => {
+    const daqui2 = new Date(Date.parse(`${hoje}T00:00:00Z`) + 2 * 86_400_000).toISOString().slice(0, 10);
+    await amb.req('PATCH', `/clientes/${cliente}`, { nascimento: `1990${daqui2.slice(4)}` }, luisa);
+    await amb.req('POST', `/clientes/${cliente}/datas`, { titulo: 'Casamento', data: `2015${daqui2.slice(4)}` }, luisa);
+    const lista = ((await amb.req('GET', '/aniversariantes?dias=5', undefined, luisa)).corpo as { pessoa_id: string; titulo: string; dias: number; idade: number | null }[])
+      .filter((l) => l.pessoa_id === cliente);
+    expect(lista.map((l) => `${l.titulo}:${l.dias}`).sort()).toEqual(['Aniversário:2', 'Casamento:2']);
+    expect(lista.find((l) => l.titulo === 'Aniversário')!.idade).toBe(Number(daqui2.slice(0, 4)) - 1990);
+  });
+
+  it('página do escritório: contato vira lead e o cliente marca horário livre na agenda do advogado', async () => {
+    expect((await amb.req('PUT', '/pagina-publica', { ativa: true, slug: 'Demo E2E' }, helena)).status).toBe(400);
+    expect((await amb.req('PUT', '/pagina-publica', { ativa: true, slug: 'demo-e2e', apresentacao: 'Advocacia cível e trabalhista.' }, luisa)).status).toBe(403);
+    await amb.req('PUT', '/pagina-publica', { ativa: true, slug: 'demo-e2e', apresentacao: 'Advocacia cível e trabalhista.' }, helena);
+    await amb.req('PUT', '/agenda-publica/minha', { ativa: true, diasSemana: '0,1,2,3,4,5,6', horaInicio: '08:00', horaFim: '20:00', duracaoMin: 60, antecedenciaHoras: 0, janelaDias: 3 }, luisa);
+    const pagina = (await amb.req('GET', '/publico/escritorio/demo-e2e')).corpo;
+    expect(pagina).toMatchObject({ apresentacao: 'Advocacia cível e trabalhista.' });
+    expect(pagina.advogados.map((a: { id: string }) => a.id)).toContain(DEMO.luisa);
+    const h = (await amb.req('GET', `/publico/escritorio/demo-e2e/horarios?usuario=${DEMO.luisa}`)).corpo;
+    expect(h.horarios.length).toBeGreaterThan(0);
+    const horario = h.horarios[h.horarios.length - 1];
+    const dados = { usuarioId: DEMO.luisa, horario, nome: 'Rodrigo Interessado', email: 'rodrigo@lead.test', assunto: 'Revisão de contrato de aluguel', aceite: true };
+    const ag = await amb.req('POST', '/publico/escritorio/demo-e2e/agendar', dados);
+    expect(ag.corpo).toMatchObject({ ok: true, advogado: 'Luísa Martins' });
+    expect((await amb.req('GET', `/publico/escritorio/demo-e2e/horarios?usuario=${DEMO.luisa}`)).corpo.horarios).not.toContain(horario);
+    expect((await amb.req('POST', '/publico/escritorio/demo-e2e/agendar', dados)).corpo.message).toMatch(/ocupado/);
+    expect((await amb.req('POST', '/publico/escritorio/demo-e2e/contato', { nome: 'Robô', email: 'x@y.z', mensagem: 'spam', aceite: true, site: 'http://spam' })).status).toBe(400);
+    expect((await amb.req('POST', '/publico/escritorio/demo-e2e/contato', { nome: 'Carla Contato', email: 'carla@lead.test', mensagem: 'Fui demitida sem justa causa.', area: 'trabalhista' })).corpo.message).toMatch(/autoriza/);
+    expect((await amb.req('POST', '/publico/escritorio/demo-e2e/contato', { nome: 'Carla Contato', email: 'carla@lead.test', mensagem: 'Fui demitida sem justa causa.', area: 'trabalhista', aceite: true })).status).toBe(201);
+    const funil = (await amb.req('GET', '/funil', undefined, helena)).corpo.itens as { pessoa: string; origem: string; area: string | null }[];
+    expect(funil.filter((o) => o.origem === 'site').map((o) => o.pessoa)).toEqual(expect.arrayContaining(['Rodrigo Interessado', 'Carla Contato']));
+    expect((await alertasDe(luisa)).some((a) => a.tipo === 'agendamento_site')).toBe(true);
+    expect((await amb.req('GET', '/publico/escritorio/nao-existe')).status).toBe(404);
+  });
+
+  it('conflito de interesses ao cadastrar: cliente que já é parte contrária gera alerta para a gestão', async () => {
+    const r = (await amb.req('POST', '/clientes', { nome: 'Empresa Ré Ltda' }, luisa)).corpo;
+    expect(r.conflito.length).toBeGreaterThanOrEqual(1);
+    expect((await alertasDe(helena)).some((a) => a.tipo === 'conflito_interesses')).toBe(true);
+  });
+
+  it('atendimento gravado: só com consentimento; a transcrição fica no atendimento e na busca', async () => {
+    const audio = Buffer.from('1A45DFA3 audio de teste').toString('base64');
+    const base = { resumo: 'Reunião sobre a sentença', canal: 'videochamada', transcricao: 'Cliente perguntou sobre o recurso de apelação.', arquivoBase64: audio, mime: 'audio/webm' };
+    expect((await amb.req('POST', `/clientes/${cliente}/atendimentos/gravacao`, base, luisa)).corpo.message).toMatch(/concordou/);
+    const r = (await amb.req('POST', `/clientes/${cliente}/atendimentos/gravacao`, { ...base, consentimento: true, comoConsentiu: 'verbal_gravado' }, luisa)).corpo;
+    expect(r.documentoId).toBeTruthy();
+    const ficha = (await amb.req('GET', `/clientes/${cliente}`, undefined, luisa)).corpo;
+    expect(ficha.atendimentos.some((a: { resumo: string }) => a.resumo === 'Reunião sobre a sentença')).toBe(true);
+    const busca = (await amb.req('GET', '/documentos/busca?q=apelação', undefined, luisa)).corpo.resultados as { id: string }[];
+    expect(busca.some((d) => d.id === r.documentoId)).toBe(true);
   });
 });
 

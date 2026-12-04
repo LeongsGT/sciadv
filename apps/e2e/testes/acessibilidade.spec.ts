@@ -11,7 +11,8 @@ const TELAS = ['/', '/intimacoes', '/prazos', '/processos', `/processos/${DEMO.p
   '/prazos?aba=calendario&uf=MG&municipio=Belo%20Horizonte', '/processos/novo', '/processos?vinculo=todos', '/calculos',
   `/processos/${DEMO.procMarcos}/linha-do-tempo`, `/processos/${DEMO.procMarcos}/jurisprudencia`, `/processos/${DEMO.procMarcos}/protocolo`,
   '/imprimir/processos?status=em_andamento&de=2026-01-01&ate=2026-12-31', '/modelos/novo',
-  '/financeiro?aba=conciliacao', '/financeiro?aba=previstos', '/financeiro?aba=horas', '/financeiro?aba=adiantamentos', '/financeiro?aba=resultados', '/financeiro?aba=cobranca'];
+  '/financeiro?aba=conciliacao', '/financeiro?aba=previstos', '/financeiro?aba=horas', '/financeiro?aba=adiantamentos', '/financeiro?aba=resultados', '/financeiro?aba=cobranca',
+  '/atendimento', '/atendimento?aba=avisos', '/atendimento?aba=precadastros', '/atendimento?aba=datas', '/atendimento?aba=satisfacao', '/atendimento?aba=pagina', `/clientes/${DEMO.clienteMarcos}`];
 
 async function analisar(page: import('@playwright/test').Page) {
   const r = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
@@ -29,6 +30,7 @@ for (const tema of ['dark', 'light'] as const) {
     });
 
     test('telas do dia a dia', async ({ page }) => {
+      test.setTimeout(240_000); // muitas telas, cada uma analisada pelo axe
       await entrar(page, DEMO.helena);
       const problemas: string[] = [];
       for (const tela of TELAS) {
