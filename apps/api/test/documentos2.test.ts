@@ -136,7 +136,7 @@ describe('respostas da IA', () => {
     expect(r.pontos[2]!.comentario).toMatch(/não analisou/);
     expect(r.resumo).toBe('Bom.');
     expect(() => lerRevisao('sem json', ['x'])).toThrow(/formato/);
-  });
+  }, 90_000); // RSA em JavaScript puro: com os testes em paralelo, a máquina fica ocupada
 
   it('pergunta ao acervo: palavras úteis e citações válidas', () => {
     expect(palavrasDaPergunta('Quais contratos têm cláusula de multa acima de 10%?')).toEqual(['multa']);

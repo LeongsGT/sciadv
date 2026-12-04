@@ -25,15 +25,29 @@ export const DEMO = {
   procCumprimento: '5c1ad000-0000-4000-8000-00000000f004',
 };
 
-function portaLivre(): Promise<number> {
-  return new Promise((resolve, reject) => {
+// Portas dos testes (backlog 212): os arquivos rodam em paralelo, cada um num processo. Pedir ao
+// sistema "qualquer porta livre" deixa dois processos escolherem a mesma entre o teste e o uso. Cada
+// processo usa então uma faixa só dele, abaixo das portas que o sistema dá para conexões de saída.
+const FAIXA = 400;
+// VITEST_POOL_ID é único entre os processos de teste que rodam ao mesmo tempo (1, 2, 3...).
+const idProcesso = process.env.VITEST_POOL_ID ? Number(process.env.VITEST_POOL_ID) : process.pid;
+const inicioFaixa = 10_000 + (idProcesso % 40) * FAIXA;
+let proximaPorta = 0;
+
+function portaDisponivel(porta: number): Promise<boolean> {
+  return new Promise((resolve) => {
     const s = createNetServer();
-    s.on('error', reject);
-    s.listen(0, '127.0.0.1', () => {
-      const { port } = s.address() as { port: number };
-      s.close(() => resolve(port));
-    });
+    s.once('error', () => resolve(false));
+    s.listen(porta, '127.0.0.1', () => s.close(() => resolve(true)));
   });
+}
+
+async function portaLivre(): Promise<number> {
+  for (let t = 0; t < FAIXA; t++) {
+    const porta = inicioFaixa + (proximaPorta++ % FAIXA);
+    if (await portaDisponivel(porta)) return porta;
+  }
+  throw new Error('Nenhuma porta livre na faixa deste processo de teste');
 }
 
 async function esperar(cond: () => Promise<boolean>, limiteMs: number, oQue: string) {
