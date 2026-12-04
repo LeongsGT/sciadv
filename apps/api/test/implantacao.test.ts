@@ -5,6 +5,7 @@ import { randomBytes } from 'node:crypto';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Ambiente } from './ambiente.js';
 
@@ -13,6 +14,20 @@ let helena = '';
 let socia = '';
 
 beforeAll(async () => {
+  // Com PostgreSQL (CI), os arquivos de teste dividem o banco: este precisa de uma instalação nova,
+  // então ganha um banco só dele, recriado a cada execução.
+  const base = process.env.SCIADV_TESTE_POSTGRES_URL;
+  if (base) {
+    const nome = 'sciadv_implantacao';
+    const admin = new pg.Client({ connectionString: base });
+    await admin.connect();
+    await admin.query(`drop database if exists ${nome} with (force)`);
+    await admin.query(`create database ${nome}`);
+    await admin.end();
+    const url = new URL(base);
+    url.pathname = `/${nome}`;
+    process.env.SCIADV_TESTE_POSTGRES_URL = url.toString();
+  }
   await amb.iniciar();
   helena = await amb.entrar('helena@demo.sciadv.test');
 }, 120_000);
