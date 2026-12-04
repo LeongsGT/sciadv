@@ -42,11 +42,30 @@ export async function dividirPdf(dados: Buffer, limite: number): Promise<Buffer[
 
 /** Imagem (JPG ou PNG) em PDF de uma página A4. */
 export async function imagemParaPdf(dados: Buffer, mime: string): Promise<Buffer> {
+  return imagensParaPdf([{ dados, mime }]);
+}
+
+/**
+ * Várias imagens num PDF só, uma por página A4 (deitada quando a foto é deitada). Também usada na
+ * digitalização pelo celular (backlog 169). Aceita PNG e JPEG; o tipo é conferido pelos bytes.
+ */
+export async function imagensParaPdf(imagens: { dados: Buffer; mime?: string }[], titulo?: string): Promise<Buffer> {
   const doc = await PDFDocument.create();
-  const img = /png/i.test(mime) ? await doc.embedPng(dados) : await doc.embedJpg(dados);
-  const a4 = { w: 595.28, h: 841.89 };
-  const escala = Math.min((a4.w - 40) / img.width, (a4.h - 40) / img.height, 1);
-  const pag = doc.addPage([a4.w, a4.h]);
-  pag.drawImage(img, { x: (a4.w - img.width * escala) / 2, y: (a4.h - img.height * escala) / 2, width: img.width * escala, height: img.height * escala });
+  if (titulo) doc.setTitle(titulo);
+  doc.setProducer('SciAdv');
+  for (const { dados } of imagens) {
+    const png = dados.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+    const jpg = dados[0] === 0xff && dados[1] === 0xd8;
+    if (!png && !jpg) throw new Error('A imagem precisa ser JPG ou PNG.');
+    // Cópia própria: um Buffer pequeno do Node fica dentro de um bloco compartilhado (byteOffset > 0),
+    // e o leitor de JPEG da pdf-lib lê o bloco desde o começo.
+    const bytes = Uint8Array.from(dados);
+    const img = png ? await doc.embedPng(bytes) : await doc.embedJpg(bytes);
+    const deitada = img.width > img.height;
+    const a4 = deitada ? { w: 841.89, h: 595.28 } : { w: 595.28, h: 841.89 };
+    const escala = Math.min((a4.w - 40) / img.width, (a4.h - 40) / img.height, 1);
+    const pag = doc.addPage([a4.w, a4.h]);
+    pag.drawImage(img, { x: (a4.w - img.width * escala) / 2, y: (a4.h - img.height * escala) / 2, width: img.width * escala, height: img.height * escala });
+  }
   return Buffer.from(await doc.save());
 }

@@ -141,3 +141,127 @@ export async function guardarDocumentoGerado(_: Estado, fd: FormData): Promise<E
     return { ok: r.faltando.length ? 'Documento guardado em Word, com campos para completar à mão.' : 'Documento guardado em Word nos documentos.' };
   });
 }
+
+// --- Documentos, segunda rodada (backlog 161 a 170) -----------------------------------------
+
+export async function organizarDocumento(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    await api.organizarDocumento(txt(fd, 'id')!, { pasta: txt(fd, 'pasta') ?? '', etiquetas: txt(fd, 'etiquetas') ?? '', descricao: txt(fd, 'descricao') ?? '' });
+    refresh();
+    return { ok: 'Pasta e etiquetas salvas.' };
+  });
+}
+
+export async function enviarNovaVersao(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    const arquivo = fd.get('arquivo');
+    if (!(arquivo instanceof File) || arquivo.size === 0) return { erro: 'Escolha o arquivo da nova versão.' };
+    const r = await api.novaVersao(txt(fd, 'id')!, {
+      arquivoNome: arquivo.name, mime: arquivo.type, nota: txt(fd, 'nota'), arquivoBase64: Buffer.from(await arquivo.arrayBuffer()).toString('base64'),
+    });
+    refresh();
+    return { ok: `Versão ${r.versao} enviada. A anterior continua guardada.` };
+  });
+}
+
+export async function converterParaPdf(_: Estado, fd: FormData): Promise<Estado> {
+  let novo = '';
+  const r = await tentar(async () => {
+    const c = await api.documentoParaPdf(txt(fd, 'id')!);
+    novo = c.id;
+    return { ok: c.fiel ? 'PDF criado.' : 'PDF criado (conversão simples: confira tabelas e imagens).' };
+  });
+  if (novo) redirect(`/documento/${novo}?convertido=${r?.ok?.includes('simples') ? 'simples' : 'fiel'}`);
+  return r;
+}
+
+export async function assinarComCertificado(_: Estado, fd: FormData): Promise<Estado> {
+  let novo = '';
+  const r = await tentar(async () => {
+    const arquivo = fd.get('certificado');
+    if (!(arquivo instanceof File) || arquivo.size === 0) return { erro: 'Escolha o arquivo do certificado A1 (.pfx ou .p12).' };
+    const senha = fd.get('senha');
+    const a = await api.assinarIcp(txt(fd, 'id')!, {
+      certificadoBase64: Buffer.from(await arquivo.arrayBuffer()).toString('base64'), senha: typeof senha === 'string' ? senha : '', motivo: txt(fd, 'motivo'),
+    });
+    novo = a.id;
+    return { ok: `Assinado por ${a.certificado.titular}.` };
+  });
+  if (novo) redirect(`/documento/${novo}`);
+  return r;
+}
+
+export async function resumirComIa(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    await api.resumirDocumento(txt(fd, 'id')!);
+    refresh();
+    return { ok: 'Resumo pronto.' };
+  });
+}
+
+export async function revisarContratoComIa(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    await api.revisarContrato(txt(fd, 'id')!);
+    refresh();
+    return { ok: 'Revisão pronta.' };
+  });
+}
+
+export async function marcarRascunhoRevisado(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    await api.marcarRevisado(txt(fd, 'id')!);
+    refresh();
+    return { ok: 'Marcado como revisado.' };
+  });
+}
+
+export async function perguntarAoAcervo(_: unknown, fd: FormData): Promise<{ erro?: string; resposta?: import('@/lib/api').RespostaAcervo; pergunta?: string }> {
+  const pergunta = txt(fd, 'pergunta') ?? '';
+  try {
+    return { pergunta, resposta: await api.perguntarAcervo({ pergunta, processoId: txt(fd, 'processoId') }) };
+  } catch (erro) {
+    if (erro instanceof ErroApi) return { pergunta, erro: erro.message };
+    throw erro;
+  }
+}
+
+export async function digitalizarFotos(_: Estado, fd: FormData): Promise<Estado> {
+  let novo = '';
+  const r = await tentar(async () => {
+    const fotos = fd.getAll('fotos').filter((a): a is File => a instanceof File && a.size > 0);
+    if (!fotos.length) return { erro: 'Tire ao menos uma foto.' };
+    const imagens = await Promise.all(fotos.map(async (f) => Buffer.from(await f.arrayBuffer()).toString('base64')));
+    const d = await api.digitalizar({ processoId: txt(fd, 'processoId'), pessoaId: txt(fd, 'pessoaId'), nome: txt(fd, 'nome'), descricao: txt(fd, 'descricao'), imagens });
+    novo = d.id;
+    return { ok: `${d.paginas} página(s) guardada(s).` };
+  });
+  if (novo) redirect(`/documento/${novo}?digitalizado=1`);
+  return r;
+}
+
+export async function pedirRascunhoIa(_: Estado, fd: FormData): Promise<Estado> {
+  let novo = '';
+  const r = await tentar(async () => {
+    const d = await api.rascunhoIa(txt(fd, 'intimacaoId')!, { modeloId: txt(fd, 'modeloId'), instrucoes: txt(fd, 'instrucoes') });
+    novo = d.id;
+    return { ok: 'Rascunho pronto.' };
+  });
+  if (novo) redirect(`/documento/${novo}`);
+  return r;
+}
+
+export async function salvarPontosRevisao(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    const r = await api.definirPontosRevisao(txt(fd, 'pontos') ?? '');
+    refresh();
+    return { ok: `${r.pontos.length} ponto(s) salvos.` };
+  });
+}
+
+export async function previaModeloTexto(conteudo: string, origem: { processoId?: string; pessoaId?: string }) {
+  try {
+    return await api.previaModeloTexto({ conteudo, ...origem });
+  } catch (erro) {
+    return { erro: erro instanceof ErroApi ? erro.message : 'Não foi possível montar a prévia.' };
+  }
+}

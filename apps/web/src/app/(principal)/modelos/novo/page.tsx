@@ -22,12 +22,12 @@ export default function NovoModelo() {
 }
 
 async function Conteudo() {
-  let campos;
+  let campos, condicoes;
   try {
-    campos = await api.camposModelo();
+    [campos, condicoes] = await Promise.all([api.camposModelo(), api.condicoesModelo()]);
   } catch (erro) {
     if (erro instanceof ErroApi) return <ErroCarga mensagem={erro.message} />;
     throw erro;
   }
-  return <EditorModelo modelo={null} campos={campos} />;
+  return <EditorModelo modelo={null} campos={campos} condicoes={condicoes} />;
 }

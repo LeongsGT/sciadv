@@ -323,6 +323,9 @@ async function Conteudo({ params }: { params: PageProps<"/processos/[id]">["para
           <summary className="cursor-pointer text-sm font-medium text-destaque">+ Enviar documento</summary>
           <div className="mt-3"><EnviarDocumento processoId={p.id} tipoPadrao="peca" /></div>
         </details>
+        <p className="border-t border-borda px-4 py-2 text-sm">
+          <Link href={`/digitalizar?processoId=${p.id}`} className="text-destaque hover:underline">Digitalizar pelo celular</Link>
+        </p>
       </Secao>
 
       <Suspense fallback={null}>

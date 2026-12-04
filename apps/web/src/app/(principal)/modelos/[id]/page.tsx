@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { EditorModelo } from "@/components/editor-modelo";
 import { Carregando, ErroCarga } from "@/components/estado";
-import { api, ErroApi, type GrupoCampos, type Modelo } from "@/lib/api";
+import { api, ErroApi, type GrupoCampos, type Modelo, type ProcessoResumo } from "@/lib/api";
 
 export const metadata: Metadata = { title: "Editar modelo" };
 
@@ -20,9 +20,9 @@ export default function EditarModelo({ params }: PageProps<"/modelos/[id]">) {
 
 async function Conteudo({ params }: { params: PageProps<"/modelos/[id]">["params"] }) {
   const { id } = await params;
-  let modelo: Modelo, campos: GrupoCampos[];
+  let modelo: Modelo, campos: GrupoCampos[], condicoes: [string, string][], processos: ProcessoResumo[];
   try {
-    [modelo, campos] = await Promise.all([api.modelo(id), api.camposModelo()]);
+    [modelo, campos, condicoes, processos] = await Promise.all([api.modelo(id), api.camposModelo(), api.condicoesModelo(), api.processos().catch(() => [])]);
   } catch (erro) {
     if (erro instanceof ErroApi && erro.status === 404) notFound();
     if (erro instanceof ErroApi) return <ErroCarga mensagem={erro.message} />;
@@ -39,7 +39,8 @@ async function Conteudo({ params }: { params: PageProps<"/modelos/[id]">["params
         </div>
         {modelo.padrao
           ? <p className="text-sm text-texto-suave">Modelo padrão: duplique na lista de modelos para editar.</p>
-          : <EditorModelo modelo={modelo} campos={campos} />}
+          : <EditorModelo modelo={modelo} campos={campos} condicoes={condicoes}
+              exemplos={processos.slice(0, 50).map((p) => ({ id: p.id, rotulo: `${p.numero_cnj}${p.clientes ? ` · ${p.clientes}` : ""}` }))} />}
       </>
   );
 }

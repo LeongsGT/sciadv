@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { agendarAudiencia, criarPrazo, criarTarefa, inteiroTeor, sugerirComIa, triarIntimacao } from "@/app/acoes";
+import { agendarAudiencia, criarPrazo, criarTarefa, inteiroTeor, pedirRascunhoIa, sugerirComIa, triarIntimacao } from "@/app/acoes";
 import { FormAcao, NovoPrazo } from "@/components/formularios";
 import { campo, rotuloCampo } from "@/lib/estilos";
 import { Carregando, ErroCarga, Secao } from "@/components/estado";
@@ -146,6 +146,11 @@ async function Conteudo({ params }: { params: PageProps<"/intimacoes/[id]">["par
           </Secao>
         )}
 
+        {i.processo_id && (
+          <Suspense fallback={null}>
+            <RascunhoIa intimacaoId={i.id} />
+          </Suspense>
+        )}
         {pendente && i.processo_id && iaOk?.tarefa && (
           <Secao titulo="Tarefa sugerida pela IA">
             <FormAcao acao={criarTarefa} rotulo="Criar a tarefa" pendente="Criando…" className="flex flex-col gap-3 px-4 py-3">
@@ -241,5 +246,35 @@ async function Conteudo({ params }: { params: PageProps<"/intimacoes/[id]">["par
         )}
       </div>
     </div>
+  );
+}
+
+/** Rascunho da peça pela IA a partir desta intimação e de um modelo do escritório (backlog 161). */
+async function RascunhoIa({ intimacaoId }: { intimacaoId: string }) {
+  const modelos = await api.modelos().catch(() => []);
+  return (
+    <Secao titulo="Rascunho da peça com a IA">
+      <div className="px-4 py-3">
+        <p className="mb-3 text-xs text-texto-suave">
+          A IA lê o teor, o inteiro teor (se houver) e os últimos andamentos e escreve um rascunho em Word nos documentos do processo.
+          É só um ponto de partida: o que faltar aparece como [COMPLETAR] e tudo precisa da sua revisão. Depende de o sócio liberar
+          documentos para a IA em Configurações.
+        </p>
+        <FormAcao acao={pedirRascunhoIa} rotulo="Escrever rascunho" pendente="Escrevendo… (pode levar alguns minutos)" variante="secundario" className="grid gap-2">
+          <input type="hidden" name="intimacaoId" value={intimacaoId} />
+          <div>
+            <label className={rotuloCampo} htmlFor="rasc-modelo">Modelo do escritório (opcional)</label>
+            <select id="rasc-modelo" name="modeloId" defaultValue="" className={campo}>
+              <option value="">Sem modelo</option>
+              {modelos.map((m) => <option key={m.id} value={m.id}>{m.nome}</option>)}
+            </select>
+          </div>
+          <div>
+            <label className={rotuloCampo} htmlFor="rasc-instr">Orientações para a IA (opcional)</label>
+            <textarea id="rasc-instr" name="instrucoes" rows={3} maxLength={2000} placeholder="Ex.: alegar prescrição; pedir a produção de prova testemunhal" className={campo} />
+          </div>
+        </FormAcao>
+      </div>
+    </Secao>
   );
 }

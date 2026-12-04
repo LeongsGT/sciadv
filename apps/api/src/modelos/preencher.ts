@@ -30,6 +30,21 @@ export const CAMPOS: { grupo: string; campos: [string, string][] }[] = [
   { grupo: 'Data', campos: [['data.hoje', 'Hoje por extenso (29 de novembro de 2026)'], ['local_data', 'Cidade/UF e data, para o fecho']] },
 ];
 const CONHECIDOS = new Set(CAMPOS.flatMap((g) => g.campos.map(([c]) => c)));
+
+/**
+ * Condições para trechos que só entram em certos casos (backlog 164):
+ * {{#se cliente.pessoa_juridica}}...{{#senao}}...{{/se}}. Qualquer campo serve como condição (vale
+ * quando está preenchido) e "!" inverte: {{#se !processo.numero}}.
+ */
+export const CONDICOES: [string, string][] = [
+  ['cliente.pessoa_juridica', 'O cliente é pessoa jurídica'],
+  ['cliente.pessoa_fisica', 'O cliente é pessoa física'],
+  ['processo', 'O documento é de um processo'],
+  ['contrato', 'Há contrato de honorários'],
+  ['contrato.percentual_exito', 'O contrato tem honorários de êxito'],
+  ['advogado.oab', 'Você tem OAB cadastrada'],
+];
+const CONDICOES_EXTRAS = new Set(CONDICOES.map(([c]) => c));
 const ROTULO = new Map(CAMPOS.flatMap((g) => g.campos));
 
 const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
@@ -77,6 +92,7 @@ export async function valoresDosCampos(c: pg.PoolClient, o: Origem): Promise<Map
     ? `Processo nº ${processo.numero}${processo.vara ? `, em trâmite perante ${processo.vara}` : ''}${processo.parte_contraria ? `, em face de ${processo.parte_contraria}` : ''}.`
     : '';
   v.set('processo.descricao', descricao);
+  v.set('processo', processo ? 'sim' : null);
   v.set('processo.finalidade', descricao || 'representar o(a) outorgante em juízo ou fora dele, na defesa de seus direitos e interesses.');
 
   const pessoaId = o.pessoaId ?? processo?.cliente_id ?? null;
@@ -93,6 +109,8 @@ export async function valoresDosCampos(c: pg.PoolClient, o: Origem): Promise<Map
     for (const k of ['nome', 'rg', 'nacionalidade', 'estado_civil', 'profissao', 'representante', 'email', 'telefone']) v.set(`cliente.${k}`, p[k] ?? null);
     v.set('cliente.cpf_cnpj', documento(p.documento));
     v.set('cliente.endereco', endereco);
+    v.set('cliente.pessoa_juridica', p.tipo === 'juridica' ? 'sim' : null);
+    v.set('cliente.pessoa_fisica', p.tipo === 'juridica' ? null : 'sim');
     const doc = documento(p.documento);
     v.set('cliente.qualificacao', p.tipo === 'juridica'
       ? [`**${p.nome}**, pessoa jurídica de direito privado`, doc ? `inscrita no CNPJ sob o nº ${doc}` : null,
@@ -106,6 +124,7 @@ export async function valoresDosCampos(c: pg.PoolClient, o: Origem): Promise<Map
       where ${o.contratoId ? 'id = $1' : "pessoa_id = $1 and status = 'ativo'"} order by criado_em desc limit 1`,
     [o.contratoId ?? pessoaId])).rows[0] : undefined;
   if (o.contratoId && !contrato) throw new NotFoundException('Contrato não encontrado.');
+  v.set('contrato', contrato ? 'sim' : null);
   if (contrato) {
     const valor = contrato.valor ? Number(contrato.valor) : null;
     const pct = contrato.percentual_exito ? Number(contrato.percentual_exito) : null;
@@ -125,15 +144,41 @@ export async function valoresDosCampos(c: pg.PoolClient, o: Origem): Promise<Map
   return v;
 }
 
-/** Substitui os {{campos}}; o que faltar vira [preencher: ...] e entra na lista "faltando". */
-export function preencher(modelo: string, valores: Map<string, string | null>): { texto: string; faltando: string[]; desconhecidos: string[] } {
-  const faltando = new Set<string>();
+/** Resolve os blocos {{#se}}: de dentro para fora, para aceitar um dentro do outro. */
+export function resolverCondicoes(modelo: string, valores: Map<string, string | null>): { texto: string; desconhecidos: string[]; erros: string[] } {
   const desconhecidos = new Set<string>();
-  const texto = modelo.replace(/\{\{\s*([a-z_]+(?:\.[a-z_]+)?)\s*\}\}/g, (_, campo: string) => {
+  const erros: string[] = [];
+  const bloco = /\{\{\s*#se\s+(!?)\s*([a-z_]+(?:\.[a-z_]+)?)\s*\}\}((?:(?!\{\{\s*#se\s)[\s\S])*?)\{\{\s*\/se\s*\}\}/;
+  let texto = modelo;
+  for (let voltas = 0; voltas < 500; voltas++) {
+    const m = bloco.exec(texto);
+    if (!m) break;
+    const [inteiro, nao, campo, corpo] = m as unknown as [string, string, string, string];
+    if (!CONHECIDOS.has(campo) && !CONDICOES_EXTRAS.has(campo)) desconhecidos.add(campo);
+    const valor = valores.get(campo);
+    const verdade = (valor !== null && valor !== undefined && valor !== '') !== (nao === '!');
+    const [entao, senao = ''] = corpo.split(/\{\{\s*#senao\s*\}\}/);
+    // Um bloco que ocupa a linha inteira não deixa linha em branco para trás.
+    const escolhido = (verdade ? entao : senao)!.replace(/^\n/, '');
+    texto = texto.slice(0, m.index) + escolhido + texto.slice(m.index + inteiro.length);
+  }
+  if (/\{\{\s*#se\s/.test(texto)) erros.push('Há um {{#se ...}} sem o {{/se}} que o fecha.');
+  if (/\{\{\s*\/se\s*\}\}/.test(texto)) erros.push('Há um {{/se}} sobrando, sem o {{#se ...}} correspondente.');
+  if (/\{\{\s*#senao\s*\}\}/.test(texto)) erros.push('Há um {{#senao}} fora de um bloco {{#se}}.');
+  texto = texto.replace(/\{\{\s*[#/](?:se|senao)[^}]*\}\}/g, '');
+  return { texto, desconhecidos: [...desconhecidos], erros };
+}
+
+/** Substitui os {{campos}}; o que faltar vira [preencher: ...] e entra na lista "faltando". */
+export function preencher(modelo: string, valores: Map<string, string | null>): { texto: string; faltando: string[]; desconhecidos: string[]; erros: string[] } {
+  const faltando = new Set<string>();
+  const cond = resolverCondicoes(modelo, valores);
+  const desconhecidos = new Set<string>(cond.desconhecidos);
+  const texto = cond.texto.replace(/\{\{\s*([a-z_]+(?:\.[a-z_]+)?)\s*\}\}/g, (_, campo: string) => {
     if (!CONHECIDOS.has(campo)) { desconhecidos.add(campo); return `[campo desconhecido: ${campo}]`; }
     const valor = valores.get(campo);
     if (valor === null || valor === undefined) { faltando.add(campo); return `[preencher: ${ROTULO.get(campo)?.toLowerCase() ?? campo}]`; }
     return valor;
   });
-  return { texto, faltando: [...faltando], desconhecidos: [...desconhecidos] };
+  return { texto, faltando: [...faltando], desconhecidos: [...desconhecidos], erros: cond.erros };
 }

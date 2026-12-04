@@ -1,13 +1,36 @@
 'use client';
 
-import { useRef } from 'react';
-import { excluirModelo, salvarModelo } from '@/app/acoes';
+import { useRef, useState, useTransition } from 'react';
+import { excluirModelo, previaModeloTexto, salvarModelo } from '@/app/acoes';
 import { BotaoEnviar, campo, FormAcao, Mensagem, rotuloCampo, useEnvio } from '@/components/formularios';
 import type { GrupoCampos, Modelo } from '@/lib/api';
 import { CATEGORIAS_MODELO } from '@/lib/formato';
 
 /** Editor do modelo: o texto, a marcação simples e os campos para inserir com um clique. */
-export function EditorModelo({ modelo, campos }: { modelo: Modelo | null; campos: GrupoCampos[] }) {
+type Previa = { texto: string; faltando: string[]; desconhecidos: string[]; erros: string[] } | { erro: string };
+
+export function EditorModelo({ modelo, campos, condicoes = [], exemplos = [] }: {
+  modelo: Modelo | null; campos: GrupoCampos[]; condicoes?: [string, string][]; exemplos?: { id: string; rotulo: string }[];
+}) {
+  const [previa, setPrevia] = useState<Previa | null>(null);
+  const [exemplo, setExemplo] = useState('');
+  const [montando, iniciar] = useTransition();
+
+  function verPrevia() {
+    const conteudo = texto.current?.value ?? '';
+    iniciar(async () => setPrevia(await previaModeloTexto(conteudo, exemplo ? { processoId: exemplo } : {})));
+  }
+
+  function inserirCondicao(c: string) {
+    const t = texto.current;
+    if (!t) return;
+    const ini = t.selectionStart ?? t.value.length;
+    const fim = t.selectionEnd ?? ini;
+    const dentro = t.value.slice(ini, fim) || 'texto quando sim';
+    t.setRangeText(`{{#se ${c}}}${dentro}{{#senao}}texto quando não{{/se}}`, ini, fim, 'end');
+    t.focus();
+  }
+
   const { ref, estado, ocupado, aoEnviar } = useEnvio(salvarModelo);
   const texto = useRef<HTMLTextAreaElement>(null);
 
@@ -47,12 +70,36 @@ export function EditorModelo({ modelo, campos }: { modelo: Modelo | null; campos
                     className={`${campo} font-mono text-[13px] leading-relaxed`} spellCheck />
           <p className="mt-1 text-xs text-texto-suave">
             Linha começando com <code># </code> vira título centralizado; <code>**assim**</code> fica em negrito; uma linha de sublinhados
-            (<code>_____</code>) e as linhas logo abaixo formam o bloco de assinatura, centralizado.
+            (<code>_____</code>) e as linhas logo abaixo formam o bloco de assinatura, centralizado. Trechos que só entram em alguns casos:
+            <code> {'{{#se cliente.pessoa_juridica}}'}…{'{{#senao}}'}…{'{{/se}}'}</code> (o <code>{'{{#senao}}'}</code> é opcional; <code>!</code> antes da condição inverte).
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <BotaoEnviar rotulo="Salvar modelo" pendente="Salvando…" ocupado={ocupado} />
           <Mensagem estado={estado} />
+        </div>
+        <div className="flex flex-col gap-2 border-t border-borda pt-3">
+          <div className="flex flex-wrap items-end gap-2">
+            <div className="min-w-56 flex-1">
+              <label className={rotuloCampo} htmlFor="m-exemplo">Prévia com os dados de</label>
+              <select id="m-exemplo" value={exemplo} onChange={(e) => setExemplo(e.target.value)} className={campo}>
+                <option value="">Nenhum processo (campos em branco)</option>
+                {exemplos.map((x) => <option key={x.id} value={x.id}>{x.rotulo}</option>)}
+              </select>
+            </div>
+            <button type="button" onClick={verPrevia} disabled={montando} className="rounded-md border border-borda px-3 py-2 text-sm hover:bg-fundo disabled:opacity-50">
+              {montando ? 'Montando…' : 'Ver prévia'}
+            </button>
+          </div>
+          {previa && 'erro' in previa && <p role="alert" className="text-sm text-critico">{previa.erro}</p>}
+          {previa && !('erro' in previa) && (
+            <div role="status" className="flex flex-col gap-2">
+              {previa.erros.map((e) => <p key={e} className="text-sm text-critico">{e}</p>)}
+              {previa.desconhecidos.length > 0 && <p className="text-sm text-critico">Campos ou condições que não existem: {previa.desconhecidos.join(', ')}</p>}
+              {previa.faltando.length > 0 && <p className="text-xs text-atencao">Sem dado para: {previa.faltando.join(', ')}</p>}
+              <pre className="max-h-[32rem] overflow-auto whitespace-pre-wrap rounded-md border border-borda bg-fundo p-3 font-serif text-[13px] leading-relaxed">{previa.texto}</pre>
+            </div>
+          )}
         </div>
       </form>
 
@@ -75,6 +122,21 @@ export function EditorModelo({ modelo, campos }: { modelo: Modelo | null; campos
             </div>
           ))}
         </div>
+        {condicoes.length > 0 && (
+          <div className="rounded-lg border border-borda bg-superficie p-3">
+            <p className="mb-2 text-sm font-medium">Condições</p>
+            <p className="mb-2 text-xs text-texto-suave">Clique para envolver o trecho selecionado. Qualquer campo também serve (vale quando está preenchido).</p>
+            <ul>
+              {condicoes.map(([c, d]) => (
+                <li key={c}>
+                  <button type="button" onClick={() => inserirCondicao(c)} title={d} className="w-full rounded px-1 py-0.5 text-left text-[11px] hover:bg-fundo">
+                    <span className="font-mono text-destaque">{c}</span> <span className="text-texto-suave">· {d}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
         {modelo && (
           <FormAcao acao={excluirModelo} rotulo="Excluir modelo" pendente="Excluindo…" variante="perigo">
             <input type="hidden" name="id" value={modelo.id} />

@@ -108,16 +108,16 @@ Prioridade: **P0**, risco para o uso real; **P1**, importante nos primeiros mese
 
 ## Documentos e IA
 
-161. **P1**: rascunho de peça pela IA a partir da intimação e do modelo do escritório, sempre para revisão humana.
-162. **P1**: resumo de documento longo (PDF do inteiro teor, laudo, contrato) pela IA.
-163. **P1**: versões do documento (enviar nova versão sem perder a anterior, com comparação).
-164. **P1**: editor de modelos com prévia e campos condicionais ("se pessoa jurídica…").
-165. **P1**: pastas e etiquetas nos documentos, além do processo e do cliente.
-166. **P2**: pergunta em linguagem natural sobre o acervo ("quais contratos têm cláusula de multa acima de 10%?").
-167. **P2**: revisão de contrato pela IA com a lista de pontos de atenção do escritório.
-168. **P2**: conversão de Word para PDF no próprio app (para assinatura e protocolo).
-169. **P2**: digitalização pelo celular (foto vira PDF com OCR, direto no processo).
-170. **P2**: assinatura com certificado digital ICP-Brasil (A1/A3) para peças e procurações. **[ext]**
+161. ✅ **P1**: rascunho de peça pela IA a partir da intimação e do modelo do escritório, sempre para revisão humana. (na intimação: modelo do escritório e orientações opcionais; vira Word no processo marcado "rascunho da IA" até alguém marcar como revisado; o que falta sai como [COMPLETAR])
+162. ✅ **P1**: resumo de documento longo (PDF do inteiro teor, laudo, contrato) pela IA. (na ficha do documento; usa o texto extraído ou o do OCR; fica guardado)
+163. ✅ **P1**: versões do documento (enviar nova versão sem perder a anterior, com comparação). (nova versão guarda a anterior com quem enviou e o que mudou; baixar e comparar pelo texto, parágrafo a parágrafo)
+164. ✅ **P1**: editor de modelos com prévia e campos condicionais ("se pessoa jurídica…"). (blocos {{#se}}…{{#senao}}…{{/se}}, com "!" e um dentro do outro; prévia no editor com os dados de um processo e aviso de bloco aberto)
+165. ✅ **P1**: pastas e etiquetas nos documentos, além do processo e do cliente. (pasta e etiquetas na ficha do documento; atalhos e lista em Documentos)
+166. ✅ **P2**: pergunta em linguagem natural sobre o acervo ("quais contratos têm cláusula de multa acima de 10%?"). (em Documentos: a busca de texto escolhe até 12 documentos e a IA responde citando cada um)
+167. ✅ **P2**: revisão de contrato pela IA com a lista de pontos de atenção do escritório. (lista de pontos editável pelo sócio, com 10 pontos prontos; cada ponto sai como adequado, atenção ou falta, com o trecho)
+168. 🟡 **P2**: conversão de Word para PDF no próprio app (para assinatura e protocolo). (com o LibreOffice instalado no servidor, igual ao original; sem ele, conversão própria com texto, títulos, negrito, itálico e alinhamento, sem tabelas e imagens)
+169. ✅ **P2**: digitalização pelo celular (foto vira PDF com OCR, direto no processo). (tela Digitalizar: câmera ou galeria, ordem das páginas, fotos reduzidas no celular; PDF no processo ou cliente e OCR em seguida)
+170. 🟡 **P2**: assinatura com certificado digital ICP-Brasil (A1/A3) para peças e procurações. **[ext]** (A1 .pfx/.p12 em PDF, PAdES básico, sem guardar certificado nem senha; testado com certificado de teste, não com um A1 real; A3 (token) e a política AD-RB do ITI ainda não)
 
 ## Financeiro
 

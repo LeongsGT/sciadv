@@ -196,7 +196,7 @@ export async function testarEmail(_: Estado, fd: FormData): Promise<Estado> {
 
 export async function salvarIa(_: Estado, fd: FormData): Promise<Estado> {
   return tentar(async () => {
-    await api.salvarIa({ chave: txt(fd, 'chave') ?? '', ativo: fd.get('ativo') === 'on', classificarComIa: fd.get('classificarComIa') === 'on' });
+    await api.salvarIa({ chave: txt(fd, 'chave') ?? '', ativo: fd.get('ativo') === 'on', classificarComIa: fd.get('classificarComIa') === 'on', enviarDocumentos: fd.get('enviarDocumentos') === 'on' });
     refresh();
     return { ok: 'Assistente salvo.' };
   });

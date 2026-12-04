@@ -7,6 +7,8 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { codigoNoPasso, passoAtual } from '../src/seguranca/totp.js';
 import { crc16 } from '../src/financeiro/pix.js';
+import forge from 'node-forge';
+import { gerarDocx } from '../src/modelos/docx.js';
 
 const amb = new Ambiente();
 let helena = '';
@@ -2890,6 +2892,140 @@ describe('processos e tribunais (segunda rodada)', () => {
     expect(nomes.some((n) => /foto\.pdf$/.test(n))).toBe(true);
     expect(zip.get('LEIA-ME.txt')!.toString()).toMatch(/planilha\.xlsx: NÃO incluído/);
     await amb.req('PUT', '/processos/protocolo/perfis', { pje: 10, esaj: 30, eproc: 11, projudi: 10 }, helena);
+  });
+});
+
+describe('documentos e IA (segunda rodada)', () => {
+  const b64 = (t: string) => Buffer.from(t, 'utf8').toString('base64');
+  const enviar = async (nome: string, conteudo: Buffer | string, mime = 'text/plain') => (await amb.req('POST', '/documentos', {
+    processoId: DEMO.procHorizonte, tipo: 'contrato', arquivoNome: nome, mime, arquivoBase64: Buffer.isBuffer(conteudo) ? conteudo.toString('base64') : b64(conteudo),
+  }, luisa)).corpo.id as string;
+  let contrato = '';
+
+  it('pastas e etiquetas: organiza e filtra', async () => {
+    contrato = await enviar('contrato-servicos.txt', 'CONTRATO DE PRESTAÇÃO DE SERVIÇOS\nCláusula 1. Objeto: prestação de serviços jurídicos.\nCláusula 2. Multa de 10% por atraso.\nCláusula 3. Foro de Belo Horizonte.');
+    expect((await amb.req('PATCH', `/documento/${contrato}`, { pasta: 'Contratos 2026', etiquetas: 'Urgente, cliente , urgente' }, luisa)).status).toBe(200);
+    expect((await amb.req('PATCH', `/documento/${contrato}`, { etiquetas: ['x'.repeat(41)] }, luisa)).status).toBe(400);
+    const org = (await amb.req('GET', '/acervo/organizacao', undefined, luisa)).corpo;
+    expect(org.pastas).toContainEqual({ pasta: 'Contratos 2026', documentos: 1 });
+    expect(org.etiquetas.map((e: { etiqueta: string }) => e.etiqueta)).toEqual(expect.arrayContaining(['urgente', 'cliente']));
+    const lista = (await amb.req('GET', '/acervo/lista?etiqueta=URGENTE', undefined, luisa)).corpo as { id: string; etiquetas: string[] }[];
+    expect(lista.find((d) => d.id === contrato)?.etiquetas).toEqual(['urgente', 'cliente']);
+    expect((await amb.req('GET', '/acervo/lista', undefined, luisa)).status).toBe(400);
+  });
+
+  it('versões: a anterior fica guardada, baixa e compara', async () => {
+    const v2 = 'CONTRATO DE PRESTAÇÃO DE SERVIÇOS\nCláusula 1. Objeto: prestação de serviços jurídicos.\nCláusula 2. Multa de 20% por atraso.\nCláusula 3. Foro de Belo Horizonte.\nCláusula 4. Confidencialidade.';
+    const r = await amb.req('POST', `/documento/${contrato}/versoes`, { arquivoNome: 'contrato-servicos-v2.txt', mime: 'text/plain', arquivoBase64: b64(v2), nota: 'Multa revista' }, luisa);
+    expect(r.corpo).toEqual({ id: contrato, versao: 2 });
+    const ficha = (await amb.req('GET', `/documento/${contrato}`, undefined, luisa)).corpo;
+    expect(ficha).toMatchObject({ versao: 2, nome_arquivo: 'contrato-servicos-v2.txt', pasta: 'Contratos 2026' });
+    expect(ficha.versoes).toEqual([expect.objectContaining({ versao: 1, nome_arquivo: 'contrato-servicos.txt', nota: 'Multa revista', substituida_por: 'Luísa Martins' })]);
+    const antigo = await fetch(`${amb.api}/documento/${contrato}/versoes/1/arquivo`, { headers: { authorization: `Bearer ${luisa}` } });
+    expect(antigo.status).toBe(200);
+    expect(await antigo.text()).toContain('Multa de 10%');
+    const cmp = (await amb.req('GET', `/documento/${contrato}/comparar`, undefined, luisa)).corpo;
+    expect(cmp).toMatchObject({ de: 1, para: 2, incluidos: 2, removidos: 1 });
+    expect(cmp.trechos.filter((t: { tipo: string }) => t.tipo !== 'igual' && t.tipo !== 'omitido').map((t: { tipo: string; texto: string }) => `${t.tipo}:${t.texto}`))
+      .toEqual(['removido:Cláusula 2. Multa de 10% por atraso.', 'incluido:Cláusula 2. Multa de 20% por atraso.', 'incluido:Cláusula 4. Confidencialidade.']);
+    expect((await amb.req('GET', `/documento/${contrato}/comparar?de=2&para=2`, undefined, luisa)).status).toBe(400);
+  });
+
+  it('Word para PDF e assinatura com certificado A1 (a senha não fica guardada)', async () => {
+    const docx = gerarDocx('# PROCURAÇÃO\n\n**OUTORGANTE:** Maria da Silva.\n\nPoderes da cláusula ad judicia.', 'Procuração');
+    const word = await enviar('procuracao.docx', docx, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+    expect((await amb.req('POST', `/documento/${contrato}/pdf`, {}, luisa)).status).toBe(400);
+    const conv = await amb.req('POST', `/documento/${word}/pdf`, {}, luisa);
+    expect(conv.status).toBe(201);
+    expect(typeof conv.corpo.fiel).toBe('boolean');
+    const pdf = (await amb.req('GET', `/documento/${conv.corpo.id}`, undefined, luisa)).corpo;
+    expect(pdf).toMatchObject({ nome_arquivo: 'procuracao.pdf', mime_type: 'application/pdf', tipo: 'contrato' });
+
+    const chaves = forge.pki.rsa.generateKeyPair(2048);
+    const cert = forge.pki.createCertificate();
+    cert.publicKey = chaves.publicKey;
+    cert.serialNumber = '02';
+    cert.validity.notBefore = new Date(Date.now() - 86_400_000);
+    cert.validity.notAfter = new Date(Date.now() + 365 * 86_400_000);
+    const nome = [{ name: 'commonName', value: 'LUISA PRADO:12345678909' }, { name: 'organizationName', value: 'ICP-Brasil' }];
+    cert.setSubject(nome);
+    cert.setIssuer(nome);
+    cert.sign(chaves.privateKey, forge.md.sha256.create());
+    const pfx = Buffer.from(forge.asn1.toDer(forge.pkcs12.toPkcs12Asn1(chaves.privateKey, [cert], 'senha-a1', { algorithm: '3des' })).getBytes(), 'binary').toString('base64');
+    expect((await amb.req('POST', `/documento/${conv.corpo.id}/assinar-icp`, { certificadoBase64: pfx, senha: 'errada' }, luisa)).corpo.message).toBe('Senha do certificado incorreta.');
+    expect((await amb.req('POST', `/documento/${word}/assinar-icp`, { certificadoBase64: pfx, senha: 'senha-a1' }, luisa)).corpo.message).toMatch(/Só PDF/);
+    const ass = await amb.req('POST', `/documento/${conv.corpo.id}/assinar-icp`, { certificadoBase64: pfx, senha: 'senha-a1', motivo: 'Procuração' }, luisa);
+    expect(ass.status).toBe(201);
+    expect(ass.corpo.certificado).toMatchObject({ titular: 'LUISA PRADO', documento: '12345678909', icpBrasil: true });
+    const assinado = (await amb.req('GET', `/documento/${ass.corpo.id}`, undefined, luisa)).corpo;
+    expect(assinado).toMatchObject({ nome_arquivo: 'procuracao (assinado).pdf', assinatura_icp: { titular: 'LUISA PRADO', motivo: 'Procuração' } });
+    expect(JSON.stringify(assinado)).not.toContain('senha-a1');
+    expect((await amb.req('POST', `/documento/${ass.corpo.id}/assinar-icp`, { certificadoBase64: pfx, senha: 'senha-a1' }, luisa)).corpo.message).toMatch(/já tem uma assinatura/);
+  }, 60_000);
+
+  it('digitalização pelo celular: fotos viram um PDF no processo', async () => {
+    const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+    expect((await amb.req('POST', '/acervo/digitalizar', { processoId: DEMO.procHorizonte, imagens: [] }, luisa)).status).toBe(400);
+    expect((await amb.req('POST', '/acervo/digitalizar', { processoId: DEMO.procHorizonte, imagens: [b64('não é imagem')] }, luisa)).corpo.message).toMatch(/JPG ou PNG/);
+    const r = await amb.req('POST', '/acervo/digitalizar', { processoId: DEMO.procHorizonte, nome: 'RG do cliente', imagens: [png, png] }, luisa);
+    expect(r.corpo).toMatchObject({ paginas: 2 });
+    expect((await amb.req('GET', `/documento/${r.corpo.id}`, undefined, luisa)).corpo).toMatchObject({ nome_arquivo: 'RG do cliente.pdf', mime_type: 'application/pdf', numero_cnj: expect.any(String) });
+  });
+
+  it('modelos: prévia com campos condicionais e erro de bloco aberto', async () => {
+    const r = (await amb.req('POST', '/modelos/previa', {
+      processoId: DEMO.procHorizonte,
+      conteudo: '{{cliente.nome}}{{#se cliente.pessoa_juridica}} (empresa){{#senao}} (pessoa física){{/se}}{{#se processo}}, processo {{processo.numero}}{{/se}}.',
+    }, luisa)).corpo;
+    expect(r.texto).toMatch(/\((empresa|pessoa física)\), processo \d{7}-/);
+    expect(r.erros).toEqual([]);
+    expect((await amb.req('POST', '/modelos/previa', { conteudo: '{{#se processo}}sem fim' }, luisa)).corpo.erros).toHaveLength(1);
+    expect((await amb.req('GET', '/modelos/condicoes', undefined, luisa)).corpo).toContainEqual(['cliente.pessoa_juridica', 'O cliente é pessoa jurídica']);
+  });
+
+  it('IA nos documentos: desligada até o sócio ligar; resume, revisa, responde e rascunha, sempre auditado', async () => {
+    const chave = 'sk-ant-api03-chave-de-teste-e2e-1234567890ABCD';
+    expect((await amb.req('PUT', '/ia/config', { chave, ativo: true }, helena)).status).toBe(200);
+    expect((await amb.req('POST', `/documento/${contrato}/resumo-ia`, {}, luisa)).corpo.message).toMatch(/desligado/);
+    expect((await amb.req('PUT', '/ia/config', { ativo: true, enviarDocumentos: true }, helena)).status).toBe(200);
+    expect((await amb.req('GET', '/ia/config', undefined, helena)).corpo).toMatchObject({ enviarDocumentos: true });
+    expect((await amb.req('GET', `/documento/${contrato}`, undefined, luisa)).corpo.iaDocumentos).toBe(true);
+
+    const resumo = await amb.req('POST', `/documento/${contrato}/resumo-ia`, {}, luisa);
+    expect(resumo.corpo.resumo).toMatch(/^Resumo de teste/);
+    expect(String((amb.anthropic.at(-1)!.corpo as { messages: { content: string }[] }).messages[0]!.content)).toContain('Multa de 20%');
+
+    expect((await amb.req('PUT', '/acervo/pontos-revisao', { pontos: 'x' }, luisa)).status).toBe(403);
+    const pontos = (await amb.req('GET', '/acervo/pontos-revisao', undefined, luisa)).corpo as string[];
+    expect(pontos).toHaveLength(10);
+    const rev = (await amb.req('POST', `/documento/${contrato}/revisao-ia`, {}, luisa)).corpo;
+    expect(rev.pontos).toHaveLength(10);
+    expect(rev.pontos.find((p: { ponto: string }) => p.ponto === 'Objeto claro e delimitado').situacao).toBe('ok');
+    expect(rev.pontos.find((p: { ponto: string }) => p.ponto.startsWith('Multa')).situacao).toBe('atencao');
+    expect(rev.pontos.filter((p: { comentario: string }) => /não analisou/.test(p.comentario))).toHaveLength(8);
+    expect((await amb.req('GET', `/documento/${contrato}`, undefined, luisa)).corpo.revisao_ia.resumo).toBe('Multa alta.');
+
+    const pergunta = (await amb.req('POST', '/acervo/perguntar', { pergunta: 'Quais contratos têm multa acima de 10%?' }, luisa)).corpo;
+    expect(pergunta.documentos.length).toBeGreaterThanOrEqual(1);
+    expect(pergunta.citados).toEqual([1]);
+
+    const intimacao = ((await amb.req('GET', '/intimacoes?caixa=triadas', undefined, helena)).corpo as { id: string; processo_id: string | null }[]).find((i) => i.processo_id)
+      ?? ((await amb.req('GET', '/intimacoes', undefined, helena)).corpo as { id: string; processo_id: string | null }[]).find((i) => i.processo_id)!;
+    const modelo = ((await amb.req('GET', '/modelos', undefined, luisa)).corpo as { id: string; nome: string }[])[0]!;
+    const rasc = await amb.req('POST', `/intimacoes/${intimacao.id}/rascunho-ia`, { modeloId: modelo.id, instrucoes: 'Pedir a improcedência.' }, luisa);
+    expect(rasc.status).toBe(201);
+    const pedido = amb.anthropic.at(-1)!.corpo as { system: string; messages: { content: string }[] };
+    expect(pedido.system).toContain('RASCUNHOS');
+    expect(pedido.messages[0]!.content).toContain(`<modelo_do_escritorio nome="${modelo.nome}"`);
+    expect(pedido.messages[0]!.content).toContain('Pedir a improcedência.');
+    const doc = (await amb.req('GET', `/documento/${rasc.corpo.id}`, undefined, luisa)).corpo;
+    expect(doc).toMatchObject({ rascunho_ia: true, tipo: 'peca', nome_arquivo: 'Rascunho IA - CONTESTAÇÃO.docx' });
+    await amb.req('POST', `/documento/${rasc.corpo.id}/revisado`, {}, luisa);
+    expect((await amb.req('GET', `/documento/${rasc.corpo.id}`, undefined, luisa)).corpo).toMatchObject({ rascunho_ia: false, revisado_por: 'Luísa Martins' });
+
+    const trilha = (await amb.req('GET', '/auditoria?tipo=acesso', undefined, helena)).corpo.registros as { detalhe: { acao: string; finalidade?: string } }[];
+    expect(trilha.filter((r) => r.detalhe.acao === 'documento_ia').map((r) => r.detalhe.finalidade)).toEqual(expect.arrayContaining(['resumo', 'revisao_contrato', 'pergunta_acervo', 'rascunho_peca']));
+    expect((await amb.req('DELETE', '/ia/config', undefined, helena)).status).toBe(200);
   });
 });
 

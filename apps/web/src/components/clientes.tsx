@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useActionState, useEffect, useRef, useState, useTransition } from "react";
 import { buscarCep, enviarDocumento, excluirDocumento, type Estado } from "@/app/acoes";
 import { BotaoEnviar, campo, FormAcao, Mensagem, rotuloCampo } from "@/components/formularios";
@@ -220,6 +221,7 @@ export function ListaDocumentos({ documentos, mostrarProcesso = false, zapsign =
             </p>
           </div>
           <div className="flex shrink-0 items-center gap-3">
+            <Link href={`/documento/${d.id}`} className="text-xs text-destaque hover:underline" aria-label={`Detalhes de ${d.nome_arquivo}`}>Detalhes</Link>
             {d.tipo !== "comprovante_protocolo" && <MostrarAoCliente id={d.id} ligado={!!d.compartilhar_cliente} />}
             {!["comprovante_protocolo", "decisao", "peca"].includes(d.tipo) && <Assinatura d={d} zapsign={zapsign} />}
             {d.tipo !== "comprovante_protocolo" && <Excluir id={d.id} />}

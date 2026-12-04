@@ -75,6 +75,7 @@ export class Ambiente {
   /** Pedidos recebidos pela API da Anthropic falsa (cabeçalhos e corpo). */
   anthropic: { beta: string; chave: string; corpo: Record<string, unknown> }[] = [];
   /** Resposta da IA falsa ao pedido de sugestão de prazo (JSON, como o assistente devolve). */
+  anthropicRevisao = '{"pontos": [{"ponto": "Objeto claro e delimitado", "situacao": "ok", "trecho": "prestação de serviços", "comentario": "Bem definido."}, {"ponto": "Multa por atraso ou descumprimento (percentual e limite legal)", "situacao": "atencao", "trecho": "multa de 20%", "comentario": "Acima do usual."}], "resumo": "Multa alta."}';
   anthropicSugestao = 'Aqui está:\n{"tipo": "contestacao", "dias": 15, "unidade": "dias_uteis", "motivo": "Citação para contestar.", "trecho": "apresentar contestação no prazo de 15 dias", "tarefa": {"titulo": "Elaborar contestação", "descricao": "Reunir documentos com o cliente e redigir a defesa."}, "audiencia": null}';
   /** Consulta pública do eSAJ falsa: página HTML por número formatado. */
   esajPaginas = new Map<string, string>();
@@ -429,6 +430,9 @@ export class Ambiente {
         const texto = sistema.includes('triar intimações') ? this.anthropicSugestao
           : sistema.startsWith('Classifique') ? 'decisao'
           : sistema.includes('apenas com a palavra OK') ? 'OK'
+          : sistema.includes('revisa contratos') ? this.anthropicRevisao
+          : sistema.includes('redige RASCUNHOS') ? 'Segue o rascunho:\n# CONTESTAÇÃO\n\n**EXCELENTÍSSIMO JUIZ**\n\nO réu apresenta defesa. [COMPLETAR: fatos]\n\n_____\nAdvogado'
+          : sistema.includes('perguntas de advogados sobre os documentos') ? 'O contrato com multa de 20% é o [1]. O [9] não existe.'
             : `Resumo de teste: ${String(corpo.messages?.[0]?.content ?? '').split('\n')[0]}`;
         res.writeHead(200, { 'content-type': 'application/json' });
         res.end(JSON.stringify({

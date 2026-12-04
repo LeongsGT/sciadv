@@ -4,8 +4,9 @@ import { Suspense } from "react";
 import { acompanharAssinatura } from "@/app/acoes";
 import { Carregando, Secao } from "@/components/estado";
 import { FormAcao } from "@/components/formularios";
+import { PerguntaAcervo } from "@/components/pergunta-acervo";
 import { campo } from "@/lib/estilos";
-import { api, ErroApi, type ResultadoBusca } from "@/lib/api";
+import { api, type DocumentoOrganizado, ErroApi, type ResultadoBusca } from "@/lib/api";
 import { dataBr, tipoDocumento } from "@/lib/formato";
 
 export const metadata: Metadata = { title: "Documentos" };
@@ -21,15 +22,77 @@ export default function Documentos({ searchParams }: PageProps<"/documentos">) {
         <div className="flex gap-2">
           <Link href="/modelos/gerar" className="rounded-md bg-destaque px-3 py-2 text-sm font-medium text-superficie">Gerar documento</Link>
           <Link href="/modelos" className="rounded-md border border-borda px-3 py-2 text-sm hover:bg-fundo">Modelos</Link>
+          <Link href="/digitalizar" className="rounded-md border border-borda px-3 py-2 text-sm hover:bg-fundo">Digitalizar</Link>
         </div>
       </div>
       <Suspense fallback={<Carregando />}>
         <Busca searchParams={searchParams} />
       </Suspense>
       <Suspense fallback={null}>
+        <Organizacao searchParams={searchParams} />
+      </Suspense>
+      <Secao titulo="Perguntar ao acervo (IA)">
+        <div className="px-4 py-3">
+          <PerguntaAcervo />
+        </div>
+      </Secao>
+      <Suspense fallback={null}>
         <AguardandoAssinatura />
       </Suspense>
     </div>
+  );
+}
+
+/** Pastas e etiquetas (backlog 165): atalhos e a lista do que foi escolhido. */
+async function Organizacao({ searchParams }: { searchParams: PageProps<"/documentos">["searchParams"] }) {
+  const sp = await searchParams;
+  const um = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) || undefined;
+  const pasta = um(sp.pasta);
+  const etiqueta = um(sp.etiqueta);
+  const org = await api.organizacaoAcervo().catch(() => null);
+  if (!org || (!org.pastas.length && !org.etiquetas.length)) return null;
+  let lista: DocumentoOrganizado[] | null = null;
+  if (pasta || etiqueta) lista = await api.listaAcervo({ pasta, etiqueta }).catch(() => []);
+  const chip = (ativo: boolean) => `rounded-full border px-2.5 py-0.5 text-xs ${ativo ? "border-destaque bg-destaque text-superficie" : "border-borda hover:bg-fundo"}`;
+  return (
+    <Secao titulo="Pastas e etiquetas">
+      <div className="flex flex-col gap-2 px-4 py-3">
+        {org.pastas.length > 0 && (
+          <nav aria-label="Pastas" className="flex flex-wrap items-center gap-1.5">
+            <span className="text-xs text-texto-suave">Pastas:</span>
+            {org.pastas.map((p) => (
+              <Link key={p.pasta} href={pasta === p.pasta ? "/documentos" : `/documentos?pasta=${encodeURIComponent(p.pasta)}`} aria-current={pasta === p.pasta ? "true" : undefined} className={chip(pasta === p.pasta)}>
+                {p.pasta} · {p.documentos}
+              </Link>
+            ))}
+          </nav>
+        )}
+        {org.etiquetas.length > 0 && (
+          <nav aria-label="Etiquetas" className="flex flex-wrap items-center gap-1.5">
+            <span className="text-xs text-texto-suave">Etiquetas:</span>
+            {org.etiquetas.map((e) => (
+              <Link key={e.etiqueta} href={etiqueta === e.etiqueta ? "/documentos" : `/documentos?etiqueta=${encodeURIComponent(e.etiqueta)}`} aria-current={etiqueta === e.etiqueta ? "true" : undefined} className={chip(etiqueta === e.etiqueta)}>
+                #{e.etiqueta} · {e.documentos}
+              </Link>
+            ))}
+          </nav>
+        )}
+      </div>
+      {lista && (
+        <ul className="divide-y divide-borda border-t border-borda">
+          {lista.length === 0 && <li className="px-4 py-3 text-sm text-texto-suave">Nenhum documento.</li>}
+          {lista.map((d) => (
+            <li key={d.id} className="px-4 py-2.5">
+              <Link href={`/documento/${d.id}`} className="text-sm font-medium text-destaque hover:underline">{d.nome_arquivo}</Link>
+              <p className="text-xs text-texto-suave">
+                {[tipoDocumento(d.tipo), d.numero_cnj, d.pessoa, dataBr(d.criado_em.slice(0, 10)), d.versao > 1 ? `versão ${d.versao}` : null,
+                  d.etiquetas.length ? d.etiquetas.map((t) => `#${t}`).join(" ") : null].filter(Boolean).join(" · ")}
+              </p>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Secao>
   );
 }
 
@@ -100,7 +163,7 @@ async function Busca({ searchParams }: { searchParams: PageProps<"/documentos">[
               {resultados.map((r) => (
                 <li key={r.id} className="px-4 py-3">
                   <div className="flex flex-wrap items-baseline gap-x-2">
-                    <a href={`/documentos/${r.id}`} target="_blank" rel="noreferrer" className="text-sm font-medium text-destaque hover:underline">{r.nome_arquivo}</a>
+                    <Link href={`/documento/${r.id}`} className="text-sm font-medium text-destaque hover:underline">{r.nome_arquivo}</Link>
                     <span className="text-xs text-texto-suave">
                       {tipoDocumento(r.tipo)} · {dataBr(r.criado_em)}
                       {r.texto_status === "sem_texto" && " · digitalizado (sem texto pesquisável)"}

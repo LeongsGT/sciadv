@@ -105,6 +105,15 @@ apenas no próprio computador.
   - `processos/visoes.controller.ts`: linha do tempo, árvore, provisões, jurisprudência guardada e o pacote do protocolo
     (`protocolo.ts` divide os PDFs pelo limite de cada sistema);
   - `calculos/calculo.ts` faz o cálculo judicial sem banco; `IndicesService` busca os índices no Banco Central e guarda em `ref.indices`.
+- **Documentos e IA**:
+  - `documentos/acervo.controller.ts` (prefixos `documento/` e `acervo/`, para não colidir com `/documentos/:id/arquivo`): ficha,
+    pasta e etiquetas, versões (`app.documento_versoes`: a linha de `app.documentos` é sempre a versão atual), comparação
+    (`comparar.ts`), Word para PDF (`word-pdf.ts`: LibreOffice se houver, `SCIADV_SOFFICE`; senão conversão própria), assinatura A1
+    (`icp.ts`, `@signpdf`; certificado e senha só na memória) e digitalização (`imagensParaPdf` em `processos/protocolo.ts`);
+  - `ia/ia-documentos.service.ts`: rascunho de peça, resumo, revisão de contrato e pergunta ao acervo. Só com
+    `config_ia.enviar_documentos` ligado pelo sócio; cada envio vira o evento `documento_ia` na auditoria. As respostas são lidas em
+    `ia/respostas.ts` (sem banco);
+  - modelos: blocos `{{#se}}` em `modelos/preencher.ts` (`resolverCondicoes`) e prévia em `POST /modelos/previa`.
 - **Estado temporário** (logins com Google/Microsoft em andamento, limites de tentativas) fica no
   banco (`estado.ts`, `app.estado_temporario`), não na memória da API.
 - **Infraestrutura** (`infra/` e `backups/`):
@@ -204,3 +213,8 @@ As releases (`release.yml`) saem de tags `v*`.
   - nada de JSX dentro de try/catch;
   - nada de setState dentro de useEffect (use `useSyncExternalStore`);
   - um `route.ts` só exporta handlers.
+- **Páginas anteriores ocultas**: com `cacheComponents`, o Next guarda a página anterior escondida
+  no DOM. No Playwright, um `getByLabel` pode achar dois campos; use o `id` do campo.
+- **Buffer pequeno e pdf-lib**: um `Buffer` pequeno do Node fica num bloco compartilhado
+  (`byteOffset > 0`) e o leitor de JPEG da pdf-lib lê o bloco desde o começo ("SOI not found").
+  Passe uma cópia (`Uint8Array.from(buf)`).

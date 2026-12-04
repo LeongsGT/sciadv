@@ -34,7 +34,7 @@ export class IaService {
   }
 
   /** Uma pergunta, uma resposta em texto. Erros viram mensagens em português para a tela. */
-  async perguntar(escritorioId: string, system: string, conteudo: string, effort: 'low' | 'medium', maxTokens: number): Promise<string> {
+  async perguntar(escritorioId: string, system: string, conteudo: string, effort: 'low' | 'medium' | 'high', maxTokens: number, opcoes: { timeout?: number } = {}): Promise<string> {
     const client = await this.cliente(escritorioId);
     if (!client) throw new ErroIa('O assistente de IA não está ligado. Um sócio pode ligar em Configurações → Assistente de IA.');
     try {
@@ -47,7 +47,7 @@ export class IaService {
         output_config: { effort },
         system,
         messages: [{ role: 'user', content: conteudo }],
-      });
+      }, opcoes.timeout ? { timeout: opcoes.timeout } : undefined);
       if (r.stop_reason === 'refusal') throw new ErroIa('O assistente não respondeu a este pedido.');
       const texto = r.content.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join('').trim();
       if (!texto) throw new ErroIa('O assistente respondeu vazio. Tente de novo.');

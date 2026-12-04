@@ -61,6 +61,17 @@ async function chamar<T>(metodo: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE', ca
 }
 
 /** Arquivo de documento, repassado da API com a sessão do usuário (rota /documentos/[id]). */
+/** Arquivo de uma versão anterior do documento (backlog 163). */
+export async function baixarVersao(id: string, versao: string): Promise<Response> {
+  const token = (await cookies()).get(COOKIE_SESSAO)?.value;
+  if (!token) return new Response('Sessão expirada. Entre de novo no SciAdv.', { status: 401 });
+  try {
+    return await fetch(`${apiUrl()}/documento/${encodeURIComponent(id)}/versoes/${encodeURIComponent(versao)}/arquivo`, { headers: { authorization: `Bearer ${token}`, ...(await origem()) }, cache: 'no-store' });
+  } catch {
+    return new Response('O serviço de dados do SciAdv não respondeu.', { status: 503 });
+  }
+}
+
 export async function baixarDocumento(id: string): Promise<Response> {
   const token = (await cookies()).get(COOKIE_SESSAO)?.value;
   if (!token) return new Response('Sessão expirada. Entre de novo no SciAdv.', { status: 401 });
@@ -634,11 +645,30 @@ export interface ModeloResumo { id: string; nome: string; categoria: string; des
 export interface Modelo extends ModeloResumo { conteudo: string }
 export interface GrupoCampos { grupo: string; campos: [string, string][] }
 export interface ModeloGerado { texto: string; faltando: string[]; desconhecidos: string[]; modelo: string; categoria: string; arquivo: string }
+export interface PontoRevisado { ponto: string; situacao: 'ok' | 'atencao' | 'ausente'; trecho: string | null; comentario: string }
+export interface CertificadoIcp { titular: string; documento: string | null; emissor: string; validoDe: string; validoAte: string; icpBrasil: boolean }
+export interface FichaDocumento {
+  id: string; nome_arquivo: string; tipo: string; descricao: string | null; mime_type: string; tamanho_bytes: string; criado_em: string;
+  processo_id: string | null; pessoa_id: string | null; pasta: string | null; etiquetas: string[]; versao: number; texto_status: string | null;
+  resumo_ia: string | null; resumo_ia_em: string | null; revisao_ia: { pontos: PontoRevisado[]; resumo: string | null } | null; revisao_ia_em: string | null;
+  rascunho_ia: boolean; revisado_em: string | null; revisado_por: string | null;
+  assinatura_icp: (CertificadoIcp & { motivo: string; assinado_em: string }) | null;
+  enviado_por: string | null; numero_cnj: string | null; pessoa: string | null; tamanho_texto: number | null; iaDocumentos: boolean;
+  versoes: { versao: number; nome_arquivo: string; tamanho_bytes: string; enviado_em: string; enviado_por: string | null; substituida_em: string; substituida_por: string | null; nota: string | null }[];
+}
+export type TrechoComparado = { tipo: 'igual' | 'incluido' | 'removido'; texto: string } | { tipo: 'omitido'; quantidade: number };
+export interface Comparacao { de: number; para: number; incluidos: number; removidos: number; simplificado: boolean; trechos: TrechoComparado[] }
+export interface DocumentoOrganizado {
+  id: string; nome_arquivo: string; tipo: string; descricao: string | null; mime_type: string; criado_em: string; processo_id: string | null; pessoa_id: string | null;
+  pasta: string | null; etiquetas: string[]; versao: number; numero_cnj: string | null; pessoa: string | null;
+}
+export interface RespostaAcervo { resposta: string; documentos: { n: number; id: string; nome: string; numero_cnj: string | null; pessoa: string | null }[]; citados: number[] }
+
 export interface ResultadoBusca {
   id: string; nome_arquivo: string; tipo: string; descricao: string | null; mime_type: string; criado_em: string; processo_id: string | null;
   pessoa_id: string | null; texto_status: string | null; numero_cnj: string | null; pessoa: string | null; trecho: string | null;
 }
-export interface ConfigIa { ligada: boolean; configurada: boolean; ativo: boolean; classificarComIa: boolean; chaveFinal: string | null; atualizadoEm: string | null }
+export interface ConfigIa { ligada: boolean; configurada: boolean; ativo: boolean; classificarComIa: boolean; enviarDocumentos?: boolean; chaveFinal: string | null; atualizadoEm: string | null }
 export interface Sala { id: string; nome: string; capacidade: number | null; ativa: boolean }
 export interface Disponibilidade {
   duracao: number;
@@ -858,6 +888,30 @@ export const api = {
   cep: (cep: string) => chamar<{ encontrado: boolean; logradouro?: string; bairro?: string; cidade?: string; uf?: string }>('GET', `/cep/${cep}`),
   enviarDocumento: (corpo: object) => chamar<{ id: string }>('POST', '/documentos', corpo),
   excluirDocumento: (id: string) => chamar<{ id: string }>('DELETE', `/documentos/${id}`),
+  fichaDocumento: (id: string) => chamar<FichaDocumento>('GET', `/documento/${id}`),
+  organizarDocumento: (id: string, corpo: { pasta?: string; etiquetas?: string; descricao?: string }) => chamar<{ id: string }>('PATCH', `/documento/${id}`, corpo),
+  novaVersao: (id: string, corpo: object) => chamar<{ id: string; versao: number }>('POST', `/documento/${id}/versoes`, corpo),
+  compararVersoes: (id: string, de?: string, para?: string) =>
+    chamar<Comparacao>('GET', `/documento/${id}/comparar?${new URLSearchParams(Object.entries({ de, para }).filter((e): e is [string, string] => !!e[1]))}`),
+  documentoParaPdf: (id: string) => chamar<{ id: string; fiel: boolean }>('POST', `/documento/${id}/pdf`, {}),
+  assinarIcp: (id: string, corpo: { certificadoBase64: string; senha: string; motivo?: string }) =>
+    chamar<{ id: string; certificado: CertificadoIcp }>('POST', `/documento/${id}/assinar-icp`, corpo),
+  resumirDocumento: (id: string) => chamar<{ resumo: string; em: string }>('POST', `/documento/${id}/resumo-ia`, {}),
+  revisarContrato: (id: string) => chamar<{ pontos: PontoRevisado[]; resumo: string | null; em: string }>('POST', `/documento/${id}/revisao-ia`, {}),
+  marcarRevisado: (id: string) => chamar<{ id: string }>('POST', `/documento/${id}/revisado`, {}),
+  organizacaoAcervo: () => chamar<{ pastas: { pasta: string; documentos: number }[]; etiquetas: { etiqueta: string; documentos: number }[] }>('GET', '/acervo/organizacao'),
+  listaAcervo: (f: { pasta?: string; etiqueta?: string }) =>
+    chamar<DocumentoOrganizado[]>('GET', `/acervo/lista?${new URLSearchParams(Object.entries(f).filter((e): e is [string, string] => !!e[1]))}`),
+  perguntarAcervo: (corpo: { pergunta: string; processoId?: string }) => chamar<RespostaAcervo>('POST', '/acervo/perguntar', corpo),
+  digitalizar: (corpo: { processoId?: string; pessoaId?: string; nome?: string; descricao?: string; imagens: string[] }) =>
+    chamar<{ id: string; paginas: number }>('POST', '/acervo/digitalizar', corpo),
+  rascunhoIa: (intimacaoId: string, corpo: { modeloId?: string; instrucoes?: string }) =>
+    chamar<{ id: string; processoId: string }>('POST', `/intimacoes/${intimacaoId}/rascunho-ia`, corpo),
+  pontosRevisao: () => chamar<string[]>('GET', '/acervo/pontos-revisao'),
+  definirPontosRevisao: (pontos: string) => chamar<{ pontos: string[] }>('PUT', '/acervo/pontos-revisao', { pontos }),
+  previaModeloTexto: (corpo: { conteudo: string; processoId?: string; pessoaId?: string }) =>
+    chamar<{ texto: string; faltando: string[]; desconhecidos: string[]; erros: string[] }>('POST', '/modelos/previa', corpo),
+  condicoesModelo: () => chamar<[string, string][]>('GET', '/modelos/condicoes'),
   backups: () => chamar<SituacaoBackups>('GET', '/backups'),
   pedirBackup: () => chamar<{ ok: true }>('POST', '/backups', {}),
   agendaBackup: (horas: number) => chamar<{ horas: number }>('PUT', '/backups/agenda', { horas }),

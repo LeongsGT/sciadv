@@ -1,4 +1,4 @@
-import { criarSala, editarSala, removerIa, salvarIa, testarIa, salvarConfigCobranca, testarCobranca, salvarConfigAssinatura, testarAssinatura } from "@/app/acoes";
+import { criarSala, editarSala, removerIa, salvarIa, salvarPontosRevisao, testarIa, salvarConfigCobranca, testarCobranca, salvarConfigAssinatura, testarAssinatura } from "@/app/acoes";
 import { FormAcao, SelectSalva } from "@/components/formularios";
 import { campo, rotuloCampo } from "@/lib/estilos";
 import { Secao } from "@/components/estado";
@@ -53,11 +53,16 @@ export async function AssistenteIa({ socio }: { socio: boolean }) {
         <p className="text-texto-suave">
           Resume os andamentos de cada processo e classifica as intimações que as regras automáticas não reconhecem. Usa o modelo Claude
           com a chave da API da Anthropic do escritório (criada em console.anthropic.com); o custo é cobrado pela Anthropic, por uso.
-          Só saem do escritório os andamentos e as intimações do Diário, que já são públicos; notas internas, clientes e documentos não são enviados.
+          Por padrão, só saem do escritório os andamentos e as intimações do Diário, que já são públicos; notas internas, clientes e documentos não são enviados.
+        </p>
+        <p className="text-texto-suave">
+          <strong className="font-medium text-texto">Documentos para a IA</strong> (opcional): libera o rascunho de peça a partir da intimação,
+          o resumo de documentos, a revisão de contratos e as perguntas ao acervo. Nesses casos o conteúdo do documento, que pode ter dados
+          pessoais de clientes, vai para a Anthropic. Cada envio fica na auditoria. Confira o seu contrato com a Anthropic e o RIPD antes de ligar.
         </p>
         <p>
           {cfg.configurada
-            ? <>Situação: <strong>{cfg.ativo ? "ligado" : "desligado"}</strong>{cfg.chaveFinal ? ` · chave terminada em …${cfg.chaveFinal}` : ""}{cfg.classificarComIa ? " · classificando intimações" : ""}</>
+            ? <>Situação: <strong>{cfg.ativo ? "ligado" : "desligado"}</strong>{cfg.chaveFinal ? ` · chave terminada em …${cfg.chaveFinal}` : ""}{cfg.classificarComIa ? " · classificando intimações" : ""}{cfg.enviarDocumentos ? " · documentos liberados" : ""}</>
             : "Ainda não configurado."}
         </p>
         {socio ? (
@@ -68,10 +73,12 @@ export async function AssistenteIa({ socio }: { socio: boolean }) {
             </div>
             <label className="flex items-center gap-2"><input type="checkbox" name="ativo" defaultChecked={cfg.configurada ? cfg.ativo : true} /> Assistente ligado</label>
             <label className="flex items-center gap-2"><input type="checkbox" name="classificarComIa" defaultChecked={cfg.classificarComIa} /> Classificar intimações que as regras não reconhecem</label>
+            <label className="flex items-center gap-2 sm:col-span-2"><input type="checkbox" name="enviarDocumentos" defaultChecked={cfg.enviarDocumentos} /> Mandar documentos para a IA (rascunho, resumo, revisão de contratos e perguntas)</label>
           </FormAcao>
         ) : (
           <p className="text-xs text-texto-suave">Só o sócio administrador cadastra a chave.</p>
         )}
+        <PontosRevisao socio={socio} />
         {cfg.configurada && (
           <div className="flex flex-wrap gap-2">
             <FormAcao acao={testarIa} rotulo="Testar conexão" pendente="Testando…" variante="secundario" className="flex flex-wrap items-center gap-2">{null}</FormAcao>
@@ -80,6 +87,25 @@ export async function AssistenteIa({ socio }: { socio: boolean }) {
         )}
       </div>
     </Secao>
+  );
+}
+
+/** Lista de pontos de atenção que a IA confere nos contratos (backlog 167). */
+async function PontosRevisao({ socio }: { socio: boolean }) {
+  const pontos = await api.pontosRevisao().catch(() => null);
+  if (!pontos) return null;
+  return (
+    <details className="rounded-md border border-borda px-3 py-2">
+      <summary className="cursor-pointer text-sm font-medium">Pontos de atenção na revisão de contratos ({pontos.length})</summary>
+      {socio ? (
+        <FormAcao acao={salvarPontosRevisao} rotulo="Salvar a lista" className="mt-2 flex flex-col gap-2">
+          <label className={rotuloCampo} htmlFor="ia-pontos">Um ponto por linha</label>
+          <textarea id="ia-pontos" name="pontos" rows={10} defaultValue={pontos.join(String.fromCharCode(10))} className={campo} />
+        </FormAcao>
+      ) : (
+        <ul className="mt-2 list-disc pl-5 text-sm">{pontos.map((p) => <li key={p}>{p}</li>)}</ul>
+      )}
+    </details>
   );
 }
 

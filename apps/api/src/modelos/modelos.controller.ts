@@ -7,7 +7,7 @@ import { Contexto, ContextoGuard, type ContextoRequisicao } from '../auth/contex
 import { gravarArquivo, novaChaveArquivo } from '../arquivos.js';
 import { texto, umDe, uuid } from '../validacao.js';
 import { gerarDocx } from './docx.js';
-import { CAMPOS, type Origem, preencher, valoresDosCampos } from './preencher.js';
+import { CAMPOS, CONDICOES, type Origem, preencher, valoresDosCampos } from './preencher.js';
 
 const CATEGORIAS = ['procuracao', 'contrato', 'peticao', 'declaracao', 'notificacao', 'outro'] as const;
 const TIPO_DOC: Record<string, string> = { procuracao: 'procuracao', contrato: 'contrato', peticao: 'peca', declaracao: 'documento_cliente', notificacao: 'peca', outro: 'outro' };
@@ -37,6 +37,24 @@ export class ModelosController {
   @Get('campos')
   campos() {
     return CAMPOS;
+  }
+
+  /** Condições aceitas nos blocos {{#se}} (backlog 164). */
+  @Get('condicoes')
+  condicoes() {
+    return CONDICOES;
+  }
+
+  /**
+   * Prévia do texto ainda não salvo, com os dados de um cliente ou processo de exemplo (ou sem
+   * dados: aí os campos aparecem como [preencher: ...]). Mostra também erros nos blocos {{#se}}.
+   */
+  @Post('previa')
+  @HttpCode(200)
+  async previaTexto(@Contexto() ctx: ContextoRequisicao, @Body() b: Record<string, unknown>) {
+    const conteudo = texto(b.conteudo, 'o texto do modelo', { max: 200_000 })!;
+    const o = origem(b);
+    return this.banco.comEscritorio(ctx, async (c) => preencher(conteudo, await valoresDosCampos(c, o)));
   }
 
   @Get(':id')
