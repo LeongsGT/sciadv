@@ -1,0 +1,157 @@
+# SciAdv: terceira rodada (tarefas 201 a 300)
+
+Avaliação de 04/12/2026, com a segunda rodada (`docs/BACKLOG-2.md`) concluída no que dependia só de código.
+
+## Avaliação franca
+
+O SciAdv cobre quase tudo o que um escritório faz e está bem testado:
+
+- 240 testes da API de ponta a ponta;
+- 26 fluxos no navegador, com acessibilidade e comparação visual;
+- motor de prazos com 18 casos de referência;
+- medição de desempenho repetível.
+
+Os riscos agora são outros:
+
+1. **Ainda não foi usado de verdade.** Ficaram 21 tarefas 🟡 da segunda rodada, mais o instalador final (101). Todas esperam algo de fora: contas de teste, o piloto, um advogado conferindo prazos, pentest. Nenhuma função nova vale mais do que fechar essas.
+2. **O tamanho começa a pesar.** São 53 migrações. `lib/api.ts` tem 1.221 linhas e os testes da API estão quase todos num arquivo só. Os tipos da API são repetidos à mão na web. Cada bloco novo fica mais caro e mais fácil de quebrar sem perceber.
+3. **Operação sem quem opere.** O escritório não tem TI. Faltam três coisas:
+   - logs que alguém consiga ler;
+   - recuperação sozinha quando algo trava;
+   - um caminho testado de atualização e de restauração num computador novo.
+4. **Implantação.** Hoje, para começar, é preciso saber o que configurar. Um escritório novo precisa de um caminho guiado e de ajuda dentro do app.
+5. **Produção jurídica.** O sistema controla bem o processo, mas a peça ainda é feita fora dele. Isso vale para o editor, a junção de PDFs para protocolo e a revisão antes de protocolar.
+6. **Indicadores.** Há relatórios, mas pouco que responda "onde estamos perdendo tempo e dinheiro". Isso inclui tempo por fase, êxito por tipo de ação e contingências para clientes empresas.
+
+Legenda: **[ext]** depende de conta, contrato ou serviço de terceiros.
+Prioridade: **P0**, risco para o uso real; **P1**, importante nos primeiros meses; **P2**, diferencial.
+
+## Lançamento e implantação
+
+201. **P0**: painel "O que falta para usar de verdade" em Servidor e dados: cada pendência externa da segunda rodada (102 a 109, 128, 137 e as demais 🟡) com situação (não configurado, configurado, testado) e o link para o roteiro.
+202. **P0**: atualização testada entre versões: o CI instala a versão publicada anterior com dados, atualiza para a nova e confere que tudo abre e nada se perdeu.
+203. **P0**: restauração completa num computador novo, de ponta a ponta e testada: da cópia externa até a equipe trabalhando, com o passo a passo na tela.
+204. **P1**: implantação guiada: lista de passos com progresso (OABs, equipe, importação, calendário do tribunal, cópia externa, e-mail), que some quando tudo estiver feito.
+205. **P1**: dados de demonstração separados dos reais e apagados com um clique antes de começar.
+206. **P1**: central de ajuda dentro do app, com busca, artigo por tela e o link "ajuda desta tela" em cada página.
+207. **P1**: termos de uso, licença e política de privacidade do próprio SciAdv, aceitos na instalação e no primeiro acesso. **[ext]**
+208. **P1**: atendimento de suporte: "Pedir ajuda" gera um código do caso, envia o diagnóstico e mostra a resposta dentro do app.
+209. **P2**: "O que mudou" depois de cada atualização, com as novidades da versão.
+210. **P2**: página pública do produto com download, requisitos, preços e contato. **[ext]**
+
+## Código e manutenção
+
+211. **P1**: dividir `apps/web/src/lib/api.ts` por área (processos, financeiro, equipe…), sem mudar comportamento.
+212. **P1**: dividir os testes da API em um arquivo por área, rodando em paralelo, para baixar o tempo do CI.
+213. **P1**: tipos compartilhados entre API e web, num pacote único, em vez de repetidos à mão nas duas pontas.
+214. **P1**: cobertura de testes medida no CI (API, motor de prazos, web), com piso por pacote.
+215. **P1**: testes de componentes para os formulários críticos (prazo, lançamento, cliente, intimação).
+216. **P1**: atualização automática de dependências, respeitando o atraso mínimo de 2 semanas, com o CI decidindo.
+217. **P2**: testes de mutação no motor de prazos, para provar que os testes pegam um erro de contagem.
+218. **P2**: dividir os controles maiores da API (`financeiro2`, `processos`, `agenda`) por assunto.
+219. **P2**: registro das decisões de arquitetura (por que PGlite, por que RLS, por que Electron) e guia de contribuição.
+220. **P2**: remover código e rotas sem uso, achados por análise estática.
+
+## Operação e confiabilidade
+
+221. **P0**: logs em arquivo com rotação e limite de tamanho, com uma tela de leitura com filtro em Servidor e dados.
+222. **P1**: vigia do processo: a API que travar é reiniciada sozinha, e o desktop avisa o que aconteceu.
+223. **P1**: histórico das rotinas (últimas execuções, duração, erros) com um gráfico simples por rotina.
+224. **P1**: verificação periódica da integridade do banco, com aviso aos sócios.
+225. **P1**: testes de queda no CI. Derrubar o processo no meio do backup, da migração e da captura, e conferir que ele volta sem perder nem duplicar dados.
+226. **P1**: modo manutenção: aviso à equipe antes de atualizar e bloqueio de gravação durante a atualização.
+227. **P1**: métricas no formato Prometheus para quem usa PostgreSQL ou a versão hospedada.
+228. **P2**: limites por escritório na versão hospedada (armazenamento, usuários, uso da IA), com aviso antes de chegar ao teto.
+229. **P2**: arquivo morto: processos encerrados há anos vão para um arquivo à parte, ainda consultável, e o banco do dia a dia fica leve.
+230. **P2**: relatório mensal da saúde da instalação enviado aos sócios.
+
+## Prazos e intimações
+
+231. **P0**: calendário de 2027 conferido: feriados e recessos dos TJs, TRFs e TRTs mais usados, com aviso anual para revisar o ano seguinte.
+232. **P1**: Domicílio Judicial Eletrônico (CNJ): citações e intimações das empresas clientes chegando na caixa de intimações. **[ext]**
+233. **P1**: prescrição e decadência: prazos de direito material com marco inicial, causas de interrupção e aviso com meses de antecedência.
+234. **P1**: conferência dupla para prazos fatais escolhidos: o prazo só fica confirmado depois que dois advogados conferem.
+235. **P1**: taxa de acerto da leitura automática das intimações. Mostra quantas vezes o prazo sugerido foi corrigido, por tipo de intimação, para saber onde confiar.
+236. **P1**: leitura automática das portarias de suspensão nos sites dos tribunais mais usados (completa o 144). **[ext]**
+237. **P2**: ciência tácita: aviso de intimação no portal do tribunal que vai ser considerada lida em 10 dias.
+238. **P2**: pauta semanal por advogado, imprimível: audiências, prazos e diligências.
+239. **P2**: lembrete de audiência e perícia para o cliente e as testemunhas, com local e horário.
+240. **P2**: compartilhar o calendário de feriados entre instalações (exportar e importar).
+
+## Produção jurídica
+
+241. **P1**: editor de peças no app, com modelos, campos do processo preenchidos e versões salvas no processo.
+242. **P1**: juntar vários PDFs em um só para protocolo, com índice e numeração de páginas.
+243. **P1**: conversão para PDF/A nos tribunais que exigem.
+244. **P1**: biblioteca de teses e trechos do escritório, com busca e inserção na peça.
+245. **P1**: revisão da peça pela IA antes de protocolar. Confere número do processo, partes, pedidos e prazos citados com a ficha.
+246. **P2**: dividir o PDF sozinho conforme o limite de tamanho de cada tribunal.
+247. **P2**: jurisprudência citada na peça guardada com ementa e link, reaproveitável.
+248. **P2**: lista de conferência de protocolo por tipo de peça (procuração, custas, documentos obrigatórios).
+249. **P2**: alvarás e levantamentos: controle do valor, do pedido ao dinheiro na conta, com repasse ao cliente.
+250. **P2**: pedido de documentos ao cliente pelo portal, com lista do que falta para a inicial.
+
+## Financeiro
+
+251. **P1**: contas a pagar com aprovação do sócio, boleto anexado e aviso de vencimento.
+252. **P1**: provisão de impostos conforme o regime (Simples ou Lucro Presumido), com o calendário de recolhimento.
+253. **P1**: fechamento do mês: mês fechado não aceita lançamento retroativo sem a liberação do sócio.
+254. **P1**: relatório mensal automático para os sócios (receita, inadimplência, resultado, previsão) por e-mail.
+255. **P2**: Pix pela chave do próprio escritório, com QR Code na cobrança e baixa assistida pelo extrato.
+256. **P2**: orçamento anual por centro de custo comparado com o realizado.
+257. **P2**: risco de inadimplência por cliente, pelo histórico de atrasos.
+258. **P2**: honorários por fase: a parcela é faturada quando o processo muda de fase.
+259. **P2**: distribuição de lucros entre sócios, com regras e demonstrativo.
+260. **P2**: conciliação do cartão de crédito do escritório.
+
+## Indicadores e relatórios
+
+261. **P1**: painel por área: entradas, encerramentos, êxito, tempo médio e carteira ativa.
+262. **P1**: tempo por fase do processo, e onde os processos ficam parados.
+263. **P1**: êxito por tipo de ação, vara e juízo, com os dados do próprio escritório.
+264. **P1**: contingências para clientes empresas: classificação provável, possível e remota, e o relatório para o balanço.
+265. **P2**: tempo médio da vara até a sentença, com os dados do DataJud (jurimetria básica).
+266. **P2**: relatório periódico automático para o cliente empresa (carteira, valores, riscos).
+267. **P2**: resumo semanal por e-mail para cada advogado: o que vence, o que entrou, o que está parado.
+268. **P2**: exportação para ferramentas de BI (arquivos agendados ou um acesso só de leitura ao banco).
+269. **P2**: relatórios salvos com filtros e envio agendado.
+270. **P2**: indicadores do cliente no portal (processos, fases, próximos passos).
+
+## Segurança e privacidade
+
+271. **P1**: documentos cifrados no disco do servidor, não só na cópia externa.
+272. **P1**: alerta de comportamento fora do padrão: download em massa, acesso de madrugada, muitos processos abertos em pouco tempo.
+273. **P1**: auditoria à prova de alteração (registros encadeados por hash) e exportável como prova.
+274. **P1**: acesso de emergência ("quebra do vidro"): o sócio libera um processo restrito com justificativa, registro e aviso.
+275. **P1**: verificação de segurança no CI: dependências com falha conhecida e varredura automática das rotas.
+276. **P2**: cofre de credenciais dos tribunais e dos certificados, com registro de cada uso.
+277. **P2**: retenção por tipo de documento, com descarte registrado ao fim do prazo.
+278. **P2**: recuperação da conta do sócio admin (perdeu o celular da verificação em duas etapas) com procedimento seguro.
+279. **P2**: política de senha e de sessão configurável por papel.
+280. **P2**: plano de resposta a incidente pronto, com o modelo de comunicação à ANPD e aos titulares.
+
+## Integrações
+
+281. **P1**: e-mail no processo: mensagem encaminhada para o endereço do processo vai para a pasta dele, com os anexos.
+282. **P1**: agenda nos dois sentidos com Google e Microsoft (hoje só há a assinatura iCal). **[ext]**
+283. **P1**: webhooks de saída: avisar outros sistemas quando entra intimação, vence prazo ou cai pagamento.
+284. **P1**: documentação navegável da API pública (OpenAPI), com exemplos.
+285. **P2**: Google Drive e OneDrive: abrir e salvar documentos do processo. **[ext]**
+286. **P2**: Zapier e Make, por meio dos webhooks e da API.
+287. **P2**: PJe: protocolo de peças pelo MNI. **[ext]**
+288. **P2**: rastreio de cartas e AR dos Correios no processo. **[ext]**
+289. **P2**: telefonia: ligações registradas no atendimento do cliente. **[ext]**
+290. **P2**: boletim por e-mail para clientes que consentiram (novidades legais, avisos do escritório).
+
+## Celular e acesso
+
+291. **P1**: celular sem internet: prazos, agenda e tarefas do dia disponíveis offline, sincronizados ao voltar.
+292. **P1**: acesso de fora do escritório sem abrir porta no roteador (túnel seguro). **[ext]**
+293. **P1**: notificações com ação: marcar o prazo como cumprido ou adiar a tarefa direto do aviso.
+294. **P1**: modo audiência: ficha resumida, notas rápidas e registro do resultado com os próximos prazos.
+295. **P2**: compartilhar do celular para o SciAdv (foto, PDF, áudio) direto no processo.
+296. **P2**: assinatura do cliente na tela do celular, presencialmente.
+297. **P2**: endereço do fórum com rota até a audiência.
+298. **P2**: celular testado com leitor de tela e fonte grande.
+299. **P2**: atalhos na tela inicial do celular (novo prazo, agenda do dia).
+300. **P2**: app nas lojas (Android e iOS) com o mesmo código do celular. **[ext]**
