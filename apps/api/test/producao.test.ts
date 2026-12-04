@@ -2,11 +2,14 @@
 // de PDFs com índice, divisão do levantamento do alvará e itens do pedido de documentos.
 import { PDFDocument } from 'pdf-lib';
 import { describe, expect, it } from 'vitest';
-import { itensDoPedido } from '../src/clientes/pedidos-documentos.controller.js';
 import { conferirPeca } from '../src/documentos/conferir-peca.js';
-import { textoParaPeca } from '../src/documentos/pecas.controller.js';
-import { dividirLevantamento } from '../src/processos/alvaras.controller.js';
 import { juntarPdfs } from '../src/processos/protocolo.js';
+
+// Os controles leem a configuração ao carregar; aqui só as funções puras deles importam.
+process.env.DATABASE_URL ||= 'postgres://teste@localhost:1/teste';
+const { itensDoPedido } = await import('../src/clientes/pedidos-documentos.controller.js');
+const { textoParaPeca } = await import('../src/documentos/pecas.controller.js');
+const { dividirLevantamento } = await import('../src/processos/alvaras.controller.js');
 
 const ficha = {
   numeroCnj: '0001234-56.2025.8.13.0024', orgaoJulgador: '3ª Vara Cível de Belo Horizonte', tipoPeca: 'peticao_inicial',
