@@ -129,6 +129,12 @@ apenas no próprio computador.
   - o aviso do WhatsApp chega pelo web (`/publico/whatsapp/<escritório>`), que repassa os bytes à API; a assinatura é conferida com o
     `rawBody` do Nest;
   - tabelas novas (0051): `pre_cadastros`, `mensagens_cliente`, `avisos_cliente`, `pesquisas_nps`, `datas_cliente`, `agenda_publica`.
+- **Equipe e gestão**: `equipe/`.
+  - Ausências: o gatilho `app.desviar_ausente` (prazos e tarefas) troca o responsável pelo substituto; sem substituto, alerta à gestão;
+  - carteira: a política restritiva `carteira` em `app.processos` (função `app.processo_na_carteira`) vale para tudo o que pende do
+    processo; `pessoas` e `intimacoes` têm a sua para quem só vê os atribuídos (correspondente externo);
+  - API pública: `api-publica.controller.ts` (`/v1`, guarda `ChaveApiGuard`), repassada pelo web em `/api/v1/...`;
+  - Teams e Slack: rotina `chat` (`chat.service.ts`); filiais: `escritorios.grupo_id`; importação de outros sistemas: `importar-outros.ts`.
 - **Estado temporário** (logins com Google/Microsoft em andamento, limites de tentativas) fica no
   banco (`estado.ts`, `app.estado_temporario`), não na memória da API.
 - **Infraestrutura** (`infra/` e `backups/`):

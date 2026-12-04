@@ -18,6 +18,7 @@ import { CaixaEmailService } from '../captura/caixa-email.js';
 import { FeriadosService } from '../calendario/catalogo.js';
 import { FinanceiroRotinasService } from '../financeiro/financeiro-rotinas.service.js';
 import { RelacionamentoService } from '../clientes/relacionamento.service.js';
+import { ChatService } from '../equipe/chat.service.js';
 
 // Padrão 5 minutos; SCIADV_VIGIA_INTERVALO_MS permite outro valor (ex.: testes).
 // Escalonamentos encadeados acumulam quem não deu ciência, sem repetir o texto original.
@@ -62,6 +63,7 @@ export class VigiaService implements OnApplicationBootstrap, OnModuleDestroy {
     private readonly feriados: FeriadosService,
     private readonly financeiro: FinanceiroRotinasService,
     private readonly relacionamento: RelacionamentoService,
+    private readonly chat: ChatService,
   ) {}
 
   /**
@@ -90,6 +92,7 @@ export class VigiaService implements OnApplicationBootstrap, OnModuleDestroy {
     r.disparar('regua_cobranca', () => this.financeiro.regua());
     r.disparar('avisos_cliente', () => this.relacionamento.prepararAvisos());
     r.disparar('datas_clientes', () => this.relacionamento.lembrarDatas());
+    r.disparar('chat', () => this.chat.enviarPendentes());
     r.disparar('andamentos', () => this.andamentos.atualizarPendentes());
     // Infraestrutura (backlog 121 a 130): cada uma decide sozinha se já está na hora.
     r.disparar('verificacoes', () => this.infra.verificar());

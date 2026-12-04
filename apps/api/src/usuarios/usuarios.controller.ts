@@ -45,7 +45,7 @@ export class UsuariosController {
     return this.banco.comEscritorio(ctx, async (c) =>
       (await c.query(
         `select u.id, u.nome, u.email, u.papel, u.ativo, u.ultimo_acesso_em, u.id = app.usuario_atual() as eu,
-                u.somente_leitura, u.acesso_ate,
+                u.somente_leitura, u.acesso_ate, u.areas, u.so_atribuidos, u.externo,
                 cv.tem_senha, case when not cv.tem_senha and cv.usado_em is null then cv.expira_em end convite_expira_em
            from app.usuarios u
            left join auth.convites_do_escritorio() cv on cv.usuario_id = u.id
@@ -113,6 +113,19 @@ export class UsuariosController {
         const ate = data(b.acessoAte, 'a data de fim do acesso', { obrigatorio: false });
         if (ate && ate < new Date().toISOString().slice(0, 10)) throw new BadRequestException('A data de fim do acesso já passou.');
         await c.query('update app.usuarios set acesso_ate = $2 where id = $1', [id, ate ?? null]);
+        esquecerSessao(id);
+      }
+      // Carteira (backlog 193 e 194): áreas que a pessoa vê, só os processos atribuídos, correspondente externo.
+      if ('areas' in b || 'soAtribuidos' in b || 'externo' in b) {
+        const AREAS = ['civel', 'trabalhista', 'previdenciario', 'tributario', 'criminal', 'familia', 'consumidor', 'administrativo', 'empresarial', 'outra'];
+        const lista = (Array.isArray(b.areas) ? b.areas : typeof b.areas === 'string' ? b.areas.split(',') : []).map((x) => String(x).trim()).filter(Boolean);
+        if (lista.some((a) => !AREAS.includes(a))) throw new BadRequestException('Área inválida.');
+        const sim = (v: unknown) => v === true || v === 'true' || v === 'on';
+        const externo = sim(b.externo);
+        const papel = (await c.query<{ papel: string }>('select papel from app.usuarios where id = $1', [id])).rows[0]!.papel;
+        if (externo && ['socio_admin', 'coordenador'].includes(papel)) throw new BadRequestException('Correspondente externo não pode ser sócio nem coordenador. Mude o papel antes.');
+        if (id === ctx.usuarioId && (lista.length || sim(b.soAtribuidos) || externo)) throw new BadRequestException('Você não pode limitar a própria carteira.');
+        await c.query('update app.usuarios set areas = $2, so_atribuidos = $3, externo = $4 where id = $1', [id, lista.length ? lista : null, sim(b.soAtribuidos), externo]);
         esquecerSessao(id);
       }
       if ('ativo' in b) {

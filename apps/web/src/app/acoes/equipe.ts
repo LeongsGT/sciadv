@@ -1,0 +1,102 @@
+'use server';
+
+import { refresh } from 'next/cache';
+import { api } from '@/lib/api';
+import { tentar, txt, type Estado } from './_apoio';
+
+// --- Equipe e gestão (backlog 191 a 200) --------------------------------------------------------------
+
+export async function novaAusencia(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    await api.novaAusencia({ usuarioId: txt(fd, 'usuarioId'), inicio: txt(fd, 'inicio'), fim: txt(fd, 'fim'), motivo: txt(fd, 'motivo'), substitutoId: txt(fd, 'substitutoId'), observacao: txt(fd, 'observacao') });
+    refresh();
+    return { ok: 'Ausência registrada. Prazos e tarefas novos vão para o substituto.' };
+  });
+}
+
+export async function cancelarAusencia(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    await api.cancelarAusencia(txt(fd, 'id')!);
+    refresh();
+    return { ok: 'Ausência cancelada.' };
+  });
+}
+
+export async function redistribuirAusencia(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    const r = await api.redistribuir(txt(fd, 'id')!, { paraId: txt(fd, 'paraId'), prazos: fd.getAll('prazos').map(String), tarefas: fd.getAll('tarefas').map(String) });
+    refresh();
+    return { ok: `${r.prazos} prazo(s) e ${r.tarefas} tarefa(s) passados adiante.` };
+  });
+}
+
+export async function marcarPasso(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    await api.marcarPasso(txt(fd, 'passo')!, fd.get('desfazer') === 'sim');
+    refresh();
+    return { ok: fd.get('desfazer') === 'sim' ? 'Desmarcado.' : 'Feito!' };
+  });
+}
+
+export async function novoCanalChat(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    await api.novoCanalChat({ tipo: txt(fd, 'tipo'), nome: txt(fd, 'nome'), url: txt(fd, 'url'), niveis: fd.getAll('niveis').map(String).join(',') });
+    refresh();
+    return { ok: 'Canal ligado. Use "Testar" para conferir.' };
+  });
+}
+
+export async function testarCanalChat(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    await api.testarCanalChat(txt(fd, 'id')!);
+    return { ok: 'Mensagem de teste enviada.' };
+  });
+}
+
+export async function apagarCanalChat(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    await api.apagarCanalChat(txt(fd, 'id')!);
+    refresh();
+    return { ok: 'Canal removido.' };
+  });
+}
+
+export async function novaChaveApi(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    const r = await api.novaChaveApi({ nome: txt(fd, 'nome') ?? '', escrita: fd.get('escrita') === 'on' });
+    refresh();
+    return { ok: `Copie agora (ela não aparece de novo): ${r.chave}` };
+  });
+}
+
+export async function revogarChaveApi(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    await api.revogarChaveApi(txt(fd, 'id')!);
+    refresh();
+    return { ok: 'Chave revogada.' };
+  });
+}
+
+export async function novaFilial(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    await api.novaFilial({ nome: txt(fd, 'nome'), cnpj: txt(fd, 'cnpj'), administrador: txt(fd, 'administrador'), email: txt(fd, 'email'), senha: fd.get('senha') });
+    refresh();
+    return { ok: 'Filial criada. Quem administra entra com o e-mail e a senha informados.' };
+  });
+}
+
+/** Importação de outros sistemas: sem "confirmar" mostra a prévia; com, grava as linhas válidas. */
+export async function importarOutros(_: unknown, fd: FormData) {
+  const arquivo = fd.get('arquivo');
+  if (!(arquivo instanceof File) || arquivo.size === 0) return { erro: 'Escolha o arquivo.' };
+  try {
+    const r = await api.importarOutros({
+      tipo: txt(fd, 'tipo') ?? 'processos', arquivoNome: arquivo.name, arquivoBase64: Buffer.from(await arquivo.arrayBuffer()).toString('base64'),
+      confirmar: fd.get('confirmar') === 'sim',
+    });
+    if (r.importadas) refresh();
+    return { resultado: r };
+  } catch (erro) {
+    return { erro: erro instanceof Error ? erro.message : 'Não foi possível importar.' };
+  }
+}

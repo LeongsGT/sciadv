@@ -147,13 +147,13 @@ Prioridade: **P0**, risco para o uso real; **P1**, importante nos primeiros mese
 
 ## Equipe e gestão
 
-191. **P1**: ausências e férias: quem está fora não recebe prazo nem tarefa, e o trabalho é redistribuído.
-192. **P1**: produtividade por pessoa (prazos cumpridos, tarefas, horas), com cuidado para não virar vigilância.
-193. **P1**: permissões por área ou carteira (o advogado do trabalhista não vê o cível, se o escritório quiser).
-194. **P1**: perfil de correspondente externo com acesso só aos processos dele.
-195. **P2**: vários escritórios na mesma instalação (filiais) com relatórios consolidados.
-196. **P2**: treinamento integrado: trilhas curtas para cada perfil (sócio, advogado, estagiário).
-197. **P2**: modo apresentação para reunião de sócios (painel em tela cheia).
-198. **P2**: integração com Microsoft Teams ou Slack para os alertas. **[ext]**
-199. **P2**: API pública com chave, para o escritório integrar outros sistemas.
-200. **P2**: importação completa de outros sistemas (Astrea, ADVBOX, Projuris, planilhas): processos, prazos, financeiro e documentos.
+191. ✅ **P1**: ausências e férias: quem está fora não recebe prazo nem tarefa, e o trabalho é redistribuído. (férias e licenças com substituto: prazo e tarefa atribuídos a quem está fora vão para o substituto, inclusive os que vencem no período; sem substituto, a gestão é avisada; redistribuição do que já estava com a pessoa)
+192. ✅ **P1**: produtividade por pessoa (prazos cumpridos, tarefas, horas), com cuidado para não virar vigilância. (prazos cumpridos e no prazo, perdidos, atrasados, tarefas, devoluções, horas e carga da semana; a gestão vê a equipe, cada um vê só os próprios; sem ranking nem monitoramento)
+193. ✅ **P1**: permissões por área ou carteira (o advogado do trabalhista não vê o cível, se o escritório quiser). (por pessoa: áreas que vê e "só os atribuídos"; vale no banco (RLS), inclusive nos documentos, prazos e andamentos dos processos)
+194. ✅ **P1**: perfil de correspondente externo com acesso só aos processos dele. (correspondente externo: só os processos em que é responsável ou tem acesso, os clientes deles e as intimações deles)
+195. 🟡 **P2**: vários escritórios na mesma instalação (filiais) com relatórios consolidados. (filial nova no mesmo servidor, com sócio próprio e números consolidados do grupo; o administrador da filial usa outro e-mail; juntar escritórios que já existem e alternar entre filiais com o mesmo login ainda não)
+196. ✅ **P2**: treinamento integrado: trilhas curtas para cada perfil (sócio, advogado, estagiário). (trilha curta por perfil, com links para cada tela; a gestão vê o andamento de cada pessoa)
+197. ✅ **P2**: modo apresentação para reunião de sócios (painel em tela cheia). (carteira, prazos, financeiro, metas e NPS em tela cheia, um painel por vez, pelo teclado ou passando sozinho)
+198. 🟡 **P2**: integração com Microsoft Teams ou Slack para os alertas. **[ext]** (Incoming Webhook do Slack e fluxo de webhook do Teams, por nível de alerta, com teste; Teams e Slack reais não testados)
+199. ✅ **P2**: API pública com chave, para o escritório integrar outros sistemas. (chaves só leitura ou com escrita, guardadas em hash, revogáveis; processos, prazos, clientes e atendimentos em /api/v1; age com as permissões de quem criou; limite por minuto)
+200. 🟡 **P2**: importação completa de outros sistemas (Astrea, ADVBOX, Projuris, planilhas): processos, prazos, financeiro e documentos. (processos, prazos e financeiro de planilha .xlsx ou .csv com os títulos mais comuns, com prévia linha a linha; documentos num .zip com uma pasta por processo; não testado com exportações reais do Astrea, ADVBOX ou Projuris)

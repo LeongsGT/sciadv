@@ -336,6 +336,8 @@ export class Ambiente {
 
   /** Arquivos servidos por um site falso (PDF de diários, agendas iCal): caminho → conteúdo. */
   arquivos = new Map<string, { tipo: string; corpo: Buffer | string }>();
+  /** Mensagens recebidas pelos webhooks falsos de Slack/Teams (caminho /chat/...). */
+  chatRecebidos: { caminho: string; corpo: Record<string, unknown> }[] = [];
   /** Notificações recebidas pelo "serviço de push" falso (POST em /push/...); /push/morto responde 410. */
   pushRecebidos: { caminho: string; cabecalhos: Record<string, unknown>; tamanho: number }[] = [];
   private arquivosServidor?: Server;
@@ -490,6 +492,16 @@ export class Ambiente {
     this.portaArquivos = await portaLivre();
     this.arquivosServidor = createServer((req, res) => {
       const caminho = new URL(req.url ?? '/', 'http://x').pathname;
+      if (req.method === 'POST' && caminho.startsWith('/chat/')) {
+        let bruto = '';
+        req.on('data', (d: Buffer) => { bruto += d.toString('utf8'); });
+        req.on('end', () => {
+          if (caminho === '/chat/quebrado') { res.writeHead(500); res.end(); return; }
+          this.chatRecebidos.push({ caminho, corpo: JSON.parse(bruto || '{}') as Record<string, unknown> });
+          res.writeHead(200, { 'content-type': 'text/plain' }); res.end('ok');
+        });
+        return;
+      }
       if (req.method === 'POST' && caminho.startsWith('/push/')) {
         let tamanho = 0;
         req.on('data', (d: Buffer) => { tamanho += d.length; });

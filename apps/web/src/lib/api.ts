@@ -645,6 +645,7 @@ export interface CalculoPrazo {
 export interface PessoaEquipe {
   id: string; nome: string; email: string; papel: Papel; ativo: boolean; ultimo_acesso_em: string | null; eu: boolean;
   tem_senha: boolean; convite_expira_em: string | null; somente_leitura?: boolean; acesso_ate?: string | null;
+  areas?: string[] | null; so_atribuidos?: boolean; externo?: boolean;
 }
 export interface Escritorio { id: string; nome: string; cnpj: string | null; cidade: string | null; uf: string | null; plano: string; fuso_horario: string; marcos_padrao: { tipo: string; dias_antes: number; hora_limite?: string }[]; escalonar_minutos: number }
 export interface EventoAgenda {
@@ -729,6 +730,26 @@ export interface AvisoCliente {
 export interface Aniversariante { pessoa_id: string; nome: string; titulo: string; data: string; anual: boolean; email: string | null; fone: string | null; dias: number; proxima: string; idade: number | null }
 export interface AgendaPublica { ativa: boolean; titulo: string; duracao_min: number; dias_semana: number[]; hora_inicio: string; hora_fim: string; antecedencia_horas: number; janela_dias: number; modalidade: string }
 export interface PaginaPublica { ativa: boolean; slug?: string; endereco?: string | null; apresentacao?: string | null; areas?: string | null }
+
+export interface Ausencia {
+  id: string; usuario_id: string; nome: string; inicio: string; fim: string; motivo: string; substituto_id: string | null; substituto: string | null;
+  observacao: string | null; fora_hoje: boolean; prazos_no_periodo: number; tarefas_abertas: number;
+}
+export interface Produtividade {
+  id: string; nome: string; papel: string; prazos_cumpridos: number; prazos_no_prazo: number; prazos_perdidos: number; prazos_atrasados: number;
+  tarefas_concluidas: number; devolucoes: number; minutos: number; carga_prazos_semana: number; carga_tarefas: number; ausente: boolean;
+}
+export interface Treinamento { perfil: string; titulo: string; concluidos: number; passos: { id: string; titulo: string; texto: string; link: string; concluido: boolean }[] }
+export interface Apresentacao {
+  escritorio: string; hoje: string; processos: { ativos: number; novos: number; encerrados: number }; porArea: { area: string; n: number }[];
+  prazos: { semana: number; vencidos: number; cumpridos_mes: number; no_prazo_mes: number };
+  financeiro: { recebido_mes: string; a_receber: string; vencido: string; despesas_mes: string } | null; meta: { valor: string; realizado: string } | null;
+  horas: number; nps: { total: number; promotores: number; detratores: number; nps: number | null }; leads: { abertos: number; fechados_mes: number };
+}
+export interface ResultadoImportacao {
+  tipo: string; colunas: { titulo: string; campo: string | null; rotulo: string | null }[]; total: number; validas: number; importadas: number;
+  linhas: { linha: number; ok: boolean; erro?: string; resumo: string }[];
+}
 
 export interface ResultadoBusca {
   id: string; nome_arquivo: string; tipo: string; descricao: string | null; mime_type: string; criado_em: string; processo_id: string | null;
@@ -1071,6 +1092,28 @@ export const api = {
   paginaPublica: () => chamar<PaginaPublica>('GET', '/pagina-publica'),
   definirPaginaPublica: (corpo: object) => chamar<PaginaPublica>('PUT', '/pagina-publica', corpo),
   gravarAtendimento: (id: string, corpo: object) => chamar<{ id: string; documentoId: string | null }>('POST', `/clientes/${id}/atendimentos/gravacao`, corpo),
+  ausencias: () => chamar<{ hoje: string; itens: Ausencia[] }>('GET', '/ausencias'),
+  novaAusencia: (corpo: object) => chamar<{ id: string }>('POST', '/ausencias', corpo),
+  cancelarAusencia: (id: string) => chamar<{ id: string }>('POST', `/ausencias/${id}/cancelar`, {}),
+  pendenciasAusencia: (id: string) => chamar<{ usuario_id: string; inicio: string; fim: string; substituto_id: string | null;
+    prazos: { id: string; descricao: string; vencimento: string; numero_cnj: string }[]; tarefas: { id: string; titulo: string; data: string | null; status: string; numero_cnj: string | null }[] }>('GET', `/ausencias/${id}/pendencias`),
+  redistribuir: (id: string, corpo: { paraId?: string; prazos: string[]; tarefas: string[] }) => chamar<{ prazos: number; tarefas: number }>('POST', `/ausencias/${id}/redistribuir`, corpo),
+  produtividade: (de?: string, ate?: string) => chamar<{ de: string; ate: string; todos: boolean; pessoas: Produtividade[] }>('GET', `/equipe/produtividade?${new URLSearchParams(Object.entries({ de, ate }).filter((e): e is [string, string] => !!e[1]))}`),
+  treinamento: () => chamar<Treinamento>('GET', '/treinamento'),
+  marcarPasso: (passo: string, desfazer = false) => chamar<{ passo: string }>('POST', `/treinamento/${encodeURIComponent(passo)}`, { desfazer }),
+  treinamentoEquipe: () => chamar<{ id: string; nome: string; papel: string; total: number; concluidos: number }[]>('GET', '/treinamento/equipe'),
+  canaisChat: () => chamar<{ id: string; tipo: string; nome: string; niveis: string[]; ativo: boolean; ultimo_envio: string | null; ultimo_erro: string | null; urlFinal: string }[]>('GET', '/integracoes/chat'),
+  novoCanalChat: (corpo: object) => chamar<{ id: string }>('POST', '/integracoes/chat', corpo),
+  apagarCanalChat: (id: string) => chamar<{ id: string }>('DELETE', `/integracoes/chat/${id}`),
+  testarCanalChat: (id: string) => chamar<{ ok: true }>('POST', `/integracoes/chat/${id}/testar`, {}),
+  chavesApi: () => chamar<{ id: string; nome: string; prefixo: string; escrita: boolean; criado_em: string; criado_por: string; ultimo_uso: string | null; usos: number; revogada_em: string | null }[]>('GET', '/integracoes/chaves'),
+  novaChaveApi: (corpo: { nome: string; escrita: boolean }) => chamar<{ id: string; chave: string }>('POST', '/integracoes/chaves', corpo),
+  revogarChaveApi: (id: string) => chamar<{ id: string }>('POST', `/integracoes/chaves/${id}/revogar`, {}),
+  novaFilial: (corpo: object) => chamar<{ id: string; grupo: string }>('POST', '/filiais', corpo),
+  consolidado: () => chamar<{ grupo: string | null; escritorios: { id: string; nome: string; atual: boolean; processos_ativos: number; processos_novos_mes: number; prazos_abertos: number; prazos_vencidos: number; recebido_mes: string; a_receber: string; pessoas: number }[];
+    total?: Record<string, number> }>('GET', '/grupo/consolidado'),
+  apresentacao: () => chamar<Apresentacao>('GET', '/apresentacao'),
+  importarOutros: (corpo: { tipo: string; arquivoNome: string; arquivoBase64: string; confirmar: boolean }) => chamar<ResultadoImportacao>('POST', '/importar/outros', corpo),
   contratos: (pessoaId?: string) => chamar<ContratoHonorarios[]>('GET', `/financeiro/contratos${pessoaId ? `?pessoaId=${pessoaId}` : ''}`),
   criarContrato: (corpo: object) => chamar<{ id: string }>('POST', '/financeiro/contratos', corpo),
   mudarContrato: (id: string, status: string) => chamar<{ id: string }>('PATCH', `/financeiro/contratos/${id}`, { status }),

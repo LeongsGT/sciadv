@@ -5,6 +5,7 @@ import { Ambiente, cnj, DEMO, pdfComImagem, pdfComTexto as pdfDiario } from './a
 import { createECDH, randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import zlib from 'node:zlib';
 import { codigoNoPasso, passoAtual } from '../src/seguranca/totp.js';
 import { crc16 } from '../src/financeiro/pix.js';
 import forge from 'node-forge';
@@ -3388,6 +3389,207 @@ describe('clientes e atendimento (segunda rodada)', () => {
     expect(ficha.atendimentos.some((a: { resumo: string }) => a.resumo === 'Reunião sobre a sentença')).toBe(true);
     const busca = (await amb.req('GET', '/documentos/busca?q=apelação', undefined, luisa)).corpo.resultados as { id: string }[];
     expect(busca.some((d) => d.id === r.documentoId)).toBe(true);
+  });
+});
+
+describe('equipe e gestão (segunda rodada)', () => {
+  const hoje = new Date(Date.now() - 3 * 3600_000).toISOString().slice(0, 10);
+  const somar = (iso: string, d: number) => new Date(Date.parse(`${iso}T00:00:00Z`) + d * 86_400_000).toISOString().slice(0, 10);
+  const br = (iso: string) => iso.split('-').reverse().join('/');
+  const sufixo = Date.now().toString(36);
+  let bia = '';
+  let caio = '';
+  let tokenBia = '';
+
+  /** ZIP sem compressão, com o CRC do próprio Node. */
+  const zip = (arquivos: [string, Buffer][]) => {
+    const locais: Buffer[] = [];
+    const centrais: Buffer[] = [];
+    let pos = 0;
+    for (const [nome, dados] of arquivos) {
+      const n = Buffer.from(nome, 'utf8');
+      const crc = zlib.crc32(dados);
+      const l = Buffer.alloc(30);
+      l.writeUInt32LE(0x04034b50, 0); l.writeUInt16LE(20, 4); l.writeUInt16LE(0x0800, 6); l.writeUInt32LE(crc, 14);
+      l.writeUInt32LE(dados.length, 18); l.writeUInt32LE(dados.length, 22); l.writeUInt16LE(n.length, 26);
+      const c = Buffer.alloc(46);
+      c.writeUInt32LE(0x02014b50, 0); c.writeUInt16LE(20, 4); c.writeUInt16LE(20, 6); c.writeUInt16LE(0x0800, 8); c.writeUInt32LE(crc, 16);
+      c.writeUInt32LE(dados.length, 20); c.writeUInt32LE(dados.length, 24); c.writeUInt16LE(n.length, 28); c.writeUInt32LE(pos, 42);
+      locais.push(l, n, dados);
+      centrais.push(c, n);
+      pos += 30 + n.length + dados.length;
+    }
+    const central = Buffer.concat(centrais);
+    const fim = Buffer.alloc(22);
+    fim.writeUInt32LE(0x06054b50, 0); fim.writeUInt16LE(arquivos.length, 8); fim.writeUInt16LE(arquivos.length, 10);
+    fim.writeUInt32LE(central.length, 12); fim.writeUInt32LE(pos, 16);
+    return Buffer.concat([...locais, central, fim]);
+  };
+
+  it('preparo: duas pessoas novas na equipe', async () => {
+    bia = (await amb.req('POST', '/usuarios', { nome: 'Bia Equipe', email: `bia.${sufixo}@demo.sciadv.test`, papel: 'associado', senha: 'Senha-Forte-2026!' }, helena)).corpo.id;
+    caio = (await amb.req('POST', '/usuarios', { nome: 'Caio Equipe', email: `caio.${sufixo}@demo.sciadv.test`, papel: 'associado', senha: 'Senha-Forte-2026!' }, helena)).corpo.id;
+    expect(bia && caio).toBeTruthy();
+    tokenBia = await amb.entrar(`bia.${sufixo}@demo.sciadv.test`, 'Senha-Forte-2026!');
+  });
+
+  it('ausência: o que é atribuído vai para o substituto; o que já estava pode ser redistribuído; sem substituto, a gestão é avisada', async () => {
+    const tipos = (await amb.req('GET', '/tipos-prazo', undefined, helena)).corpo as { id: string; codigo: string }[];
+    const tipo = tipos.find((t) => t.codigo === 'manifestacao') ?? tipos[0]!;
+    const prazoAntes = (await amb.req('POST', '/prazos', { processoId: DEMO.procHorizonte, tipoPrazoId: tipo.id, descricao: 'Prazo antes das férias E2E', quantidade: 2,
+      unidade: 'dias_corridos', dataDisponibilizacao: hoje, responsavelId: bia }, helena)).corpo;
+    expect(prazoAntes.id).toBeTruthy();
+    expect((await amb.req('POST', '/ausencias', { usuarioId: bia, inicio: hoje, fim: somar(hoje, 10), motivo: 'ferias', substitutoId: caio }, luisa)).status).toBe(403);
+    const aus = (await amb.req('POST', '/ausencias', { usuarioId: bia, inicio: hoje, fim: somar(hoje, 10), motivo: 'ferias', substitutoId: caio }, helena)).corpo;
+    expect((await amb.req('POST', '/ausencias', { usuarioId: bia, inicio: somar(hoje, 2), fim: somar(hoje, 3) }, helena)).corpo.message).toMatch(/Já há uma ausência/);
+    const t = (await amb.req('POST', '/tarefas', { titulo: 'Tarefa durante as férias E2E', responsavelId: bia }, helena)).corpo;
+    const tarefa = ((await amb.req('GET', '/tarefas?escopo=todas', undefined, helena)).corpo as { id: string; responsavel_id: string }[]).find((x) => x.id === t.id);
+    expect(tarefa?.responsavel_id).toBe(caio);
+    const pend = (await amb.req('GET', `/ausencias/${aus.id}/pendencias`, undefined, helena)).corpo;
+    expect(pend.prazos.map((p: { id: string }) => p.id)).toContain(prazoAntes.id);
+    expect((await amb.req('POST', `/ausencias/${aus.id}/redistribuir`, { prazos: [prazoAntes.id] }, helena)).corpo).toMatchObject({ prazos: 1 });
+    const lista = (await amb.req('GET', '/ausencias', undefined, helena)).corpo.itens as { id: string; fora_hoje: boolean; substituto: string }[];
+    expect(lista.find((a) => a.id === aus.id)).toMatchObject({ fora_hoje: true, substituto: 'Caio Equipe' });
+    // Sem substituto: segue para quem está fora, mas a gestão fica sabendo.
+    await amb.req('POST', `/ausencias/${aus.id}/cancelar`, {}, helena);
+    const aus2 = (await amb.req('POST', '/ausencias', { usuarioId: bia, inicio: hoje, fim: somar(hoje, 1), motivo: 'curso' }, tokenBia)).corpo;
+    expect(aus2.id).toBeTruthy();
+    await amb.req('POST', '/tarefas', { titulo: 'Tarefa sem substituto E2E', responsavelId: bia }, helena);
+    expect((await alertasDe(helena)).some((a) => a.tipo === 'atribuido_ausente' && a.titulo.includes('Bia Equipe'))).toBe(true);
+    await amb.req('POST', `/ausencias/${aus2.id}/cancelar`, {}, tokenBia);
+  });
+
+  it('produtividade: a gestão vê a equipe; cada um vê só os próprios números', async () => {
+    const g = (await amb.req('GET', '/equipe/produtividade', undefined, helena)).corpo;
+    expect(g.todos).toBe(true);
+    expect(g.pessoas.map((p: { id: string }) => p.id)).toEqual(expect.arrayContaining([bia, caio, DEMO.luisa]));
+    expect(g.pessoas.find((p: { id: string }) => p.id === caio).carga_tarefas).toBeGreaterThanOrEqual(1);
+    const proprio = (await amb.req('GET', '/equipe/produtividade', undefined, tokenBia)).corpo;
+    expect(proprio).toMatchObject({ todos: false });
+    expect(proprio.pessoas.map((p: { id: string }) => p.id)).toEqual([bia]);
+  });
+
+  it('carteira por área e correspondente externo: cada um vê só o que é dele', async () => {
+    const todos = (await amb.req('GET', '/processos?status=todos', undefined, tokenBia)).corpo as { id: string; area: string | null }[];
+    expect(todos.length).toBeGreaterThan(1);
+    expect((await amb.req('PATCH', `/usuarios/${bia}`, { areas: 'astrologia' }, helena)).status).toBe(400);
+    await amb.req('PATCH', `/usuarios/${bia}`, { areas: 'trabalhista' }, helena);
+    const tokenBia2 = await amb.entrar(`bia.${sufixo}@demo.sciadv.test`, 'Senha-Forte-2026!');
+    const trab = (await amb.req('GET', '/processos?status=todos', undefined, tokenBia2)).corpo as { id: string; area: string | null }[];
+    expect(trab.length).toBeLessThan(todos.length);
+    expect(trab.every((p) => p.area === 'trabalhista' || p.area === null)).toBe(true);
+    const fora = todos.find((p) => p.area && p.area !== 'trabalhista')!;
+    expect((await amb.req('GET', `/processos/${fora.id}`, undefined, tokenBia2)).status).toBe(404);
+
+    expect((await amb.req('PATCH', `/usuarios/${DEMO.rafael}`, { externo: true }, helena)).corpo.message).toMatch(/não pode ser sócio nem coordenador/);
+    await amb.req('PATCH', `/usuarios/${bia}`, { areas: '', externo: true }, helena);
+    const proc = (await amb.req('POST', '/processos', { numeroCnj: cnj(9993), cliente: 'Cliente do Correspondente', responsavelId: bia }, helena)).corpo.id;
+    const tokenBia3 = await amb.entrar(`bia.${sufixo}@demo.sciadv.test`, 'Senha-Forte-2026!');
+    expect(((await amb.req('GET', '/processos?status=todos', undefined, tokenBia3)).corpo as { id: string }[]).map((p) => p.id)).toEqual([proc]);
+    expect(((await amb.req('GET', '/clientes', undefined, tokenBia3)).corpo as { nome: string }[]).map((c) => c.nome)).toEqual(['Cliente do Correspondente']);
+    expect(((await amb.req('GET', '/intimacoes', undefined, tokenBia3)).corpo as { processo_id: string | null }[]).every((i) => i.processo_id)).toBe(true);
+    await amb.req('PATCH', `/usuarios/${bia}`, { areas: '', soAtribuidos: false, externo: false }, helena);
+  });
+
+  it('treinamento: trilha do perfil e o andamento da equipe', async () => {
+    const t = (await amb.req('GET', '/treinamento', undefined, tokenBia)).corpo;
+    expect(t).toMatchObject({ perfil: 'associado', concluidos: 0 });
+    expect((await amb.req('POST', '/treinamento/nao-existe', {}, tokenBia)).status).toBe(404);
+    await amb.req('POST', '/treinamento/meu-dia', {}, tokenBia);
+    expect((await amb.req('GET', '/treinamento', undefined, tokenBia)).corpo.concluidos).toBe(1);
+    expect(((await amb.req('GET', '/treinamento/equipe', undefined, helena)).corpo as { id: string; concluidos: number }[]).find((p) => p.id === bia)!.concluidos).toBe(1);
+    expect((await amb.req('GET', '/treinamento/equipe', undefined, tokenBia)).status).toBe(403);
+  });
+
+  it('alertas no Slack: só endereço do serviço; teste e envio dos alertas altos', async () => {
+    expect((await amb.req('POST', '/integracoes/chat', { tipo: 'slack', nome: 'Prazos', url: 'https://evil.example/hooks' }, helena)).status).toBe(400);
+    expect((await amb.req('POST', '/integracoes/chat', { tipo: 'slack', nome: 'Prazos', url: `${amb.siteFalso}/chat/slack` }, luisa)).status).toBe(403);
+    const w = (await amb.req('POST', '/integracoes/chat', { tipo: 'slack', nome: 'Prazos', url: `${amb.siteFalso}/chat/slack`, niveis: 'critico,alto' }, helena)).corpo;
+    expect(JSON.stringify((await amb.req('GET', '/integracoes/chat', undefined, helena)).corpo)).not.toContain('/chat/slack');
+    const antes = amb.chatRecebidos.length;
+    expect((await amb.req('POST', `/integracoes/chat/${w.id}/testar`, {}, helena)).status).toBe(200);
+    // O vigia também manda os alertas pendentes a cada volta: a ordem das mensagens pode variar.
+    expect(amb.chatRecebidos.slice(antes).some((m) => m.caminho === '/chat/slack' && String(m.corpo.text).includes('Teste do SciAdv'))).toBe(true);
+    await amb.req('POST', '/integracoes/chat/enviar', {}, helena);
+    expect(amb.chatRecebidos.slice(antes).some((m) => String(m.corpo.text).includes('Atribuído a quem está ausente'))).toBe(true);
+    expect((await amb.req('POST', '/integracoes/chat/enviar', {}, helena)).corpo).toEqual({ enviados: 0 });
+    await amb.req('DELETE', `/integracoes/chat/${w.id}`, undefined, helena);
+  });
+
+  it('API pública com chave: leitura, escrita só com chave de escrita, revogação', async () => {
+    const leitura = (await amb.req('POST', '/integracoes/chaves', { nome: 'Painel BI' }, helena)).corpo.chave as string;
+    expect(leitura).toMatch(/^sciadv_[a-z0-9]{8}_/);
+    const procs = (await amb.req('GET', '/v1/processos?limite=5', undefined, leitura)).corpo;
+    expect(procs.itens.length).toBeGreaterThan(0);
+    expect(procs.itens[0]).toHaveProperty('numero');
+    expect((await amb.req('GET', '/v1/prazos', undefined, leitura)).status).toBe(200);
+    expect((await amb.req('POST', '/v1/clientes', { nome: 'Via API' }, leitura)).status).toBe(403);
+    const escrita = (await amb.req('POST', '/integracoes/chaves', { nome: 'Site', escrita: true }, helena)).corpo;
+    const novo = await amb.req('POST', '/v1/clientes', { nome: 'Cliente pela API E2E', email: 'api@cliente.test' }, escrita.chave);
+    expect(novo.status).toBe(201);
+    expect((await amb.req('POST', `/v1/clientes/${novo.corpo.id}/atendimentos`, { resumo: 'Contato pelo site' }, escrita.chave)).status).toBe(201);
+    expect((await amb.req('GET', '/v1/processos', undefined, 'sciadv_aaaaaaaa_' + 'x'.repeat(40))).status).toBe(401);
+    expect((await amb.req('GET', '/v1/processos', undefined, helena)).status).toBe(401);
+    await amb.req('POST', `/integracoes/chaves/${escrita.id}/revogar`, {}, helena);
+    expect((await amb.req('GET', '/v1/clientes', undefined, escrita.chave)).status).toBe(401);
+    expect((await amb.req('GET', '/integracoes/chaves', undefined, luisa)).status).toBe(403);
+  });
+
+  it('importação de outros sistemas: processos, prazos, financeiro e documentos por pasta', async () => {
+    const n1 = cnj(9994);
+    const fmt = (n: string) => `${n.slice(0, 7)}-${n.slice(7, 9)}.${n.slice(9, 13)}.${n.slice(13, 14)}.${n.slice(14, 16)}.${n.slice(16)}`;
+    const csv = (linhas: string[]) => Buffer.from(linhas.join('\r\n'), 'utf8').toString('base64');
+    const procs = csv(['Número do Processo;Cliente;Parte Adversa;Área do Direito;Situação;Advogado Responsável',
+      `${fmt(n1)};Cliente Importado Astrea;Banco Adverso S.A.;Direito do Trabalho;Em andamento;helena@demo.sciadv.test`,
+      '1234567-00.2026.8.13.0024;Errado;;;;', `${fmt(n1)};Repetido;;;;`, `${fmt(cnj(9995))};Sem Dono;;;;fulano@nao.existe`]);
+    const previa = (await amb.req('POST', '/importar/outros', { tipo: 'processos', arquivoNome: 'astrea.csv', arquivoBase64: procs }, helena)).corpo;
+    expect(previa).toMatchObject({ total: 4, validas: 1, importadas: 0 });
+    expect(previa.linhas.map((l: { erro?: string }) => l.erro ?? 'ok')).toEqual(['ok', expect.stringMatching(/CNJ inválido/), 'número repetido na planilha', expect.stringMatching(/não está na equipe/)]);
+    expect((await amb.req('GET', `/processos/consulta-numero?numero=${n1}`, undefined, helena)).corpo.jaCadastrado).toBeNull();
+    expect((await amb.req('POST', '/importar/outros', { tipo: 'processos', arquivoNome: 'astrea.csv', arquivoBase64: procs, confirmar: true }, helena)).corpo.importadas).toBe(1);
+    const procId = (await amb.req('GET', `/processos/consulta-numero?numero=${n1}`, undefined, helena)).corpo.jaCadastrado;
+    const ficha = (await amb.req('GET', `/processos/${procId}`, undefined, helena)).corpo;
+    expect(ficha).toMatchObject({ area: 'trabalhista' });
+    expect(ficha.partes.map((p: { nome: string }) => p.nome)).toEqual(expect.arrayContaining(['Cliente Importado Astrea', 'Banco Adverso S.A.']));
+
+    const prazos = csv(['Processo;Descrição;Data Fatal', `${fmt(n1)};Manifestação sobre laudo;${br(somar(hoje, 15))}`, `${fmt(n1)};Antigo;01/01/2020`]);
+    const rp = (await amb.req('POST', '/importar/outros', { tipo: 'prazos', arquivoNome: 'prazos.csv', arquivoBase64: prazos, confirmar: true }, helena)).corpo;
+    expect(rp).toMatchObject({ importadas: 1 });
+    expect(rp.linhas[1].erro).toMatch(/já vencido/);
+    expect((await amb.req('GET', `/processos/${procId}`, undefined, helena)).corpo.prazos.some((p: { descricao: string }) => p.descricao === 'Manifestação sobre laudo')).toBe(true);
+
+    const fin = csv(['Tipo;Histórico;Valor;Vencimento;Pago em;Cliente;Processo',
+      `Receita;Honorários iniciais importados;R$ 2.500,00;${br(hoje)};${br(hoje)};Cliente Importado Astrea;${fmt(n1)}`,
+      `Despesa;Aluguel importado;1.800,00;${br(somar(hoje, 5))};;;`]);
+    expect((await amb.req('POST', '/importar/outros', { tipo: 'financeiro', arquivoNome: 'fin.csv', arquivoBase64: fin, confirmar: true }, luisa)).status).toBe(403);
+    expect((await amb.req('POST', '/importar/outros', { tipo: 'financeiro', arquivoNome: 'fin.csv', arquivoBase64: fin, confirmar: true }, helena)).corpo.importadas).toBe(2);
+    const lancs = (await amb.req('GET', `/financeiro/lancamentos?processoId=${procId}`, undefined, helena)).corpo as { descricao: string; situacao: string; categoria: string }[];
+    expect(lancs.find((l) => l.descricao === 'Honorários iniciais importados')).toMatchObject({ situacao: 'pago', categoria: 'honorarios' });
+
+    const pdf = Buffer.from('%PDF-1.4\n%%EOF\n', 'latin1');
+    const arq = zip([[`${fmt(n1)} - Cliente Importado/peticao inicial.pdf`, pdf], ['sem numero/outro.pdf', pdf], [`${fmt(n1)}/procuracao.pdf`, Buffer.from('%PDF-1.4 procuracao\n%%EOF\n', 'latin1')]]);
+    const rd = (await amb.req('POST', '/importar/outros', { tipo: 'documentos', arquivoNome: 'documentos.zip', arquivoBase64: arq.toString('base64'), confirmar: true }, helena)).corpo;
+    expect(rd).toMatchObject({ total: 3, importadas: 2 });
+    expect((await amb.req('GET', `/processos/${procId}`, undefined, helena)).corpo.documentos.map((d: { nome_arquivo: string }) => d.nome_arquivo).sort()).toEqual(['peticao inicial.pdf', 'procuracao.pdf']);
+  });
+
+  it('filial e números consolidados do grupo; modo apresentação para a gestão', async () => {
+    expect((await amb.req('POST', '/filiais', { nome: 'Filial', administrador: 'X', email: `x.${sufixo}@demo.test`, senha: 'curta' }, helena)).status).toBe(400);
+    expect((await amb.req('POST', '/filiais', { nome: 'Filial', administrador: 'X', email: `x.${sufixo}@demo.test`, senha: 'senha-filial-2026' }, luisa)).status).toBe(403);
+    const f = (await amb.req('POST', '/filiais', { nome: 'Andrade & Lima Uberlândia', administrador: 'Gerente Filial', email: `filial.${sufixo}@demo.test`, senha: 'senha-filial-2026' }, helena)).corpo;
+    expect(f.id).toBeTruthy();
+    const cons = (await amb.req('GET', '/grupo/consolidado', undefined, helena)).corpo;
+    expect(cons.escritorios).toHaveLength(2);
+    expect(cons.escritorios[0]).toMatchObject({ atual: true });
+    expect(cons.total.processos_ativos).toBe(cons.escritorios.reduce((s: number, e: { processos_ativos: number }) => s + e.processos_ativos, 0));
+    const tokenFilial = await amb.entrar(`filial.${sufixo}@demo.test`, 'senha-filial-2026');
+    expect((await amb.req('GET', '/processos?status=todos', undefined, tokenFilial)).corpo).toEqual([]);
+    expect((await amb.req('GET', '/grupo/consolidado', undefined, tokenFilial)).corpo.escritorios).toHaveLength(2);
+
+    const ap = (await amb.req('GET', '/apresentacao', undefined, helena)).corpo;
+    expect(ap.processos.ativos).toBeGreaterThan(0);
+    expect(ap.financeiro).not.toBeNull();
+    expect((await amb.req('GET', '/apresentacao', undefined, luisa)).status).toBe(403);
   });
 });
 

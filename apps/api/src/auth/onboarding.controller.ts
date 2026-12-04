@@ -45,7 +45,9 @@ export class OnboardingController {
   async situacao() {
     return this.banco.comoSistema(async (c) => {
       const r = await c.query<{ reais: number; demo_ativa: boolean }>(
-        `select (select count(*)::int from app.escritorios where id <> $1) reais,
+        // Filial criada a partir da demonstração (mesmo grupo) também é demonstração.
+        `select (select count(*)::int from app.escritorios e where e.id <> $1
+                   and (e.grupo_id is null or e.grupo_id is distinct from (select grupo_id from app.escritorios where id = $1))) reais,
                 exists (select 1 from app.usuarios where escritorio_id = $1 and ativo) demo_ativa`, [ESCRITORIO_DEMO]);
       return { podeCriarEscritorio: r.rows[0]!.reais === 0, demonstracaoAtiva: r.rows[0]!.demo_ativa };
     });

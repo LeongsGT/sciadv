@@ -7,7 +7,7 @@ import { FormAcao, SelectSalva } from "@/components/formularios";
 import { campo, rotuloCampo } from "@/lib/estilos";
 import { Carregando, ErroCarga, Secao } from "@/components/estado";
 import { api, ErroApi, type Escritorio, type Eu, type Oab, type SegurancaPessoa, type PessoaEquipe } from "@/lib/api";
-import { dataBr, dataCurta, dataLocal, hora, papel } from "@/lib/formato";
+import { area, AREAS, dataBr, dataCurta, dataLocal, hora, papel } from "@/lib/formato";
 import { RedeDoEscritorio } from "./_secoes/rede-backup";
 import { NomesMonitorados, DiariosComplementares } from "./_secoes/captura";
 import { Notificacoes, EmailEscritorio, AgendaExterna, CelularSecao } from "./_secoes/comunicacao";
@@ -185,6 +185,9 @@ async function Conteudo() {
                 <p className="text-xs text-texto-suave">
                   {p.email} · último acesso {p.ultimo_acesso_em ? dataBr(p.ultimo_acesso_em) : "nunca"}
                   {p.somente_leitura && <span className="ml-2 rounded bg-fundo px-1.5 py-0.5 text-[11px]">somente leitura</span>}
+                  {p.externo && <span className="ml-2 rounded bg-fundo px-1.5 py-0.5 text-[11px]">correspondente</span>}
+                  {!p.externo && p.so_atribuidos && <span className="ml-2 rounded bg-fundo px-1.5 py-0.5 text-[11px]">só atribuídos</span>}
+                  {p.areas && p.areas.length > 0 && <span className="ml-2 rounded bg-fundo px-1.5 py-0.5 text-[11px]">{p.areas.map((a) => area(a)).join(", ")}</span>}
                   {p.acesso_ate && <span className="ml-2 rounded bg-fundo px-1.5 py-0.5 text-[11px]">acesso até {dataBr(p.acesso_ate)}</span>}
                   {seg.find((x) => x.usuario_id === p.id)?.totp_ativo && <span className="ml-1 text-ok">· duas etapas ligada</span>}
                 </p>
@@ -222,6 +225,14 @@ async function Conteudo() {
                           <label className={rotuloCampo} htmlFor={`ate-${p.id}`}>Acesso até (em branco: sem data)</label>
                           <input id={`ate-${p.id}`} name="acessoAte" type="date" defaultValue={p.acesso_ate ?? ""} className={campo} />
                         </div>
+                        <fieldset className="flex flex-col gap-1 text-xs">
+                          <legend className={rotuloCampo}>Carteira (em branco: todas as áreas)</legend>
+                          <div className="flex flex-wrap gap-x-3 gap-y-1">
+                            {AREAS.map((a) => <label key={a} className="flex items-center gap-1"><input type="checkbox" name="areas" value={a} defaultChecked={p.areas?.includes(a)} /> {area(a)}</label>)}
+                          </div>
+                          <label className="flex items-center gap-2"><input type="checkbox" name="soAtribuidos" defaultChecked={p.so_atribuidos} /> Só os processos em que é responsável ou tem acesso</label>
+                          <label className="flex items-center gap-2"><input type="checkbox" name="externo" defaultChecked={p.externo} /> Correspondente externo (só os processos dele, sem os demais clientes)</label>
+                        </fieldset>
                       </FormAcao>
                       {seg.find((x) => x.usuario_id === p.id)?.totp_ativo && (
                         <FormAcao acao={desligar2faDe} rotulo="Desligar duas etapas (perdeu o celular)" pendente="Desligando…" variante="perigo">

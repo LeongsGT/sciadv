@@ -41,7 +41,11 @@ export async function editarUsuario(_: Estado, fd: FormData): Promise<Estado> {
 /** Somente leitura e fim do acesso (auditoria externa, estagiário temporário; backlog 140). */
 export async function definirAcessoRestrito(_: Estado, fd: FormData): Promise<Estado> {
   return tentar(async () => {
-    await api.editarUsuario(txt(fd, 'id')!, { somenteLeitura: fd.get('somenteLeitura') === 'on', acessoAte: txt(fd, 'acessoAte') ?? '' });
+    await api.editarUsuario(txt(fd, 'id')!, {
+      somenteLeitura: fd.get('somenteLeitura') === 'on', acessoAte: txt(fd, 'acessoAte') ?? '',
+      // Carteira (backlog 193 e 194).
+      areas: fd.getAll('areas').map(String).join(','), soAtribuidos: fd.get('soAtribuidos') === 'on', externo: fd.get('externo') === 'on',
+    });
     refresh();
     return { ok: 'Acesso atualizado.' };
   });

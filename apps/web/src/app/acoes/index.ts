@@ -15,3 +15,4 @@ export * from './servidor';
 export * from './lgpd';
 export * from './comunicacao';
 export * from './relacionamento';
+export * from './equipe';

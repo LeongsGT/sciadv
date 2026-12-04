@@ -12,7 +12,8 @@ const TELAS = ['/', '/intimacoes', '/prazos', '/processos', `/processos/${DEMO.p
   `/processos/${DEMO.procMarcos}/linha-do-tempo`, `/processos/${DEMO.procMarcos}/jurisprudencia`, `/processos/${DEMO.procMarcos}/protocolo`,
   '/imprimir/processos?status=em_andamento&de=2026-01-01&ate=2026-12-31', '/modelos/novo',
   '/financeiro?aba=conciliacao', '/financeiro?aba=previstos', '/financeiro?aba=horas', '/financeiro?aba=adiantamentos', '/financeiro?aba=resultados', '/financeiro?aba=cobranca',
-  '/atendimento', '/atendimento?aba=avisos', '/atendimento?aba=precadastros', '/atendimento?aba=datas', '/atendimento?aba=satisfacao', '/atendimento?aba=pagina', `/clientes/${DEMO.clienteMarcos}`];
+  '/atendimento', '/atendimento?aba=avisos', '/atendimento?aba=precadastros', '/atendimento?aba=datas', '/atendimento?aba=satisfacao', '/atendimento?aba=pagina', `/clientes/${DEMO.clienteMarcos}`,
+  '/equipe', '/equipe?aba=produtividade', '/equipe?aba=treinamento', '/equipe?aba=integracoes', '/equipe?aba=filiais', '/equipe?aba=importar', '/apresentacao'];
 
 async function analisar(page: import('@playwright/test').Page) {
   const r = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();

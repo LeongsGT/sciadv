@@ -104,15 +104,20 @@ function lerXlsx(dados: Buffer): string[][] {
 export interface Planilha { colunas: { indice: number; titulo: string; campo: string | null }[]; linhas: Record<string, string>[] }
 
 /** Lê o arquivo e mapeia as colunas pelo cabeçalho. */
-export function lerPlanilha(dados: Buffer, nome: string): Planilha {
+/** A planilha como tabela de textos (.xlsx, primeira aba, ou .csv). Usada também na importação de outros sistemas. */
+export function lerTabela(dados: Buffer, nome: string): string[][] {
   const ext = nome.toLowerCase().split('.').pop();
-  let tabela: string[][];
-  if (ext === 'xlsx') tabela = lerXlsx(dados);
-  else if (ext === 'csv' || ext === 'txt') {
+  if (ext === 'xlsx') return lerXlsx(dados);
+  if (ext === 'csv' || ext === 'txt') {
     let t = dados.toString('utf8').replace(/^﻿/, '');
     if (t.includes('�')) t = dados.toString('latin1');
-    tabela = lerCsv(t);
-  } else throw new Error('Envie a planilha em .xlsx (Excel) ou .csv.');
+    return lerCsv(t);
+  }
+  throw new Error('Envie a planilha em .xlsx (Excel) ou .csv.');
+}
+
+export function lerPlanilha(dados: Buffer, nome: string): Planilha {
+  const tabela = lerTabela(dados, nome);
   if (tabela.length < 2) throw new Error('A planilha precisa ter a linha de títulos e ao menos um cliente.');
   const usados = new Set<string>();
   const colunas = tabela[0]!.map((titulo, indice) => {

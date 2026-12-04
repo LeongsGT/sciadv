@@ -44,7 +44,7 @@ function numeroDeCaso(sequencial: number, ano: string): string {
 }
 const RESULTADOS = ['procedente', 'parcialmente_procedente', 'improcedente', 'acordo', 'extinto_sem_merito', 'desistencia', 'outro'] as const;
 
-interface DadosProcesso {
+export interface DadosProcesso {
   numero: string; classe: string | null; assunto: string | null; area: string | null; fase: string | null; comarca: string | null;
   responsavel: string; clienteId: string | null; cliente: string | null; polo: string; contraria: string | null;
   valorCausa: number | null; tags: string[]; rito: string; tipoCaso: string;
@@ -53,7 +53,7 @@ interface DadosProcesso {
 }
 
 /** Valida os campos do cadastro (tela ou importação). */
-function lerProcesso(b: Record<string, unknown>, usuarioPadrao: string): DadosProcesso {
+export function lerProcesso(b: Record<string, unknown>, usuarioPadrao: string): DadosProcesso {
   const clienteId = uuid(b.clienteId, 'o cliente', { obrigatorio: false });
   const tipoCaso = umDe(b.tipoCaso, 'o tipo de caso', TIPOS_CASO, { obrigatorio: false }) ?? 'judicial';
   const acompanhamento = b.acompanhamento === true || b.acompanhamento === 'true' || b.acompanhamento === 'on';
@@ -90,7 +90,7 @@ function lerEtiquetas(v: unknown): string[] {
 }
 
 /** Grava processo, cliente (cadastrado ou novo), parte contrária e liga as intimações que já chegaram. */
-async function inserirProcesso(c: pg.PoolClient, d: DadosProcesso, origem: 'manual' | 'csv' | 'oab'): Promise<{ id: string }> {
+export async function inserirProcesso(c: pg.PoolClient, d: DadosProcesso, origem: 'manual' | 'csv' | 'oab'): Promise<{ id: string }> {
   if (d.tipoCaso !== 'judicial') {
     if (!d.classe && !d.assunto) throw new BadRequestException('Descreva o caso (assunto ou tipo de serviço).');
     const ano = (await c.query<{ ano: string }>(
