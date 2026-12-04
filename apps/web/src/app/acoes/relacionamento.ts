@@ -185,9 +185,9 @@ export async function documentoPortal(_: Estado, fd: FormData): Promise<Estado> 
   return publicoTentar(async () => {
     const [a] = await arquivosDe(fd, 'arquivo');
     if (!a) return { erro: 'Escolha o arquivo.' };
-    await apiPublica.documentoPortal(txt(fd, 'token')!, { ...a, descricao: txt(fd, 'descricao'), processoId: txt(fd, 'processoId') });
+    const r = await apiPublica.documentoPortal(txt(fd, 'token')!, { ...a, descricao: txt(fd, 'descricao'), processoId: txt(fd, 'processoId'), itemId: txt(fd, 'itemId') });
     refresh();
-    return { ok: 'Documento enviado ao escritório.' };
+    return { ok: r.pedidoConcluido ? 'Recebemos tudo o que pedimos. Obrigado!' : 'Documento enviado ao escritório.' };
   });
 }
 

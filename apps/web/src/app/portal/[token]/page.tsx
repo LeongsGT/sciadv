@@ -84,10 +84,43 @@ async function Conteudo({ params }: { params: PageProps<"/portal/[token]">["para
         </section>
       )}
       <Suspense fallback={null}>
+        <Pedidos token={token} />
+      </Suspense>
+      <Suspense fallback={null}>
         <Conversa token={token} processos={d.processos.map((p) => ({ id: p.id, numero: p.numero_cnj }))} />
       </Suspense>
       <p className="text-center text-xs text-texto-suave">Link pessoal: não compartilhe. Atualizado em {dataHora(new Date().toISOString())}.</p>
     </>
+  );
+}
+
+/** Documentos que o escritório pediu (backlog 250): o cliente envia item por item. */
+async function Pedidos({ token }: { token: string }) {
+  const pedidos = await apiPublica.pedidosPortal(token).catch(() => []);
+  if (!pedidos.length) return null;
+  return (
+    <section className="rounded-lg border border-atencao/40 bg-superficie" aria-labelledby="pedidos">
+      <h2 id="pedidos" className="border-b border-borda px-4 py-3 font-medium">Documentos que o escritório precisa</h2>
+      {pedidos.map((p) => (
+        <div key={p.id} className="border-b border-borda px-4 py-3 last:border-b-0">
+          <p className="text-sm font-medium">{p.titulo}</p>
+          <p className="text-xs text-texto-suave">{[p.prazo ? `Até ${data(`${p.prazo}T12:00:00`)}` : null, p.numero_cnj ? `Processo ${p.numero_cnj}` : null].filter(Boolean).join(" · ")}</p>
+          <ul className="mt-2 flex flex-col gap-2">
+            {p.itens.map((i) => (
+              <li key={i.id} className="text-sm">
+                {i.recebido ? <p><span aria-hidden>✓</span> {i.descricao} <span className="text-xs text-ok">recebido</span></p> : (
+                  <FormAcao acao={documentoPortal} rotulo="Enviar" pendente="Enviando…" variante="secundario" className="flex flex-wrap items-center gap-2">
+                    <input type="hidden" name="token" value={token} /><input type="hidden" name="itemId" value={i.id} />
+                    <label htmlFor={`item-${i.id}`} className="min-w-40 flex-1">{i.descricao}</label>
+                    <input id={`item-${i.id}`} name="arquivo" type="file" required accept="application/pdf,image/jpeg,image/png" className="text-sm" />
+                  </FormAcao>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </section>
   );
 }
 

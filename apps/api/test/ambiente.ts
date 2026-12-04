@@ -476,6 +476,7 @@ export class Ambiente {
           : sistema.startsWith('Classifique') ? 'decisao'
           : sistema.includes('apenas com a palavra OK') ? 'OK'
           : sistema.includes('revisa contratos') ? this.anthropicRevisao
+          : sistema.includes('revisa peças processuais') ? '{"pontos": [{"ponto": "Prazo citado", "situacao": "atencao", "trecho": "15 dias", "comentario": "Confira o prazo."}]}'
           : sistema.includes('redige RASCUNHOS') ? 'Segue o rascunho:\n# CONTESTAÇÃO\n\n**EXCELENTÍSSIMO JUIZ**\n\nO réu apresenta defesa. [COMPLETAR: fatos]\n\n_____\nAdvogado'
           : sistema.includes('perguntas de advogados sobre os documentos') ? 'O contrato com multa de 20% é o [1]. O [9] não existe.'
             : `Resumo de teste: ${String(corpo.messages?.[0]?.content ?? '').split('\n')[0]}`;

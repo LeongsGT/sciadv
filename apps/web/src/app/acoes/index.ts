@@ -18,3 +18,4 @@ export * from './relacionamento';
 export * from './equipe';
 export * from './implantacao';
 export * from './prazos3';
+export * from './producao';

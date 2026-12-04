@@ -129,6 +129,18 @@ export class PublicoController {
     }));
   }
 
+  /** Pedidos de documentos em aberto do escritório para o cliente (backlog 250). */
+  @Get('portal/:token/pedidos')
+  async pedidos(@Param('token') token: string) {
+    const l = await this.portal(token);
+    return this.banco.comoSistema(async (c) => (await c.query(
+      `select p.id, p.titulo, p.prazo::text, app.cnj_formatar(pr.numero_cnj) numero_cnj,
+              json_agg(json_build_object('id', i.id, 'descricao', i.descricao, 'recebido', i.recebido_em is not null) order by i.ordem) itens
+         from app.pedidos_documentos p join app.pedidos_documentos_itens i on i.pedido_id = p.id left join app.processos pr on pr.id = p.processo_id
+        where p.escritorio_id = $1 and p.pessoa_id = $2 and p.status = 'aberto'
+        group by p.id, pr.numero_cnj order by p.prazo nulls last, p.criado_em`, [l.escritorio_id, l.pessoa_id])).rows);
+  }
+
   @Post('portal/:token/mensagens')
   async mensagemDoCliente(@Param('token') token: string, @Body() b: Record<string, unknown>) {
     const l = await this.portal(token);
@@ -154,16 +166,34 @@ export class PublicoController {
     const descricao = texto(b.descricao, 'a descrição', { obrigatorio: false, max: 300 });
     const processoId = await this.processoDoCliente(l.escritorio_id, l.pessoa_id, uuid(b.processoId, 'o processo', { obrigatorio: false }));
     const [a] = this.arquivos(l.escritorio_id, [b], 1);
+    const itemId = uuid(b.itemId, 'o item do pedido', { obrigatorio: false });
     return this.banco.comoSistema(async (c) => {
+      // Envio de um item pedido pelo escritório (backlog 250): confere que o item é deste cliente e está em aberto.
+      const item = itemId ? (await c.query<{ pedido_id: string; descricao: string; titulo: string; criado_por: string; processo_id: string | null }>(
+        `select i.pedido_id, i.descricao, p.titulo, p.criado_por, p.processo_id from app.pedidos_documentos_itens i join app.pedidos_documentos p on p.id = i.pedido_id
+          where i.id = $1 and p.escritorio_id = $2 and p.pessoa_id = $3 and p.status = 'aberto' for update of i`, [itemId, l.escritorio_id, l.pessoa_id])).rows[0] : undefined;
+      if (itemId && !item) throw new NotFoundException('Este pedido não está mais aberto.');
       const d = (await c.query<{ id: string }>(
         `insert into app.documentos (escritorio_id, pessoa_id, processo_id, tipo, descricao, nome_arquivo, storage_key, mime_type, tamanho_bytes, sha256, enviado_por, enviado_pelo_cliente)
          values ($1, $2, $3, 'documento_cliente', $4, $5, $6, $7, $8, $9, $10, true) returning id`,
-        [l.escritorio_id, l.pessoa_id, processoId, descricao ?? 'Enviado pelo cliente no portal', a!.nome, a!.chave, a!.mime, a!.tamanho, a!.sha256, l.criado_por])).rows[0]!;
+        [l.escritorio_id, l.pessoa_id, processoId ?? item?.processo_id ?? null, descricao ?? item?.descricao ?? 'Enviado pelo cliente no portal', a!.nome, a!.chave, a!.mime, a!.tamanho, a!.sha256, l.criado_por])).rows[0]!;
       const nome = (await c.query<{ nome: string }>('select nome from app.pessoas where id = $1', [l.pessoa_id])).rows[0]!.nome;
+      if (item) {
+        await c.query('update app.pedidos_documentos_itens set documento_id = $2, recebido_em = now() where id = $1', [itemId, d.id]);
+        const concluido = (await c.query(
+          `update app.pedidos_documentos set status = 'concluido' where id = $1
+              and not exists (select 1 from app.pedidos_documentos_itens where pedido_id = $1 and recebido_em is null)`, [item.pedido_id])).rowCount;
+        if (concluido) {
+          await this.rel.alertar(c, l.escritorio_id, [item.criado_por], {
+            tipo: 'pedido_documentos', titulo: `${nome} enviou todos os documentos pedidos`, corpo: item.titulo, chave: `pedido-concluido:${item.pedido_id}`, processoId: item.processo_id,
+          });
+          return { id: d.id, pedidoConcluido: true };
+        }
+      }
       await this.rel.alertar(c, l.escritorio_id, await this.rel.destinatarios(c, l.escritorio_id, l.pessoa_id, processoId), {
-        tipo: 'documento_cliente', titulo: `${nome} enviou um documento`, corpo: `${a!.nome}${descricao ? ` · ${descricao}` : ''}`, chave: `documento:${d.id}`, processoId,
+        tipo: 'documento_cliente', titulo: `${nome} enviou um documento`, corpo: `${a!.nome}${item ? ` · ${item.descricao}` : descricao ? ` · ${descricao}` : ''}`, chave: `documento:${d.id}`, processoId,
       });
-      return { id: d.id };
+      return { id: d.id, pedidoConcluido: false };
     });
   }
 

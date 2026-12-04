@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { apagarJulgado, guardarJulgado } from "@/app/acoes";
+import { apagarJulgado, guardarJulgado, julgadoParaBiblioteca } from "@/app/acoes";
 import { Carregando, ErroCarga, Secao, Vazio } from "@/components/estado";
 import { FormAcao } from "@/components/formularios";
 import { api, ErroApi } from "@/lib/api";
@@ -61,9 +61,14 @@ async function Conteudo({ params, searchParams }: { params: PageProps<"/processo
                   {x.link && <> · <a href={x.link} target="_blank" rel="noreferrer" className="text-destaque hover:underline">abrir ↗</a></>}</p>
                 <p className="whitespace-pre-wrap">{x.ementa}</p>
                 {x.observacao && <p className="text-xs text-texto-suave">Nota: {x.observacao}</p>}
-                <FormAcao acao={apagarJulgado} rotulo="Remover" variante="secundario" className="flex items-center gap-2 text-xs">
-                  <input type="hidden" name="id" value={id} /><input type="hidden" name="julgado" value={x.id} />
-                </FormAcao>
+                <div className="flex flex-wrap gap-2">
+                  <FormAcao acao={julgadoParaBiblioteca} rotulo="Copiar para a biblioteca" variante="secundario" className="flex items-center gap-2 text-xs">
+                    <input type="hidden" name="id" value={id} /><input type="hidden" name="julgado" value={x.id} />
+                  </FormAcao>
+                  <FormAcao acao={apagarJulgado} rotulo="Remover" variante="secundario" className="flex items-center gap-2 text-xs">
+                    <input type="hidden" name="id" value={id} /><input type="hidden" name="julgado" value={x.id} />
+                  </FormAcao>
+                </div>
               </li>
             ))}
           </ul>

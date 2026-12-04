@@ -152,6 +152,20 @@ apenas no próprio computador.
   - O cliente S3 é próprio (`s3.ts`, assinatura V4, sem o SDK da AWS).
   - A configuração da instalação fica em `app.config_instalacao`, com os segredos cifrados.
   - Com `SCIADV_HOSPEDADO=sim`, essas telas não aparecem.
+- **Produção jurídica** (migração 0057):
+  - peças (`documentos/pecas.controller.ts`, `app.pecas` e `app.pecas_versoes`): criadas em branco ou de um
+    modelo preenchido com `valoresDosCampos`; cada salvamento com mudança é uma versão; Word por `gerarDocx`;
+  - conferência da peça sem IA em `documentos/conferir-peca.ts` (número, partes, juízo, marcas, pedidos,
+    valor da causa, assinatura); com a IA, `IaService.perguntar` devolve pontos em JSON;
+  - biblioteca do escritório (`app.biblioteca`, busca `tsvector` sem acento mais etiquetas); julgados do
+    processo copiados para ela;
+  - protocolo (`processos/protocolo-pecas.controller.ts`): `juntarPdfs` (índice e "Página N de M") e
+    `dividirPdf` pelo limite do sistema; Word em PDF/A-2b só com LibreOffice (`wordParaPdf(..., { pdfa })`);
+    listas de conferência por tipo de peça (`app.checklists_protocolo`, `app.protocolo_conferencias`);
+  - alvarás (`processos/alvaras.controller.ts`, `app.alvaras`): os honorários do levantamento viram receita
+    `exito` já paga; o dinheiro do cliente não é receita nem despesa do escritório;
+  - pedidos de documentos (`clientes/pedidos-documentos.controller.ts`, `app.pedidos_documentos` e itens):
+    o envio pelo portal com `itemId` baixa o item e, no último, conclui e avisa quem pediu.
 - **Prazos e intimações, terceira rodada** (migração 0056):
   - prescrição e decadência: motor em `packages/prazos/src/material.ts` (CC, art. 132; interrupção,
     suspensão; decadência sem nenhuma das duas), tabela `app.prescricoes`, rotas em `prazos/prescricoes.controller.ts`

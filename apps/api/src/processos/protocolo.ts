@@ -69,3 +69,62 @@ export async function imagensParaPdf(imagens: { dados: Buffer; mime?: string }[]
   }
   return Buffer.from(await doc.save());
 }
+
+const sanear = (t: string) => t.normalize('NFC').replace(/[^\x20-\x7e -ÿ]/g, '?');
+
+/**
+ * Junta vários PDFs num só para protocolo (backlog 242): primeira página com o índice (cada documento
+ * e as páginas onde está) e todas as páginas numeradas no rodapé ("Página N de M").
+ */
+export async function juntarPdfs(itens: { nome: string; pdf: Buffer }[], titulo: string): Promise<{ pdf: Buffer; indice: { nome: string; de: number; ate: number }[] }> {
+  if (!itens.length) throw new BadRequestException('Escolha pelo menos um documento.');
+  const { StandardFonts, rgb } = await import('pdf-lib');
+  const doc = await PDFDocument.create();
+  doc.setTitle(titulo);
+  doc.setProducer('SciAdv');
+  doc.setCreator('SciAdv');
+  const fonte = await doc.embedFont(StandardFonts.Helvetica);
+  const negrito = await doc.embedFont(StandardFonts.HelveticaBold);
+  // Uma página de índice para cada 30 documentos.
+  const paginasIndice = Math.ceil(itens.length / 30);
+  for (let i = 0; i < paginasIndice; i++) doc.addPage([595.28, 841.89]);
+  const indice: { nome: string; de: number; ate: number }[] = [];
+  for (const it of itens) {
+    let origem: PDFDocument;
+    try {
+      origem = await PDFDocument.load(it.pdf);
+    } catch {
+      throw new BadRequestException(`"${it.nome}" não abre como PDF (protegido por senha ou danificado).`);
+    }
+    const de = doc.getPageCount() + 1;
+    for (const p of await doc.copyPages(origem, origem.getPageIndices())) doc.addPage(p);
+    indice.push({ nome: it.nome, de, ate: doc.getPageCount() });
+  }
+  // Índice.
+  const paginas = doc.getPages();
+  for (let i = 0; i < paginasIndice; i++) {
+    const pg = paginas[i]!;
+    let y = 790;
+    if (i === 0) {
+      pg.drawText(sanear(titulo).slice(0, 90), { x: 56, y, size: 14, font: negrito });
+      y -= 30;
+      pg.drawText('Índice', { x: 56, y, size: 12, font: negrito });
+      y -= 22;
+    }
+    for (const [k, it] of indice.slice(i * 30, (i + 1) * 30).entries()) {
+      const n = i * 30 + k + 1;
+      pg.drawText(`${n}. ${sanear(it.nome).slice(0, 70)}`, { x: 56, y, size: 10, font: fonte });
+      const pags = it.de === it.ate ? `p. ${it.de}` : `p. ${it.de} a ${it.ate}`;
+      pg.drawText(pags, { x: 539 - fonte.widthOfTextAtSize(pags, 10), y, size: 10, font: fonte });
+      y -= 22;
+    }
+  }
+  // Numeração no rodapé, à direita, em todas as páginas.
+  const total = doc.getPageCount();
+  for (const [i, pg] of doc.getPages().entries()) {
+    const { width } = pg.getSize();
+    const rotulo = `Página ${i + 1} de ${total}`;
+    pg.drawText(rotulo, { x: width - 36 - fonte.widthOfTextAtSize(rotulo, 8), y: 16, size: 8, font: fonte, color: rgb(0.25, 0.25, 0.25) });
+  }
+  return { pdf: Buffer.from(await doc.save()), indice };
+}

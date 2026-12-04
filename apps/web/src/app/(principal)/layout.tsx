@@ -22,6 +22,7 @@ const navegacao = [
   { href: "/tarefas", rotulo: "Tarefas" },
   { href: "/agenda", rotulo: "Agenda" },
   { href: "/documentos", rotulo: "Documentos" },
+  { href: "/biblioteca", rotulo: "Biblioteca" },
   { href: "/timesheet", rotulo: "Horas" },
   { href: "/relatorios", rotulo: "Relatórios" },
   { href: "/equipe", rotulo: "Equipe" },

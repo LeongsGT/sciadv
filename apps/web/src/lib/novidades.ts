@@ -24,6 +24,11 @@ export const NOVIDADES: Novidade[] = [
         'Consulta pública dos tribunais, linha do tempo, jurisprudência ligada ao processo e protocolo assistido.',
         'Versões e pastas de documentos, modelos condicionais, Word para PDF, assinatura com certificado A1 e digitalização.',
       ] },
+      { area: 'Produção jurídica', itens: [
+        'Peças redigidas no app a partir dos modelos, com versões, revisão antes de protocolar (com ou sem IA) e Word gerado no processo.',
+        'Biblioteca do escritório com teses, trechos e julgados, inserida no texto da peça.',
+        'PDF único para protocolo com índice e páginas numeradas, lista de conferência por tipo de peça, alvarás até o repasse e pedido de documentos ao cliente pelo portal.',
+      ] },
       { area: 'Financeiro', itens: [
         'Conciliação OFX, DRE, fluxo projetado, régua de cobrança, horas, centros de custo, metas e adiantamentos.',
       ] },

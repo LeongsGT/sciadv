@@ -80,16 +80,16 @@ Prioridade: **P0**, risco para o uso real; **P1**, importante nos primeiros mese
 
 ## Produção jurídica
 
-241. **P1**: editor de peças no app, com modelos, campos do processo preenchidos e versões salvas no processo.
-242. **P1**: juntar vários PDFs em um só para protocolo, com índice e numeração de páginas.
-243. **P1**: conversão para PDF/A nos tribunais que exigem.
-244. **P1**: biblioteca de teses e trechos do escritório, com busca e inserção na peça.
-245. **P1**: revisão da peça pela IA antes de protocolar. Confere número do processo, partes, pedidos e prazos citados com a ficha.
-246. **P2**: dividir o PDF sozinho conforme o limite de tamanho de cada tribunal.
-247. **P2**: jurisprudência citada na peça guardada com ementa e link, reaproveitável.
-248. **P2**: lista de conferência de protocolo por tipo de peça (procuração, custas, documentos obrigatórios).
-249. **P2**: alvarás e levantamentos: controle do valor, do pedido ao dinheiro na conta, com repasse ao cliente.
-250. **P2**: pedido de documentos ao cliente pelo portal, com lista do que falta para a inicial.
+241. ✅ **P1**: editor de peças no app, com modelos, campos do processo preenchidos e versões salvas no processo. (Peças na ficha do processo: em branco ou de um modelo já preenchido; cada salvamento com mudança vira versão; Word gerado nos documentos do processo; finalizar trava a edição)
+242. ✅ **P1**: juntar vários PDFs em um só para protocolo, com índice e numeração de páginas. (em Preparar protocolo: PDF, foto e Word na ordem escolhida, índice na frente e "Página N de M"; guardado nos documentos do processo)
+243. 🟡 **P1**: conversão para PDF/A nos tribunais que exigem. (Word em PDF/A-2b pelo LibreOffice, quando instalado no servidor; sem ele, a tela avisa que não é PDF/A; falta validar num validador de tribunal com o LibreOffice instalado)
+244. ✅ **P1**: biblioteca de teses e trechos do escritório, com busca e inserção na peça. (Biblioteca no menu: teses, trechos e julgados com área e etiquetas, busca sem acento; no editor, ao lado, "Inserir no cursor" e contagem de uso)
+245. ✅ **P1**: revisão da peça pela IA antes de protocolar. Confere número do processo, partes, pedidos e prazos citados com a ficha. (conferência sem IA com a ficha: número, partes, juízo, campos por preencher, pedidos, valor da causa e assinatura; com a IA ligada, soma os pontos dela sobre pedidos, prazos e datas)
+246. ✅ **P2**: dividir o PDF sozinho conforme o limite de tamanho de cada tribunal. (feito no pacote do 160; o PDF juntado do 242 também é dividido em partes pelo limite do sistema escolhido)
+247. ✅ **P2**: jurisprudência citada na peça guardada com ementa e link, reaproveitável. (julgado do processo (156) copiado para a biblioteca do escritório; ao inserir, entra a ementa com tribunal, número, relator, data e link)
+248. ✅ **P2**: lista de conferência de protocolo por tipo de peça (procuração, custas, documentos obrigatórios). (lista padrão por tipo, que sócio ou coordenação troca; cada conferência fica registrada com quem conferiu e o que faltou)
+249. ✅ **P2**: alvarás e levantamentos: controle do valor, do pedido ao dinheiro na conta, com repasse ao cliente. (Alvarás na ficha do processo: pedido, expedido, levantado e repassado; no levantamento os honorários entram como recebidos e o valor do cliente fica a repassar)
+250. ✅ **P2**: pedido de documentos ao cliente pelo portal, com lista do que falta para a inicial. ("Pedir documentos" na ficha do cliente, com listas prontas; o cliente envia item por item no portal; o último conclui o pedido e avisa quem pediu)
 
 ## Financeiro
 

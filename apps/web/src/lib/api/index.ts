@@ -2,6 +2,7 @@
 // lib/api/*.ts; importe sempre de "@/lib/api".
 export * from './nucleo';
 export * from './tipos';
+export type { Alvara, ItemBiblioteca, PontoPeca, TipoPeca } from './producao';
 import { apiAcesso } from './acesso';
 import { apiProcessos } from './processos';
 import { apiIntimacoes } from './intimacoes';
@@ -11,6 +12,7 @@ import { apiClientes } from './clientes';
 import { apiAgenda } from './agenda';
 import { apiEquipe } from './equipe';
 import { apiServidor } from './servidor';
+import { apiProducao } from './producao';
 
 export const api = {
   ...apiAcesso,
@@ -22,4 +24,5 @@ export const api = {
   ...apiAgenda,
   ...apiEquipe,
   ...apiServidor,
+  ...apiProducao,
 };

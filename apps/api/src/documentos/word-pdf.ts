@@ -155,21 +155,26 @@ export function caminhoLibreOffice(): string | null {
   return candidatos.find((c) => existsSync(c)) ?? null;
 }
 
-/** Converte; devolve também como foi convertido, para a tela avisar quando foi a conversão simples. */
-export async function wordParaPdf(dados: Buffer, nome: string): Promise<{ pdf: Buffer; fiel: boolean }> {
+/**
+ * Converte; devolve também como foi convertido, para a tela avisar quando foi a conversão simples.
+ * Com `pdfa` (backlog 243), o LibreOffice exporta em PDF/A-2b (fontes embutidas, perfil de cor),
+ * o formato que alguns tribunais exigem. Sem LibreOffice não há PDF/A: `pdfa` volta falso.
+ */
+export async function wordParaPdf(dados: Buffer, nome: string, o: { pdfa?: boolean } = {}): Promise<{ pdf: Buffer; fiel: boolean; pdfa: boolean }> {
   const soffice = caminhoLibreOffice();
   if (soffice) {
     const pasta = mkdtempSync(join(tmpdir(), 'sciadv-pdf-'));
     try {
       const entrada = join(pasta, 'documento.docx');
       writeFileSync(entrada, dados);
-      await run(soffice, ['--headless', '--norestore', `-env:UserInstallation=file:///${pasta.replace(/\\/g, '/')}/perfil`, '--convert-to', 'pdf', '--outdir', pasta, entrada], { timeout: 120_000 });
-      return { pdf: readFileSync(join(pasta, 'documento.pdf')), fiel: true };
+      const formato = o.pdfa ? 'pdf:writer_pdf_Export:{"SelectPdfVersion":{"type":"long","value":"2"}}' : 'pdf';
+      await run(soffice, ['--headless', '--norestore', `-env:UserInstallation=file:///${pasta.replace(/\\/g, '/')}/perfil`, '--convert-to', formato, '--outdir', pasta, entrada], { timeout: 120_000 });
+      return { pdf: readFileSync(join(pasta, 'documento.pdf')), fiel: true, pdfa: Boolean(o.pdfa) };
     } catch {
       // Se o LibreOffice falhar, a conversão própria ainda entrega o texto.
     } finally {
       rmSync(pasta, { recursive: true, force: true });
     }
   }
-  return { pdf: await pdfDosParagrafos(paragrafosDoDocx(dados), nome.replace(/\.docx$/i, '')), fiel: false };
+  return { pdf: await pdfDosParagrafos(paragrafosDoDocx(dados), nome.replace(/\.docx$/i, '')), fiel: false, pdfa: false };
 }
