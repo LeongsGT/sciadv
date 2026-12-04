@@ -7,7 +7,8 @@ import { DEMO, entrar, semTour } from './apoio.ts';
 
 const TELAS = ['/', '/intimacoes', '/prazos', '/processos', `/processos/${DEMO.procMarcos}`, '/clientes', '/agenda', '/tarefas',
   '/documentos', '/financeiro', '/relatorios', '/configuracoes', '/seguranca', '/timesheet', '/sobre', '/servidor',
-  '/lgpd', '/lgpd/ripd', `/clientes/${DEMO.clienteMarcos}/titular`];
+  '/lgpd', '/lgpd/ripd', `/clientes/${DEMO.clienteMarcos}/titular`, '/prazos?aba=painel&dias=60', '/prazos?aba=conferencia',
+  '/prazos?aba=calendario&uf=MG&municipio=Belo%20Horizonte'];
 
 async function analisar(page: import('@playwright/test').Page) {
   const r = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();

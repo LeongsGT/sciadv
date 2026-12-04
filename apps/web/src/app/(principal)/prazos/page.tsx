@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { conferirPrazo, excluirEventoCalendario, reabrirPrazo, recalcularPrazo } from "@/app/acoes";
+import { conferirPrazo, definirConferenciaDupla, excluirEventoCalendario, importarCatalogoFeriados, reabrirPrazo, recalcularPrazo } from "@/app/acoes";
+import { PainelPrazosPessoas } from "@/components/painel-prazos";
 import { Carregando, ErroCarga, Secao, Vazio } from "@/components/estado";
 import { FormAcao } from "@/components/formularios";
-import { campo } from "@/lib/estilos";
+import { campo, rotuloCampo } from "@/lib/estilos";
 import { Calculadora, EditorEsteira, FormCalendario, ImportarCalendario } from "@/components/prazos";
 import { api, ErroApi, type PrazoLista } from "@/lib/api";
 import { dataBr, dataLocal, diasAte, hojeLocal, rotuloDias, statusPrazo, tomDias, unidade } from "@/lib/formato";
@@ -13,9 +14,11 @@ export const metadata: Metadata = { title: "Prazos" };
 
 const ABAS = [
   { id: "lista", rotulo: "Prazos" },
+  { id: "painel", rotulo: "Por pessoa" },
   { id: "calendario", rotulo: "Calendário do escritório" },
   { id: "calculadora", rotulo: "Calculadora" },
   { id: "esteiras", rotulo: "Esteiras de tarefas" },
+  { id: "conferencia", rotulo: "Conferência" },
 ] as const;
 const FILTROS = [
   { id: "abertos", rotulo: "Em aberto" },
@@ -53,7 +56,10 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/prazos">["
       </nav>
       <Suspense fallback={<Carregando />}>
         {aba === "lista" && <Lista filtro={typeof sp.filtro === "string" ? sp.filtro : "abertos"} responsavel={typeof sp.responsavel === "string" ? sp.responsavel : ""} />}
+        {aba === "painel" && <Painel dias={typeof sp.dias === "string" ? Number(sp.dias) : 14} />}
         {aba === "calendario" && <Calendario ano={typeof sp.ano === "string" ? Number(sp.ano) : undefined} />}
+        {aba === "calendario" && <Catalogo uf={typeof sp.uf === "string" ? sp.uf : ""} municipio={typeof sp.municipio === "string" ? sp.municipio : ""} />}
+        {aba === "conferencia" && <Conferencia />}
         {aba === "calculadora" && <AbaCalculadora />}
         {aba === "esteiras" && <Esteiras />}
       </Suspense>
@@ -111,8 +117,11 @@ async function Lista({ filtro, responsavel }: { filtro: string; responsavel: str
                     </p>
                     <p className="mt-0.5 text-xs">
                       {aberto ? (p.conferido_em
-                        ? <span className="text-ok">✓ conferido por {p.conferido_por} em {dataBr(dataLocal(p.conferido_em))}</span>
-                        : <span className="text-atencao">aguardando conferência (cadastrado por {p.criado_por})</span>)
+                        ? <span className={p.conferencias_exigidas === 2 && !p.conferido2_em ? "text-atencao" : "text-ok"}>
+                            ✓ conferido por {p.conferido_por} em {dataBr(dataLocal(p.conferido_em))}
+                            {p.conferencias_exigidas === 2 && (p.conferido2_em ? ` e por ${p.conferido2_por} em ${dataBr(dataLocal(p.conferido2_em))}` : " · falta a segunda conferência")}
+                          </span>
+                        : <span className="text-atencao">aguardando {p.conferencias_exigidas === 2 ? "duas conferências" : "conferência"} (cadastrado por {p.criado_por})</span>)
                         : <span className="text-texto-suave">{statusPrazo(p.status)} · baixado por {p.baixado_por} em {dataBr(dataLocal(p.baixado_em!))}</span>}
                       {p.recalculado_em && <span className="text-texto-suave"> · recalculado em {dataBr(dataLocal(p.recalculado_em))}</span>}
                       {p.reaberto_em && <span className="text-texto-suave"> · reaberto: {p.justificativa_reabertura}</span>}
@@ -124,7 +133,8 @@ async function Lista({ filtro, responsavel }: { filtro: string; responsavel: str
                     </span>
                     {p.data_vencimento !== p.vencimento_calculado && <span className="text-[11px] text-texto-suave">calculado {dataBr(p.vencimento_calculado)}</span>}
                     <div className="flex flex-wrap gap-2 text-xs">
-                      {aberto && !p.conferido_em && p.criado_por_id !== eu.id && (
+                      <Link href={`/prazos/${p.id}/historico`} className="self-center text-texto-suave hover:text-texto hover:underline">Histórico</Link>
+                      {aberto && p.criado_por_id !== eu.id && (!p.conferido_em || (p.conferencias_exigidas === 2 && !p.conferido2_em && p.conferido_por !== eu.nome)) && (
                         <FormAcao acao={conferirPrazo} rotulo="Conferir" variante="secundario" pendente="…" className="flex items-center gap-2">
                           <input type="hidden" name="id" value={p.id} />
                         </FormAcao>
@@ -265,5 +275,118 @@ async function Esteiras() {
         </Secao>
       ))}
     </>
+  );
+}
+
+async function Painel({ dias }: { dias: number }) {
+  let dados, eu;
+  try {
+    [dados, eu] = await Promise.all([api.painelPrazos(dias), api.eu()]);
+  } catch (erro) {
+    if (erro instanceof ErroApi) return <ErroCarga mensagem={erro.message} />;
+    throw erro;
+  }
+  return (
+    <>
+      <form className="flex items-center gap-2 text-sm" aria-label="Período do painel">
+        <input type="hidden" name="aba" value="painel" />
+        <label htmlFor="dias-painel" className="text-texto-suave">Próximos</label>
+        <select id="dias-painel" name="dias" defaultValue={String(dados.dias)} className="rounded-md border border-borda bg-superficie px-2 py-1">
+          {[7, 14, 30, 60].map((d) => <option key={d} value={d}>{d} dias</option>)}
+        </select>
+        <button className="rounded-md border border-borda px-2 py-1 hover:bg-fundo">Ver</button>
+      </form>
+      <PainelPrazosPessoas dados={dados} gestor={eu.papel === "socio_admin" || eu.papel === "coordenador"} />
+    </>
+  );
+}
+
+const UFS_CATALOGO = ["AC", "AL", "AM", "AP", "BA", "CE", "DF", "ES", "GO", "MA", "MG", "MS", "MT", "PA", "PB", "PE", "PI", "PR", "RJ", "RN", "RO", "RR", "RS", "SC", "SE", "SP", "TO"];
+
+/** Feriados prontos (backlog 143): o escritório escolhe a UF e o município, confere na fonte e importa. */
+async function Catalogo({ uf, municipio }: { uf: string; municipio: string }) {
+  const eu = await api.eu();
+  const gestor = eu.papel === "socio_admin" || eu.papel === "coordenador";
+  const ano = Number(hojeLocal().slice(0, 4));
+  const cat = uf ? await api.catalogoFeriados(uf, municipio, ano) : null;
+  return (
+    <Secao titulo="Feriados prontos para importar">
+      <div className="flex flex-col gap-3 px-4 py-3 text-sm">
+        <p className="text-texto-suave">
+          Feriados estaduais, municipais das capitais e os móveis do expediente forense (Carnaval, Semana Santa, Corpus Christi).
+          Eles <strong>não entram no cálculo sozinhos</strong>: confira cada um na lei ou na portaria e importe. Os importados são renovados para o ano seguinte em dezembro.
+        </p>
+        <form className="flex flex-wrap items-end gap-2" aria-label="Escolher UF e município">
+          <input type="hidden" name="aba" value="calendario" />
+          <div>
+            <label className={rotuloCampo} htmlFor="cat-uf">UF</label>
+            <select id="cat-uf" name="uf" defaultValue={uf} className={campo}>
+              <option value="">Escolha</option>
+              {UFS_CATALOGO.map((u) => <option key={u} value={u}>{u}</option>)}
+            </select>
+          </div>
+          {cat && cat.municipios.length > 0 && (
+            <div>
+              <label className={rotuloCampo} htmlFor="cat-mun">Município</label>
+              <select id="cat-mun" name="municipio" defaultValue={municipio} className={campo}>
+                <option value="">Só os estaduais e móveis</option>
+                {cat.municipios.map((m) => <option key={m} value={m}>{m}</option>)}
+              </select>
+            </div>
+          )}
+          <button className="rounded-md border border-borda px-3 py-2 hover:bg-fundo">Ver feriados</button>
+        </form>
+        {cat && (
+          <FormAcao acao={importarCatalogoFeriados} rotulo="Importar os marcados" pendente="Importando…" className="flex flex-col gap-3">
+            <ul className="divide-y divide-borda rounded-md border border-borda">
+              {cat.itens.map((i) => (
+                <li key={i.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
+                  <label className="flex items-start gap-2">
+                    <input type="checkbox" name="ids" value={i.id} disabled={!gestor || i.datas.every((d) => d.importado)} className="mt-1" />
+                    <span>
+                      {i.descricao} <span className="text-xs text-texto-suave">({i.abrangencia === "movel" ? "móvel" : i.abrangencia === "estadual" ? `estadual, ${i.uf}` : `municipal, ${i.municipio}`})</span>
+                      <span className="block text-xs text-texto-suave">Fonte: {i.fonte}</span>
+                    </span>
+                  </label>
+                  <span className="text-xs">{i.datas.map((d) => `${dataBr(d.data)}${d.importado ? " ✓" : ""}`).join(" · ")}</span>
+                </li>
+              ))}
+            </ul>
+            {gestor && (
+              <div className="flex flex-wrap items-center gap-4">
+                {[ano, ano + 1].map((a) => <label key={a} className="flex items-center gap-1"><input type="checkbox" name="anos" value={a} defaultChecked /> {a}</label>)}
+                <label className="flex items-center gap-1">Móveis só na comarca <input name="comarca" placeholder="(todas)" aria-label="Comarca dos feriados móveis" className={`${campo} w-40`} /></label>
+                <label className="flex items-center gap-2 font-medium"><input type="checkbox" name="conferido" /> Conferi cada feriado marcado na fonte</label>
+              </div>
+            )}
+          </FormAcao>
+        )}
+      </div>
+    </Secao>
+  );
+}
+
+/** Tipos de prazo que exigem duas conferências (backlog 142). */
+async function Conferencia() {
+  const [tipos, eu] = await Promise.all([api.tiposConferencia(), api.eu()]);
+  const gestor = eu.papel === "socio_admin" || eu.papel === "coordenador";
+  return (
+    <Secao titulo="Conferência dupla por tipo de prazo">
+      <div className="flex flex-col gap-3 px-4 py-3 text-sm">
+        <p className="text-texto-suave">
+          Todo prazo é conferido por alguém diferente de quem cadastrou. Nos tipos marcados (os mais arriscados, como contestação e recursos),
+          são <strong>duas pessoas</strong>. Faltando 2 dias para o vencimento sem as conferências, a gestão é avisada.
+        </p>
+        <FormAcao acao={definirConferenciaDupla} rotulo="Salvar" variante="secundario" className="flex flex-col gap-3">
+          <div className="grid gap-1 sm:grid-cols-2">
+            {tipos.map((t) => (
+              <label key={t.codigo} className="flex items-center gap-2">
+                <input type="checkbox" name="tipos" value={t.codigo} defaultChecked={t.dupla} disabled={!gestor} /> {t.nome}
+              </label>
+            ))}
+          </div>
+        </FormAcao>
+      </div>
+    </Secao>
   );
 }

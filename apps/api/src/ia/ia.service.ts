@@ -152,4 +152,110 @@ export class IaService {
       this.classificando = false;
     }
   }
+
+  // --- Sugestão de prazo e tarefa pela IA (backlog 141 e 147) -----------------------------------
+
+  /** Pergunta ao assistente e devolve a sugestão já validada (ou lança ErroIa). */
+  private async sugestaoDe(escritorioId: string, i: { teor: string; inteiro_teor: string | null; tipo_comunicacao: string | null; numero: string | null; classe: string | null },
+                           tipos: { codigo: string; nome: string; quantidade: number; unidade: string }[]): Promise<SugestaoIa> {
+    const resposta = await this.perguntar(escritorioId,
+      'Você ajuda advogados brasileiros a triar intimações. Leia o teor (e, se houver, o inteiro teor da decisão) e responda SÓ com um JSON, '
+      + 'sem texto antes ou depois, no formato: {"tipo": "<código da lista ou nenhum>", "dias": <número de dias citado no texto ou null>, '
+      + '"unidade": "dias_uteis" ou "dias_corridos", "motivo": "<uma frase curta: por que este prazo>", "trecho": "<trecho literal do texto que fundamenta>", '
+      + '"tarefa": {"titulo": "<o que fazer, até 80 caracteres>", "descricao": "<passos práticos, até 300 caracteres>"} ou null, '
+      + '"audiencia": {"data": "AAAA-MM-DD", "hora": "HH:MM" ou null} ou null}. '
+      + 'Use "nenhum" se a intimação não abre prazo para a parte (mero expediente, ciência). Não invente datas nem dias que não estejam no texto. '
+      + 'Se for sentença ou acórdão, sugira o recurso cabível conforme o rito (trabalhista: recurso ordinário; juizado: recurso inominado; '
+      + 'comum: apelação) e lembre os embargos de declaração na descrição da tarefa.\n\nTipos de prazo disponíveis (código: nome, dias padrão):\n'
+      + tipos.map((t) => `${t.codigo}: ${t.nome}, ${t.quantidade} ${t.unidade === 'dias_corridos' ? 'dias corridos' : 'dias úteis'}`).join('\n'),
+      [`Processo: ${i.numero ?? 'sem número'}${i.classe ? ` · ${i.classe}` : ''}`, `Tipo de comunicação: ${i.tipo_comunicacao ?? '—'}`,
+        '<teor>', i.teor.slice(0, 8000), '</teor>',
+        ...(i.inteiro_teor ? ['<inteiro_teor>', i.inteiro_teor.slice(0, 20000), '</inteiro_teor>'] : [])].join('\n'),
+      'medium', 1500);
+    const json = /\{[\s\S]*\}/.exec(resposta)?.[0];
+    let bruto: Record<string, unknown>;
+    try {
+      bruto = JSON.parse(json ?? '') as Record<string, unknown>;
+    } catch {
+      throw new ErroIa('O assistente não devolveu a sugestão no formato esperado.');
+    }
+    const tipo = tipos.find((t) => t.codigo === bruto.tipo) ?? null;
+    const dias = Number.isInteger(bruto.dias) && (bruto.dias as number) > 0 && (bruto.dias as number) <= 365 ? (bruto.dias as number) : null;
+    const tarefa = bruto.tarefa && typeof bruto.tarefa === 'object' ? bruto.tarefa as Record<string, unknown> : null;
+    const aud = bruto.audiencia && typeof bruto.audiencia === 'object' ? bruto.audiencia as Record<string, unknown> : null;
+    const str = (v: unknown, max: number) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null);
+    return {
+      tipoCodigo: tipo?.codigo ?? null,
+      dias, unidade: bruto.unidade === 'dias_corridos' ? 'dias_corridos' : 'dias_uteis',
+      motivo: str(bruto.motivo, 300), trecho: str(bruto.trecho, 400),
+      tarefa: tarefa && str(tarefa.titulo, 120) ? { titulo: str(tarefa.titulo, 120)!, descricao: str(tarefa.descricao, 600) } : null,
+      audiencia: aud && typeof aud.data === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(aud.data)
+        ? { data: aud.data, hora: typeof aud.hora === 'string' && /^\d{2}:\d{2}$/.test(aud.hora) ? aud.hora : null } : null,
+      usouInteiroTeor: Boolean(i.inteiro_teor),
+    };
+  }
+
+  private async tiposDePrazo(c: pg.PoolClient, escritorioId: string) {
+    return (await c.query<{ codigo: string; nome: string; quantidade: number; unidade: string }>(
+      `select distinct on (codigo) codigo, nome, quantidade, unidade::text unidade from app.tipos_prazo
+        where escritorio_id is null or escritorio_id = $1 order by codigo, escritorio_id nulls last`, [escritorioId])).rows;
+  }
+
+  private async dadosIntimacao(c: pg.PoolClient, id: string) {
+    return (await c.query<{ escritorio_id: string; teor: string; inteiro_teor: string | null; tipo_comunicacao: string | null; numero: string | null; classe: string | null }>(
+      `select i.escritorio_id, i.teor, i.inteiro_teor, i.tipo_comunicacao, coalesce(app.cnj_formatar(pr.numero_cnj), app.cnj_formatar(i.numero_cnj)) numero, pr.classe
+         from app.intimacoes i left join app.processos pr on pr.id = i.processo_id where i.id = $1`, [id])).rows[0];
+  }
+
+  /** Na tela da intimação ("Sugerir com a IA"): lê, fecha a conexão, pergunta e grava. */
+  async sugerirAgora(ctx: ContextoRequisicao, id: string): Promise<SugestaoIa> {
+    const { i, tipos } = await this.banco.comEscritorio(ctx, async (c) => {
+      const d = await this.dadosIntimacao(c, id);
+      if (!d) throw new ErroIa('Intimação não encontrada.');
+      return { i: d, tipos: await this.tiposDePrazo(c, ctx.escritorioId) };
+    });
+    const sug = await this.sugestaoDe(ctx.escritorioId, i, tipos);
+    await this.banco.comEscritorio(ctx, (c) => c.query('update app.intimacoes set sugestao_ia = $2, sugestao_ia_em = now() where id = $1', [id, JSON.stringify(sug)]));
+    return sug;
+  }
+
+  /**
+   * Chamado pelo vigia: nos escritórios com a IA ligada e a sugestão de prazos ativa, prepara a
+   * sugestão das intimações novas (3 por volta), para a pessoa já abrir a intimação com tudo preenchido.
+   */
+  async sugerirPendentes(): Promise<number> {
+    const fila = await this.banco.comoSistema(async (c) => (await c.query<{ id: string; escritorio_id: string }>(
+      `select i.id, i.escritorio_id from app.intimacoes i
+         join app.config_ia ci on ci.escritorio_id = i.escritorio_id and ci.ativo and ci.sugerir_prazos
+        where i.sugestao_ia_em is null and i.status in ('pendente', 'verificar') and i.criado_em > now() - interval '30 days'
+        order by i.criado_em desc limit 3`)).rows);
+    let n = 0;
+    for (const f of fila) {
+      const { i, tipos } = await this.banco.comoSistema(async (c) => ({ i: (await this.dadosIntimacao(c, f.id))!, tipos: await this.tiposDePrazo(c, f.escritorio_id) }));
+      let valor: unknown;
+      try {
+        valor = await this.sugestaoDe(f.escritorio_id, i, tipos);
+        n++;
+      } catch (erro) {
+        valor = { erro: (erro as Error).message };
+        if (!(erro instanceof ErroIa) || /chave|conexão|Limite/.test((erro as Error).message)) {
+          this.log.warn(`Sugestão por IA: ${(erro as Error).message}`);
+          break; // sem chave, sem internet ou limite: tenta na próxima volta
+        }
+      }
+      await this.banco.comoSistema((c) => c.query('update app.intimacoes set sugestao_ia = $2, sugestao_ia_em = now() where id = $1', [f.id, JSON.stringify(valor)]));
+    }
+    return n;
+  }
+}
+
+export interface SugestaoIa {
+  tipoCodigo: string | null;
+  dias: number | null;
+  unidade: 'dias_uteis' | 'dias_corridos';
+  motivo: string | null;
+  trecho: string | null;
+  tarefa: { titulo: string; descricao: string | null } | null;
+  audiencia: { data: string; hora: string | null } | null;
+  usouInteiroTeor: boolean;
 }

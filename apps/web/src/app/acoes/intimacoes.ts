@@ -106,3 +106,12 @@ export async function agendarAudiencia(_: Estado, fd: FormData): Promise<Estado>
     return { ok: 'Audiência na agenda; a intimação foi dada por triada.' };
   });
 }
+
+/** "Sugerir com a IA" (backlog 141): o assistente lê o teor e o inteiro teor e preenche prazo e tarefa. */
+export async function sugerirComIa(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    await api.sugestaoIa(txt(fd, 'id')!);
+    refresh();
+    return { ok: 'Sugestão pronta: confira o prazo e a tarefa abaixo.' };
+  });
+}

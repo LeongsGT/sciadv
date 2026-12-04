@@ -13,6 +13,9 @@ import { AssinaturasService } from '../documentos/assinaturas.js';
 import { PushService } from '../notificacoes/push.js';
 import { RotinasService } from '../infra/rotinas.service.js';
 import { InfraService } from '../infra/infra.service.js';
+import { PlantaoService, WhatsappService } from './plantao.js';
+import { CaixaEmailService } from '../captura/caixa-email.js';
+import { FeriadosService } from '../calendario/catalogo.js';
 
 // Padrão 5 minutos; SCIADV_VIGIA_INTERVALO_MS permite outro valor (ex.: testes).
 // Escalonamentos encadeados acumulam quem não deu ciência, sem repetir o texto original.
@@ -51,6 +54,10 @@ export class VigiaService implements OnApplicationBootstrap, OnModuleDestroy {
     private readonly push: PushService,
     private readonly rotinas: RotinasService,
     private readonly infra: InfraService,
+    private readonly plantao: PlantaoService,
+    private readonly whatsapp: WhatsappService,
+    private readonly caixa: CaixaEmailService,
+    private readonly feriados: FeriadosService,
   ) {}
 
   /**
@@ -68,6 +75,7 @@ export class VigiaService implements OnApplicationBootstrap, OnModuleDestroy {
     });
     r.disparar('cifrar_anexos', () => this.documentos.cifrarPendentes());
     r.disparar('classificar', () => this.ia.classificarPendentes());
+    r.disparar('sugestoes_ia', () => this.ia.sugerirPendentes());
     r.disparar('push', () => this.push.enviarPendentes());
     r.disparar('inteiro_teor', () => this.inteiroTeor.buscarPendentes());
     r.disparar('assinaturas', () => this.assinaturas.atualizarPendentes());
@@ -81,6 +89,10 @@ export class VigiaService implements OnApplicationBootstrap, OnModuleDestroy {
     r.disparar('anexos_nuvem', () => this.infra.anexosNuvem());
     r.disparar('compactacao', () => this.infra.compactar());
     r.disparar('lgpd', () => this.infra.lgpd());
+    // Intimações e prazos (backlog 143, 146, 148, 149): plantão antes do WhatsApp, para a cópia ir junto.
+    r.disparar('whatsapp', async () => { await r.executar('plantao', () => this.plantao.repassar()); return this.whatsapp.enviarPendentes(); });
+    r.disparar('caixa_email', () => this.caixa.lerPendentes());
+    r.disparar('feriados', () => this.feriados.renovar());
   }
 
   onApplicationBootstrap() {
@@ -179,7 +191,21 @@ export class VigiaService implements OnApplicationBootstrap, OnModuleDestroy {
              ) j(tipo, nivel, prefixo, de, ate)
             where ev.cancelado_em is null and now() >= j.de and now() < j.ate
            on conflict (escritorio_id, destinatario_id, chave_dedup) do nothing`);
-        return { criados: (prazos.rowCount ?? 0) + (lembretes.rowCount ?? 0), escalados };
+        // Conferência pendente perto do vencimento (backlog 142): a gestão é avisada 2 dias úteis antes.
+        const conferencia = await c.query(
+          `insert into app.alertas (escritorio_id, destinatario_id, nivel, tipo, titulo, corpo, processo_id, prazo_id, chave_dedup)
+           select p.escritorio_id, u.id, 'alto', 'conferencia_pendente', 'Prazo sem conferência: ' || p.descricao,
+                  'Vence em ' || to_char(p.data_vencimento, 'DD/MM') || ' e ainda falta ' ||
+                  case when p.conferido_em is null then 'a conferência' else 'a segunda conferência' end || ' do cálculo.',
+                  p.processo_id, p.id, 'conferencia:' || p.id
+             from app.prazos p
+             join app.escritorios e on e.id = p.escritorio_id
+             join app.usuarios u on u.escritorio_id = p.escritorio_id and u.ativo and u.papel in ('socio_admin', 'coordenador')
+            where p.status = 'aberto' and p.data_vencimento <= (now() at time zone e.fuso_horario)::date + 2
+              and (p.conferido_em is null and p.conferencias_exigidas = 2 or p.conferencias_exigidas = 2 and p.conferido2_em is null)
+              and u.id <> p.responsavel_id
+           on conflict (escritorio_id, destinatario_id, chave_dedup) do nothing`);
+        return { criados: (prazos.rowCount ?? 0) + (lembretes.rowCount ?? 0) + (conferencia.rowCount ?? 0), escalados };
       }));
       if (!r) return { criados: 0, escalados: 0 };
       if (r.criados || r.escalados) this.log.log(`${r.criados} alerta(s) de prazo, ${r.escalados} escalonamento(s)`);

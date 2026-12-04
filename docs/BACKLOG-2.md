@@ -82,16 +82,16 @@ Prioridade: **P0**, risco para o uso real; **P1**, importante nos primeiros mese
 
 ## Intimações e prazos
 
-141. **P1**: leitura das intimações pela IA com sugestão de prazo e tarefa já preenchidos (hoje só a classificação).
-142. **P1**: conferência dupla do prazo (dois advogados confirmam a data antes de valer), configurável por tipo de prazo.
-143. **P1**: calendário de feriados municipais pronto para as comarcas mais comuns, com fonte e atualização anual.
-144. **P1**: avisos de suspensão de expediente e indisponibilidade dos sistemas dos tribunais (portarias), com prorrogação automática.
-145. **P1**: painel de prazos por pessoa, com carga da semana e redistribuição arrastando.
-146. **P2**: intimações por e-mail do tribunal (alguns ainda enviam): ler uma caixa de e-mail e importar.
-147. **P2**: prazo de recurso sugerido a partir da sentença lida no inteiro teor.
-148. **P2**: lembrete por WhatsApp para o responsável, além do e-mail e do celular. **[ext]**
-149. **P2**: modo "plantão": quem está de plantão recebe os alertas críticos fora do horário.
-150. **P2**: histórico de alterações do prazo (quem mudou a data, quando e por quê) em destaque na tela.
+141. ✅ **P1**: leitura das intimações pela IA com sugestão de prazo e tarefa já preenchidos (hoje só a classificação). (automática nas intimações novas com a IA ligada, ou pelo botão; preenche o prazo e a tarefa)
+142. ✅ **P1**: conferência dupla do prazo (dois advogados confirmam a data antes de valer), configurável por tipo de prazo. (aviso à gestão 2 dias antes se faltar)
+143. ✅ **P1**: calendário de feriados municipais pronto para as comarcas mais comuns, com fonte e atualização anual. (capitais, estaduais e móveis do expediente forense; só entram depois de conferidos; renovados em dezembro)
+144. 🟡 **P1**: avisos de suspensão de expediente e indisponibilidade dos sistemas dos tribunais (portarias), com prorrogação automática. (portaria cadastrada prorroga sozinha os prazos atingidos e avisa os responsáveis; a leitura automática das portarias nos sites dos tribunais fica para depois)
+145. ✅ **P1**: painel de prazos por pessoa, com carga da semana e redistribuição arrastando. (Prazos → Por pessoa; também pelo teclado)
+146. ✅ **P2**: intimações por e-mail do tribunal (alguns ainda enviam): ler uma caixa de e-mail e importar. (IMAP, só leitura, só remetentes aceitos; caixa real ainda não testada)
+147. ✅ **P2**: prazo de recurso sugerido a partir da sentença lida no inteiro teor. (pelas regras e pela IA)
+148. ✅ **P2**: lembrete por WhatsApp para o responsável, além do e-mail e do celular. **[ext]** (API oficial do WhatsApp Business; conta real da Meta ainda não testada)
+149. ✅ **P2**: modo "plantão": quem está de plantão recebe os alertas críticos fora do horário.
+150. ✅ **P2**: histórico de alterações do prazo (quem mudou a data, quando e por quê) em destaque na tela.
 
 ## Processos e tribunais
 

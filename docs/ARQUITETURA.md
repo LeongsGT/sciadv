@@ -90,6 +90,13 @@ apenas no próprio computador.
     `app.eliminar_titular` e `app.eliminar_guarda`;
   - a API apaga os arquivos devolvidos em todo lugar (`EliminacaoService`);
   - a trilha de auditoria só aceita redação controlada (`sciadv.redigindo`).
+- **Prazos**: o cálculo e o recálculo ficam em `prazos/calculo.service.ts`, usado pela tela e pelo calendário. Uma data nova no
+  calendário (feriado, portaria) recalcula sozinha os prazos atingidos. O catálogo de feriados (`ref.feriados_catalogo`,
+  `calendario/catalogo.ts`) só vale depois de importado, e o histórico do prazo sai da auditoria (`app.historico_prazo`).
+- **Alertas fora do escritório**:
+  - plantão e WhatsApp: `alertas/plantao.ts`, com `SCIADV_WHATSAPP_URL` nos testes;
+  - caixa IMAP de intimações: `captura/caixa-email.ts`, com IMAP falso nos testes;
+  - sugestão de prazo pela IA: `IaService.sugerirPendentes`.
 - **Estado temporário** (logins com Google/Microsoft em andamento, limites de tentativas) fica no
   banco (`estado.ts`, `app.estado_temporario`), não na memória da API.
 - **Infraestrutura** (`infra/` e `backups/`):

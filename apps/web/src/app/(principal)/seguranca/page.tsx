@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { encerrarSessao, encerrarSessoes, removerChave, trocarMinhaSenha } from "@/app/acoes";
+import { encerrarSessao, encerrarSessoes, removerChave, salvarMeuWhatsapp, trocarMinhaSenha } from "@/app/acoes";
 import { CadastrarChave } from "@/components/chave-seguranca";
 import { FormAcao } from "@/components/formularios";
 import { campo, rotuloCampo } from "@/lib/estilos";
@@ -94,6 +94,16 @@ async function Conteudo() {
           )}
           <CadastrarChave />
         </div>
+      </Secao>
+
+      <Secao titulo="WhatsApp para alertas críticos">
+        <FormAcao acao={salvarMeuWhatsapp} rotulo="Salvar" variante="secundario" className="flex flex-wrap items-end gap-3 px-4 py-3">
+          <div>
+            <label className={rotuloCampo} htmlFor="meu-zap">Seu WhatsApp (em branco remove)</label>
+            <input id="meu-zap" name="whatsapp" inputMode="tel" defaultValue={eu.whatsapp ? `(${eu.whatsapp.slice(2, 4)}) ${eu.whatsapp.slice(4)}` : ""} placeholder="(31) 99999-0000" className={campo} />
+          </div>
+          <p className="text-xs text-texto-suave">Prazo fatal, escalonamento e plantão chegam também por WhatsApp, se o escritório ligou.</p>
+        </FormAcao>
       </Secao>
 
       <Secao titulo="Aparelhos conectados" contagem={sessoes.sessoes.length}>

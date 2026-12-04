@@ -2,7 +2,7 @@
 
 import { refresh } from 'next/cache';
 import { redirect } from 'next/navigation';
-import { api, ErroApi, type CalculoPrazo } from '@/lib/api';
+import { type PrazoRecalculado, api, ErroApi, type CalculoPrazo } from '@/lib/api';
 import { tentar, txt, type Estado } from './_apoio';
 
 // --- Prazos --------------------------------------------------------------------
@@ -69,6 +69,13 @@ export async function cancelarPrazo(_: Estado, fd: FormData): Promise<Estado> {
 
 // --- Prazos: conferência, reabertura, recálculo; calendário; esteiras ---------------
 
+/** Prazos refeitos sozinhos pela data nova (backlog 144). */
+const listaRecalculados = (r: PrazoRecalculado[] = []) => {
+  const mudaram = r.filter((x) => x.mudou);
+  const manuais = r.filter((x) => x.erro);
+  return `${mudaram.length ? ` ${mudaram.length} prazo(s) recalculado(s) e o responsável avisado: ${mudaram.slice(0, 5).map((x) => `${x.descricao} (${x.antes?.split('-').reverse().join('/')} → ${x.depois?.split('-').reverse().join('/')})`).join('; ')}${mudaram.length > 5 ? '…' : ''}.` : ' Nenhum prazo em aberto mudou.'}${manuais.length ? ` Confira à mão: ${manuais.map((x) => x.descricao).join('; ')}.` : ''}`;
+};
+
 const listaAfetados = (a: { descricao: string; numero_cnj: string; data_vencimento: string }[]) =>
   a.length ? ` Atenção: ${a.length} prazo(s) em aberto passam por essas datas e devem ser recalculados (botão "Recalcular" em Prazos): ${a.slice(0, 5).map((x) => `${x.descricao} (${x.numero_cnj})`).join('; ')}${a.length > 5 ? '…' : ''}.` : '';
 
@@ -106,7 +113,7 @@ export async function criarEventoCalendario(_: Estado, fd: FormData): Promise<Es
   return tentar(async () => {
     const r = await api.criarEventoCalendario({ ...escopoCalendario(fd), descricao: txt(fd, 'descricao'), dataInicio: txt(fd, 'dataInicio'), dataFim: txt(fd, 'dataFim') });
     refresh();
-    return { ok: `Data cadastrada.${listaAfetados(r.afetados)}` };
+    return { ok: `Data cadastrada.${listaAfetados(r.afetados)}${listaRecalculados(r.recalculados)}` };
   });
 }
 
@@ -114,7 +121,7 @@ export async function importarCalendario(_: Estado, fd: FormData): Promise<Estad
   return tentar(async () => {
     const r = await api.importarCalendario({ ...escopoCalendario(fd), texto: (fd.get('texto') as string) ?? '' });
     refresh();
-    return { ok: `${r.importados} data(s) importada(s).${listaAfetados(r.afetados)}` };
+    return { ok: `${r.importados} data(s) importada(s).${listaAfetados(r.afetados)}${listaRecalculados(r.recalculados)}` };
   });
 }
 
@@ -135,5 +142,36 @@ export async function salvarEsteira(_: Estado, fd: FormData): Promise<Estado> {
     await api.salvarEsteira(txt(fd, 'id')!, etapas);
     refresh();
     return { ok: 'Esteira salva. Vale para os próximos prazos.' };
+  });
+}
+
+// --- Intimações e prazos, segunda rodada (backlog 142, 143 e 145) ------------------------------
+
+export async function importarCatalogoFeriados(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    const r = await api.importarCatalogo({
+      ids: fd.getAll('ids').map(String), anos: fd.getAll('anos').map(String), conferido: fd.get('conferido') === 'on',
+      comarca: txt(fd, 'comarca'), tribunalId: txt(fd, 'tribunalId'),
+    });
+    refresh();
+    return { ok: `${r.importados} feriado(s) importado(s).${listaRecalculados(r.recalculados)}` };
+  });
+}
+
+/** Painel: solta o prazo na coluna de outra pessoa (ou escolhe na lista, pelo teclado). */
+export async function trocarResponsavelPrazo(id: string, responsavelId: string): Promise<{ ok?: string; erro?: string }> {
+  const r = await tentar(async () => {
+    await api.trocarResponsavelPrazo(id, responsavelId);
+    refresh();
+    return { ok: 'Prazo passado; a pessoa foi avisada.' };
+  });
+  return r ?? {};
+}
+
+export async function definirConferenciaDupla(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    const r = await api.definirConferencia(fd.getAll('tipos').map(String));
+    refresh();
+    return { ok: r.tipos.length ? `Duas conferências para: ${r.tipos.length} tipo(s) de prazo.` : 'Uma conferência para todos os tipos.' };
   });
 }

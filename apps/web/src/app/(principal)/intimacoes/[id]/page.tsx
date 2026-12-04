@@ -2,11 +2,11 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { agendarAudiencia, criarPrazo, inteiroTeor, triarIntimacao } from "@/app/acoes";
+import { agendarAudiencia, criarPrazo, criarTarefa, inteiroTeor, sugerirComIa, triarIntimacao } from "@/app/acoes";
 import { FormAcao, NovoPrazo } from "@/components/formularios";
 import { campo, rotuloCampo } from "@/lib/estilos";
 import { Carregando, ErroCarga, Secao } from "@/components/estado";
-import { api, ErroApi, type Eu, type Intimacao, type ProcessoResumo, type TipoPrazo, type Usuario } from "@/lib/api";
+import { api, ErroApi, type Eu, type Intimacao, type ProcessoResumo, type SugestaoIaOk, type TipoPrazo, type Usuario } from "@/lib/api";
 import { acaoTriagem, dataBr } from "@/lib/formato";
 
 export const metadata: Metadata = { title: "Intimação" };
@@ -87,6 +87,7 @@ async function Conteudo({ params }: { params: PageProps<"/intimacoes/[id]">["par
     throw erro;
   }
   const pendente = i.status === "pendente" || i.status === "verificar";
+  const iaOk = i.sugestao?.ia && !i.sugestao.ia.erro ? (i.sugestao.ia as SugestaoIaOk) : null;
 
   return (
     <div className="grid gap-4 lg:grid-cols-[1fr_420px]">
@@ -116,16 +117,48 @@ async function Conteudo({ params }: { params: PageProps<"/intimacoes/[id]">["par
                 Processo: <Link className="text-destaque hover:underline" href={`/processos/${i.processo_id}`}>{i.numero_cnj}</Link>
                 {i.classe && ` · ${i.classe}`}
               </p>
+              {iaOk && (
+                <div className="mb-3 rounded-md border border-destaque/40 bg-fundo px-3 py-2 text-xs">
+                  <p>
+                    <strong>Sugestão da IA:</strong>{" "}
+                    {iaOk.tipoNome ? `${iaOk.tipoNome}, ${iaOk.quantidade} dia(s)` : "a intimação não parece abrir prazo para a parte"}
+                    {iaOk.usouInteiroTeor && " (lido também o inteiro teor)"}. Confira antes de salvar.
+                  </p>
+                  {iaOk.motivo && <p className="mt-1">{iaOk.motivo}</p>}
+                  {iaOk.trecho && <span className="mt-1 block text-texto-suave">“{iaOk.trecho}”</span>}
+                </div>
+              )}
               {i.sugestao?.prazo && (
                 <p className="mb-3 rounded-md bg-fundo px-3 py-2 text-xs">
-                  <strong>Sugestão pelo teor:</strong> {i.sugestao.prazo.tipoNome}, {i.sugestao.prazo.quantidade} dia(s)
+                  <strong>Sugestão pelo {i.sugestao.prazo.doInteiroTeor ? "inteiro teor" : "teor"}:</strong> {i.sugestao.prazo.tipoNome}, {i.sugestao.prazo.quantidade} dia(s)
                   {i.sugestao.prazo.diasDoTexto ? " (citados no texto)" : " (padrão do tipo)"}. Confira antes de salvar.
                   <span className="mt-1 block text-texto-suave">“{i.sugestao.prazo.trecho}”</span>
                 </p>
               )}
-              <NovoPrazo acao={criarPrazo} processoId={i.processo_id} intimacaoId={i.id} sugestao={i.sugestao?.prazo ?? null}
+              {i.sugestao?.ia?.erro && <p className="mb-3 text-xs text-critico">A IA não conseguiu sugerir: {i.sugestao.ia.erro}</p>}
+              <FormAcao acao={sugerirComIa} rotulo={iaOk ? "Sugerir de novo com a IA" : "Sugerir com a IA"} pendente="Lendo a intimação…" variante="secundario" className="mb-3 flex flex-wrap items-center gap-2">
+                <input type="hidden" name="id" value={i.id} />
+              </FormAcao>
+              <NovoPrazo acao={criarPrazo} processoId={i.processo_id} intimacaoId={i.id}
+                         sugestao={iaOk?.tipoPrazoId && iaOk.quantidade ? { tipoPrazoId: iaOk.tipoPrazoId, quantidade: iaOk.quantidade, unidade: iaOk.unidade } : i.sugestao?.prazo ?? null}
                          dataInicial={i.data_disponibilizacao.slice(0, 10)} tipos={tipos} usuarios={usuarios} euId={eu.id} />
             </div>
+          </Secao>
+        )}
+
+        {pendente && i.processo_id && iaOk?.tarefa && (
+          <Secao titulo="Tarefa sugerida pela IA">
+            <FormAcao acao={criarTarefa} rotulo="Criar a tarefa" pendente="Criando…" className="flex flex-col gap-3 px-4 py-3">
+              <input type="hidden" name="processoId" value={i.processo_id} />
+              <div>
+                <label className={rotuloCampo} htmlFor="ia-titulo">Título</label>
+                <input id="ia-titulo" name="titulo" required maxLength={200} defaultValue={iaOk.tarefa.titulo} className={campo} />
+              </div>
+              <div>
+                <label className={rotuloCampo} htmlFor="ia-desc">O que fazer</label>
+                <textarea id="ia-desc" name="descricao" rows={3} defaultValue={iaOk.tarefa.descricao ?? ""} className={campo} />
+              </div>
+            </FormAcao>
           </Secao>
         )}
 

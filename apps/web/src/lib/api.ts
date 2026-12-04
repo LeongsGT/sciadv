@@ -234,7 +234,7 @@ export interface Eu {
   permissoes: Permissao[]; totpAtivo: boolean; senhaVencida: boolean; precisa2fa: boolean; inatividadeMinutos: number | null;
   tourConcluido: boolean;
   /** Chaves de segurança cadastradas; somente leitura e fim do acesso temporário (backlog 139 e 140). */
-  passkeys?: number; somenteLeitura?: boolean; acessoAte?: string | null;
+  passkeys?: number; somenteLeitura?: boolean; acessoAte?: string | null; whatsapp?: string | null;
 }
 export interface RelatorioTitular {
   pessoa: { id: string; nome: string; eliminada: boolean };
@@ -258,6 +258,8 @@ export interface Ripd {
   servicos: { ia: boolean; email: boolean; asaas: boolean; zapsign: boolean; google: boolean; microsoft: boolean; push: boolean; copiaExterna: string | null; anexosS3: boolean };
   hospedado: boolean; geradoEm: string;
 }
+export interface CaixaIntimacoes { host: string; porta: number; tls: boolean; usuario: string; pasta: string; remetentes: string[]; ativo: boolean; ultima_leitura_em: string | null; ultimo_erro: string | null; importadas: number }
+export interface Plantao { id: string; usuario_id: string; nome: string; inicio: string; fim: string; agora: boolean }
 export interface SessaoAparelho { id: string; meio: string; navegador: string | null; sistema: string | null; ip: string | null; externo: boolean; criada_em: string; ultimo_uso_em: string }
 export interface ChaveSeguranca { id: string; nome: string; criada_em: string; ultimo_uso_em: string | null }
 export interface PoliticaSeguranca { senha_minima: number; senha_variada: boolean; senha_validade_dias: number | null; exigir_2fa: boolean; inatividade_minutos: number | null; acesso_externo: 'bloqueado' | 'com_2fa' | 'liberado' }
@@ -495,6 +497,7 @@ export interface PrazoLista {
   data_vencimento: string; vencimento_calculado: string; status: string; processo_id: string; numero_cnj: string;
   tribunal: string | null; comarca: string | null; responsavel_id: string; responsavel: string; criado_por: string; criado_por_id: string;
   conferido_em: string | null; conferido_por: string | null; baixado_em: string | null; baixado_por: string | null;
+  conferencias_exigidas?: number; conferido2_em?: string | null; conferido2_por?: string | null;
   reaberto_em: string | null; justificativa_reabertura: string | null; recalculado_em: string | null; clientes: string | null;
 }
 export interface EventoCalendarioEscritorio {
@@ -502,6 +505,17 @@ export interface EventoCalendarioEscritorio {
   tribunal: string | null; comarca?: string | null; fonte: string | null; criado_por?: string;
 }
 export interface PrazoAfetado { id: string; descricao: string; data_vencimento: string; numero_cnj: string; processo_id: string }
+export interface PrazoRecalculado { id: string; descricao: string; numero_cnj: string; antes?: string; depois?: string; mudou?: boolean; erro?: string }
+export interface HistoricoPrazo { em: string; quem: string; operacao: string; mudancas: { campo: string; rotulo: string; antes: string | null; depois: string | null }[]; justificativa: string | null }
+export interface PainelPrazos {
+  dias: number;
+  pessoas: { id: string; nome: string; papel: string; semana: number; tarefas: number }[];
+  prazos: { id: string; descricao: string; data_vencimento: string; responsavel_id: string; processo_id: string; numero_cnj: string; conferido: boolean; vencido: boolean }[];
+}
+export interface ItemCatalogoFeriado {
+  id: number; abrangencia: 'estadual' | 'municipal' | 'movel'; uf: string | null; municipio: string | null; regra: string | null; descricao: string; fonte: string;
+  datas: { ano: number; data: string; importado: boolean }[];
+}
 export interface ModeloEsteira {
   id: string; codigo: string; nome: string; ativo: boolean; tipos_prazo: string | null;
   etapas: { ordem: number; titulo: string; papel: string | null; dias: number }[];
@@ -531,8 +545,14 @@ export interface EstatisticasIntimacoes {
   fontes: { tipo: 'oab' | 'nome'; rotulo: string; monitorar: boolean; ultima_captura_em: string | null; ultima_captura_resultado: string | null; falhas_seguidas: number }[];
 }
 export interface SugestaoIntimacao {
-  prazo: { tipoCodigo: string; tipoPrazoId: string; tipoNome: string; quantidade: number; unidade: string; diasDoTexto: boolean; trecho: string } | null;
+  prazo: { tipoCodigo: string; tipoPrazoId: string; tipoNome: string; quantidade: number; unidade: string; diasDoTexto: boolean; trecho: string; doInteiroTeor?: boolean } | null;
   audiencia: { data: string; hora: string | null; titulo: string; virtual: boolean; trecho: string } | null;
+  /** Sugestão da IA (backlog 141): prazo e tarefa preenchidos, ou o erro da última tentativa. */
+  ia?: { erro: string } | SugestaoIaOk | null;
+}
+export interface SugestaoIaOk {
+  erro?: undefined; tipoCodigo: string | null; tipoPrazoId: string | null; tipoNome: string | null; quantidade: number | null; unidade: string;
+  motivo: string | null; trecho: string | null; tarefa: { titulo: string; descricao: string | null } | null; usouInteiroTeor: boolean;
 }
 
 export interface PreferenciasNotificacao {
@@ -659,6 +679,20 @@ export const api = {
   configurarGuarda: (dados: object) => chamar<{ anos: number | null }>('PUT', '/lgpd/guarda', dados),
   eliminarGuarda: (processos: string[], confirmacao: string) => chamar<{ ok: true; processos: number; documentos: number; pendencias: string[] }>('POST', '/lgpd/guarda/eliminar', { processos, confirmacao }),
   ripd: () => chamar<Ripd>('GET', '/lgpd/ripd'),
+  sugestaoIa: (id: string) => chamar<object>('POST', `/intimacoes/${id}/sugestao-ia`, {}),
+  caixaIntimacoes: () => chamar<CaixaIntimacoes | null>('GET', '/caixa-intimacoes'),
+  configurarCaixaIntimacoes: (dados: object) => chamar<{ ok: true }>('PUT', '/caixa-intimacoes', dados),
+  lerCaixaIntimacoes: () => chamar<{ importadas: number }>('POST', '/caixa-intimacoes/ler', {}),
+  removerCaixaIntimacoes: () => chamar<{ ok: true }>('DELETE', '/caixa-intimacoes'),
+  plantoes: () => chamar<{ expediente: { inicio: string; fim: string }; plantoes: Plantao[] }>('GET', '/plantoes'),
+  criarPlantao: (dados: object) => chamar<{ id: string }>('POST', '/plantoes', dados),
+  removerPlantao: (id: string) => chamar<{ ok: true }>('DELETE', `/plantoes/${id}`),
+  definirExpediente: (dados: object) => chamar<{ inicio: string; fim: string }>('PUT', '/plantoes/expediente', dados),
+  whatsappConfig: () => chamar<{ config: { telefone_id: string; modelo: string; idioma: string; ativo: boolean } | null; comNumero: number; meu: string | null }>('GET', '/whatsapp/config'),
+  configurarWhatsapp: (dados: object) => chamar<{ ok: true }>('PUT', '/whatsapp/config', dados),
+  desligarWhatsapp: () => chamar<{ ok: true }>('DELETE', '/whatsapp/config'),
+  testarWhatsapp: () => chamar<{ ok: true; para: string }>('POST', '/whatsapp/testar', {}),
+  meuWhatsapp: (whatsapp: string) => chamar<{ whatsapp: string | null }>('PUT', '/auth/whatsapp', { whatsapp }),
   cockpit: () => chamar<Cockpit>('GET', '/cockpit'),
   usuarios: () => chamar<Usuario[]>('GET', '/usuarios'),
   tiposPrazo: () => chamar<TipoPrazo[]>('GET', '/tipos-prazo'),
@@ -682,8 +716,15 @@ export const api = {
   recalcularPrazo: (id: string) => chamar<{ antes: string; depois: string; dataFatal: string; mudou: boolean }>('POST', `/prazos/${id}/recalcular`, {}),
   calendarioEscritorio: (ano?: number) =>
     chamar<{ ano: number; referencia: EventoCalendarioEscritorio[]; escritorio: EventoCalendarioEscritorio[] }>('GET', `/calendario/eventos${ano ? `?ano=${ano}` : ''}`),
-  criarEventoCalendario: (corpo: object) => chamar<{ id: string; afetados: PrazoAfetado[] }>('POST', '/calendario/eventos', corpo),
-  importarCalendario: (corpo: object) => chamar<{ importados: number; afetados: PrazoAfetado[] }>('POST', '/calendario/importar', corpo),
+  criarEventoCalendario: (corpo: object) => chamar<{ id: string; afetados: PrazoAfetado[]; recalculados: PrazoRecalculado[] }>('POST', '/calendario/eventos', corpo),
+  importarCalendario: (corpo: object) => chamar<{ importados: number; afetados: PrazoAfetado[]; recalculados: PrazoRecalculado[] }>('POST', '/calendario/importar', corpo),
+  catalogoFeriados: (uf: string, municipio: string, ano: number) => chamar<{ ano: number; municipios: string[]; itens: ItemCatalogoFeriado[] }>('GET', `/calendario/catalogo?${new URLSearchParams({ uf, municipio, ano: String(ano) })}`),
+  importarCatalogo: (corpo: object) => chamar<{ importados: number; recalculados: PrazoRecalculado[] }>('POST', '/calendario/catalogo/importar', corpo),
+  historicoPrazo: (id: string) => chamar<HistoricoPrazo[]>('GET', `/prazos/${id}/historico`),
+  painelPrazos: (dias = 14) => chamar<PainelPrazos>('GET', `/prazos/painel?dias=${dias}`),
+  trocarResponsavelPrazo: (id: string, responsavelId: string) => chamar<{ id: string }>('PATCH', `/prazos/${id}/responsavel`, { responsavelId }),
+  tiposConferencia: () => chamar<{ codigo: string; nome: string; dupla: boolean }[]>('GET', '/prazos/conferencia-dupla'),
+  definirConferencia: (tipos: string[]) => chamar<{ tipos: string[] }>('PUT', '/prazos/conferencia-dupla', { tipos }),
   excluirEventoCalendario: (id: string) => chamar<{ id: string }>('DELETE', `/calendario/eventos/${id}`),
   nomesMonitorados: () => chamar<NomeMonitorado[]>('GET', '/nomes-monitorados'),
   criarNomeMonitorado: (corpo: object) => chamar<{ id: string }>('POST', '/nomes-monitorados', corpo),

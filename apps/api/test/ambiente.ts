@@ -74,6 +74,84 @@ export class Ambiente {
   djenUltimaUrl = '';
   /** Pedidos recebidos pela API da Anthropic falsa (cabeçalhos e corpo). */
   anthropic: { beta: string; chave: string; corpo: Record<string, unknown> }[] = [];
+  /** Resposta da IA falsa ao pedido de sugestão de prazo (JSON, como o assistente devolve). */
+  anthropicSugestao = 'Aqui está:\n{"tipo": "contestacao", "dias": 15, "unidade": "dias_uteis", "motivo": "Citação para contestar.", "trecho": "apresentar contestação no prazo de 15 dias", "tarefa": {"titulo": "Elaborar contestação", "descricao": "Reunir documentos com o cliente e redigir a defesa."}, "audiencia": null}';
+  /** WhatsApp falso (API da Meta): mensagens recebidas. */
+  whatsappMensagens: { telefoneId: string; token: string; corpo: Record<string, unknown> }[] = [];
+  portaWhatsapp = 0;
+  private whatsappServidor?: Server;
+  /** Caixa IMAP falsa: mensagens (UID crescente) e a senha aceita. */
+  imapMensagens: { uid: number; bruto: string }[] = [];
+  imapSenha = 'senha-imap-teste';
+  imapComandos: string[] = [];
+  portaImap = 0;
+  private imapServidor?: ReturnType<typeof createNetServer>;
+
+  /** IMAP mínimo (sem TLS): LOGIN, LIST, EXAMINE/SELECT, UID FETCH do corpo inteiro e LOGOUT. */
+  private criarImap() {
+    return createNetServer((sock) => {
+      sock.write('* OK [CAPABILITY IMAP4rev1] servidor IMAP falso pronto\r\n');
+      let buffer = '';
+      let autenticado = false;
+      sock.on('data', (d) => {
+        buffer += d.toString('utf8');
+        let i: number;
+        while ((i = buffer.indexOf('\r\n')) >= 0) {
+          const linha = buffer.slice(0, i);
+          buffer = buffer.slice(i + 2);
+          const [tag = '*', cmd = '', ...resto] = linha.split(' ');
+          const c = cmd.toUpperCase();
+          this.imapComandos.push(`${c} ${c === 'LOGIN' ? resto[0] : resto.join(' ')}`.trim());
+          const ok = (t = 'concluído') => sock.write(`${tag} OK ${t}\r\n`);
+          if (c === 'CAPABILITY') { sock.write('* CAPABILITY IMAP4rev1\r\n'); ok(); }
+          else if (c === 'LOGIN') {
+            const senha = (resto[1] ?? '').replace(/^"|"$/g, '');
+            if (senha === this.imapSenha) { autenticado = true; ok('[CAPABILITY IMAP4rev1] LOGIN concluído'); }
+            else sock.write(`${tag} NO [AUTHENTICATIONFAILED] senha incorreta\r\n`);
+          } else if (!autenticado && c !== 'LOGOUT' && c !== 'NOOP') sock.write(`${tag} NO entre primeiro\r\n`);
+          else if (c === 'LIST') { sock.write('* LIST (\\HasNoChildren) "/" INBOX\r\n'); ok(); }
+          else if (c === 'EXAMINE' || c === 'SELECT') {
+            const maior = this.imapMensagens.at(-1)?.uid ?? 0;
+            sock.write(`* FLAGS (\\Seen)\r\n* ${this.imapMensagens.length} EXISTS\r\n* 0 RECENT\r\n* OK [UIDVALIDITY 7] ok\r\n* OK [UIDNEXT ${maior + 1}] ok\r\n`);
+            ok(`[${c === 'EXAMINE' ? 'READ-ONLY' : 'READ-WRITE'}] ${c} concluído`);
+          } else if (c === 'UID' && (resto[0] ?? '').toUpperCase() === 'FETCH') {
+            const [de, ate] = (resto[1] ?? '1:*').split(':');
+            const ini = Number(de);
+            const maior = this.imapMensagens.at(-1)?.uid ?? 0;
+            const fim = ate === '*' || ate === undefined ? Math.max(maior, ini) : Number(ate);
+            let lista = this.imapMensagens.filter((m) => m.uid >= ini && m.uid <= fim);
+            if (!lista.length && ate === '*' && this.imapMensagens.length) lista = [this.imapMensagens.at(-1)!];
+            for (const m of lista) {
+              const seq = this.imapMensagens.indexOf(m) + 1;
+              const bytes = Buffer.from(m.bruto, 'utf8');
+              sock.write(`* ${seq} FETCH (UID ${m.uid} BODY[] {${bytes.length}}\r\n`);
+              sock.write(bytes);
+              sock.write(')\r\n');
+            }
+            ok('UID FETCH concluído');
+          } else if (c === 'LOGOUT') { sock.write('* BYE até logo\r\n'); ok(); sock.end(); }
+          else ok();
+        }
+      });
+      sock.on('error', () => {});
+    });
+  }
+
+  private criarWhatsapp() {
+    return createServer((req, res) => {
+      let bruto = '';
+      req.on('data', (d) => { bruto += d; });
+      req.on('end', () => {
+        const m = /^\/([0-9]+)\/messages$/.exec(req.url ?? '');
+        const token = String(req.headers.authorization ?? '').replace(/^Bearer /, '');
+        res.writeHead(m && token === 'token-whatsapp-teste' ? 200 : 401, { 'content-type': 'application/json' });
+        if (!m || token !== 'token-whatsapp-teste') return res.end(JSON.stringify({ error: { message: 'Invalid OAuth access token.' } }));
+        this.whatsappMensagens.push({ telefoneId: m[1]!, token, corpo: JSON.parse(bruto) as Record<string, unknown> });
+        res.end(JSON.stringify({ messaging_product: 'whatsapp', messages: [{ id: `wamid.${this.whatsappMensagens.length}` }] }));
+      });
+    });
+  }
+
   /** Resposta da API falsa: 'ok' (texto conforme o pedido), 'recusa' ou 'chave_invalida'. */
   anthropicModo: 'ok' | 'recusa' | 'chave_invalida' = 'ok';
   private anthropicServidor?: Server;
@@ -307,7 +385,8 @@ export class Ambiente {
           return;
         }
         const sistema = String(corpo.system ?? '');
-        const texto = sistema.startsWith('Classifique') ? 'decisao'
+        const texto = sistema.includes('triar intimações') ? this.anthropicSugestao
+          : sistema.startsWith('Classifique') ? 'decisao'
           : sistema.includes('apenas com a palavra OK') ? 'OK'
             : `Resumo de teste: ${String(corpo.messages?.[0]?.content ?? '').split('\n')[0]}`;
         res.writeHead(200, { 'content-type': 'application/json' });
@@ -322,6 +401,12 @@ export class Ambiente {
     await new Promise<void>((r) => this.anthropicServidor!.listen(portaAnthropic, '127.0.0.1', () => r()));
     this.portaAnthropic = portaAnthropic;
 
+    this.portaImap = await portaLivre();
+    this.imapServidor = this.criarImap();
+    await new Promise<void>((r) => this.imapServidor!.listen(this.portaImap, '127.0.0.1', () => r()));
+    this.portaWhatsapp = await portaLivre();
+    this.whatsappServidor = this.criarWhatsapp();
+    await new Promise<void>((r) => this.whatsappServidor!.listen(this.portaWhatsapp, '127.0.0.1', () => r()));
     this.portaS3 = await portaLivre();
     this.s3Servidor = this.criarS3();
     await new Promise<void>((r) => this.s3Servidor!.listen(this.portaS3, '127.0.0.1', () => r()));
@@ -412,7 +497,7 @@ export class Ambiente {
       DATABASE_URL: postgres ?? `postgres://postgres:postgres@127.0.0.1:${portaDb}/postgres`,
       DB_ROLE: 'sciadv_app', PG_POOL_MAX: postgres ? '5' : '1', API_PORT: String(portaApi), AUTH_MODE: 'token',
       SCIADV_SEGREDO_SESSAO: 'segredo-de-teste', SCIADV_ARQUIVOS_DIR: join(raizApi, 'test', '.arquivos'),
-      SCIADV_DJEN_URL: `http://127.0.0.1:${portaDjen}/comunicacao`, SCIADV_VIGIA_INTERVALO_MS: '1500', SCIADV_LGPD_INTERVALO_MS: '1000',
+      SCIADV_DJEN_URL: `http://127.0.0.1:${portaDjen}/comunicacao`, SCIADV_VIGIA_INTERVALO_MS: '1500', SCIADV_LGPD_INTERVALO_MS: '1000', SCIADV_CAIXA_SEM_TLS: 'sim', SCIADV_WHATSAPP_URL: `http://127.0.0.1:${this.portaWhatsapp}`,
       SCIADV_CAPTURA: 'desligada', NODE_ENV: 'test',
       SCIADV_DATAJUD_URL: `http://127.0.0.1:${portaDatajud}`, SCIADV_DATAJUD_PAUSA_MS: '50',
       SCIADV_ANDAMENTOS_AUTOMATICO: 'desligado', SCIADV_DJEN_PAUSA_MS: '10', SCIADV_EMAIL_FIM_DE_SEMANA: 'sim',
@@ -470,6 +555,8 @@ export class Ambiente {
     await new Promise<void>((r) => (this.oidcServidor ? this.oidcServidor.close(() => r()) : r()));
     await new Promise<void>((r) => (this.zapsignServidor ? this.zapsignServidor.close(() => r()) : r()));
     await new Promise<void>((r) => (this.s3Servidor ? this.s3Servidor.close(() => r()) : r()));
+    await new Promise<void>((r) => (this.whatsappServidor ? this.whatsappServidor.close(() => r()) : r()));
+    this.imapServidor?.close();
   }
 
   registros() {

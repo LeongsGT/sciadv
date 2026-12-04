@@ -31,3 +31,18 @@ test('divisão de honorários: avisa acima de 100% e salva a divisão válida', 
   await contrato.getByRole('button', { name: 'Salvar divisão' }).click();
   await expect(page.getByText('Divisão: Rafael Costa 25%').first()).toBeVisible();
 });
+
+test('painel de prazos por pessoa: arrastar o cartão passa o prazo para outra pessoa', async ({ page }) => {
+  await entrar(page, DEMO.helena);
+  await page.goto('/prazos?aba=painel&dias=60');
+  const colunaRafael = page.getByRole('region', { name: 'Prazos de Rafael Costa' });
+  const colunaLuisa = page.getByRole('region', { name: 'Prazos de Luísa Martins' });
+  const cartao = colunaLuisa.getByRole('listitem').filter({ has: page.getByRole('link') }).first();
+  const titulo = await cartao.getByRole('link').innerText();
+  await cartao.dragTo(colunaRafael);
+  await expect(page.getByRole('status')).toHaveText(/Prazo passado/);
+  await expect(colunaRafael.getByRole('link', { name: titulo })).toBeVisible();
+  // Pelo teclado: devolve escolhendo a pessoa na lista do cartão.
+  await colunaRafael.getByRole('listitem').filter({ hasText: titulo }).getByLabel(`Passar ${titulo} para`).selectOption({ label: 'Luísa Martins' });
+  await expect(colunaLuisa.getByRole('link', { name: titulo })).toBeVisible();
+});

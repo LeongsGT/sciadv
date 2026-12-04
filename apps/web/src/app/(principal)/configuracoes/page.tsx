@@ -13,6 +13,7 @@ import { NomesMonitorados, DiariosComplementares } from "./_secoes/captura";
 import { Notificacoes, EmailEscritorio, AgendaExterna, CelularSecao } from "./_secoes/comunicacao";
 import { Permissoes, PoliticaSeguranca, LoginExterno } from "./_secoes/seguranca";
 import { Salas, AssistenteIa, Cobranca, AssinaturaEletronica } from "./_secoes/servicos";
+import { CaixaIntimacoes, Plantoes, WhatsappEscritorio } from "./_secoes/plantao";
 export const metadata: Metadata = { title: "Configurações" };
 
 const PAPEIS = ["socio_admin", "coordenador", "associado", "estagiario"];
@@ -313,6 +314,15 @@ async function Conteudo() {
           <EmailEscritorio />
         </Suspense>
       )}
+      {gestor && (
+        <Suspense fallback={null}>
+          <CaixaIntimacoes />
+          <WhatsappEscritorio />
+        </Suspense>
+      )}
+      <Suspense fallback={null}>
+        <Plantoes gestor={gestor} />
+      </Suspense>
       <RedeDoEscritorio />
       {gestor && (
         <Secao titulo="Servidor e dados">

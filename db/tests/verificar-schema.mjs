@@ -200,12 +200,16 @@ try {
   for (const f of fs.readdirSync(new URL('../migrations', import.meta.url)).filter((x) => x < '0013').sort()) {
     await antigo.exec(ler(`migrations/${f}`));
   }
-  await aplicarSql(antigo, ['seeds']);
+  // Sementes que existiam na v0.2.1 (0001 a 0003); as posteriores entram pela atualização.
+  for (const f of fs.readdirSync(new URL('../seeds', import.meta.url)).filter((x) => x < '0004').sort()) {
+    await antigo.exec(ler(`seeds/${f}`));
+  }
   await antigo.exec((await import('node:fs')).readFileSync(new URL('../dev/demo.sql', import.meta.url), 'utf8'));
   const aplicados = await aplicarPendentes(antigo);
   // Esperado: toda migração posterior à 0012 e todo arquivo de dev/ além do demo.sql original.
   const esperados = [
     ...fs.readdirSync(new URL('../migrations', import.meta.url)).filter((x) => x >= '0013').map((x) => `migrations/${x}`),
+    ...fs.readdirSync(new URL('../seeds', import.meta.url)).filter((x) => x >= '0004').map((x) => `seeds/${x}`),
     ...fs.readdirSync(new URL('../dev', import.meta.url)).filter((x) => x.endsWith('.sql') && x !== 'demo.sql').map((x) => `dev/${x}`),
   ];
   ok(aplicados.length === esperados.length && esperados.every((x) => aplicados.includes(x)),

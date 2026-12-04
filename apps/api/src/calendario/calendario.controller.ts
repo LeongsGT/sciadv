@@ -3,6 +3,8 @@ import type pg from 'pg';
 import { BancoService } from '../banco/banco.service.js';
 import { Contexto, ContextoGuard, type ContextoRequisicao, exigirGestor } from '../auth/contexto.js';
 import { texto, umDe } from '../validacao.js';
+import { PrazosCalculoService } from '../prazos/calculo.service.js';
+import { dataNoAno, escopoDoItem, importarItem, type ItemCatalogo } from './catalogo.js';
 
 const EFEITOS = ['dia_nao_util', 'suspensao_prazos', 'indisponibilidade_sistema'] as const;
 const ABRANGENCIAS = ['todos', 'uf', 'tribunal', 'comarca'] as const;
@@ -29,7 +31,8 @@ function lerEscopo(b: Record<string, unknown>): Escopo {
   const abrangencia = umDe(b.abrangencia, 'a abrangência', ABRANGENCIAS)!;
   const uf = abrangencia === 'uf' ? umDe(typeof b.uf === 'string' ? b.uf.toUpperCase() : b.uf, 'a UF', UFS)! : null;
   let tribunalId: number | null = null;
-  if (abrangencia === 'tribunal' || abrangencia === 'comarca') {
+  // Comarca sem tribunal: o feriado municipal vale para todos os tribunais da cidade.
+  if (abrangencia === 'tribunal' || (abrangencia === 'comarca' && b.tribunalId)) {
     tribunalId = Number(b.tribunalId);
     if (!Number.isInteger(tribunalId) || tribunalId <= 0) throw new BadRequestException('Escolha o tribunal.');
   }
@@ -62,10 +65,33 @@ async function afetados(c: pg.PoolClient, inicio: string, fim: string) {
  * Calendário forense do escritório (backlog 52 e 53): feriados estaduais e municipais e
  * portarias de suspensão que entram no cálculo dos prazos. Só gestão cadastra e exclui.
  */
+const ROTULO_EFEITO: Record<string, string> = {
+  dia_nao_util: 'Dia não útil', suspensao_prazos: 'Suspensão de prazos', indisponibilidade_sistema: 'Sistema do tribunal fora do ar',
+};
+
 @Controller('calendario')
 @UseGuards(ContextoGuard)
 export class CalendarioController {
-  constructor(private readonly banco: BancoService) {}
+  constructor(private readonly banco: BancoService, private readonly calculo: PrazosCalculoService) {}
+
+  /**
+   * Portaria de suspensão, indisponibilidade ou feriado novo (backlog 144): os prazos em aberto
+   * atingidos são recalculados na hora e o responsável recebe o aviso com a data nova.
+   */
+  private async recalcularAfetados(c: pg.PoolClient, inicio: string, fim: string, motivo: string) {
+    const lista = await afetados(c, inicio, fim);
+    const resultado: { id: string; numero_cnj: string; descricao: string; antes?: string; depois?: string; mudou?: boolean; erro?: string }[] = [];
+    for (const p of lista) {
+      try {
+        const r = await this.calculo.recalcular(c, p.id, motivo);
+        resultado.push({ id: p.id, numero_cnj: p.numero_cnj, descricao: p.descricao, antes: r.antes, depois: r.depois, mudou: r.mudou });
+      } catch (erro) {
+        if (!(erro instanceof BadRequestException)) throw erro;
+        resultado.push({ id: p.id, numero_cnj: p.numero_cnj, descricao: p.descricao, erro: erro.message });
+      }
+    }
+    return resultado;
+  }
 
   private async gestao(c: pg.PoolClient) {
     exigirGestor((await c.query<{ papel: string }>('select app.papel_atual() papel')).rows[0]?.papel);
@@ -105,7 +131,10 @@ export class CalendarioController {
     return this.banco.comEscritorio(ctx, async (c) => {
       await this.gestao(c);
       const id = await inserir(c, escopo, descricao, inicio, fim);
-      return { id, afetados: await afetados(c, inicio, fim) };
+      if (b.recalcular === false || b.recalcular === 'false') return { id, afetados: await afetados(c, inicio, fim), recalculados: [] };
+      const recalculados = await this.recalcularAfetados(c, inicio, fim, `${ROTULO_EFEITO[escopo.efeito]} (${descricao})`);
+      await c.query('update app.calendario_escritorio set prazos_recalculados = $2 where id = $1', [id, recalculados.filter((x) => x.mudou).length]);
+      return { id, afetados: [], recalculados };
     });
   }
 
@@ -134,7 +163,67 @@ export class CalendarioController {
       await this.gestao(c);
       for (const it of itens) await inserir(c, escopo, it.descricao, it.inicio, it.fim);
       const datas = itens.flatMap((i) => [i.inicio, i.fim]).sort();
-      return { importados: itens.length, afetados: await afetados(c, datas[0]!, datas.at(-1)!) };
+      const recalculados = await this.recalcularAfetados(c, datas[0]!, datas.at(-1)!, `${ROTULO_EFEITO[escopo.efeito]} (datas importadas)`);
+      return { importados: itens.length, afetados: [], recalculados };
+    });
+  }
+
+  // --- Catálogo de feriados (backlog 143) ----------------------------------------------------
+
+  /** Feriados prontos para a UF e o município, com a data em cada ano e se já foram importados. */
+  @Get('catalogo')
+  async catalogo(@Contexto() ctx: ContextoRequisicao, @Query('uf') uf?: string, @Query('municipio') municipio?: string, @Query('ano') ano?: string) {
+    const a = ano && /^\d{4}$/.test(ano) ? Number(ano) : new Date().getFullYear();
+    const u = uf ? umDe(uf.toUpperCase(), 'a UF', UFS) : null;
+    return this.banco.comEscritorio(ctx, async (c) => {
+      const itens = (await c.query<ItemCatalogo>(
+        `select * from ref.feriados_catalogo
+          where abrangencia = 'movel' or (abrangencia = 'estadual' and uf = $1)
+             or (abrangencia = 'municipal' and uf = $1 and ($2::text is null or app.normalizar(municipio) = app.normalizar($2)))
+          order by case abrangencia when 'estadual' then 1 when 'municipal' then 2 else 3 end, municipio, mes, dia, id`, [u, municipio?.trim() || null])).rows;
+      const importados = new Set((await c.query<{ chave: string }>(
+        `select catalogo_id || ':' || extract(year from data_inicio) chave from app.calendario_escritorio where catalogo_id is not null`)).rows.map((x) => x.chave));
+      const municipios = (await c.query<{ municipio: string }>(
+        `select distinct municipio from ref.feriados_catalogo where abrangencia = 'municipal' and uf = $1 order by 1`, [u])).rows.map((x) => x.municipio);
+      return {
+        ano: a, municipios,
+        itens: itens.map((i) => ({
+          ...i, datas: [a, a + 1].map((ano2) => ({ ano: ano2, data: dataNoAno(i, ano2), importado: importados.has(`${i.id}:${ano2}`) })),
+        })),
+      };
+    });
+  }
+
+  /**
+   * Importa os feriados marcados (depois de conferidos na fonte) para os anos escolhidos. Móveis
+   * valem para todos os processos, para um tribunal ou para uma comarca. Os prazos atingidos são recalculados.
+   */
+  @Post('catalogo/importar')
+  async importarCatalogo(@Contexto() ctx: ContextoRequisicao, @Body() b: Record<string, unknown>) {
+    const ids = (Array.isArray(b.ids) ? b.ids : [b.ids]).map(Number).filter((n) => Number.isInteger(n) && n > 0);
+    if (!ids.length) throw new BadRequestException('Marque os feriados conferidos.');
+    if (b.conferido !== true && b.conferido !== 'true' && b.conferido !== 'on') throw new BadRequestException('Confirme que conferiu cada feriado na fonte (lei ou portaria).');
+    const anoAtual = new Date().getFullYear();
+    const anos = (Array.isArray(b.anos) ? b.anos : [b.anos ?? anoAtual]).map(Number).filter((n) => n >= anoAtual - 1 && n <= anoAtual + 2);
+    if (!anos.length) throw new BadRequestException('Escolha o ano.');
+    const tribunalId = Number(b.tribunalId) > 0 ? Number(b.tribunalId) : null;
+    const comarca = typeof b.comarca === 'string' && b.comarca.trim() ? texto(b.comarca, 'a comarca', { max: 120 }) : null;
+    return this.banco.comEscritorio(ctx, async (c) => {
+      await this.gestao(c);
+      const itens = (await c.query<ItemCatalogo>('select * from ref.feriados_catalogo where id = any($1::int[])', [ids])).rows;
+      let importados = 0;
+      const datas: string[] = [];
+      for (const it of itens) {
+        for (const ano of anos) {
+          if (await importarItem(c, it, ano, escopoDoItem(it, { comarca, tribunalId }))) {
+            importados++;
+            datas.push(dataNoAno(it, ano));
+          }
+        }
+      }
+      datas.sort();
+      const recalculados = datas.length ? await this.recalcularAfetados(c, datas[0]!, datas.at(-1)!, 'Feriado novo no calendário') : [];
+      return { importados, recalculados };
     });
   }
 

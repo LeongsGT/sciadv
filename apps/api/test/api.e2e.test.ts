@@ -541,7 +541,10 @@ describe('calendário do escritório e prazos', () => {
       tribunalId: tjmg, comarca: 'UBERABA', fonte: 'Lei municipal de teste',
     }, helena);
     expect(ev.status).toBe(201);
-    expect(ev.corpo.afetados.some((a: { id: string }) => a.id === prazoId)).toBe(true);
+    // O feriado novo recalcula sozinho os prazos atingidos (backlog 144).
+    const auto = ev.corpo.recalculados.find((a: { id: string }) => a.id === prazoId);
+    expect(auto).toMatchObject({ antes: vencimentoOriginal, mudou: true });
+    expect(auto.depois > vencimentoOriginal).toBe(true);
 
     // Outra comarca do mesmo tribunal não é afetada.
     const outra = await amb.req('POST', '/processos', { numeroCnj: cnj(9302), cliente: 'Cliente BH', comarca: 'Belo Horizonte' }, helena);
@@ -550,8 +553,7 @@ describe('calendário do escritório e prazos', () => {
 
     const r = await amb.req('POST', `/prazos/${prazoId}/recalcular`, {}, helena);
     expect(r.status).toBe(200);
-    expect(r.corpo).toMatchObject({ antes: vencimentoOriginal, mudou: true });
-    expect(r.corpo.depois > vencimentoOriginal).toBe(true);
+    expect(r.corpo).toMatchObject({ antes: auto.depois, mudou: false });
     expect((await alertasDe(luisa)).some((a) => a.tipo === 'prazo_recalculado')).toBe(true);
 
     const cal = (await amb.req('GET', '/calendario/eventos?ano=2027', undefined, luisa)).corpo;
@@ -2587,6 +2589,159 @@ describe('segurança e LGPD', () => {
     expect(r.volumes.processos).toBeGreaterThan(0);
     expect(r.servicos).toMatchObject({ asaas: true, zapsign: true });
     expect((await amb.req('GET', '/lgpd/ripd', undefined, luisa)).status).toBe(403);
+  });
+});
+
+describe('intimações e prazos (segunda rodada)', () => {
+  const esperarAte = async <T>(fn: () => Promise<T>, ok: (v: T) => boolean, ms = 15_000) => {
+    const fim = Date.now() + ms;
+    let v = await fn();
+    while (!ok(v) && Date.now() < fim) {
+      await new Promise((r) => setTimeout(r, 300));
+      v = await fn();
+    }
+    return v;
+  };
+  const hoje = () => new Date(Date.now() - 3 * 3600_000).toISOString().slice(0, 10);
+  let processo = '';
+
+  it('conferência dupla por tipo de prazo, histórico do prazo e painel com troca de responsável', async () => {
+    const p = await amb.req('POST', '/processos', { numeroCnj: cnj(9901), cliente: 'Cliente Conferência' }, helena);
+    processo = p.corpo.id;
+    expect((await amb.req('PUT', '/prazos/conferencia-dupla', { tipos: ['contestacao'] }, luisa)).status).toBe(403);
+    expect((await amb.req('PUT', '/prazos/conferencia-dupla', { tipos: ['contestacao'] }, helena)).corpo).toEqual({ tipos: ['contestacao'] });
+    const tipos = (await amb.req('GET', '/prazos/conferencia-dupla', undefined, luisa)).corpo as { codigo: string; dupla: boolean }[];
+    expect(tipos.find((t) => t.codigo === 'contestacao')?.dupla).toBe(true);
+    const contestacao = ((await amb.req('GET', '/tipos-prazo', undefined, helena)).corpo as { id: string; codigo: string }[]).find((t) => t.codigo === 'contestacao')!;
+    const pr = await amb.req('POST', '/prazos', { processoId: processo, tipoPrazoId: contestacao.id, descricao: 'Contestação com dupla conferência', quantidade: 15, unidade: 'dias_uteis', dataDisponibilizacao: '2027-03-01', responsavelId: DEMO.luisa }, helena);
+    expect(pr.status).toBe(201);
+    const id = pr.corpo.id as string;
+    expect((await amb.req('POST', `/prazos/${id}/conferir`, {}, rafael)).corpo).toMatchObject({ conferencias: 1, faltam: 1 });
+    expect((await amb.req('GET', '/prazos?filtro=sem_conferencia', undefined, helena)).corpo.some((x: { id: string }) => x.id === id)).toBe(true);
+    expect((await amb.req('POST', `/prazos/${id}/conferir`, {}, rafael)).corpo.message).toMatch(/outra pessoa/);
+    expect((await amb.req('POST', `/prazos/${id}/conferir`, {}, luisa)).corpo).toMatchObject({ conferencias: 2, faltam: 0 });
+    expect((await amb.req('POST', `/prazos/${id}/conferir`, {}, luisa)).corpo.message).toMatch(/já foi conferido/);
+    const lista = (await amb.req('GET', '/prazos?filtro=abertos', undefined, helena)).corpo.find((x: { id: string }) => x.id === id);
+    expect(lista).toMatchObject({ conferencias_exigidas: 2, conferido_por: 'Rafael Costa', conferido2_por: 'Luísa Martins' });
+
+    // Painel: a gestão passa o prazo para outra pessoa; o histórico mostra quem mudou.
+    const painel = (await amb.req('GET', '/prazos/painel?dias=60', undefined, helena)).corpo;
+    expect(painel.pessoas.some((x: { id: string }) => x.id === DEMO.rafael)).toBe(true);
+    expect((await amb.req('PATCH', `/prazos/${id}/responsavel`, { responsavelId: DEMO.rafael }, luisa)).status).toBe(403);
+    expect((await amb.req('PATCH', `/prazos/${id}/responsavel`, { responsavelId: DEMO.rafael }, helena)).status).toBe(200);
+    expect((await alertasDe(rafael)).some((a) => a.titulo === 'Prazo para você: Contestação com dupla conferência')).toBe(true);
+    const hist = (await amb.req('GET', `/prazos/${id}/historico`, undefined, luisa)).corpo as { quem: string; mudancas: { campo: string; antes: string; depois: string }[] }[];
+    const troca = hist.find((h) => h.mudancas.some((m) => m.campo === 'responsavel_id' && m.antes === 'Luísa Martins'));
+    expect(troca).toMatchObject({ quem: 'Helena Andrade' });
+    expect(troca!.mudancas.find((m) => m.campo === 'responsavel_id')!.depois).toBe('Rafael Costa');
+    expect(hist.at(-1)!.mudancas.some((m) => m.campo === 'data_vencimento')).toBe(true);
+
+    // Portaria de indisponibilidade no dia do vencimento: o prazo é prorrogado sozinho e o histórico registra.
+    const venc = lista.data_vencimento as string;
+    const ev = await amb.req('POST', '/calendario/eventos', { descricao: 'Portaria 77/2027: PJe fora do ar', efeito: 'indisponibilidade_sistema', dataInicio: venc, abrangencia: 'todos', fonte: 'Portaria de teste' }, helena);
+    const rec = ev.corpo.recalculados.find((x: { id: string }) => x.id === id);
+    expect(rec).toMatchObject({ antes: venc, mudou: true });
+    const aviso = (await alertasDe(rafael)).find((a) => a.tipo === 'prazo_recalculado' && a.titulo.includes('dupla conferência'));
+    expect(aviso).toBeTruthy();
+    const hist2 = (await amb.req('GET', `/prazos/${id}/historico`, undefined, helena)).corpo as { mudancas: { campo: string; depois: string }[]; justificativa: string | null }[];
+    expect(hist2[0]!.mudancas.find((m) => m.campo === 'data_vencimento')?.depois).toBe(rec.depois);
+    expect((await amb.req('PUT', '/prazos/conferencia-dupla', { tipos: [] }, helena)).status).toBe(200);
+  });
+
+  it('catálogo de feriados: só entra depois de conferido; vale na comarca e recalcula', async () => {
+    const cat = (await amb.req('GET', '/calendario/catalogo?uf=MG&municipio=Belo%20Horizonte&ano=2027', undefined, helena)).corpo;
+    expect(cat.municipios).toContain('Belo Horizonte');
+    const assuncao = cat.itens.find((i: { descricao: string }) => i.descricao === 'Assunção de Nossa Senhora');
+    expect(assuncao.datas[0]).toMatchObject({ ano: 2027, data: '2027-08-15', importado: false });
+    const carnaval = cat.itens.find((i: { regra: string }) => i.regra === 'carnaval_terca');
+    expect(carnaval.datas.map((d: { data: string }) => d.data)).toEqual(['2027-02-09', '2028-02-29']);
+    expect((await amb.req('POST', '/calendario/catalogo/importar', { ids: [assuncao.id], anos: [2027] }, helena)).corpo.message).toMatch(/conferiu/);
+    expect((await amb.req('POST', '/calendario/catalogo/importar', { ids: [assuncao.id], anos: [2027], conferido: true }, luisa)).status).toBe(403);
+    const imp = await amb.req('POST', '/calendario/catalogo/importar', { ids: [assuncao.id, carnaval.id], anos: [2027], conferido: true }, helena);
+    expect(imp.corpo.importados).toBe(2);
+    expect((await amb.req('POST', '/calendario/catalogo/importar', { ids: [assuncao.id], anos: [2027], conferido: true }, helena)).corpo.importados).toBe(0);
+    const depois = (await amb.req('GET', '/calendario/catalogo?uf=MG&municipio=Belo%20Horizonte&ano=2027', undefined, helena)).corpo;
+    expect(depois.itens.find((i: { id: number }) => i.id === assuncao.id).datas[0].importado).toBe(true);
+    // Vale para processo da comarca de Belo Horizonte (qualquer tribunal) e não para outra comarca.
+    const bh = await amb.req('POST', '/processos', { numeroCnj: cnj(9902), cliente: 'Cliente BH', comarca: 'Belo Horizonte' }, helena);
+    const base = { quantidade: 1, unidade: 'dias_uteis', dataDisponibilizacao: '2027-08-12' };
+    expect((await amb.req('POST', '/prazos/calcular', { ...base, processoId: bh.corpo.id }, helena)).corpo.diasExcluidos.some((d: { data: string }) => d.data === '2027-08-15')).toBe(false); // domingo
+    const sim = await amb.req('POST', '/prazos/calcular', { quantidade: 3, unidade: 'dias_uteis', dataDisponibilizacao: '2027-02-03', processoId: bh.corpo.id }, helena);
+    expect(sim.corpo.diasExcluidos.some((d: { data: string }) => d.data === '2027-02-09')).toBe(true);
+  });
+
+  it('sugestão da IA: prazo e tarefa já preenchidos na intimação', async () => {
+    await amb.req('PUT', '/ia/config', { chave: 'sk-ant-api03-chave-de-teste-e2e-1234567890ABCD', ativo: true }, helena);
+    const lista = (await amb.req('GET', '/intimacoes', undefined, helena)).corpo as { id: string }[];
+    expect(lista.length).toBeGreaterThan(0);
+    const id = lista[0]!.id;
+    const sug = await amb.req('POST', `/intimacoes/${id}/sugestao-ia`, {}, helena);
+    expect(sug.corpo).toMatchObject({ tipoCodigo: 'contestacao', dias: 15, tarefa: { titulo: 'Elaborar contestação' } });
+    const pedido = amb.anthropic.at(-1)!;
+    expect(String(pedido.corpo.system)).toMatch(/contestacao: Contestação/);
+    const intim = (await amb.req('GET', `/intimacoes/${id}`, undefined, helena)).corpo;
+    expect(intim.sugestao.ia).toMatchObject({ tipoCodigo: 'contestacao', quantidade: 15, tipoNome: expect.any(String) });
+    expect(intim.sugestao.ia.tipoPrazoId).toBeTruthy();
+    // Resposta fora do formato: erro claro, sem quebrar a tela.
+    const antes = amb.anthropicSugestao;
+    amb.anthropicSugestao = 'Não sei.';
+    expect((await amb.req('POST', `/intimacoes/${id}/sugestao-ia`, {}, helena)).corpo.message).toMatch(/formato esperado/);
+    amb.anthropicSugestao = antes;
+  });
+
+  it('intimações por e-mail: só dos remetentes aceitos, ligadas ao processo pelo número', async () => {
+    const numero = (await amb.req('GET', `/processos/${processo}`, undefined, helena)).corpo.numero_cnj as string;
+    const email = (de: string, assunto: string, corpo: string, id: string) => [
+      `From: Secretaria <${de}>`, 'To: intimacoes@escritorio.test', `Subject: ${assunto}`, 'Date: Thu, 03 Dec 2026 10:00:00 -0300',
+      `Message-ID: <${id}>`, 'MIME-Version: 1.0', 'Content-Type: text/plain; charset=utf-8', 'Content-Transfer-Encoding: 8bit', '', corpo, ''].join('\r\n');
+    amb.imapMensagens = [
+      { uid: 3, bruto: email('secretaria@tjmg.jus.br', 'Intimação eletrônica', `Fica Vossa Senhoria intimado(a) no processo ${numero} para manifestação em 5 dias.`, 'a1@tjmg') },
+      { uid: 5, bruto: email('promocao@loja.com', 'Oferta', `Compre já! ${numero}`, 'a2@loja') },
+    ];
+    const cfg = { host: '127.0.0.1', porta: amb.portaImap, tls: false, usuario: 'intimacoes@escritorio.test', remetentes: '@tjmg.jus.br' };
+    expect((await amb.req('PUT', '/caixa-intimacoes', { ...cfg, senha: amb.imapSenha, remetentes: '' }, helena)).corpo.message).toMatch(/remetentes/);
+    expect((await amb.req('PUT', '/caixa-intimacoes', { ...cfg, senha: amb.imapSenha }, luisa)).status).toBe(403);
+    expect((await amb.req('PUT', '/caixa-intimacoes', { ...cfg, senha: 'errada' }, helena)).status).toBe(200);
+    expect((await amb.req('POST', '/caixa-intimacoes/ler', {}, helena)).corpo.message).toMatch(/Não foi possível ler a caixa/);
+    expect((await amb.req('PUT', '/caixa-intimacoes', { ...cfg, senha: amb.imapSenha }, helena)).status).toBe(200);
+    expect((await amb.req('POST', '/caixa-intimacoes/ler', {}, helena)).corpo).toEqual({ importadas: 1 });
+    expect(amb.imapComandos.some((c) => c.startsWith('EXAMINE'))).toBe(true); // só leitura
+    const lista = (await amb.req('GET', '/intimacoes', undefined, helena)).corpo as { processo_id: string; tipo_comunicacao: string; id: string }[];
+    const nova = lista.find((i) => i.tipo_comunicacao === 'Intimação por e-mail');
+    expect(nova?.processo_id).toBe(processo);
+    // Lida de novo: nada repetido.
+    expect((await amb.req('POST', '/caixa-intimacoes/ler', {}, helena)).corpo).toEqual({ importadas: 0 });
+    expect((await amb.req('GET', '/caixa-intimacoes', undefined, helena)).corpo).toMatchObject({ importadas: 1, ultimo_erro: null, remetentes: ['@tjmg.jus.br'] });
+    expect(JSON.stringify((await amb.req('GET', '/caixa-intimacoes', undefined, helena)).corpo)).not.toMatch(/senha/);
+  });
+
+  it('plantão: fora do expediente o alerta crítico vai também para o plantonista, e por WhatsApp', async () => {
+    expect((await amb.req('PUT', '/auth/whatsapp', { whatsapp: '123' }, rafael)).status).toBe(400);
+    expect((await amb.req('PUT', '/auth/whatsapp', { whatsapp: '(31) 98888-7777' }, rafael)).corpo).toEqual({ whatsapp: '5531988887777' });
+    expect((await amb.req('PUT', '/whatsapp/config', { telefoneId: '1234567890', modelo: 'aviso_prazo', token: 'token-errado' }, helena)).status).toBe(200);
+    expect((await amb.req('POST', '/whatsapp/testar', {}, helena)).corpo.message).toMatch(/Cadastre o seu WhatsApp/);
+    expect((await amb.req('PUT', '/whatsapp/config', { telefoneId: '1234567890', modelo: 'aviso_prazo', token: 'token-whatsapp-teste' }, helena)).status).toBe(200);
+    expect(JSON.stringify((await amb.req('GET', '/whatsapp/config', undefined, helena)).corpo)).not.toMatch(/token-whatsapp/);
+
+    // Expediente que já acabou: agora é "fora do horário".
+    expect((await amb.req('PUT', '/plantoes/expediente', { inicio: '00:00', fim: '00:01' }, helena)).status).toBe(200);
+    const pl = await amb.req('POST', '/plantoes', { usuarioId: DEMO.rafael, inicio: new Date(Date.now() - 3600_000).toISOString(), fim: new Date(Date.now() + 3600_000).toISOString() }, helena);
+    expect(pl.status).toBe(201);
+    expect((await amb.req('GET', '/plantoes', undefined, luisa)).corpo.plantoes.some((p: { agora: boolean; nome: string }) => p.agora && p.nome === 'Rafael Costa')).toBe(true);
+    // Prazo fatal hoje para a Luísa: alerta crítico; o Rafael (plantão) recebe a cópia e o WhatsApp.
+    const dezDiasAtras = new Date(Date.now() - 10 * 86_400_000).toISOString().slice(0, 10);
+    const pr = await amb.req('POST', '/prazos', { processoId: processo, descricao: 'Prazo de plantão', quantidade: 5, unidade: 'dias_uteis', dataDisponibilizacao: dezDiasAtras, dataVencimentoAjustada: hoje(), justificativaAjuste: 'Teste do plantão', responsavelId: DEMO.luisa }, helena);
+    expect(pr.status).toBe(201);
+    const copia = await esperarAte(() => alertasDe(rafael), (a) => a.some((x) => x.titulo.startsWith('Plantão: ') && x.titulo.includes('Prazo de plantão')));
+    expect(copia.find((x) => x.titulo.startsWith('Plantão: ') && x.titulo.includes('Prazo de plantão'))?.nivel).toBe('critico');
+    const zap = await esperarAte(async () => amb.whatsappMensagens, (m) => m.some((x) => JSON.stringify(x.corpo).includes('Prazo de plantão')));
+    const msg = zap.find((x) => JSON.stringify(x.corpo).includes('Plantão: '))!;
+    expect(msg.telefoneId).toBe('1234567890');
+    expect(msg.corpo).toMatchObject({ messaging_product: 'whatsapp', to: '5531988887777', type: 'template', template: { name: 'aviso_prazo', language: { code: 'pt_BR' } } });
+
+    await amb.req('DELETE', `/plantoes/${pl.corpo.id}`, undefined, helena);
+    await amb.req('PUT', '/plantoes/expediente', { inicio: '08:00', fim: '19:00' }, helena);
+    await amb.req('DELETE', '/whatsapp/config', undefined, helena);
   });
 });
 

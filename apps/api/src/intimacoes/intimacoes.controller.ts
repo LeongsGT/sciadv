@@ -5,11 +5,12 @@ import { data, texto, umDe, uuid } from '../validacao.js';
 import { alertar, quemSouEu } from '../alertas/alertar.js';
 import { exigirPermissao } from '../seguranca/senha.js';
 import { sugerirAudiencia, sugerirPrazo } from './sugestao.js';
+import { ErroIa, IaService, type SugestaoIa } from '../ia/ia.service.js';
 
 @Controller('intimacoes')
 @UseGuards(ContextoGuard)
 export class IntimacoesController {
-  constructor(private readonly banco: BancoService) {}
+  constructor(private readonly banco: BancoService, private readonly ia: IaService) {}
 
   /** Caixa de entrada. caixa=pendentes (padrão) ou triadas. */
   @Get()
@@ -61,7 +62,7 @@ export class IntimacoesController {
                 i.criterio_match, i.acao, i.classificacao, i.classificacao_origem, i.teor, i.processo_id, i.triada_em,
                 coalesce(app.cnj_formatar(pr.numero_cnj), app.cnj_formatar(i.numero_cnj)) numero_cnj,
                 pr.classe, u.nome triada_por, pr.orgao_julgador, i.numero_cnj numero_cru, pr.responsavel_id,
-                i.inteiro_teor, i.inteiro_teor_status, i.inteiro_teor_mensagem, i.inteiro_teor_em, i.inteiro_teor_documento_id,
+                i.inteiro_teor, i.inteiro_teor_status, i.sugestao_ia, i.sugestao_ia_em, i.inteiro_teor_mensagem, i.inteiro_teor_em, i.inteiro_teor_documento_id,
                 (select f->>'link' from jsonb_array_elements(i.fontes) f where coalesce(f->>'link', '') <> '' limit 1) link_teor
            from app.intimacoes i
            left join app.processos pr on pr.id = i.processo_id
@@ -77,20 +78,29 @@ export class IntimacoesController {
         trabalhista: numero.length === 20 && numero[13] === '5',
         juizado: /juizado/i.test(`${i.orgao ?? ''} ${i.orgao_julgador ?? ''}`),
       };
-      const prazo = sugerirPrazo(i.teor, ctxTeor);
-      let tipoPrazo = null;
-      if (prazo) {
-        tipoPrazo = (await c.query<{ id: string; nome: string; quantidade: number; unidade: string }>(
-          'select id, nome, quantidade, unidade from app.tipos_prazo where codigo = $1 order by escritorio_id nulls last limit 1', [prazo.tipoCodigo])).rows[0] ?? null;
-      }
+      // Sem pista no teor, tenta o inteiro teor (ex.: sentença baixada do tribunal: prazo de recurso, backlog 147).
+      const doTeor = sugerirPrazo(i.teor, ctxTeor);
+      const doInteiroTeor = !doTeor && i.inteiro_teor ? sugerirPrazo(i.inteiro_teor as string, ctxTeor) : null;
+      const prazo = doTeor ?? doInteiroTeor;
+      const tipoPor = async (codigo: string) => (await c.query<{ id: string; nome: string; quantidade: number; unidade: string }>(
+        'select id, nome, quantidade, unidade from app.tipos_prazo where codigo = $1 and (escritorio_id is null or escritorio_id = app.tenant_atual()) order by escritorio_id nulls last limit 1', [codigo])).rows[0] ?? null;
+      const tipoPrazo = prazo ? await tipoPor(prazo.tipoCodigo) : null;
+      // Sugestão da IA (backlog 141), já com o tipo de prazo resolvido para preencher o formulário.
+      const sIa = i.sugestao_ia as (SugestaoIa & { erro?: string }) | null;
+      const tipoIa = sIa?.tipoCodigo ? await tipoPor(sIa.tipoCodigo) : null;
+      const ia = sIa ? (sIa.erro ? { erro: sIa.erro } : {
+        ...sIa, tipoPrazoId: tipoIa?.id ?? null, tipoNome: tipoIa?.nome ?? null,
+        quantidade: sIa.dias ?? tipoIa?.quantidade ?? null, unidade: sIa.dias ? sIa.unidade : (tipoIa?.unidade ?? sIa.unidade),
+      }) : null;
       const { numero_cru: _n, orgao_julgador: _o, ...resto } = i;
       return {
         ...resto,
         sugestao: {
           prazo: prazo && tipoPrazo ? { ...prazo, tipoPrazoId: tipoPrazo.id, tipoNome: tipoPrazo.nome,
             quantidade: prazo.quantidade ?? tipoPrazo.quantidade, unidade: prazo.quantidade ? prazo.unidade : tipoPrazo.unidade,
-            diasDoTexto: prazo.quantidade !== null } : null,
+            diasDoTexto: prazo.quantidade !== null, doInteiroTeor: Boolean(doInteiroTeor) } : null,
           audiencia: sugerirAudiencia(i.teor),
+          ia,
         },
       };
     });
@@ -116,6 +126,18 @@ export class IntimacoesController {
    * Agenda a audiência citada na intimação (backlog 48): cria o compromisso ligado a ela, com o
    * responsável do processo como participante, e dá a intimação por triada.
    */
+  /** "Sugerir com a IA": lê o teor e o inteiro teor e devolve prazo e tarefa preenchidos (backlog 141). */
+  @Post(':id/sugestao-ia')
+  @HttpCode(200)
+  async sugestaoIa(@Contexto() ctx: ContextoRequisicao, @Param('id', ParseUUIDPipe) id: string) {
+    try {
+      return await this.ia.sugerirAgora(ctx, id);
+    } catch (erro) {
+      if (erro instanceof ErroIa) throw new BadRequestException(erro.message);
+      throw erro;
+    }
+  }
+
   @Post(':id/audiencia')
   async agendarAudiencia(@Contexto() ctx: ContextoRequisicao, @Param('id', ParseUUIDPipe) id: string, @Body() b: Record<string, unknown>) {
     const titulo = texto(b.titulo, 'o título', { max: 300 })!;
