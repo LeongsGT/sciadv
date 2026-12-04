@@ -1,7 +1,7 @@
 // Unidades do catálogo de feriados (backlog 143) e da caixa de intimações (146).
 import { describe, expect, it } from 'vitest';
-import { dataNoAno, pascoa } from '../src/calendario/catalogo.js';
-import { numerosCnj, remetenteAceito } from '../src/captura/caixa-email.js';
+import { dataNoAno, pascoa } from '../src/calendario/datas-moveis.js';
+import { numerosCnj, remetenteAceito } from '../src/captura/remetentes.js';
 
 describe('datas móveis', () => {
   it('Páscoa e os feriados que dependem dela', () => {
