@@ -65,12 +65,18 @@ export class Ambiente {
   datajudConsultas: string[] = [];
   /** Pasta de backups vista pela API (os backups em si são feitos pelo processo do banco). */
   pastaBackups = mkdtempSync(join(tmpdir(), 'sciadv-e2e-backups-'));
+  /** Registro da API (backlog 221), segredo interno (226 e 228) e token das métricas (227). */
+  pastaLogs = mkdtempSync(join(tmpdir(), 'sciadv-e2e-logs-'));
+  segredoInterno = 'segredo-interno-dos-testes';
+  tokenMetricas = 'token-das-metricas-dos-testes';
   private logs: string[] = [];
   /** Publicações que o DJEN falso devolve para qualquer OAB. */
   djenItens: ItemDjenFalso[] = [];
   djenConsultas = 0;
   /** Quando verdadeiro, o DJEN falso responde 500 (para testar falhas seguidas da captura). */
   djenFalhar = false;
+  /** Demora de cada resposta do DJEN falso (para derrubar a API no meio da captura). */
+  djenAtrasoMs = 0;
   djenUltimaUrl = '';
   /** Pedidos recebidos pela API da Anthropic falsa (cabeçalhos e corpo). */
   anthropic: { beta: string; chave: string; corpo: Record<string, unknown> }[] = [];
@@ -564,13 +570,16 @@ export class Ambiente {
       }
       const url = new URL(req.url ?? '/', 'http://x');
       const pagina = Number(url.searchParams.get('pagina') ?? 1);
+      const pausa = this.djenAtrasoMs;
       const itens = pagina === 1 ? this.djenItens.map((i) => ({
         ...i, siglaTribunal: 'TJMG', tipoComunicacao: 'Intimação', nomeOrgao: '1ª Vara Cível de Teste',
         destinatarioadvogados: [{ advogado: { nome: 'Teste', numero_oab: url.searchParams.get('numeroOab'), uf_oab: url.searchParams.get('ufOab') } }],
         destinatarios: [{ nome: 'Parte de Teste' }],
       })) : [];
-      res.writeHead(200, { 'content-type': 'application/json' });
-      res.end(JSON.stringify({ status: 'success', count: itens.length, items: itens }));
+      setTimeout(() => {
+        res.writeHead(200, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ status: 'success', count: itens.length, items: itens }));
+      }, pausa);
     });
     await new Promise<void>((r) => this.djen!.listen(portaDjen, '127.0.0.1', () => r()));
 
@@ -579,6 +588,7 @@ export class Ambiente {
       p.stdout!.on('data', (d) => this.logs.push(String(d)));
       p.stderr!.on('data', (d) => this.logs.push(String(d)));
       this.processos.push(p);
+      return p;
     };
 
     // SCIADV_TESTE_POSTGRES_URL: roda tudo contra um PostgreSQL de verdade (CI, backlog 123).
@@ -589,7 +599,7 @@ export class Ambiente {
 
     // SCIADV_COBERTURA (pasta): a API grava a cobertura do V8 ali (scripts/cobertura.mjs).
     const cobertura = process.env.SCIADV_COBERTURA;
-    iniciarProcesso(join(raizApi, 'dist', 'main.js'), join(raizApi, 'test'), {
+    this.subirApi = () => iniciarProcesso(join(raizApi, 'dist', 'main.js'), join(raizApi, 'test'), {
       ...(cobertura ? { NODE_V8_COVERAGE: cobertura } : {}),
       DATABASE_URL: postgres ?? `postgres://postgres:postgres@127.0.0.1:${portaDb}/postgres`,
       DB_ROLE: 'sciadv_app', PG_POOL_MAX: postgres ? '5' : '1', API_PORT: String(portaApi), AUTH_MODE: 'token',
@@ -599,14 +609,30 @@ export class Ambiente {
       SCIADV_DATAJUD_URL: `http://127.0.0.1:${portaDatajud}`, SCIADV_DATAJUD_PAUSA_MS: '50',
       SCIADV_ANDAMENTOS_AUTOMATICO: 'desligado', SCIADV_DJEN_PAUSA_MS: '10', SCIADV_EMAIL_FIM_DE_SEMANA: 'sim',
       SCIADV_BACKUP_DIR: this.pastaBackups,
+      SCIADV_LOG_DIR: this.pastaLogs, SCIADV_SEGREDO_INTERNO: this.segredoInterno, SCIADV_METRICAS_TOKEN: this.tokenMetricas,
       ANTHROPIC_BASE_URL: `http://127.0.0.1:${this.portaAnthropic}`, ANTHROPIC_API_KEY: '', ANTHROPIC_AUTH_TOKEN: '',
       SCIADV_ASAAS_URL: `http://127.0.0.1:${this.portaAsaas}/v3`,
       SCIADV_ZAPSIGN_URL: `http://127.0.0.1:${this.portaZapsign}/api/v1`, SCIADV_INTEIRO_TEOR: 'desligado', SCIADV_INTEIRO_TEOR_LOCAL: 'sim',
       SCIADV_OIDC_GOOGLE: `${this.oidc}/google/.well-known/openid-configuration`,
       SCIADV_OIDC_MICROSOFT: `${this.oidc}/ms/{tenant}/v2.0/.well-known/openid-configuration`,
     }, Boolean(cobertura));
+    this.processoApi = this.subirApi();
     this.api = `http://127.0.0.1:${portaApi}`;
     await esperar(async () => (await fetch(`${this.api}/saude`)).ok, 60_000, 'a API');
+  }
+
+  private subirApi?: () => import('node:child_process').ChildProcess;
+  private processoApi?: import('node:child_process').ChildProcess;
+
+  /** Queda da API (backlog 225): derruba o processo sem aviso, como falta de energia, e sobe de novo. */
+  async derrubarApi() {
+    const p = this.processoApi!;
+    await new Promise<void>((r) => { p.once('exit', () => r()); p.kill('SIGKILL'); });
+  }
+
+  async subirApiDeNovo() {
+    this.processoApi = this.subirApi!();
+    await esperar(async () => (await fetch(`${this.api}/saude`).catch(() => null))?.ok ?? false, 60_000, 'a API');
   }
 
   portaSmtp = 0;

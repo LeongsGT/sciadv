@@ -64,8 +64,12 @@ function copiarArquivos(origem, destino) {
     if (entrada.isDirectory()) {
       mkdirSync(para, { recursive: true });
       n += copiarArquivos(de, para);
-    } else if (!existsSync(para)) {
-      copyFileSync(de, para);
+    } else if (!entrada.name.endsWith('.copiando') && !existsSync(para)) {
+      // Copia com outro nome e só depois renomeia (backlog 225): se o processo cair no meio, não
+      // fica um documento cortado com o nome certo (que nunca mais seria copiado de novo).
+      const temporario = `${para}.copiando`;
+      copyFileSync(de, temporario);
+      renameSync(temporario, para);
       n++;
     }
   }
@@ -76,6 +80,8 @@ export async function fazerBackup(db, pasta, pastaArquivos, { manual = false } =
   mkdirSync(pasta, { recursive: true });
   const nome = `sciadv-${carimbo()}${manual ? '-manual' : ''}.tar.gz`;
   const inicio = Date.now();
+  // Sobra de um backup interrompido (queda de energia, processo derrubado): não serve para nada.
+  for (const sobra of readdirSync(pasta).filter((n) => n.endsWith('.parcial'))) rmSync(join(pasta, sobra), { force: true });
   try {
     const blob = await db.dumpDataDir('gzip');
     const temporario = join(pasta, `${nome}.parcial`);

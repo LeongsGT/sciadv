@@ -455,6 +455,12 @@ function Andamentos({ p, escritorio }: { p: ProcessoFicha; escritorio: string })
             ? <>Consultado no DataJud (CNJ) em {dataBr(dataLocal(p.andamentos_consultados_em))} às {hora(p.andamentos_consultados_em)}: {p.andamentos_resultado}</>
             : "Ainda não consultado no DataJud (CNJ). A consulta automática roda a cada 12 horas."}
         </p>
+        {p.arquivo_morto_em ? (
+          <p className="rounded-md bg-fundo px-3 py-2 text-xs text-texto-suave">
+            No arquivo morto desde {dataBr(dataLocal(p.arquivo_morto_em))}: os andamentos ficam guardados de forma compacta e o texto dos documentos
+            sai da busca, para o dia a dia ficar leve. Tudo continua aqui; reativar o processo traz tudo de volta.
+          </p>
+        ) : null}
         {p.andamentos_compactados ? (
           <p className="text-xs text-texto-suave">
             {p.andamentos_compactados} andamento(s) antigo(s) guardado(s) de forma compactada (processo arquivado há anos). Aparecem aqui

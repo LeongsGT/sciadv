@@ -13,6 +13,7 @@ import { NomesMonitorados, DiariosComplementares } from "./_secoes/captura";
 import { Notificacoes, EmailEscritorio, AgendaExterna, CelularSecao } from "./_secoes/comunicacao";
 import { Permissoes, PoliticaSeguranca, LoginExterno } from "./_secoes/seguranca";
 import { Salas, AssistenteIa, Cobranca, AssinaturaEletronica } from "./_secoes/servicos";
+import { PlanoLimites } from "./_secoes/plano";
 import { CaixaIntimacoes, Plantoes, WhatsappEscritorio } from "./_secoes/plantao";
 export const metadata: Metadata = { title: "Configurações" };
 
@@ -302,6 +303,11 @@ async function Conteudo() {
       <Suspense fallback={null}>
         <CelularSecao />
       </Suspense>
+      {gestor && (
+        <Suspense fallback={null}>
+          <PlanoLimites />
+        </Suspense>
+      )}
       {gestor && (
         <Suspense fallback={null}>
           <AssistenteIa socio={socio} />

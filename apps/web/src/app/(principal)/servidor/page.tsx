@@ -10,6 +10,7 @@ import { tamanhoArquivo } from "@/lib/formato";
 import { Backups } from "../configuracoes/_secoes/rede-backup";
 import { AnexosNaNuvem, CopiaExterna } from "./_copia";
 import { ConferenciaCaptura } from "./_conferencia";
+import { HistoricoRotinas, IntegridadeReinicios, ManutencaoSecao, RegistroServidor, ResumoSaude } from "./_operacao";
 import { ha, quando } from "./_tempo";
 
 export const metadata: Metadata = { title: "Servidor e dados" };
@@ -25,7 +26,7 @@ const FILAS: Record<string, string> = {
   assinaturas: "Assinaturas aguardando no ZapSign",
 };
 
-export default function Servidor() {
+export default function Servidor({ searchParams }: { searchParams: Promise<{ nivel?: string; busca?: string }> }) {
   return (
     <div className="mx-auto flex max-w-4xl flex-col gap-5">
       <div>
@@ -37,6 +38,21 @@ export default function Servidor() {
       </Suspense>
       <Suspense fallback={null}>
         <ConferenciaCaptura />
+      </Suspense>
+      <Suspense fallback={null}>
+        <ManutencaoSecao />
+      </Suspense>
+      <Suspense fallback={null}>
+        <HistoricoRotinas />
+      </Suspense>
+      <Suspense fallback={null}>
+        <IntegridadeReinicios />
+      </Suspense>
+      <Suspense fallback={null}>
+        <ResumoSaude />
+      </Suspense>
+      <Suspense fallback={null}>
+        <RegistroServidor filtros={searchParams} />
       </Suspense>
     </div>
   );

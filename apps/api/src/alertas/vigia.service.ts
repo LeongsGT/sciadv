@@ -13,6 +13,7 @@ import { AssinaturasService } from '../documentos/assinaturas.js';
 import { PushService } from '../notificacoes/push.js';
 import { RotinasService } from '../infra/rotinas.service.js';
 import { InfraService } from '../infra/infra.service.js';
+import { OperacaoService } from '../infra/operacao.js';
 import { PlantaoService, WhatsappService } from './plantao.js';
 import { CaixaEmailService } from '../captura/caixa-email.js';
 import { FeriadosService } from '../calendario/catalogo.js';
@@ -67,6 +68,7 @@ export class VigiaService implements OnApplicationBootstrap, OnModuleDestroy {
     private readonly relacionamento: RelacionamentoService,
     private readonly chat: ChatService,
     private readonly sugestoes: SugestoesService,
+    private readonly operacao: OperacaoService,
     private readonly conferencia: ConferenciaService,
   ) {}
 
@@ -106,6 +108,9 @@ export class VigiaService implements OnApplicationBootstrap, OnModuleDestroy {
     r.disparar('anexos_nuvem', () => this.infra.anexosNuvem());
     r.disparar('compactacao', () => this.infra.compactar());
     r.disparar('lgpd', () => this.infra.lgpd());
+    r.disparar('integridade', () => this.operacao.integridade());
+    r.disparar('relatorio_saude', () => this.operacao.relatorioMensal());
+    r.disparar('limites', () => this.operacao.conferirLimites());
     // Intimações e prazos (backlog 143, 146, 148, 149): plantão antes do WhatsApp, para a cópia ir junto.
     r.disparar('whatsapp', async () => { await r.executar('plantao', () => this.plantao.repassar()); return this.whatsapp.enviarPendentes(); });
     r.disparar('caixa_email', () => this.caixa.lerPendentes());

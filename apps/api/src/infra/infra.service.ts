@@ -182,14 +182,16 @@ export class InfraService implements OnApplicationBootstrap {
     this.ultimaCompactacao = Date.now();
     return this.banco.comoSistema(async (c) => {
       const r = await c.query<{ n: number }>(
-        `select app.compactar_andamentos(p.id) n
+        // Arquivo morto (backlog 229): andamentos compactados e texto dos documentos fora da busca.
+        `select app.arquivar_processo(p.id) n
            from app.processos p join app.escritorios e on e.id = p.escritorio_id
-          where p.status = 'arquivado' and e.compactar_apos_anos is not null
+          where p.status = 'arquivado' and p.arquivo_morto_em is null and e.compactar_apos_anos is not null
             and coalesce(p.encerrado_em::timestamptz, p.ultima_movimentacao_em, p.atualizado_em) < now() - make_interval(years => e.compactar_apos_anos)
-            and exists (select 1 from app.andamentos a where a.processo_id = p.id)
           limit 200`);
+      // Histórico das rotinas (backlog 223): 60 dias bastam para o gráfico e para o relatório mensal.
+      await c.query(`delete from app.rotinas_execucoes where iniciada_em < now() - interval '60 days'`);
       const andamentos = r.rows.reduce((t, x) => t + Number(x.n), 0);
-      if (r.rowCount) this.log.log(`${andamentos} andamento(s) de ${r.rowCount} processo(s) antigo(s) compactado(s)`);
+      if (r.rowCount) this.log.log(`${r.rowCount} processo(s) antigo(s) no arquivo morto (${andamentos} registro(s) fora do dia a dia)`);
       return { processos: r.rowCount ?? 0, andamentos };
     });
   }

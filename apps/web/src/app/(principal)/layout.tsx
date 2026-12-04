@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Avisador } from "@/components/avisador";
 import { ExigirSeguranca, ExigirTermos, Inatividade } from "@/components/seguranca";
 import { AvisoNovidades } from "@/components/novidades";
+import { AvisoManutencao } from "@/components/manutencao";
 import { CronometroAtivo } from "@/components/cronometro";
 import { Ajuda, BotaoAjuda } from "@/components/ajuda";
 import { Suspense } from "react";
@@ -63,6 +64,9 @@ export default function LayoutPrincipal({ children }: { children: React.ReactNod
         </div>
       </aside>
       <main className="min-w-0 flex-1 px-4 py-6 md:px-8">
+        <Suspense fallback={null}>
+          <AvisoManutencao />
+        </Suspense>
         <Suspense fallback={null}>
           <AvisoNovidades />
         </Suspense>

@@ -20,6 +20,7 @@ const net = require('node:net');
 const path = require('node:path');
 const rede = require('./rede.cjs');
 const manutencao = require('./manutencao.cjs');
+const { criarRegistroRotativo, criarVigia, registrarReinicio } = require('./vigia.cjs');
 const { abrirPortaExterna, PORTA_EXTERNA_PADRAO } = require('./externo.cjs');
 const { criarOffline } = require('./offline.cjs');
 
@@ -123,24 +124,84 @@ function portaDisponivel(porta) {
   });
 }
 
-function iniciarServico(nome, script, cwd, env) {
+// Cada serviço guarda como foi iniciado, para o vigia poder subir de novo (backlog 222).
+const servicos = new Map();
+const REINICIAVEIS = ['api', 'web'];
+let vigia = null;
+
+function iniciarServico(nome, script, cwd, env, { novaExecucao = true } = {}) {
   fs.mkdirSync(pastaLogs, { recursive: true });
-  // O registro da execução anterior fica como <serviço>.1.log (para o pacote de suporte).
-  manutencao.rodarRegistro(path.join(pastaLogs, `${nome}.log`));
-  const log = fs.createWriteStream(path.join(pastaLogs, `${nome}.log`), { flags: 'w' });
+  // Registro com rodízio por tamanho (backlog 221); o da execução anterior fica como <serviço>.1.log.
+  const reg = servicos.get(nome)?.reg ?? criarRegistroRotativo(path.join(pastaLogs, `${nome}.log`));
+  if (novaExecucao) reg.novaExecucao();
   const filho = spawn(process.execPath, [script], {
     cwd,
     env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', ...env },
     windowsHide: true,
     stdio: ['ignore', 'pipe', 'pipe'],
   });
-  filho.stdout.pipe(log);
-  filho.stderr.pipe(log);
+  filho.stdout.on('data', (d) => reg.escrever(d));
+  filho.stderr.on('data', (d) => reg.escrever(d));
   filho.on('exit', (codigo) => {
-    if (!encerrando) falhar(`O serviço "${nome}" parou (código ${codigo}).`);
+    if (encerrando || servicos.get(nome)?.filho !== filho) return;
+    if (vigia && REINICIAVEIS.includes(nome)) void vigia.servicoParou(nome, codigo);
+    else falhar(`O serviço "${nome}" parou (código ${codigo}).`);
   });
+  servicos.set(nome, { script, cwd, env, reg, filho });
   filhos.push(filho);
   return filho;
+}
+
+/** Sobe de novo um serviço que parou ou travou e espera ele responder. */
+async function reiniciarServico(nome, motivo) {
+  const s = servicos.get(nome);
+  if (!s) throw new Error('serviço desconhecido');
+  registro.erro(`serviço "${nome}" ${motivo}: reiniciando`);
+  s.reg.escrever(`\n--- ${new Date().toISOString()} reiniciado pelo SciAdv: ${motivo} ---\n`);
+  servicos.set(nome, { ...s, filho: null });
+  if (s.filho && s.filho.exitCode === null) {
+    await new Promise((ok) => { s.filho.once('exit', ok); s.filho.kill(); setTimeout(ok, 5000).unref(); });
+  }
+  iniciarServico(nome, s.script, s.cwd, s.env, { novaExecucao: false });
+  const alvo = nome === 'api' ? `http://127.0.0.1:${s.env.API_PORT}/saude` : `http://127.0.0.1:${s.env.PORT}/entrar`;
+  await esperarHttp(alvo, 60_000);
+}
+
+function ligarVigia(portaApi, urlWeb) {
+  vigia = criarVigia({
+    servicos: REINICIAVEIS,
+    verificar: async (nome) => {
+      const r = await obter(nome === 'api' ? `http://127.0.0.1:${portaApi}/saude` : `${urlWeb}/entrar`, 10_000).catch(() => null);
+      return Boolean(r && r.status < 500);
+    },
+    reiniciar: reiniciarServico,
+    falhar,
+    aoReiniciar: (nome, motivo) => {
+      registrarReinicio(pastaLogs, { servico: nome, motivo });
+      registro.info(`serviço "${nome}" reiniciado (${motivo})`);
+      bandeja?.displayBalloon?.({
+        title: 'SciAdv: serviço reiniciado',
+        content: `O serviço ${nome === 'api' ? 'de dados' : 'da interface'} ${motivo} e foi reiniciado sozinho. Se acontecer de novo, veja Servidor e dados.`,
+      });
+    },
+  });
+  vigia.iniciar();
+}
+
+// Segredo desta execução: só o próprio app de desktop fala com as rotas internas da API (backlog 226).
+const segredoInterno = require('node:crypto').randomBytes(24).toString('hex');
+let portaApiAtual = 0;
+
+/** Antes de instalar uma atualização: a API bloqueia gravações até a versão nova subir. */
+function bloquearParaAtualizar() {
+  if (!portaApiAtual) return Promise.resolve();
+  return new Promise((ok) => {
+    const req = http.request({ host: '127.0.0.1', port: portaApiAtual, path: '/servidor/manutencao/atualizacao', method: 'POST',
+      headers: { 'x-sciadv-interno': segredoInterno, 'content-type': 'application/json' } }, (res) => { res.resume(); res.on('end', ok); });
+    req.on('error', () => ok());
+    req.setTimeout(3000, () => { req.destroy(); ok(); });
+    req.end('{}');
+  });
 }
 
 function esperarPorta(porta, limiteMs) {
@@ -264,8 +325,12 @@ async function subirServicos(modo) {
     SCIADV_CHAVE_ARQUIVOS: manutencao.chaveAnexos(pastaDados),
     SCIADV_ARQUIVOS_DIR: path.join(pastaDados, 'arquivos'),
     SCIADV_BACKUP_DIR: path.join(pastaDados, 'backups'),
+    SCIADV_LOG_DIR: pastaLogs,
+    SCIADV_SEGREDO_INTERNO: segredoInterno,
+    SCIADV_VERSAO: app.getVersion(),
   });
   await esperarHttp(`http://127.0.0.1:${portaApi}/saude`, 60_000);
+  portaApiAtual = portaApi;
 
   etapa('Preparando a interface…');
   const pastaWeb = path.join(recursos, 'web', 'apps', 'web');
@@ -281,6 +346,7 @@ async function subirServicos(modo) {
   });
   const url = `http://127.0.0.1:${portaWeb}`;
   await esperarHttp(url, 60_000);
+  ligarVigia(portaApi, url);
   if (servidor) {
     rede.anunciar(portaWeb, () => 'SciAdv');
     // Entrada dos túneis de acesso externo (Tailscale/Cloudflare), só neste computador.
@@ -555,7 +621,8 @@ async function iniciar() {
   manutencao.registrarPonte({
     pastas: { dados: pastaDados, logs: pastaLogs, backups: path.join(pastaDados, 'backups') },
     config: () => config, origemPermitida: () => (urlInterface ? new URL(urlInterface).origin : ''),
-    atualizador, registro, sair,
+    atualizador: { ...atualizador, instalar: () => void bloquearParaAtualizar().finally(() => { bloqueioFeito = true; atualizador.instalar(); }) },
+    registro, sair,
   });
   registro.info(`modo ${config.modo}`);
   if (config.modo === 'cliente') offline = criarOffline({ pastaDados, registro, safeStorage, session });
@@ -577,8 +644,17 @@ app.on('window-all-closed', () => {
   if (config?.modo === 'servidor' && !saindo) return; // continua na área de notificação
   sair();
 });
-app.on('before-quit', () => {
+let bloqueioFeito = false;
+app.on('before-quit', (evento) => {
+  // Atualização baixada: ela instala ao fechar. Antes, a API bloqueia as gravações (backlog 226).
+  if (!bloqueioFeito && atualizador?.estado?.estado === 'baixada') {
+    evento.preventDefault();
+    bloqueioFeito = true;
+    void bloquearParaAtualizar().finally(() => app.quit());
+    return;
+  }
   saindo = true;
   encerrando = true;
+  vigia?.parar();
   pararServicos();
 });

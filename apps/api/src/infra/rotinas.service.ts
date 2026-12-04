@@ -34,6 +34,9 @@ export const ROTINAS: Record<string, string> = {
   verificacoes: 'Disco, backup e avisos',
   compactacao: 'Compactação de dados antigos',
   lgpd: 'Avisos da LGPD (pedidos e guarda)',
+  integridade: 'Integridade do banco de dados',
+  relatorio_saude: 'Relatório mensal da saúde do servidor',
+  limites: 'Limites do plano',
 };
 
 /**
@@ -84,6 +87,10 @@ export class RotinasService {
               erro = excluded.erro, duracao_ms = excluded.duracao_ms, execucoes = app.rotinas.execucoes + 1,
               falhas_seguidas = case when excluded.ok then 0 else app.rotinas.falhas_seguidas + 1 end`,
       [nome, inicio, erro === null, erro?.slice(0, 500) ?? null, Date.now() - inicio.getTime()])).catch(() => undefined);
+    // Histórico de todas as execuções (backlog 223), para o gráfico da tela Servidor e dados.
+    await this.banco.comoSistema((c) => c.query(
+      'insert into app.rotinas_execucoes (nome, iniciada_em, duracao_ms, ok, erro) values ($1, $2, $3, $4, $5)',
+      [nome, inicio, Date.now() - inicio.getTime(), erro === null, erro?.slice(0, 500) ?? null])).catch(() => undefined);
     return resultado;
   }
 

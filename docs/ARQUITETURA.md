@@ -30,6 +30,8 @@ apenas no próprio computador.
   ser editadas depois de publicadas. Use sempre `create ... if not exists` e
   `drop ... if exists` antes de recriar.
 - `pnpm db:verificar` testa um banco novo e a atualização a partir da versão 0.2.1.
+- Cada arquivo de migração roda numa transação junto com o registro dele: se o processo cair no meio,
+  o arquivo roda inteiro na próxima abertura (`db/tests/quedas.mjs` derruba a migração e o backup de propósito).
 - **PostgreSQL de verdade** (opcional, escritórios maiores): `SCIADV_POSTGRES_URL` no processo do banco
   (`db/scripts/postgres.mjs`) aplica as migrações e não abre o PGlite. A API usa a mesma URL, com mais
   conexões. O CI roda a API inteira contra o PostgreSQL 18. Veja `docs/POSTGRES.md`.
@@ -150,6 +152,23 @@ apenas no próprio computador.
   - O cliente S3 é próprio (`s3.ts`, assinatura V4, sem o SDK da AWS).
   - A configuração da instalação fica em `app.config_instalacao`, com os segredos cifrados.
   - Com `SCIADV_HOSPEDADO=sim`, essas telas não aparecem.
+- **Operação** (`infra/operacao.ts`, `infra/registro.ts`, migração 0055):
+  - **registro**: com `SCIADV_LOG_DIR`, cada mensagem da API vira uma linha JSON em `api.jsonl`, com rodízio
+    por tamanho (5 arquivos de 5 MB); a tela Servidor e dados lê com filtro (`GET /servidor/registro`);
+  - **reinícios**: o app de desktop (`apps/desktop/src/vigia.cjs`) reinicia a API ou a web que parou ou não
+    respondeu 3 vezes (até 5 por hora) e registra em `logs/reinicios.jsonl`;
+  - **histórico das rotinas** em `app.rotinas_execucoes` (60 dias);
+  - **integridade** semanal: `app.conferir_integridade()` lê todas as tabelas e lista índices inválidos;
+  - **modo manutenção** (`app.config_instalacao`, chave `manutencao`): aviso para a equipe e bloqueio das
+    gravações pelo `ManutencaoGuard` global (503). O desktop bloqueia antes de instalar uma atualização
+    (`POST /servidor/manutencao/atualizacao` com `SCIADV_SEGREDO_INTERNO`) e a API nova libera ao subir;
+  - **métricas** Prometheus em `GET /metricas`, só com `SCIADV_METRICAS_TOKEN` (cabeçalho `Authorization: Bearer`);
+  - **limites do plano** em `app.limites_escritorio`, conferidos por gatilho no banco (pessoas e
+    armazenamento) e no `IaService` (pedidos por mês, `app.ia_uso`); o operador define com
+    `PUT /plataforma/escritorios/:id/limites` e o segredo interno;
+  - **relatório mensal** da saúde por e-mail aos sócios (rotina `relatorio_saude`);
+  - **arquivo morto**: `app.arquivar_processo()` compacta os andamentos e guarda o texto dos documentos em
+    `app.documentos_texto_arquivado`; reativar o processo devolve tudo (gatilho `tirar_do_arquivo_morto`).
 - **Implantação** (`infra/implantacao.ts`, migração 0054):
   - primeiros passos e validações em uso real, com as marcas do sócio em `app.implantacao_marcas`;
   - termos de uso (`TERMOS_VERSAO`; aceites em `app.termos_aceites`; a web leva a `/termos` enquanto

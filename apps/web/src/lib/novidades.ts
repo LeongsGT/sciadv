@@ -29,6 +29,11 @@ export const NOVIDADES: Novidade[] = [
         'Pré-cadastro, portal com mensagens, avisos de andamento, pesquisa de satisfação e página do escritório.',
         'Ausências com substituto, produtividade, carteiras por área, correspondentes, filiais, treinamento e alertas no Teams ou Slack.',
       ] },
+      { area: 'Operação', itens: [
+        'Servidor e dados: registro do servidor com filtro, histórico das rotinas com gráfico, integridade do banco e reinícios automáticos.',
+        'Aviso de manutenção para a equipe e bloqueio das gravações durante a atualização.',
+        'Resumo mensal da saúde do servidor por e-mail para os sócios e arquivo morto para processos encerrados há anos.',
+      ] },
       { area: 'Infraestrutura e segurança', itens: [
         'Cópia externa cifrada, PostgreSQL como opção, servidor reserva, chaves de acesso, ferramentas LGPD e acessibilidade.',
         'Enviar sugestão de dentro do app.',

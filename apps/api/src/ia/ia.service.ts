@@ -37,6 +37,12 @@ export class IaService {
   async perguntar(escritorioId: string, system: string, conteudo: string, effort: 'low' | 'medium' | 'high', maxTokens: number, opcoes: { timeout?: number } = {}): Promise<string> {
     const client = await this.cliente(escritorioId);
     if (!client) throw new ErroIa('O assistente de IA não está ligado. Um sócio pode ligar em Configurações → Assistente de IA.');
+    // Limite do plano (backlog 228, versão hospedada).
+    const limite = await this.banco.comoSistema(async (c) => (await c.query<{ max: number; usado: number }>(
+      `select l.max_ia_mes max, coalesce(u.chamadas, 0) usado from app.limites_escritorio l
+         left join app.ia_uso u on u.escritorio_id = l.escritorio_id and u.mes = date_trunc('month', now())::date
+        where l.escritorio_id = $1 and l.max_ia_mes is not null`, [escritorioId])).rows[0]);
+    if (limite && limite.usado >= limite.max) throw new ErroIa(`Limite de ${limite.max} pedidos ao assistente de IA neste mês atingido. Volta no mês que vem, ou fale com o suporte para ampliar.`);
     try {
       const r = await client.beta.messages.create({
         model: MODELO,
@@ -48,6 +54,12 @@ export class IaService {
         system,
         messages: [{ role: 'user', content: conteudo }],
       }, opcoes.timeout ? { timeout: opcoes.timeout } : undefined);
+      // Uso do mês (limite do plano e acompanhamento do custo).
+      await this.banco.comoSistema((c) => c.query(
+        `insert into app.ia_uso (escritorio_id, mes, chamadas, tokens_entrada, tokens_saida) values ($1, date_trunc('month', now())::date, 1, $2, $3)
+         on conflict (escritorio_id, mes) do update set chamadas = app.ia_uso.chamadas + 1,
+           tokens_entrada = app.ia_uso.tokens_entrada + excluded.tokens_entrada, tokens_saida = app.ia_uso.tokens_saida + excluded.tokens_saida`,
+        [escritorioId, r.usage?.input_tokens ?? 0, r.usage?.output_tokens ?? 0])).catch(() => undefined);
       if (r.stop_reason === 'refusal') throw new ErroIa('O assistente não respondeu a este pedido.');
       const texto = r.content.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join('').trim();
       if (!texto) throw new ErroIa('O assistente respondeu vazio. Tente de novo.');

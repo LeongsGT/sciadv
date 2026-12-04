@@ -112,3 +112,37 @@ export async function compactarAgora(): Promise<Estado> {
     return { ok: r.processos ? `${r.andamentos} andamento(s) de ${r.processos} processo(s) compactado(s).` : 'Nada para compactar agora.' };
   });
 }
+
+// --- Operação (backlog 221 a 230) -------------------------------------------------------------
+
+export async function marcarManutencao(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    const quando = txt(fd, 'em');
+    await api.marcarManutencao({ em: quando ? new Date(quando).toISOString() : undefined, mensagem: txt(fd, 'mensagem'), bloquear: fd.get('bloquear') === 'on' });
+    refresh();
+    return { ok: fd.get('bloquear') === 'on' ? 'Aviso publicado e gravações bloqueadas.' : 'Aviso publicado para a equipe.' };
+  });
+}
+
+export async function encerrarManutencao(): Promise<Estado> {
+  return tentar(async () => {
+    await api.encerrarManutencao();
+    refresh();
+    return { ok: 'Manutenção encerrada.' };
+  });
+}
+
+export async function verificarIntegridade(): Promise<Estado> {
+  return tentar(async () => {
+    const r = await api.verificarIntegridade();
+    refresh();
+    return r.ok ? { ok: `Tudo certo: ${r.tabelas} tabelas lidas por inteiro.` } : { erro: `Problemas: ${r.erros.slice(0, 3).join('; ')}` };
+  });
+}
+
+export async function enviarResumoSaude(): Promise<Estado> {
+  return tentar(async () => {
+    const r = await api.enviarResumoSaude();
+    return { ok: r ? `Resumo enviado (${r.enviados} e-mail(s)).${r.problemas.length ? ` Pede atenção: ${r.problemas.join('; ')}.` : ' Tudo em ordem.'}` : 'Na versão hospedada, o resumo fica com o provedor.' };
+  });
+}

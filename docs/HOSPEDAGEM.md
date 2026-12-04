@@ -35,6 +35,25 @@ docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d --build
 - Ponha um proxy com HTTPS na frente (Caddy, Nginx, Cloudflare) e só então abra para a internet.
   A web confia em `x-forwarded-proto` para o cookie seguro.
 
+## Operação
+
+- **Métricas**: defina `SCIADV_METRICAS_TOKEN` e aponte o Prometheus para `GET /metricas` com
+  `Authorization: Bearer <token>`. Saem pedidos e tempo de resposta, situação e duração de cada rotina,
+  contagens, memória e o modo manutenção.
+- **Limites por escritório**: com `SCIADV_SEGREDO_INTERNO` definido, o operador define pessoas,
+  armazenamento (MB) e pedidos à IA por mês:
+
+  ```
+  curl -X PUT https://<servidor>/plataforma/escritorios/<id>/limites \
+    -H "x-sciadv-interno: <segredo>" -H "content-type: application/json" \
+    -d '{"maxUsuarios": 10, "maxArmazenamentoMb": 20000, "maxIaMes": 500}'
+  ```
+
+  Acima do limite, a API recusa com uma mensagem clara; a 80%, os sócios recebem um aviso. Sem
+  limites, nada muda.
+- **Modo manutenção**: o sócio avisa a equipe e bloqueia as gravações em Servidor e dados (na versão
+  hospedada, o operador pode usar `PUT /servidor/manutencao` com a sessão de um sócio).
+
 ## Backup na hospedagem
 
 - **Banco**: o `pg_dump` diário do provedor ou do próprio contêiner. O PostgreSQL gerenciado já

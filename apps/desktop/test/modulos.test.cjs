@@ -119,3 +119,59 @@ test('cópia externa: a chave dos anexos trazida de outro computador é importad
   assert.equal(fs.readFileSync(path.join(dados, 'chave-anexos.anterior'), 'utf8'), atual, 'a anterior fica guardada');
   assert.equal(fs.existsSync(path.join(dados, 'backups', 'chave-anexos.importar')), false);
 });
+
+// --- Vigia dos serviços e registro com rodízio (backlog 221 e 222) ---------------------------------
+const { criarRegistroRotativo, registrarReinicio, criarVigia } = require('../src/vigia.cjs');
+
+test('registro com rodízio: passa do limite, roda e guarda só os mais recentes', () => {
+  const pasta = fs.mkdtempSync(path.join(os.tmpdir(), 'sciadv-log-'));
+  const arq = path.join(pasta, 'api.log');
+  const r = criarRegistroRotativo(arq, { limite: 100, manter: 2 });
+  for (let i = 0; i < 10; i++) r.escrever(`${String(i).repeat(40)}\n`);
+  const arquivos = fs.readdirSync(pasta).sort();
+  assert.deepEqual(arquivos, ['api.1.log', 'api.2.log', 'api.log']);
+  for (const a of arquivos) assert.ok(fs.statSync(path.join(pasta, a)).size <= 100, `${a} dentro do limite`);
+  assert.match(fs.readFileSync(arq, 'utf8'), /9{40}/);
+  r.novaExecucao();
+  assert.equal(fs.existsSync(arq), false);
+  registrarReinicio(pasta, { servico: 'api', motivo: 'teste', agora: new Date('2026-12-04T10:00:00Z') });
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(pasta, 'reinicios.jsonl'), 'utf8')), { em: '2026-12-04T10:00:00.000Z', servico: 'api', motivo: 'teste' });
+});
+
+test('vigia: reinicia o serviço que não responde 3 vezes ou que parou, e desiste depois de 5 por hora', async () => {
+  const reiniciados = [];
+  const falhas = [];
+  let responde = false;
+  let relogio = 0;
+  const vigia = criarVigia({
+    servicos: ['api'], verificar: async () => responde, reiniciar: async (nome, motivo) => { reiniciados.push(`${nome}: ${motivo}`); },
+    falhar: (m) => falhas.push(m), agora: () => relogio,
+  });
+  await vigia.tique(); await vigia.tique();
+  assert.equal(reiniciados.length, 0, 'duas falhas ainda não reiniciam');
+  await vigia.tique();
+  assert.deepEqual(reiniciados, ['api: não respondeu 3 vezes seguidas']);
+  responde = true;
+  await vigia.tique();
+  responde = false;
+  await vigia.tique(); await vigia.tique();
+  assert.equal(reiniciados.length, 1, 'a contagem zera quando volta a responder');
+
+  for (let i = 0; i < 4; i++) await vigia.servicoParou('api', 1);
+  assert.equal(reiniciados.length, 5);
+  assert.equal(falhas.length, 0);
+  await vigia.servicoParou('api', 1);
+  assert.equal(reiniciados.length, 5, 'o sexto na mesma hora não reinicia');
+  assert.match(falhas[0], /reiniciado 5 vezes na última hora/);
+
+  relogio += 61 * 60 * 1000;
+  await vigia.servicoParou('api', 1);
+  assert.equal(reiniciados.length, 6, 'depois de uma hora, volta a reiniciar');
+});
+
+test('vigia: reinício que não volta cai no erro de sempre', async () => {
+  const falhas = [];
+  const vigia = criarVigia({ servicos: ['web'], verificar: async () => true, reiniciar: async () => { throw new Error('porta ocupada'); }, falhar: (m) => falhas.push(m) });
+  assert.equal(await vigia.servicoParou('web', 3), false);
+  assert.match(falhas[0], /"web" parou \(código 3\) e não voltou: porta ocupada/);
+});

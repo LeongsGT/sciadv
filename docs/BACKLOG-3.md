@@ -54,16 +54,16 @@ Prioridade: **P0**, risco para o uso real; **P1**, importante nos primeiros mese
 
 ## Operação e confiabilidade
 
-221. **P0**: logs em arquivo com rotação e limite de tamanho, com uma tela de leitura com filtro em Servidor e dados.
-222. **P1**: vigia do processo: a API que travar é reiniciada sozinha, e o desktop avisa o que aconteceu.
-223. **P1**: histórico das rotinas (últimas execuções, duração, erros) com um gráfico simples por rotina.
-224. **P1**: verificação periódica da integridade do banco, com aviso aos sócios.
-225. **P1**: testes de queda no CI. Derrubar o processo no meio do backup, da migração e da captura, e conferir que ele volta sem perder nem duplicar dados.
-226. **P1**: modo manutenção: aviso à equipe antes de atualizar e bloqueio de gravação durante a atualização.
-227. **P1**: métricas no formato Prometheus para quem usa PostgreSQL ou a versão hospedada.
-228. **P2**: limites por escritório na versão hospedada (armazenamento, usuários, uso da IA), com aviso antes de chegar ao teto.
-229. **P2**: arquivo morto: processos encerrados há anos vão para um arquivo à parte, ainda consultável, e o banco do dia a dia fica leve.
-230. **P2**: relatório mensal da saúde da instalação enviado aos sócios.
+221. ✅ **P0**: logs em arquivo com rotação e limite de tamanho, com uma tela de leitura com filtro em Servidor e dados. (a API grava o registro em JSON com rodízio de 5 arquivos de 5 MB e os serviços do desktop também rodam por tamanho; tela "Registro do servidor" com filtro por nível e texto)
+222. ✅ **P1**: vigia do processo: a API que travar é reiniciada sozinha, e o desktop avisa o que aconteceu. (vigia no desktop: serviço que parou ou não respondeu 3 vezes é reiniciado, até 5 por hora, com aviso na bandeja e o histórico em Servidor e dados; lógica testada em módulo, falta ver no app instalado)
+223. ✅ **P1**: histórico das rotinas (últimas execuções, duração, erros) com um gráfico simples por rotina. (todas as execuções em app.rotinas_execucoes por 60 dias; gráfico de barras das últimas 30 por rotina, com falhas em vermelho)
+224. ✅ **P1**: verificação periódica da integridade do banco, com aviso aos sócios. (semanal e "Verificar agora": lê todas as tabelas de ponta a ponta e lista índices inválidos; problema vira alerta crítico aos sócios)
+225. ✅ **P1**: testes de queda no CI. Derrubar o processo no meio do backup, da migração e da captura, e conferir que ele volta sem perder nem duplicar dados. (db/tests/quedas.mjs derruba a migração e o backup no meio e a API e2e derruba a API no meio da captura; achou e corrigiu: migração sem transação podia ficar pela metade, documento cortado no backup nunca era recopiado e sobras .parcial ficavam para sempre)
+226. ✅ **P1**: modo manutenção: aviso à equipe antes de atualizar e bloqueio de gravação durante a atualização. (aviso com data para toda a equipe e bloqueio das gravações com 503; o desktop bloqueia antes de instalar a atualização e a API nova libera ao subir)
+227. ✅ **P1**: métricas no formato Prometheus para quem usa PostgreSQL ou a versão hospedada. (GET /metricas com token: pedidos, tempo de resposta, rotinas, contagens, memória e manutenção)
+228. ✅ **P2**: limites por escritório na versão hospedada (armazenamento, usuários, uso da IA), com aviso antes de chegar ao teto. (pessoas, armazenamento e pedidos à IA por mês; conferidos no banco e na IA, aviso aos sócios a 80%, tela em Configurações; o operador define por rota protegida)
+229. ✅ **P2**: arquivo morto: processos encerrados há anos vão para um arquivo à parte, ainda consultável, e o banco do dia a dia fica leve. (processos arquivados há N anos: andamentos compactados e texto dos documentos fora da busca; a ficha avisa e reativar traz tudo de volta)
+230. ✅ **P2**: relatório mensal da saúde da instalação enviado aos sócios. (no começo do mês, e-mail e alerta aos sócios com backups, restauração, cópia externa, disco, integridade, rotinas com falha e reinícios; "Enviar agora" na tela)
 
 ## Prazos e intimações
 

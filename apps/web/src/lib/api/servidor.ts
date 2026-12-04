@@ -1,6 +1,6 @@
 // Chamadas da API: Servidor e dados, LGPD, diagnóstico e implantação.
 import { chamar } from './nucleo';
-import type { AnexosNuvem, CopiaExterna, GuardaLgpd, Implantacao, Ripd, SaudeServidor, SituacaoBackups, SituacaoNovidades, SolicitacaoTitular, Termos } from './tipos';
+import type { AnexosNuvem, CopiaExterna, GuardaLgpd, HistoricoRotina, Implantacao, Integridade, LinhaRegistro, Manutencao, Reinicio, Ripd, SaudeServidor, SituacaoBackups, SituacaoNovidades, SolicitacaoTitular, Termos, UsoLimites } from './tipos';
 
 export const apiServidor = {
   solicitacoesTitular: (status?: string) => chamar<SolicitacaoTitular[]>('GET', `/lgpd/solicitacoes${status ? `?status=${status}` : ''}`),
@@ -42,4 +42,15 @@ export const apiServidor = {
   errosInterface: () => chamar<{ mensagem: string; vezes: number; ultimo: string; primeiro: string; tela: string | null; referencia: string | null; navegador: string | null }[]>('GET', '/diagnostico/erros'),
   limparErrosInterface: () => chamar<{ ok: true }>('DELETE', '/diagnostico/erros'),
   diagnostico: () => chamar<{ banco: string; node: string; documentos: number; documentosCifrados: number; noArSeg: number }>('GET', '/diagnostico'),
+  // Operação (backlog 221 a 230)
+  registroServidor: (f: { nivel?: string; busca?: string }) => chamar<{ disponivel: boolean; linhas: LinhaRegistro[] }>('GET', `/servidor/registro?${new URLSearchParams(Object.entries(f).filter(([, v]) => v) as [string, string][])}`),
+  reinicios: () => chamar<Reinicio[]>('GET', '/servidor/reinicios'),
+  historicoRotinas: () => chamar<HistoricoRotina[]>('GET', '/servidor/rotinas/historico'),
+  integridade: () => chamar<Integridade | null>('GET', '/servidor/integridade'),
+  verificarIntegridade: () => chamar<Integridade>('POST', '/servidor/integridade/agora', {}),
+  manutencao: () => chamar<Manutencao>('GET', '/servidor/manutencao'),
+  marcarManutencao: (corpo: { em?: string; mensagem?: string; bloquear?: boolean; aviso?: boolean }) => chamar<Manutencao>('PUT', '/servidor/manutencao', corpo),
+  encerrarManutencao: () => chamar<Manutencao>('POST', '/servidor/manutencao/encerrar', {}),
+  enviarResumoSaude: () => chamar<{ enviados: number; problemas: string[] } | null>('POST', '/servidor/resumo-saude/enviar', {}),
+  limites: () => chamar<UsoLimites>('GET', '/limites'),
 };

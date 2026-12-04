@@ -65,8 +65,17 @@ export async function aplicarPendentes(db, pastas = ['migrations', 'seeds', 'dev
       await db.query('insert into public.sciadv_migracoes (arquivo) values ($1)', [chave]);
       continue;
     }
-    await executar(db, chave);
-    await db.query('insert into public.sciadv_migracoes (arquivo) values ($1)', [chave]);
+    // Arquivo e registro na mesma transação (backlog 225): se o processo cair no meio, nada do
+    // arquivo fica pela metade e ele roda inteiro na próxima abertura.
+    await db.exec('begin');
+    try {
+      await executar(db, chave);
+      await db.query('insert into public.sciadv_migracoes (arquivo) values ($1)', [chave]);
+      await db.exec('commit');
+    } catch (erro) {
+      await db.exec('rollback').catch(() => {});
+      throw erro;
+    }
     aplicados.push(chave);
   }
   return aplicados;

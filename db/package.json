@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "verificar": "node tests/verificar-schema.mjs",
-    "test": "node tests/verificar-schema.mjs && node tests/backup.mjs && node tests/atualizacao.mjs && node tests/demonstracao.mjs",
+    "test": "node tests/verificar-schema.mjs && node tests/backup.mjs && node tests/atualizacao.mjs && node tests/demonstracao.mjs && node tests/arquivo-morto.mjs && node tests/quedas.mjs",
     "dev": "node scripts/servidor-dev.mjs"
   },
   "dependencies": {

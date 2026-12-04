@@ -148,6 +148,8 @@ export interface ProcessoFicha {
   responsavel: string | null; origem: string; criado_em: string; orgao_julgador: string | null; juiz: string | null; comarca: string | null;
   rito: string; tipo_caso: string; resumo_ia: string | null; resumo_ia_em: string | null; ia_ligada: boolean;
   tags: string[]; resultado: string | null; encerrado_em: string | null; motivo_encerramento: string | null; risco: string | null;
+  /** Arquivo morto (backlog 229): andamentos compactados e texto dos documentos fora da busca. */
+  arquivo_morto_em?: string | null;
   valor_provisionado: string | null; chance_exito?: number | null; vinculo?: 'carteira' | 'acompanhamento'; motivo_acompanhamento?: string | null;
   consulta_publica_em?: string | null; consulta_publica_resultado?: string | null;
   notas: { id: string; corpo: string; criado_em: string; autor: string }[];
@@ -595,4 +597,19 @@ export interface SugestaoEnviada { id: string; codigo: string | null; encaminhar
 export interface SugestaoItem {
   id: string; tipo: string; texto: string; tela: string | null; com_diagnostico: boolean; encaminhada_em: string | null; erro_envio: string | null;
   resolvida_em: string | null; criado_em: string; autor: string; codigo: string | null; resposta: string | null; respondida_em: string | null;
+}
+
+// --- Operação (backlog 221 a 230) -----------------------------------------------------------------
+
+export interface Manutencao { aviso: { em: string; mensagem: string } | null; bloqueada: boolean; origem: 'socio' | 'atualizacao' | null; desde: string | null }
+export interface LinhaRegistro { em: string; nivel: 'erro' | 'aviso' | 'info' | 'depuracao'; contexto: string | null; mensagem: string; detalhe?: string }
+export interface Reinicio { em: string; servico: string; motivo: string }
+export interface HistoricoRotina {
+  nome: string; rotulo: string; falhas: number; mediaMs: number; maxMs: number;
+  execucoes: { em: string; ms: number; ok: boolean; erro: string | null }[];
+}
+export interface Integridade { em: string; ok: boolean; tabelas: number; linhas: number; erros: string[]; duracaoMs: number }
+export interface UsoLimites {
+  max_usuarios: number | null; max_armazenamento_mb: number | null; max_ia_mes: number | null;
+  usuarios: number; armazenamento_mb: number; ia_mes: number;
 }
