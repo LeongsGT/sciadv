@@ -1,4 +1,5 @@
 import 'reflect-metadata';
+import { takeCoverage } from 'node:v8';
 import { Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
@@ -16,6 +17,16 @@ async function iniciar() {
   app.enableShutdownHooks();
   await app.listen(config.porta, '127.0.0.1');
   Logger.log(`API em http://localhost:${config.porta} (auth: ${config.modoAuth})`, 'SciAdv');
+}
+
+// Cobertura dos testes (backlog 214): o ambiente de testes pede, pelo canal entre processos, que a
+// cobertura seja gravada antes de encerrar a API (no Windows o encerramento não passa por sinais).
+if (process.env.NODE_V8_COVERAGE && process.send) {
+  process.on('message', (m) => {
+    if (m !== 'gravar-cobertura') return;
+    takeCoverage();
+    process.send?.('cobertura-gravada');
+  });
 }
 
 await iniciar();

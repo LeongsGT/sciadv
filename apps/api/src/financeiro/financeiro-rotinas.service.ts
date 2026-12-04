@@ -121,7 +121,11 @@ export class FinanceiroRotinasService {
         const status = statusCobranca(cb.status);
         if (status === 'cancelada') continue;
         const mes = `${cb.dueDate.slice(5, 7)}/${cb.dueDate.slice(0, 4)}`;
-        await this.banco.comoSistema(async (c) => {
+        // A rotina e o "atualizar" da tela podem rodar juntos: a trava pela cobrança e a conferência na
+        // mesma transação garantem um lançamento só por cobrança do Asaas.
+        const criada = await this.banco.comoSistema(async (c) => {
+          await c.query('select pg_advisory_xact_lock(hashtext($1))', [`asaas:${cb.id}`]);
+          if ((await c.query(`select 1 from app.cobrancas where provedor = 'asaas' and externo_id = $1`, [cb.id])).rowCount) return false;
           const l = (await c.query<{ id: string }>(
             `insert into app.lancamentos (escritorio_id, natureza, categoria, descricao, valor, vencimento, pessoa_id, processo_id, contrato_id, criado_por)
              values ($1, 'receita', 'honorarios', $2, $3, $4, $5, $6, $7, $8) returning id`,
@@ -130,8 +134,9 @@ export class FinanceiroRotinasService {
             `insert into app.cobrancas (escritorio_id, lancamento_id, externo_id, forma, status, valor, vencimento, link, link_boleto, criado_por)
              values ($1, $2, $3, $4, 'pendente', $5, $6, $7, $8, $9) on conflict (provedor, externo_id) do nothing`,
             [k.escritorio_id, l.id, cb.id, FORMA_COBRANCA[cb.billingType] ?? 'boleto_pix', cb.value, cb.dueDate, cb.invoiceUrl ?? null, cb.bankSlipUrl ?? null, k.criado_por]);
+          return true;
         });
-        novas++;
+        if (criada) novas++;
       }
     }
     return novas;

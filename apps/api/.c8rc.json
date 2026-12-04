@@ -1,0 +1,27 @@
+{
+  "reporter": [
+    "text-summary",
+    "json-summary",
+    "html"
+  ],
+  "reports-dir": "coverage",
+  "src": [
+    "src"
+  ],
+  "include": [
+    "dist/**/*.js",
+    "src/**/*.ts"
+  ],
+  "exclude": [
+    "dist/test/**",
+    "test/**",
+    "**/node_modules/**"
+  ],
+  "exclude-after-remap": true,
+  "all": false,
+  "lines": 90,
+  "statements": 90,
+  "functions": 90,
+  "branches": 70,
+  "check-coverage": true
+}

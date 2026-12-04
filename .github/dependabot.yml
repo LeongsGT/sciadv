@@ -1,0 +1,44 @@
+# Atualização automática de dependências (backlog 216). O Dependabot abre um pull request por grupo,
+# uma vez por semana, e o CI (verificar.yml) decide se pode entrar. Versões publicadas há menos de
+# 14 dias não são propostas (cooldown), a mesma regra do minimumReleaseAge do pnpm: dá tempo de a
+# comunidade achar versões com defeito ou comprometidas antes de elas chegarem aqui.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: '06:00'
+      timezone: America/Sao_Paulo
+    cooldown:
+      default-days: 14
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: 'Dependências'
+    groups:
+      desenvolvimento:
+        dependency-type: development
+        update-types: [minor, patch]
+      producao:
+        dependency-type: production
+        update-types: [minor, patch]
+    ignore:
+      # Mudança de versão maior pede revisão à mão (Next, Nest, Electron, React...).
+      - dependency-name: '*'
+        update-types: ['version-update:semver-major']
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: '06:00'
+      timezone: America/Sao_Paulo
+    cooldown:
+      default-days: 14
+    commit-message:
+      prefix: 'CI'
+    groups:
+      acoes:
+        patterns: ['*']

@@ -8,7 +8,7 @@ import { BancoService } from '../banco/banco.service.js';
 
 import { dataNoAno, type ItemCatalogo } from './datas-moveis.js';
 
-export { dataNoAno, pascoa, type ItemCatalogo, type RegraMovel } from './datas-moveis.js';
+export { dataNoAno, type ItemCatalogo } from './datas-moveis.js';
 
 /** Escopo do evento importado: estadual vale na UF; municipal, na comarca; móvel, onde o escritório escolher. */
 export function escopoDoItem(item: ItemCatalogo, o: { comarca?: string | null; tribunalId?: number | null }) {

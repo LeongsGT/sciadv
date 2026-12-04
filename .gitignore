@@ -11,3 +11,7 @@ release/
 apps/e2e/test-results/
 apps/e2e/playwright-report/
 apps/e2e/blob-report/
+
+# Relatórios de cobertura e de mutação (backlog 214 e 217)
+packages/prazos/reports/
+.stryker-tmp/

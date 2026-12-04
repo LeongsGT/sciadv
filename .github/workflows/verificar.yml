@@ -3,7 +3,9 @@
 #    interface e módulos do desktop), no Linux e no Windows, onde o SciAdv roda de verdade;
 # 2. testes no navegador (Playwright): fluxos críticos, acessibilidade e, no Windows, regressão visual;
 # 3. a API inteira contra um PostgreSQL de verdade (opção para escritórios maiores);
-# 4. a imagem Docker da versão hospedada: monta, sobe com o docker compose e responde.
+# 4. a imagem Docker da versão hospedada: monta, sobe com o docker compose e responde;
+# 5. qualidade (backlog 214, 217 e 220): código morto (knip), cobertura com piso (motor de prazos, web e
+#    API) e testes de mutação do motor de prazos.
 name: Verificar
 
 on:
@@ -40,6 +42,36 @@ jobs:
           pnpm typecheck
           pnpm lint
           pnpm test
+
+  qualidade:
+    runs-on: ubuntu-latest
+    env:
+      CI: 'true'
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Instalar dependências
+        run: pnpm install --frozen-lockfile
+
+      - name: Código morto e dependências sem uso
+        run: pnpm exec knip --no-progress
+
+      - name: Cobertura do motor de prazos, da web e da API (com piso)
+        run: |
+          pnpm --filter @sciadv/prazos build
+          pnpm --filter @sciadv/prazos cobertura
+          pnpm --filter @sciadv/web exec vitest run --coverage
+          pnpm --filter @sciadv/api cobertura
+
+      - name: Testes de mutação do motor de prazos
+        run: pnpm --filter @sciadv/prazos mutacao
 
   navegador:
     strategy:

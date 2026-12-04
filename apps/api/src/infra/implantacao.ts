@@ -1,5 +1,6 @@
 import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpCode, Post, Query, UseGuards } from '@nestjs/common';
 import type pg from 'pg';
+import type { Implantacao, SituacaoNovidades, Termos } from '@sciadv/contratos';
 import { Contexto, ContextoGuard, type ContextoRequisicao } from '../auth/contexto.js';
 import { ESCRITORIO_DEMO } from '../auth/onboarding.controller.js';
 import { BancoService } from '../banco/banco.service.js';
@@ -62,7 +63,7 @@ export class ImplantacaoController {
   }
 
   @Get('implantacao')
-  async situacao(@Contexto() ctx: ContextoRequisicao) {
+  async situacao(@Contexto() ctx: ContextoRequisicao): Promise<Implantacao> {
     const demo = await this.demonstracao(ctx.escritorioId);
     const copia = await this.banco.comoSistema(async (c) => (await c.query<{ ativo: boolean; ok: boolean }>(
       `select coalesce((select (valor->>'ativo')::boolean from app.config_instalacao where chave = 'copia_externa'), false) ativo,
@@ -108,7 +109,7 @@ export class ImplantacaoController {
       const validacoes = VALIDACOES.map((x) => {
         const marca = marcas.get(`validacao:${x.chave}`) ?? null;
         const auto = autoValidacao[x.chave];
-        const situacao = marca?.situacao === 'dispensado' ? 'dispensado'
+        const situacao: Implantacao['validacoes'][number]['situacao'] = marca?.situacao === 'dispensado' ? 'dispensado'
           : marca || auto === 'testado' ? 'testado' : auto === 'configurado' ? 'configurado' : 'pendente';
         return { ...x, automatico: auto, marca, situacao, ...(x.chave === 'captura' ? { diasSemFalta: Number(v.captura_dias) } : {}) };
       });
@@ -163,7 +164,7 @@ export class ImplantacaoController {
   // --- 207: termos de uso e política de privacidade ----------------------------------------
 
   @Get('termos')
-  async termos(@Contexto() ctx: ContextoRequisicao) {
+  async termos(@Contexto() ctx: ContextoRequisicao): Promise<Termos> {
     return this.banco.comEscritorio(ctx, async (c) => ({
       versao: TERMOS_VERSAO,
       aceitoEm: (await c.query<{ aceito_em: string }>('select aceito_em from app.termos_aceites where usuario_id = app.usuario_atual() and versao = $1', [TERMOS_VERSAO])).rows[0]?.aceito_em ?? null,
@@ -199,7 +200,7 @@ export class ImplantacaoController {
    * diferente da última vista), "mostrar" fica verdadeiro até ela ver as novidades.
    */
   @Get('novidades/situacao')
-  async novidades(@Contexto() ctx: ContextoRequisicao, @Query('versao') versao?: string) {
+  async novidades(@Contexto() ctx: ContextoRequisicao, @Query('versao') versao?: string): Promise<SituacaoNovidades> {
     const atual = typeof versao === 'string' && /^[0-9A-Za-z.+-]{1,40}$/.test(versao) ? versao : null;
     if (!atual) return { mostrar: false, versaoVista: null };
     return this.banco.comEscritorio(ctx, async (c) => {

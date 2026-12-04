@@ -1,0 +1,69 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "workspaces": {
+    "apps/api": {
+      "entry": [
+        "src/main.ts",
+        "test/**/*.ts"
+      ],
+      "project": [
+        "src/**/*.ts"
+      ],
+      "ignoreDependencies": [
+        "@tesseract.js-data/por",
+        "@types/mailparser",
+        "c8"
+      ]
+    },
+    "apps/web": {
+      "entry": [
+        "src/app/**/*.{ts,tsx}",
+        "test/**/*.{ts,tsx}"
+      ],
+      "project": [
+        "src/**/*.{ts,tsx}"
+      ],
+      "ignoreDependencies": [
+        "tailwindcss"
+      ]
+    },
+    "apps/desktop": {
+      "entry": [
+        "src/preload-*.cjs",
+        "scripts/**/*.{js,mjs,cjs}",
+        "test/**/*"
+      ],
+      "project": [
+        "src/**/*.cjs"
+      ]
+    },
+    "apps/e2e": {
+      "entry": [
+        "testes/**/*.ts",
+        "*.config.ts"
+      ],
+      "project": [
+        "**/*.ts"
+      ]
+    },
+    "packages/prazos": {
+      "entry": [
+        "src/index.ts",
+        "test/**/*.ts"
+      ],
+      "project": [
+        "src/**/*.ts"
+      ]
+    },
+    "db": {
+      "entry": [
+        "scripts/*.mjs",
+        "tests/*.mjs"
+      ],
+      "project": [
+        "scripts/*.mjs"
+      ]
+    }
+  },
+  "ignoreExportsUsedInFile": true
+}

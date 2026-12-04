@@ -1,4 +1,5 @@
 import { Controller, ForbiddenException, Get, HttpCode, Injectable, Logger, Post, Query, UseGuards } from '@nestjs/common';
+import type { ConferenciaCaptura, DiaConferencia, ItemConferencia, ResultadoConferencia } from '@sciadv/contratos';
 import { buscarDatajud, dataDatajud } from '../andamentos/datajud.js';
 import { Contexto, ContextoGuard, type ContextoRequisicao } from '../auth/contexto.js';
 import { BancoService } from '../banco/banco.service.js';
@@ -23,7 +24,7 @@ export class ConferenciaService {
 
   constructor(private readonly banco: BancoService, private readonly captura: CapturaService) {}
 
-  async conferir(o: { escritorioId?: string; forcar?: boolean } = {}): Promise<{ escritorios: number; djenFaltando: number; datajudFaltando: number }> {
+  async conferir(o: { escritorioId?: string; forcar?: boolean } = {}): Promise<ResultadoConferencia> {
     // SCIADV_CONFERENCIA=desligada: sem a rodada automática (testes); "conferir agora" continua valendo.
     if (!o.forcar && process.env.SCIADV_CONFERENCIA === 'desligada') return { escritorios: 0, djenFaltando: 0, datajudFaltando: 0 };
     const alvos = await this.banco.comoSistema(async (c) => (await c.query<{ id: string; ontem: string; agora_hora: number }>(
@@ -128,14 +129,14 @@ export class ConferenciaController {
   }
 
   @Get()
-  async listar(@Contexto() ctx: ContextoRequisicao, @Query('dias') dias?: string) {
+  async listar(@Contexto() ctx: ContextoRequisicao, @Query('dias') dias?: string): Promise<ConferenciaCaptura> {
     await this.gestao(ctx);
     const janela = Math.min(60, Math.max(1, Number(dias) || 14));
     return this.banco.comEscritorio(ctx, async (c) => {
-      const itens = (await c.query(
+      const itens = (await c.query<ItemConferencia>(
         `select dia::text dia, fonte, alvo, esperado, encontrado, jsonb_array_length(faltando) faltando, faltando detalhes, erro, verificado_em
            from app.conferencias_captura where dia > current_date - $1::int order by dia desc, fonte, alvo`, [janela])).rows;
-      const dias = (await c.query<{ dia: string; djen_esperado: number; djen_faltando: number; datajud_conferidos: number; datajud_faltando: number; erros: number }>(
+      const dias = (await c.query<DiaConferencia>(
         `select dia::text dia,
                 coalesce(sum(esperado) filter (where fonte = 'djen'), 0)::int djen_esperado,
                 coalesce(sum(jsonb_array_length(faltando)) filter (where fonte = 'djen'), 0)::int djen_faltando,
@@ -150,7 +151,7 @@ export class ConferenciaController {
 
   @Post('agora')
   @HttpCode(200)
-  async agora(@Contexto() ctx: ContextoRequisicao) {
+  async agora(@Contexto() ctx: ContextoRequisicao): Promise<ResultadoConferencia> {
     await this.gestao(ctx);
     return (await this.rotinas.executarAgora('conferencia_captura', () => this.servico.conferir({ escritorioId: ctx.escritorioId, forcar: true })))
       ?? { escritorios: 0, djenFaltando: 0, datajudFaltando: 0 };

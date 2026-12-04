@@ -574,8 +574,8 @@ export class Ambiente {
     });
     await new Promise<void>((r) => this.djen!.listen(portaDjen, '127.0.0.1', () => r()));
 
-    const iniciarProcesso = (script: string, cwd: string, env: Record<string, string>) => {
-      const p = spawn(process.execPath, [script], { cwd, env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
+    const iniciarProcesso = (script: string, cwd: string, env: Record<string, string>, ipc = false) => {
+      const p = spawn(process.execPath, [script], { cwd, env: { ...process.env, ...env }, stdio: ipc ? ['ignore', 'pipe', 'pipe', 'ipc'] : ['ignore', 'pipe', 'pipe'] });
       p.stdout!.on('data', (d) => this.logs.push(String(d)));
       p.stderr!.on('data', (d) => this.logs.push(String(d)));
       this.processos.push(p);
@@ -587,7 +587,10 @@ export class Ambiente {
       ...(this.sqlExtra ? { SCIADV_SQL_EXTRA: this.sqlExtra } : {}) });
     await esperar(() => portaAberta(portaDb), this.sqlExtra ? 900_000 : 60_000, 'o banco');
 
+    // SCIADV_COBERTURA (pasta): a API grava a cobertura do V8 ali (scripts/cobertura.mjs).
+    const cobertura = process.env.SCIADV_COBERTURA;
     iniciarProcesso(join(raizApi, 'dist', 'main.js'), join(raizApi, 'test'), {
+      ...(cobertura ? { NODE_V8_COVERAGE: cobertura } : {}),
       DATABASE_URL: postgres ?? `postgres://postgres:postgres@127.0.0.1:${portaDb}/postgres`,
       DB_ROLE: 'sciadv_app', PG_POOL_MAX: postgres ? '5' : '1', API_PORT: String(portaApi), AUTH_MODE: 'token',
       SCIADV_SEGREDO_SESSAO: 'segredo-de-teste', SCIADV_ARQUIVOS_DIR: join(raizApi, 'test', '.arquivos'),
@@ -601,7 +604,7 @@ export class Ambiente {
       SCIADV_ZAPSIGN_URL: `http://127.0.0.1:${this.portaZapsign}/api/v1`, SCIADV_INTEIRO_TEOR: 'desligado', SCIADV_INTEIRO_TEOR_LOCAL: 'sim',
       SCIADV_OIDC_GOOGLE: `${this.oidc}/google/.well-known/openid-configuration`,
       SCIADV_OIDC_MICROSOFT: `${this.oidc}/ms/{tenant}/v2.0/.well-known/openid-configuration`,
-    });
+    }, Boolean(cobertura));
     this.api = `http://127.0.0.1:${portaApi}`;
     await esperar(async () => (await fetch(`${this.api}/saude`)).ok, 60_000, 'a API');
   }
@@ -640,6 +643,14 @@ export class Ambiente {
 
   async parar() {
     await new Promise<void>((r) => (this.smtp ? this.smtp.close(() => r()) : r()));
+    // Com cobertura ligada, a API grava o que rodou antes de ser encerrada.
+    for (const p of this.processos.filter((x) => x.connected)) {
+      await new Promise<void>((r) => {
+        const t = setTimeout(r, 10_000);
+        p.once('message', () => { clearTimeout(t); r(); });
+        p.send('gravar-cobertura');
+      });
+    }
     for (const p of this.processos) p.kill();
     await new Promise<void>((r) => (this.djen ? this.djen.close(() => r()) : r()));
     await new Promise<void>((r) => (this.datajud ? this.datajud.close(() => r()) : r()));

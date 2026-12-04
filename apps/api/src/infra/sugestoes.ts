@@ -2,6 +2,7 @@ import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpCod
 import { Contexto, ContextoGuard, type ContextoRequisicao } from '../auth/contexto.js';
 import { BancoService } from '../banco/banco.service.js';
 import { EmailService } from '../notificacoes/email.service.js';
+import type { SugestaoEnviada, SugestaoItem } from '@sciadv/contratos';
 import { novoCodigoConvite } from '../auth/onboarding.controller.js';
 import { texto, umDe } from '../validacao.js';
 
@@ -93,7 +94,7 @@ export class SugestoesController {
   constructor(private readonly banco: BancoService, private readonly servico: SugestoesService) {}
 
   @Post()
-  async enviar(@Contexto() ctx: ContextoRequisicao, @Body() b: Record<string, unknown>) {
+  async enviar(@Contexto() ctx: ContextoRequisicao, @Body() b: Record<string, unknown>): Promise<SugestaoEnviada & { diagnostico: object | null }> {
     const tipo = umDe(b.tipo ?? 'sugestao', 'o tipo', ['sugestao', 'problema', 'elogio', 'ajuda'] as const)!;
     const corpo = texto(b.texto, 'a mensagem', { max: 5000 })!;
     if (corpo.length < 5) throw new BadRequestException('Escreva um pouco mais.');
@@ -128,8 +129,8 @@ export class SugestoesController {
   }
 
   @Get()
-  async listar(@Contexto() ctx: ContextoRequisicao) {
-    return this.banco.comEscritorio(ctx, async (c) => (await c.query(
+  async listar(@Contexto() ctx: ContextoRequisicao): Promise<SugestaoItem[]> {
+    return this.banco.comEscritorio(ctx, async (c) => (await c.query<SugestaoItem>(
       `select s.id, s.tipo, s.texto, s.tela, s.diagnostico is not null com_diagnostico, s.encaminhada_em, s.erro_envio, s.resolvida_em, s.criado_em, u.nome autor,
               s.codigo, s.resposta, s.respondida_em
          from app.sugestoes s join app.usuarios u on u.id = s.usuario_id order by s.resolvida_em nulls first, s.criado_em desc limit 200`)).rows);

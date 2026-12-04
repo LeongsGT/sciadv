@@ -4,7 +4,7 @@ import type pg from 'pg';
 import { BancoService } from '../banco/banco.service.js';
 import { decifrar } from '../cifra.js';
 
-export { cifrar, decifrar } from '../cifra.js';
+export { cifrar } from '../cifra.js';
 
 interface ConfigEmail { host: string; porta: number; seguro: boolean; usuario: string | null; senha_cifrada: string | null; remetente: string }
 

@@ -83,7 +83,6 @@ export const acaoTriagem = rotulos({
   prazo_criado: 'Prazo criado', audiencia_agendada: 'Audiência agendada', ciencia: 'Ciência',
   vinculada: 'Vinculada', nao_e_do_escritorio: 'Não é do escritório',
 });
-export const motivoExclusao = rotulos({ fim_de_semana: 'fim de semana', dia_nao_util: 'feriado', suspensao_prazos: 'suspensão de prazos' });
 export const prioridade = rotulos({ '1': 'Urgente', '2': 'Normal', '3': 'Baixa', '4': 'Quando der' });
 
 /** 12345678901 → 123.456.789-01; 14 dígitos → 12.345.678/0001-90. */

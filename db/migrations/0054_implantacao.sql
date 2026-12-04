@@ -69,8 +69,8 @@ grant update (resposta, respondida_em) on app.sugestoes to sciadv_worker;
 grant select on app.sugestoes to sciadv_worker;
 
 -- 205: apaga o escritório de demonstração (e as filiais criadas a partir dele) por inteiro.
--- As tabelas não têm "on delete cascade" de propósito; aqui a ordem é descoberta pelo próprio
--- banco: cada passada apaga o que já pode ser apagado, até não sobrar nada. A trilha de auditoria
+-- A maioria das tabelas não apaga em cascata; aqui a ordem é descoberta pelo próprio banco: cada
+-- passada apaga o que já pode ser apagado, até não sobrar nada. A trilha de auditoria
 -- continua (é só inserção) e registra cada linha apagada.
 create or replace function app.apagar_demonstracao() returns integer
   language plpgsql security definer

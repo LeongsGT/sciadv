@@ -173,7 +173,9 @@ export function NovoPrazo({ acao, processoId, intimacaoId, dataInicial, tipos, u
   };
 
   return (
-    <form ref={form} onSubmit={aoEnviar} onChange={() => setCalculo(null)} className="flex flex-col gap-3">
+    <form ref={form} onSubmit={aoEnviar} className="flex flex-col gap-3"
+          // Mudar um dado do prazo invalida o cálculo; mexer no próprio quadro do cálculo (ajuste do vencimento) não.
+          onChange={(e) => { if (!(e.target as HTMLElement).closest('[data-calculo]')) setCalculo(null); }}>
       <input type="hidden" name="processoId" value={processoId} />
       {intimacaoId && <input type="hidden" name="intimacaoId" value={intimacaoId} />}
 
@@ -260,7 +262,7 @@ export function NovoPrazo({ acao, processoId, intimacaoId, dataInicial, tipos, u
       </div>
 
       {calculo && (
-        <div className="rounded-md border border-borda bg-fundo p-3 text-sm">
+        <div data-calculo className="rounded-md border border-borda bg-fundo p-3 text-sm">
           <p>
             {calculo.unidade === 'horas'
               ? <>Intimação em <strong>{br(calculo.dataPublicacao)}</strong> · {calculo.quantidadeEfetiva} horas, minuto a minuto</>

@@ -1,5 +1,7 @@
 import { Module } from '@nestjs/common';
-import { AgendaController, IcalController, SalasController } from './agenda/agenda.controller.js';
+import { AgendaController } from './agenda/agenda.controller.js';
+import { IcalController } from './agenda/ical.controller.js';
+import { SalasController } from './agenda/salas.controller.js';
 import { TimesheetController } from './timesheet/timesheet.controller.js';
 import { ModelosController } from './modelos/modelos.controller.js';
 import { ContatosController } from './clientes/contatos.controller.js';
@@ -11,7 +13,9 @@ import { DiagnosticoController } from './diagnostico.controller.js';
 import { IaService } from './ia/ia.service.js';
 import { IaDocumentosService } from './ia/ia-documentos.service.js';
 import { AcervoController } from './documentos/acervo.controller.js';
-import { Financeiro2Controller } from './financeiro/financeiro2.controller.js';
+import { ConciliacaoController } from './financeiro/conciliacao.controller.js';
+import { ReceitasController } from './financeiro/receitas.controller.js';
+import { ResultadosController } from './financeiro/resultados.controller.js';
 import { RelacionamentoController } from './clientes/relacionamento.controller.js';
 import { PublicoController } from './clientes/publico.controller.js';
 import { RelacionamentoService } from './clientes/relacionamento.service.js';
@@ -64,6 +68,7 @@ import { ProcessoVisoesController } from './processos/visoes.controller.js';
 import { CalculosController, IndicesService } from './calculos/calculos.controller.js';
 import { FiltrosController } from './processos/filtros.controller.js';
 import { ProcessosController } from './processos/processos.controller.js';
+import { ProcessoDetalhesController } from './processos/processo-detalhes.controller.js';
 import { SaudeController } from './saude/saude.controller.js';
 import { EsteirasController } from './tarefas/esteiras.controller.js';
 import { TarefasController } from './tarefas/tarefas.controller.js';
@@ -83,8 +88,8 @@ import { EliminacaoService, LgpdController } from './lgpd/lgpd.controller.js';
   imports: [BancoModule],
   controllers: [
     SaudeController, AuthController, UsuariosController, CockpitController,
-    ProcessosController, PrazosController, TarefasController, IntimacoesController, AgendaController, AlertasController, OabsController,
-    ClientesController, DocumentosController, BackupsController, OnboardingController, FinanceiroController, CobrancasController, RepassesController, DiariosController, AgendasExternasController, LoginExternoController, OfflineController, InteiroTeorController, AssinaturasController, PortalController, PushController, CalendarioController, EsteirasController, NomesController, FiltrosController, NotificacoesController, SegurancaController, RelatoriosController, SalasController, IcalController, TimesheetController, ModelosController, ContatosController, ImportarClientesController, FunilController, IaController, ExportacaoController, DiagnosticoController, ServidorController, ContaController, LgpdController, PlantaoController, CaixaEmailController, ProcessoVisoesController, CalculosController, AcervoController, Financeiro2Controller, RelacionamentoController, PublicoController, EquipeController, ImportarOutrosController, ApiPublicaController, SugestoesController, ConferenciaController, ImplantacaoController,
+    ProcessosController, ProcessoDetalhesController, PrazosController, TarefasController, IntimacoesController, AgendaController, AlertasController, OabsController,
+    ClientesController, DocumentosController, BackupsController, OnboardingController, FinanceiroController, CobrancasController, RepassesController, DiariosController, AgendasExternasController, LoginExternoController, OfflineController, InteiroTeorController, AssinaturasController, PortalController, PushController, CalendarioController, EsteirasController, NomesController, FiltrosController, NotificacoesController, SegurancaController, RelatoriosController, SalasController, IcalController, TimesheetController, ModelosController, ContatosController, ImportarClientesController, FunilController, IaController, ExportacaoController, DiagnosticoController, ServidorController, ContaController, LgpdController, PlantaoController, CaixaEmailController, ProcessoVisoesController, CalculosController, AcervoController, ConciliacaoController, ResultadosController, ReceitasController, RelacionamentoController, PublicoController, EquipeController, ImportarOutrosController, ApiPublicaController, SugestoesController, ConferenciaController, ImplantacaoController,
   ],
   providers: [CalendarioService, PrazosCalculoService, FeriadosService, PlantaoService, WhatsappService, CaixaEmailService, IndicesService, VigiaService, CapturaService, AndamentosService, EmailService, DocumentosService, IaService, IaDocumentosService, FinanceiroRotinasService, RelacionamentoService, ChatService, ChaveApiGuard, SugestoesService, ConferenciaService, CobrancasService, DiariosService, AgendasExternasService, InteiroTeorService, AssinaturasService, PushService,
     EstadoService, RotinasService, InfraService, AnexosNuvemService, CopiaExternaService, EliminacaoService],

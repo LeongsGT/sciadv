@@ -1,0 +1,13 @@
+{
+  "$schema": "./node_modules/@stryker-mutator/core/schema/stryker-schema.json",
+  "_comentario": "Testes de mutação (backlog 217): o Stryker altera o motor de prazos (troca + por -, < por <=, apaga condições...) e confere se algum teste falha. Mutante que sobrevive é erro de contagem que os testes não pegariam.",
+  "testRunner": "vitest",
+  "plugins": ["@stryker-mutator/vitest-runner"],
+  "vitest": { "configFile": "vitest.config.ts" },
+  "mutate": ["src/**/*.ts"],
+  "coverageAnalysis": "perTest",
+  "reporters": ["clear-text", "progress", "html"],
+  "htmlReporter": { "fileName": "reports/mutacao/index.html" },
+  "thresholds": { "high": 95, "low": 90, "break": 90 },
+  "tempDirName": ".stryker-tmp"
+}

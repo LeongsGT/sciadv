@@ -15,5 +15,8 @@
     "lint": "pnpm -r run lint",
     "db:verificar": "pnpm --filter @sciadv/db run verificar",
     "db:dev": "pnpm --filter @sciadv/db run dev"
+  },
+  "devDependencies": {
+    "knip": "^6.51.0"
   }
 }

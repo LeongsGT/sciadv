@@ -9,7 +9,8 @@
     "start": "node dist/main.js",
     "typecheck": "tsc --noEmit",
     "test": "nest build && vitest run",
-    "medir": "nest build && vitest run --config vitest.desempenho.config.ts"
+    "medir": "nest build && vitest run --config vitest.desempenho.config.ts",
+    "cobertura": "nest build && node scripts/cobertura.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.8.0",
@@ -37,7 +38,7 @@
   "devDependencies": {
     "@nestjs/cli": "^12.0.15",
     "@nestjs/schematics": "^12.0.0",
-    "@nestjs/testing": "^12.6.3",
+    "@sciadv/contratos": "workspace:*",
     "@types/express": "^5.0.0",
     "@types/mailparser": "^3.9.0",
     "@types/node": "^24.0.0",
@@ -45,6 +46,8 @@
     "@types/nodemailer": "6.4.17",
     "@types/pg": "^8.23.1",
     "@types/web-push": "3.6.4",
+    "@vitest/coverage-v8": "4.1.12",
+    "c8": "^12.0.0",
     "typescript": "~6.0.2",
     "vitest": "^4.1.2"
   }

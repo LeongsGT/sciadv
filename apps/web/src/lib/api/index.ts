@@ -1,0 +1,25 @@
+// Cliente da API usado pelas telas e ações (só no servidor do Next). Dividido por área em
+// lib/api/*.ts; importe sempre de "@/lib/api".
+export * from './nucleo';
+export * from './tipos';
+import { apiAcesso } from './acesso';
+import { apiProcessos } from './processos';
+import { apiIntimacoes } from './intimacoes';
+import { apiDocumentos } from './documentos';
+import { apiFinanceiro } from './financeiro';
+import { apiClientes } from './clientes';
+import { apiAgenda } from './agenda';
+import { apiEquipe } from './equipe';
+import { apiServidor } from './servidor';
+
+export const api = {
+  ...apiAcesso,
+  ...apiProcessos,
+  ...apiIntimacoes,
+  ...apiDocumentos,
+  ...apiFinanceiro,
+  ...apiClientes,
+  ...apiAgenda,
+  ...apiEquipe,
+  ...apiServidor,
+};

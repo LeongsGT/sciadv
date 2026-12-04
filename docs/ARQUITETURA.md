@@ -1,7 +1,8 @@
 # SciAdv: como o sistema é montado
 
-Guia para quem for manter o projeto. Para o que o sistema faz, veja `docs/BACKLOG.md` e
-`docs/BACKLOG-2.md`.
+Guia para quem for manter o projeto. Para o que o sistema faz, veja `docs/BACKLOG.md`,
+`docs/BACKLOG-2.md` e `docs/BACKLOG-3.md`. Por que é assim: `docs/decisoes/`. Como contribuir:
+`CONTRIBUTING.md`.
 
 ## Visão geral
 
@@ -11,6 +12,7 @@ apps/web       Interface (Next.js 16, App Router, Server Actions)
 apps/api       API (NestJS 12, ESM), a única que fala com o banco
 apps/e2e       Testes no navegador (Playwright)
 packages/prazos Motor de cálculo de prazos (sem dependências; testes próprios)
+packages/contratos Tipos das respostas da API, usados pela API e pela web (só tipos)
 db/            Migrações SQL, sementes de demonstração e o servidor do banco (PGlite)
 scripts/       Montagem do pacote do desktop
 deploy/        Versão hospedada: Dockerfile e docker-compose (PostgreSQL, migrações, API, web)
@@ -177,8 +179,9 @@ apenas no próprio computador.
   - `cacheComponents` ligado; use `connection()` nos dados por pedido.
   - O proxy de rotas fica em `src/proxy.ts`: telas públicas e o redirecionamento para a entrada.
   - Tipos de rota: `next typegen`.
-- **Dados**: os componentes de servidor chamam a API por `src/lib/api.ts` (`chamar` com a sessão,
-  `apiPublica` sem). Toda chamada leva a marca de "pedido de fora" (`src/lib/origem.ts`).
+- **Dados**: os componentes de servidor chamam a API por `@/lib/api` (`src/lib/api/`: `nucleo.ts` com
+  `chamar`, que leva a sessão, e `apiPublica`, sem; um arquivo por área, juntados no objeto `api` em
+  `index.ts`; os tipos vêm de `@sciadv/contratos`). Toda chamada leva a marca de "pedido de fora" (`src/lib/origem.ts`).
 - **Formulários**: as Server Actions ficam em `src/app/acoes/<assunto>.ts`, cada arquivo com
   `'use server'`. Importe sempre de `@/app/acoes`. Os ajudantes (`tentar`, `txt`, `guardarSessao`)
   ficam em `acoes/_apoio.ts`, que não é ação.
@@ -211,8 +214,8 @@ apenas no próprio computador.
 |---|---|---|
 | `packages/prazos` | motor de prazos, com os casos de referência de `test/casos/referencia.json` (docs/CASOS-PRAZO.md) | `pnpm --filter @sciadv/prazos test` |
 | `db` | schema, RLS e migrações; backup, retenção e teste de restauração | `pnpm db:verificar`, `pnpm --filter @sciadv/db test` |
-| `apps/api/test` | API de ponta a ponta (banco e API reais; DJEN, DataJud, Anthropic, Asaas, ZapSign, Google/Microsoft, SMTP, push e S3 falsos; o S3 falso confere a assinatura) e unidades (OCR, iCal, diários, assinatura V4 com os exemplos da AWS, formato da cópia) | `pnpm --filter @sciadv/api test` (faz `nest build` antes); com `SCIADV_TESTE_POSTGRES_URL`, roda contra um PostgreSQL |
-| `apps/web/test` | lógica da interface (origem do acesso, agenda, formatação) | `pnpm --filter @sciadv/web test` |
+| `apps/api/test` | API de ponta a ponta em `e2e-<área>.test.ts`, um ambiente por arquivo (`apoio.ts`), em paralelo (banco e API reais; DJEN, DataJud, Anthropic, Asaas, ZapSign, Google/Microsoft, SMTP, push e S3 falsos; o S3 falso confere a assinatura) e unidades (OCR, iCal, diários, assinatura V4 com os exemplos da AWS, formato da cópia) | `pnpm --filter @sciadv/api test` (faz `nest build` antes); com `SCIADV_TESTE_POSTGRES_URL`, roda contra um PostgreSQL |
+| `apps/web/test` | lógica da interface (origem do acesso, agenda, formatação) e componentes dos formulários críticos (prazo, baixa, cliente; happy-dom) | `pnpm --filter @sciadv/web test` |
 | `apps/desktop/test` | porta externa, offline e assinatura | `pnpm --filter @sciadv/desktop test` |
 | `apps/e2e` | navegador: fluxos críticos, acessibilidade (axe), interações e visual | `pnpm --filter @sciadv/api build && pnpm --filter @sciadv/web build && pnpm --filter @sciadv/e2e e2e` |
 
@@ -227,12 +230,24 @@ mudar o visual de propósito, refaça as referências com:
 pnpm --filter @sciadv/e2e e2e:visual -- --update-snapshots
 ```
 
-O CI (`.github/workflows/verificar.yml`) faz quatro coisas:
+Qualidade (job `qualidade` do CI):
+
+- código morto e dependências sem uso: `pnpm exec knip` (configuração em `knip.json`);
+- cobertura com piso: motor de prazos (`vitest.config.ts`, 95% das linhas), web (`vitest.config.ts`) e
+  API (`pnpm --filter @sciadv/api cobertura`: a API dos testes grava a cobertura do V8 e o `c8` traduz
+  pelos source maps; piso em `.c8rc.json`);
+- mutação do motor de prazos: `pnpm --filter @sciadv/prazos mutacao` (Stryker, piso de 90%).
+
+O CI (`.github/workflows/verificar.yml`) faz cinco coisas:
 
 - roda tudo no Linux e no Windows;
 - roda a API contra um PostgreSQL 18;
 - monta a imagem Docker;
-- sobe a versão hospedada com o docker compose.
+- sobe a versão hospedada com o docker compose;
+- confere a qualidade (acima).
+
+As dependências são atualizadas pelo Dependabot (`.github/dependabot.yml`), uma vez por semana, com
+versões de pelo menos 14 dias.
 
 As releases (`release.yml`) saem de tags `v*`. Antes de criar a tag:
 

@@ -41,16 +41,16 @@ Prioridade: **P0**, risco para o uso real; **P1**, importante nos primeiros mese
 
 ## Código e manutenção
 
-211. **P1**: dividir `apps/web/src/lib/api.ts` por área (processos, financeiro, equipe…), sem mudar comportamento.
-212. **P1**: dividir os testes da API em um arquivo por área, rodando em paralelo, para baixar o tempo do CI.
-213. **P1**: tipos compartilhados entre API e web, num pacote único, em vez de repetidos à mão nas duas pontas.
-214. **P1**: cobertura de testes medida no CI (API, motor de prazos, web), com piso por pacote.
-215. **P1**: testes de componentes para os formulários críticos (prazo, lançamento, cliente, intimação).
-216. **P1**: atualização automática de dependências, respeitando o atraso mínimo de 2 semanas, com o CI decidindo.
-217. **P2**: testes de mutação no motor de prazos, para provar que os testes pegam um erro de contagem.
-218. **P2**: dividir os controles maiores da API (`financeiro2`, `processos`, `agenda`) por assunto.
-219. **P2**: registro das decisões de arquitetura (por que PGlite, por que RLS, por que Electron) e guia de contribuição.
-220. **P2**: remover código e rotas sem uso, achados por análise estática.
+211. ✅ **P1**: dividir `apps/web/src/lib/api.ts` por área (processos, financeiro, equipe…), sem mudar comportamento. (apps/web/src/lib/api/: núcleo, 9 arquivos por área e o índice que junta tudo no mesmo objeto api; o resto da web não mudou)
+212. ✅ **P1**: dividir os testes da API em um arquivo por área, rodando em paralelo, para baixar o tempo do CI. (6 arquivos e2e-<área>.test.ts, cada um com o próprio ambiente, em paralelo: a suíte caiu de cerca de 4 min para cerca de 1 min; 4 testes que dependiam de dados de outro bloco passaram a criar os próprios; com PostgreSQL, um banco por arquivo, em fila; rodar em paralelo revelou uma corrida real: a mensalidade do Asaas podia virar dois lançamentos quando a rotina e o "atualizar" importavam juntos, corrigido com trava por cobrança)
+213. 🟡 **P1**: tipos compartilhados entre API e web, num pacote único, em vez de repetidos à mão nas duas pontas. (pacote @sciadv/contratos com todos os tipos que a web usa; as rotas de implantação, termos, novidades, conferência da captura e sugestões declaram o retorno com eles e o compilador já achou uma diferença; as demais rotas adotam quando forem mexidas)
+214. ✅ **P1**: cobertura de testes medida no CI (API, motor de prazos, web), com piso por pacote. (motor de prazos 96,7% das linhas, API 95% das linhas nos testes de ponta a ponta, web com os formulários; pisos no CI, job qualidade)
+215. ✅ **P1**: testes de componentes para os formulários críticos (prazo, lançamento, cliente, intimação). (formulário genérico, novo prazo, baixa de prazo e cliente em happy-dom; achou e corrigiu o ajuste do vencimento que apagava o cálculo ao ser marcado)
+216. ✅ **P1**: atualização automática de dependências, respeitando o atraso mínimo de 2 semanas, com o CI decidindo. (Dependabot semanal, agrupado, com cooldown de 14 dias e versão maior para revisão à mão; o CI decide cada pull request)
+217. ✅ **P2**: testes de mutação no motor de prazos, para provar que os testes pegam um erro de contagem. (Stryker no motor: de 79% para 95,8% dos mutantes pegos com os testes novos de datas inválidas, avisos de rito, penal com feriado, limites e prazo em horas; piso de 90% no CI)
+218. ✅ **P2**: dividir os controles maiores da API (`financeiro2`, `processos`, `agenda`) por assunto. (financeiro2 virou conciliação, resultados e receitas sobre uma base comum; processos ganhou o controle da ficha; agenda separou salas e iCal; nenhum controle passa de 420 linhas)
+219. ✅ **P2**: registro das decisões de arquitetura (por que PGlite, por que RLS, por que Electron) e guia de contribuição. (docs/decisoes com 7 decisões e CONTRIBUTING.md)
+220. ✅ **P2**: remover código e rotas sem uso, achados por análise estática. (knip no CI: removidas uma dependência, duas reexportações e uma função sem uso; nenhum arquivo morto)
 
 ## Operação e confiabilidade
 
