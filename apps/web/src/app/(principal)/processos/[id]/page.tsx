@@ -73,7 +73,14 @@ async function Conteudo({ params }: { params: PageProps<"/processos/[id]">["para
             .filter(Boolean).join(" · ")}
           {p.status !== "ativo" && ` · ${statusProcesso(p.status)}`}
           {p.sigiloso_interno && <span className="ml-2 text-atencao">🔒 sigiloso</span>}
+          {p.vinculo === "acompanhamento" && <span className="ml-2 rounded bg-fundo px-1.5 py-0.5 text-xs">só acompanhamento{p.motivo_acompanhamento ? `: ${p.motivo_acompanhamento}` : ""}</span>}
         </p>
+        <nav aria-label="Mais deste processo" className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm">
+          <Link href={`/processos/${p.id}/linha-do-tempo`} className="text-destaque hover:underline">Linha do tempo completa</Link>
+          <Link href={`/processos/${p.id}/jurisprudencia`} className="text-destaque hover:underline">Jurisprudência</Link>
+          <Link href={`/calculos?processoId=${p.id}`} className="text-destaque hover:underline">Cálculos</Link>
+          <Link href={`/processos/${p.id}/protocolo`} className="text-destaque hover:underline">Preparar protocolo</Link>
+        </nav>
         {p.tags.length > 0 && (
           <div className="mt-1 flex flex-wrap gap-1">
             {p.tags.map((t) => <Link key={t} href={`/processos?etiqueta=${encodeURIComponent(t)}`} className="rounded bg-fundo px-1.5 py-0.5 text-xs text-texto-suave hover:underline">#{t}</Link>)}
@@ -265,6 +272,10 @@ async function Conteudo({ params }: { params: PageProps<"/processos/[id]">["para
                         <label className={rotuloCampo} htmlFor="e-prov">Valor provisionado (R$)</label>
                         <input id="e-prov" name="valorProvisionado" inputMode="decimal" defaultValue={p.valor_provisionado ? String(p.valor_provisionado).replace(".", ",") : ""} className={campo} />
                       </div>
+                      <div>
+                        <label className={rotuloCampo} htmlFor="e-chance">Chance de êxito (%)</label>
+                        <input id="e-chance" name="chanceExito" type="number" min={0} max={100} defaultValue={p.chance_exito ?? ""} className={campo} />
+                      </div>
                     </>
                   )}
                 </FormAcao>
@@ -345,13 +356,64 @@ async function Conteudo({ params }: { params: PageProps<"/processos/[id]">["para
         <Envolvidos p={p} contatos={contatos.filter((c) => !c.categorias.includes("parte_contraria") || c.categorias.length > 1)} />
       </div>
       <Relacionados p={p} />
+      <Suspense fallback={null}>
+        <Arvore id={p.id} />
+      </Suspense>
 
       <LinhaDoTempo p={p} />
 
       <Andamentos p={p} escritorio={eu.escritorio} />
 
       {gestor && <Gestao p={p} usuarios={usuarios} />}
+      {gestor && (
+        <Suspense fallback={null}>
+          <HistoricoProvisao id={p.id} />
+        </Suspense>
+      )}
     </>
+  );
+}
+
+const RELACAO_ARVORE: Record<string, string> = { incidente: "incidente", recurso: "recurso", cumprimento_sentenca: "cumprimento de sentença", apenso: "apenso", outro: "relacionado" };
+
+/** Árvore de relacionados (backlog 159): do principal aos recursos e incidentes, com o próximo prazo de cada um. */
+async function Arvore({ id }: { id: string }) {
+  const nos = await api.arvoreProcesso(id).catch(() => []);
+  if (nos.length < 2) return null;
+  return (
+    <Secao titulo="Árvore do caso" contagem={nos.length}>
+      <ul className="py-2 text-sm" aria-label="Processos do caso">
+        {nos.map((n) => (
+          <li key={n.id} aria-current={n.atual ? "true" : undefined}
+              className={`flex flex-wrap items-baseline justify-between gap-2 py-1.5 pr-4 ${n.atual ? "bg-fundo" : ""}`} style={{ paddingLeft: `${16 + n.nivel * 24}px` }}>
+            <span>
+              {n.nivel > 0 && <span className="text-texto-suave">└ </span>}
+              {n.atual ? <strong className="font-mono">{n.numero_cnj}</strong> : <Link href={`/processos/${n.id}`} className="font-mono hover:underline">{n.numero_cnj}</Link>}
+              <span className="text-xs text-texto-suave"> {n.tipo ? RELACAO_ARVORE[n.tipo] ?? n.tipo : "principal"}{n.classe ? ` · ${n.classe}` : ""}{n.status !== "ativo" ? ` · ${statusProcesso(n.status)}` : ""}</span>
+            </span>
+            <span className="text-xs">{n.proximo_prazo ? `${n.proximo_prazo.descricao} · ${dataBr(n.proximo_prazo.vencimento)}` : <span className="text-texto-suave">sem prazo aberto</span>}</span>
+          </li>
+        ))}
+      </ul>
+    </Secao>
+  );
+}
+
+/** Evolução da provisão e da chance de êxito (backlog 154). */
+async function HistoricoProvisao({ id }: { id: string }) {
+  const h = await api.provisoes(id).catch(() => []);
+  if (!h.length) return null;
+  return (
+    <Secao titulo="Evolução da provisão" contagem={h.length}>
+      <ul className="divide-y divide-borda text-sm">
+        {h.map((x, i) => (
+          <li key={i} className="flex flex-wrap justify-between gap-2 px-4 py-2">
+            <span>{x.risco ? RISCO[x.risco] ?? x.risco : "Não avaliado"}{x.valor ? ` · ${dinheiro(x.valor)}` : ""}{x.chance_exito !== null ? ` · ${x.chance_exito}% de êxito` : ""}</span>
+            <span className="text-xs text-texto-suave">{dataBr(dataLocal(x.registrado_em))}{x.registrado_por ? ` · ${x.registrado_por}` : ""}</span>
+          </li>
+        ))}
+      </ul>
+    </Secao>
   );
 }
 

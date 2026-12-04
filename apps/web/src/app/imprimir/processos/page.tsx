@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { BotaoImprimir } from "@/components/imprimir";
-import { api, ErroApi, type RelatorioProcessos } from "@/lib/api";
+import { api, ErroApi, type RelatorioProcessos, type ResumoCarteira } from "@/lib/api";
 import { area, dataBr, dinheiro, documentoBr } from "@/lib/formato";
 
 export const metadata: Metadata = { title: "Relatório de processos" };
 
 const STATUS: Record<string, string> = { ativo: "Em andamento", suspenso: "Suspenso", arquivado: "Encerrado" };
+const RISCO: Record<string, string> = { provavel: "provável", possivel: "possível", remoto: "remoto" };
 const RESULTADO: Record<string, string> = {
   procedente: "procedente", parcialmente_procedente: "parcialmente procedente", improcedente: "improcedente", acordo: "acordo",
   extinto_sem_merito: "extinto sem mérito", desistencia: "desistência", outro: "outro",
@@ -25,7 +26,7 @@ export default function PaginaRelatorioProcessos({ searchParams }: PageProps<"/i
 async function Relatorio({ searchParams }: { searchParams: PageProps<"/imprimir/processos">["searchParams"] }) {
   const sp = await searchParams;
   const um = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) || undefined;
-  const filtro = { clienteId: um(sp.clienteId), status: um(sp.status), responsavelId: um(sp.responsavelId) };
+  const filtro = { clienteId: um(sp.clienteId), status: um(sp.status), responsavelId: um(sp.responsavelId), de: um(sp.de), ate: um(sp.ate) };
   let r: RelatorioProcessos;
   try {
     r = await api.relatorioProcessos(filtro);
@@ -52,10 +53,11 @@ async function Relatorio({ searchParams }: { searchParams: PageProps<"/imprimir/
           Processos {situacao} · {r.linhas.length} processo(s) · Emitido em {dataBr(r.hoje)}
         </p>
       </header>
+      {r.resumo && r.linhas.length > 0 && <Resumo r={r.resumo} />}
       {r.linhas.length === 0 && <p className="mt-6 text-sm text-[#555]">Nenhum processo com esses filtros.</p>}
       {[...grupos.entries()].map(([cliente, linhas]) => (
         <section key={cliente} className="mt-6 break-inside-avoid-page">
-          {!r.cliente && <h2 className="mb-2 border-b border-[#eee] pb-1 text-base font-semibold">{cliente} <span className="text-sm font-normal text-[#777]">· {linhas.length}</span></h2>}
+          {!r.cliente && <h2 className="mb-2 border-b border-[#eee] pb-1 text-base font-semibold">{cliente} <span className="text-sm font-normal text-[#555]">· {linhas.length}</span></h2>}
           <ol className="flex flex-col gap-3">
             {linhas.map((l) => (
               <li key={`${cliente}-${l.id}`} className="break-inside-avoid rounded border border-[#e4e4e0] px-3 py-2 text-sm">
@@ -72,6 +74,10 @@ async function Relatorio({ searchParams }: { searchParams: PageProps<"/imprimir/
                   {l.responsavel ? ` · Responsável: ${l.responsavel}` : ""}
                   {l.valor_causa ? ` · Valor da causa: ${dinheiro(l.valor_causa)}` : ""}
                 </p>
+                {(l.risco || l.valor_provisionado || l.chance_exito != null) && (
+                  <p className="text-xs"><span className="text-[#555]">Risco:</span> {l.risco ? RISCO[l.risco] ?? l.risco : "não avaliado"}
+                    {l.chance_exito != null ? ` · chance de êxito ${l.chance_exito}%` : ""}{Number(l.valor_provisionado) > 0 ? ` · provisão ${dinheiro(l.valor_provisionado)}` : ""}</p>
+                )}
                 {l.ultimo_andamento && (
                   <p className="mt-1 text-xs"><span className="text-[#555]">Último andamento ({dataBr(l.ultimo_andamento_em)}):</span> {l.ultimo_andamento}</p>
                 )}
@@ -84,5 +90,35 @@ async function Relatorio({ searchParams }: { searchParams: PageProps<"/imprimir/
         </section>
       ))}
     </div>
+  );
+}
+
+// Resumo da carteira (backlog 155): números para o cliente empresa antes da lista.
+function Resumo({ r }: { r: ResumoCarteira }) {
+  const caixa = "rounded border border-[#e4e4e0] px-3 py-2";
+  return (
+    <section className="mt-6 break-inside-avoid" aria-labelledby="resumo-carteira">
+      <h2 id="resumo-carteira" className="mb-2 text-base font-semibold">Resumo da carteira</h2>
+      <dl className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-4">
+        <div className={caixa}><dt className="text-xs text-[#555]">Processos</dt><dd className="text-lg font-semibold">{r.total}</dd></div>
+        <div className={caixa}><dt className="text-xs text-[#555]">Em andamento</dt><dd className="text-lg font-semibold">{r.emAndamento}</dd></div>
+        <div className={caixa}><dt className="text-xs text-[#555]">Soma dos valores da causa</dt><dd className="text-lg font-semibold">{dinheiro(r.valorCausas)}</dd></div>
+        <div className={caixa}><dt className="text-xs text-[#555]">Provisão (em andamento)</dt><dd className="text-lg font-semibold">{dinheiro(r.provisaoTotal)}</dd></div>
+      </dl>
+      {r.periodo && (
+        <p className="mt-2 text-sm">De {dataBr(r.periodo.de)} a {dataBr(r.periodo.ate)}: {r.periodo.novos} processo(s) novo(s) e {r.periodo.encerrados} encerrado(s).</p>
+      )}
+      <div className="mt-3 grid gap-4 text-sm sm:grid-cols-3">
+        <table className="w-full"><caption className="text-left text-xs font-semibold text-[#555]">Por risco</caption><tbody>
+          {r.porRisco.map((x) => <tr key={x.risco ?? "-"}><td>{x.risco ? RISCO[x.risco] ?? x.risco : "não avaliado"}</td><td className="text-right">{x.processos}</td><td className="text-right">{dinheiro(x.provisao)}</td></tr>)}
+        </tbody></table>
+        <table className="w-full"><caption className="text-left text-xs font-semibold text-[#555]">Por área</caption><tbody>
+          {r.porArea.map((x) => <tr key={x.nome ?? "-"}><td>{x.nome ? area(x.nome) : "sem área"}</td><td className="text-right">{x.processos}</td></tr>)}
+        </tbody></table>
+        <table className="w-full"><caption className="text-left text-xs font-semibold text-[#555]">Por tribunal</caption><tbody>
+          {r.porTribunal.map((x) => <tr key={x.nome ?? "-"}><td>{x.nome ?? "não informado"}</td><td className="text-right">{x.processos}</td></tr>)}
+        </tbody></table>
+      </div>
+    </section>
   );
 }

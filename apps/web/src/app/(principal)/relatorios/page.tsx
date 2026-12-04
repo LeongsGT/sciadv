@@ -80,6 +80,15 @@ function ProcessosPorCliente({ clientes, usuarios }: { clientes: ClienteResumo[]
               {usuarios.map((u) => <option key={u.id} value={u.id}>{u.nome}</option>)}
             </select>
           </div>
+          <div>
+            <label className={rotuloCampo} htmlFor="r-de">Movimento de</label>
+            <input id="r-de" name="de" type="date" className={campo} />
+          </div>
+          <div>
+            <label className={rotuloCampo} htmlFor="r-ate">até</label>
+            <input id="r-ate" name="ate" type="date" className={campo} />
+          </div>
+          <p className="text-xs text-texto-suave sm:col-span-2 sm:self-end">O período conta processos novos e encerrados no resumo da carteira. Os processos só acompanhados não entram.</p>
           <div className="flex flex-wrap gap-2 sm:col-span-4">
             <button className="rounded-md bg-destaque px-3 py-2 text-sm font-medium text-superficie">Abrir para imprimir / PDF</button>
             <button formAction="/planilhas/processos" formTarget="_self" className="rounded-md border border-borda px-3 py-2 text-sm hover:bg-fundo">

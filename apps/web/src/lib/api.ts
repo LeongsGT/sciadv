@@ -124,7 +124,10 @@ export async function postarNaApi(caminho: string, corpo: unknown): Promise<Resp
       method: 'POST', cache: 'no-store', body: JSON.stringify(corpo),
       headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', ...(await origem()) },
     });
-    return new Response(r.body, { status: r.status, headers: { 'content-type': r.headers.get('content-type') ?? 'application/json' } });
+    const cabecalhos: Record<string, string> = { 'content-type': r.headers.get('content-type') ?? 'application/json' };
+    const disposicao = r.headers.get('content-disposition');
+    if (disposicao) cabecalhos['content-disposition'] = disposicao;
+    return new Response(r.body, { status: r.status, headers: cabecalhos });
   } catch {
     return Response.json({ message: 'O serviço de dados do SciAdv não respondeu.' }, { status: 503 });
   }
@@ -225,8 +228,17 @@ export interface RelatorioProcessos {
     orgao_julgador: string | null; juiz: string | null; fase: string | null; status: string; responsavel: string | null; valor_causa: string | null;
     risco: string | null; valor_provisionado: string | null; parte_contraria: string | null; ultimo_andamento: string | null;
     ultimo_andamento_em: string | null; proximo_prazo: string | null; proximo_prazo_em: string | null; resultado: string | null;
-    encerrado_em: string | null; criado_em: string;
+    encerrado_em: string | null; criado_em: string; chance_exito?: number | null;
   }[];
+  resumo?: ResumoCarteira;
+}
+export interface ResumoCarteira {
+  total: number; emAndamento: number; encerrados: number; valorCausas: number; provisaoTotal: number;
+  porRisco: { risco: string | null; processos: number; provisao: number }[];
+  porArea: { nome: string | null; processos: number }[];
+  porTribunal: { nome: string | null; processos: number }[];
+  maioresProvisoes: { cliente: string; numero_cnj: string; valor: number }[];
+  periodo: { de: string; ate: string; novos: number; encerrados: number } | null;
 }
 const consulta = (f: Record<string, string | undefined>) => new URLSearchParams(Object.entries(f).filter((x): x is [string, string] => !!x[1])).toString();
 export interface Eu {
@@ -257,6 +269,21 @@ export interface Ripd {
   volumes: Record<string, number>;
   servicos: { ia: boolean; email: boolean; asaas: boolean; zapsign: boolean; google: boolean; microsoft: boolean; push: boolean; copiaExterna: string | null; anexosS3: boolean };
   hospedado: boolean; geradoEm: string;
+}
+export interface ConsultaNumero {
+  numero: string; tribunal: string | null; jaCadastrado: string | null; classe: string | null; assunto: string | null; orgao: string | null;
+  juiz: string | null; valor: number | null; partes: { nome: string; tipo: string; polo: 'ativo' | 'passivo' | 'terceiro'; advogados: string[] }[];
+  fontes: string[]; avisos: string[];
+}
+export interface ItemLinhaDoTempo { quando: string; tipo: string; titulo: string; detalhe: string | null; ref: string | null; destaque: boolean }
+export interface NoArvore {
+  id: string; pai: string | null; tipo: string | null; nivel: number; atual: boolean; numero_cnj: string; classe: string | null; status: string;
+  orgao_julgador: string | null; prazos_abertos: number; proximo_prazo: { descricao: string; vencimento: string } | null;
+}
+export interface Julgado { id: string; tribunal: string; numero: string | null; julgado_em: string | null; ementa: string; link: string | null; observacao: string | null; criado_em: string; criado_por: string }
+export interface ResultadoCalculo {
+  linhas: { descricao: string; data: string; valor: number; fatorCorrecao: number; corrigido: number; jurosPercentual: number; juros: number; total: number }[];
+  subtotal: number; multa: number; honorariosCumprimento: number; honorarios: number; total: number; avisos: string[]; memoria: string[];
 }
 export interface CaixaIntimacoes { host: string; porta: number; tls: boolean; usuario: string; pasta: string; remetentes: string[]; ativo: boolean; ultima_leitura_em: string | null; ultimo_erro: string | null; importadas: number }
 export interface Plantao { id: string; usuario_id: string; nome: string; inicio: string; fim: string; agora: boolean }
@@ -317,7 +344,8 @@ export interface ProcessoFicha {
   responsavel: string | null; origem: string; criado_em: string; orgao_julgador: string | null; juiz: string | null; comarca: string | null;
   rito: string; tipo_caso: string; resumo_ia: string | null; resumo_ia_em: string | null; ia_ligada: boolean;
   tags: string[]; resultado: string | null; encerrado_em: string | null; motivo_encerramento: string | null; risco: string | null;
-  valor_provisionado: string | null;
+  valor_provisionado: string | null; chance_exito?: number | null; vinculo?: 'carteira' | 'acompanhamento'; motivo_acompanhamento?: string | null;
+  consulta_publica_em?: string | null; consulta_publica_resultado?: string | null;
   notas: { id: string; corpo: string; criado_em: string; autor: string }[];
   eventos: { id: string; tipo: string; titulo: string; inicio: string; cancelado_em: string | null }[];
   relacionados: { tipo: string; id: string; numero_cnj: string; classe: string | null; status: string; direto: boolean }[];
@@ -680,6 +708,20 @@ export const api = {
   eliminarGuarda: (processos: string[], confirmacao: string) => chamar<{ ok: true; processos: number; documentos: number; pendencias: string[] }>('POST', '/lgpd/guarda/eliminar', { processos, confirmacao }),
   ripd: () => chamar<Ripd>('GET', '/lgpd/ripd'),
   sugestaoIa: (id: string) => chamar<object>('POST', `/intimacoes/${id}/sugestao-ia`, {}),
+  consultaNumero: (numero: string) => chamar<ConsultaNumero>('GET', `/processos/consulta-numero?numero=${encodeURIComponent(numero)}`),
+  linhaDoTempo: (id: string, tipos?: string) => chamar<ItemLinhaDoTempo[]>('GET', `/processos/${id}/linha-do-tempo${tipos ? `?tipos=${tipos}` : ''}`),
+  arvoreProcesso: (id: string) => chamar<NoArvore[]>('GET', `/processos/${id}/arvore`),
+  provisoes: (id: string) => chamar<{ registrado_em: string; risco: string | null; valor: string | null; chance_exito: number | null; registrado_por: string | null }[]>('GET', `/processos/${id}/provisoes`),
+  jurisprudencia: (id: string, termos?: string) => chamar<{ termos: string; pesquisar: { base: string; url: string }[]; julgados: Julgado[] }>('GET', `/processos/${id}/jurisprudencia${termos ? `?termos=${encodeURIComponent(termos)}` : ''}`),
+  guardarJulgado: (id: string, dados: object) => chamar<{ id: string }>('POST', `/processos/${id}/jurisprudencia`, dados),
+  apagarJulgado: (id: string, julgado: string) => chamar<{ ok: true }>('DELETE', `/processos/${id}/jurisprudencia/${julgado}`),
+  perfisProtocolo: () => chamar<Record<string, { nome: string; limiteMb: number }>>('GET', '/processos/protocolo/perfis'),
+  definirPerfisProtocolo: (dados: object) => chamar<Record<string, { nome: string; limiteMb: number }>>('PUT', '/processos/protocolo/perfis', dados),
+  simularCalculo: (dados: object) => chamar<{ parametros: object; resultado: ResultadoCalculo }>('POST', '/calculos/simular', dados),
+  guardarCalculo: (dados: object) => chamar<{ id: string }>('POST', '/calculos', dados),
+  calculos: (processoId?: string) => chamar<{ id: string; titulo: string; processo_id: string | null; total: string; criado_em: string; criado_por: string }[]>('GET', `/calculos${processoId ? `?processoId=${processoId}` : ''}`),
+  calculo: (id: string) => chamar<{ id: string; titulo: string; parametros: Record<string, unknown>; resultado: ResultadoCalculo; criado_em: string; criado_por_nome: string; numero_cnj: string | null; processo_id: string | null }>('GET', `/calculos/${id}`),
+  apagarCalculo: (id: string) => chamar<{ ok: true }>('DELETE', `/calculos/${id}`),
   caixaIntimacoes: () => chamar<CaixaIntimacoes | null>('GET', '/caixa-intimacoes'),
   configurarCaixaIntimacoes: (dados: object) => chamar<{ ok: true }>('PUT', '/caixa-intimacoes', dados),
   lerCaixaIntimacoes: () => chamar<{ importadas: number }>('POST', '/caixa-intimacoes/ler', {}),
@@ -805,7 +847,7 @@ export const api = {
     chamar<Agenda>('GET', `/agenda?${new URLSearchParams({ ...(de ? { de } : {}), ...(ate ? { ate } : {}), ...(escopo ? { escopo } : {}) })}`),
   painel: (de?: string, ate?: string) => chamar<Painel>('GET', `/relatorios/painel?${consulta({ de, ate })}`),
   exito: (de?: string, ate?: string) => chamar<Exito>('GET', `/relatorios/exito?${consulta({ de, ate })}`),
-  relatorioProcessos: (f: { clienteId?: string; status?: string; responsavelId?: string }) =>
+  relatorioProcessos: (f: { clienteId?: string; status?: string; responsavelId?: string; de?: string; ate?: string }) =>
     chamar<RelatorioProcessos>('GET', `/relatorios/processos?${consulta(f)}`),
   clientes: (busca?: string, inativos = false) =>
     chamar<ClienteResumo[]>('GET', `/clientes?${new URLSearchParams({ ...(busca ? { busca } : {}), ...(inativos ? { inativos: 'sim' } : {}) })}`),

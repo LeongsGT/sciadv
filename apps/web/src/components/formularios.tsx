@@ -363,7 +363,7 @@ export function ContasDemo({ contas }: { contas: { nome: string; email: string; 
 }
 
 /** No cadastro de processo: cliente já cadastrado (lista) ou um nome novo (cria o cadastro básico). */
-export function EscolhaCliente({ clientes, inicial = '' }: { clientes: { id: string; nome: string }[]; inicial?: string }) {
+export function EscolhaCliente({ clientes, inicial = '', nomeNovo = '', obrigatorio = true }: { clientes: { id: string; nome: string }[]; inicial?: string; nomeNovo?: string; obrigatorio?: boolean }) {
   const [escolhido, setEscolhido] = useState(clientes.some((c) => c.id === inicial) ? inicial : '');
   return (
     <div className="flex flex-col gap-2">
@@ -375,7 +375,7 @@ export function EscolhaCliente({ clientes, inicial = '' }: { clientes: { id: str
         </select>
       </div>
       {!escolhido && (
-        <input id="cliente" name="cliente" required aria-label="Nome do cliente novo" placeholder="Nome do cliente novo" className={campo} />
+        <input id="cliente" name="cliente" required={obrigatorio} defaultValue={nomeNovo} aria-label="Nome do cliente novo" placeholder={obrigatorio ? "Nome do cliente novo" : "Nome do cliente (deixe em branco ao só acompanhar)"} className={campo} />
       )}
     </div>
   );

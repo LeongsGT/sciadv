@@ -11,7 +11,7 @@ import { area, AREAS, dataCurta, statusProcesso } from "@/lib/formato";
 export const metadata: Metadata = { title: "Processos" };
 
 const RISCO: Record<string, string> = { provavel: "risco provável", possivel: "risco possível", remoto: "risco remoto" };
-const CAMPOS = ["busca", "status", "etiqueta", "area", "responsavelId", "risco"] as const;
+const CAMPOS = ["busca", "status", "vinculo", "etiqueta", "area", "responsavelId", "risco"] as const;
 
 export default function Processos({ searchParams }: PageProps<"/processos">) {
   return (
@@ -46,13 +46,16 @@ async function Lista({ searchParams }: { searchParams: PageProps<"/processos">["
 
   return (
     <>
-      <form className="grid gap-2 rounded-lg border border-borda bg-superficie p-3 sm:grid-cols-3 xl:grid-cols-6" role="search">
-        <div className="sm:col-span-3 xl:col-span-6">
+      <form className="grid gap-2 rounded-lg border border-borda bg-superficie p-3 sm:grid-cols-3 xl:grid-cols-7" role="search">
+        <div className="sm:col-span-3 xl:col-span-7">
           <label htmlFor="busca" className="sr-only">Buscar</label>
           <input id="busca" name="busca" defaultValue={filtro.busca} placeholder="Número CNJ, classe ou nome da parte" className={campo} />
         </div>
         <select name="status" defaultValue={filtro.status ?? ""} aria-label="Situação" className={campo}>
           <option value="">Ativos</option><option value="suspenso">Suspensos</option><option value="arquivado">Encerrados</option><option value="todos">Todos</option>
+        </select>
+        <select name="vinculo" defaultValue={filtro.vinculo ?? ""} aria-label="Vínculo" className={campo}>
+          <option value="">Carteira</option><option value="acompanhamento">Só acompanhamento</option><option value="todos">Carteira e acompanhados</option>
         </select>
         <input name="etiqueta" defaultValue={filtro.etiqueta} list="etiquetas" placeholder="Etiqueta" aria-label="Etiqueta" className={campo} />
         <datalist id="etiquetas">{etiquetas.map((t) => <option key={t} value={t} />)}</datalist>

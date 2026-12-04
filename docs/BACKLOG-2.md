@@ -95,16 +95,16 @@ Prioridade: **P0**, risco para o uso real; **P1**, importante nos primeiros mese
 
 ## Processos e tribunais
 
-151. **P1**: consulta processual pública dos principais tribunais (eSAJ, PJe consulta pública), além do DataJud, para andamentos mais rápidos.
-152. **P1**: cadastro de processo a partir do número: preencher partes, classe e vara automaticamente.
-153. **P1**: acompanhamento de processos de terceiros (sem ser parte), para jurisprudência ou concorrentes.
-154. **P1**: valor provisionado e chance de êxito por processo (provável, possível, remota), para clientes empresa.
-155. **P1**: relatório de carteira para cliente empresa (contencioso de massa), em planilha e PDF.
-156. **P2**: pesquisa de jurisprudência ligada ao processo (bases públicas dos tribunais e do STJ). **[ext]**
-157. **P2**: cálculos judiciais: atualização monetária (INPC, IPCA-E, SELIC), juros e honorários de sucumbência.
-158. **P2**: linha do tempo do processo (andamentos, intimações, prazos, documentos e atendimentos juntos).
-159. **P2**: processos relacionados em árvore (principal, recursos, incidentes) com prazo de cada um.
-160. **P2**: protocolo eletrônico assistido: preparar a peça e os anexos no formato e tamanho que cada sistema aceita.
+151. 🟡 **P1**: consulta processual pública dos principais tribunais (eSAJ, PJe consulta pública), além do DataJud, para andamentos mais rápidos. (eSAJ de TJSP, TJMS, TJAL, TJAM, TJCE e TJAC junto com o DataJud, só os andamentos mais novos; leitura conferida com página de exemplo, o site real ainda não; PJe consulta pública ainda não)
+152. ✅ **P1**: cadastro de processo a partir do número: preencher partes, classe e vara automaticamente. (Novo processo → Buscar pelo número: DataJud e eSAJ preenchem classe, vara, juiz, valor e partes)
+153. ✅ **P1**: acompanhamento de processos de terceiros (sem ser parte), para jurisprudência ou concorrentes. (Só acompanhar, sem cliente e com motivo; fica fora da carteira, dos relatórios e do painel; filtro Vínculo na lista)
+154. ✅ **P1**: valor provisionado e chance de êxito por processo (provável, possível, remota), para clientes empresa. (chance de êxito de 0 a 100% ao lado do risco e da provisão; histórico de cada mudança para a gestão)
+155. ✅ **P1**: relatório de carteira para cliente empresa (contencioso de massa), em planilha e PDF. (resumo por risco, área e tribunal, provisão total e movimento do período, no PDF e na aba Resumo da planilha)
+156. 🟡 **P2**: pesquisa de jurisprudência ligada ao processo (bases públicas dos tribunais e do STJ). **[ext]** (links prontos para STJ, STF e TST com os termos do processo e julgados guardados na ficha; a busca dentro do SciAdv depende de API pública dos tribunais)
+157. ✅ **P2**: cálculos judiciais: atualização monetária (INPC, IPCA-E, SELIC), juros e honorários de sucumbência. (IPCA, INPC, IPCA-E, IGP-M e SELIC do Banco Central; juros simples ou SELIC menos IPCA da Lei 14.905; multa e honorários do art. 523; memória de cálculo para imprimir)
+158. ✅ **P2**: linha do tempo do processo (andamentos, intimações, prazos, documentos e atendimentos juntos). (Linha do tempo completa com filtro por tipo, inclusive andamentos compactados e notas)
+159. ✅ **P2**: processos relacionados em árvore (principal, recursos, incidentes) com prazo de cada um. (árvore do principal até os incidentes, com o próximo prazo de cada um)
+160. ✅ **P2**: protocolo eletrônico assistido: preparar a peça e os anexos no formato e tamanho que cada sistema aceita. (PDFs divididos pelo limite de PJe, eSAJ, eproc e Projudi, imagens viram PDF, pacote .zip numerado; limites editáveis pelo sócio)
 
 ## Documentos e IA
 

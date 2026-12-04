@@ -4,7 +4,7 @@ import { baixarPlanilhaProcessos } from "@/lib/api";
 export async function GET(req: Request) {
   const entrada = new URL(req.url).searchParams;
   const consulta = new URLSearchParams();
-  for (const k of ["clienteId", "status", "responsavelId"]) {
+  for (const k of ["clienteId", "status", "responsavelId", "de", "ate"]) {
     const v = entrada.get(k);
     if (v) consulta.set(k, v);
   }

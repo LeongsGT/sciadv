@@ -3,6 +3,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import type pg from 'pg';
 import { BancoService } from '../banco/banco.service.js';
 import { assuntosTexto, buscarDatajud, complementoTexto, dataDatajud, ehDecisao, type ProcessoDatajud } from './datajud.js';
+import { consultarEsaj, ErroEsaj, type ProcessoEsaj, temEsaj } from './esaj.js';
 
 const INTERVALO_AUTOMATICO_H = 12;
 const PAUSA_ENTRE_PROCESSOS_MS = Number(process.env.SCIADV_DATAJUD_PAUSA_MS ?? 1500);
@@ -38,7 +39,15 @@ export class AndamentosService {
     return consulta;
   }
 
+  /** DataJud e, nos tribunais com eSAJ, a consulta pública (andamentos mais recentes e partes). */
   private async consultar(processoId: string): Promise<ResultadoAndamentos> {
+    const dj = await this.consultarDatajud(processoId);
+    const pub = await this.consultaPublica(processoId, { preencherPartes: true }).catch((erro) => ({ novos: 0, mensagem: `Consulta pública: ${(erro as Error).message}` }));
+    if (!pub) return dj;
+    return { novos: dj.novos + pub.novos, decisoes: dj.decisoes, mensagem: `${dj.mensagem} ${pub.mensagem}` };
+  }
+
+  private async consultarDatajud(processoId: string): Promise<ResultadoAndamentos> {
     {
       const alvo = await this.banco.comoSistema(async (c) => (await c.query<Alvo>(
         `select pr.id, pr.escritorio_id, pr.numero_cnj, t.sigla, pr.responsavel_id, pr.classe, pr.assunto, pr.orgao_julgador,
@@ -143,6 +152,102 @@ export class AndamentosService {
           alvo.id, `nova_decisao:${alvo.id}:${Date.now()}`]);
     }
     return { novos, decisoes: decisoes.length };
+  }
+
+  /**
+   * Consulta pública do tribunal (eSAJ, backlog 151 e 152). Entram só os andamentos mais novos que o
+   * último que já temos (o DataJud usa outros nomes para os mesmos movimentos, e repetir confunde);
+   * classe, vara, juiz e valor só onde está em branco; as partes, se o processo ainda não tem parte
+   * contrária. Devolve null se o tribunal não usa o eSAJ.
+   */
+  async consultaPublica(processoId: string, o: { preencherPartes?: boolean } = {}): Promise<{ novos: number; mensagem: string } | null> {
+    if (process.env.SCIADV_CONSULTA_PUBLICA === 'desligada') return null;
+    const alvo = await this.banco.comoSistema(async (c) => (await c.query<{ id: string; escritorio_id: string; numero_cnj: string; sigla: string | null; ultimo: string | null }>(
+      `select pr.id, pr.escritorio_id, pr.numero_cnj, t.sigla,
+              (select max(a.data_hora)::date::text from app.andamentos a where a.processo_id = pr.id) ultimo
+         from app.processos pr left join ref.tribunais t on t.id = pr.tribunal_id where pr.id = $1`, [processoId])).rows[0]);
+    if (!alvo || !temEsaj(alvo.sigla)) return null;
+    let dados: ProcessoEsaj;
+    try {
+      dados = await consultarEsaj(alvo.sigla!, alvo.numero_cnj);
+    } catch (erro) {
+      const mensagem = erro instanceof ErroEsaj ? `Consulta pública do ${alvo.sigla}: ${erro.message}` : `Consulta pública do ${alvo.sigla} falhou.`;
+      await this.banco.comoSistema((c) => c.query('update app.processos set consulta_publica_em = now(), consulta_publica_resultado = $2 where id = $1', [processoId, mensagem]));
+      return { novos: 0, mensagem };
+    }
+    const novos = await this.banco.comoSistema((c) => this.gravarPublica(c, alvo, dados, o.preencherPartes ?? false));
+    const mensagem = novos ? `Consulta pública do ${alvo.sigla}: ${novos} andamento(s) mais recente(s).` : `Consulta pública do ${alvo.sigla}: em dia.`;
+    await this.banco.comoSistema((c) => c.query('update app.processos set consulta_publica_em = now(), consulta_publica_resultado = $2 where id = $1', [processoId, mensagem]));
+    return { novos, mensagem };
+  }
+
+  private async gravarPublica(c: pg.PoolClient, alvo: { id: string; escritorio_id: string; numero_cnj: string; ultimo: string | null }, d: ProcessoEsaj, partes: boolean) {
+    let novos = 0;
+    let ultima: string | null = null;
+    for (const m of d.movimentos) {
+      if (alvo.ultimo && m.data <= alvo.ultimo) continue;
+      const dataHora = `${m.data}T12:00:00-03:00`;
+      if (!ultima || m.data > ultima) ultima = m.data;
+      const hash = createHash('sha256').update(`esaj|${m.data}|${m.descricao}|${m.complemento ?? ''}`).digest('hex');
+      const mov = await c.query<{ id: string }>(
+        `insert into ingest.movimentacoes (numero_cnj, data_hora, codigo_tpu, descricao, complemento, hash_dedup, fontes)
+         values ($1, $2, null, $3, $4, $5, $6)
+         on conflict (numero_cnj, hash_dedup) do update set fontes = ingest.movimentacoes.fontes returning id`,
+        [alvo.numero_cnj, dataHora, m.descricao, m.complemento, hash, JSON.stringify([{ provedor: 'esaj' }])]);
+      const and = await c.query(
+        `insert into app.andamentos (escritorio_id, processo_id, movimentacao_id, data_hora, descricao, complemento, eh_decisao)
+         values ($1, $2, $3, $4, $5, $6, $7) on conflict (escritorio_id, movimentacao_id) do nothing`,
+        [alvo.escritorio_id, alvo.id, mov.rows[0]!.id, dataHora, m.descricao, m.complemento, /senten[çc]a|decis[ãa]o|julg(ad|o)|liminar|tutela/i.test(m.descricao)]);
+      novos += and.rowCount ?? 0;
+    }
+    await c.query(
+      `update app.processos set classe = coalesce(classe, $2), assunto = coalesce(assunto, $3), orgao_julgador = coalesce(orgao_julgador, $4),
+              juiz = coalesce(juiz, $5), valor_causa = coalesce(valor_causa, $6),
+              ultima_movimentacao_em = greatest(ultima_movimentacao_em, $7::timestamptz)
+        where id = $1`,
+      [alvo.id, d.classe, d.assunto, d.vara, d.juiz, d.valor, ultima ? `${ultima}T12:00:00-03:00` : null]);
+    if (partes && d.partes.length) {
+      const existentes = (await c.query<{ nome: string; eh_cliente: boolean }>('select nome, eh_cliente from app.processo_partes where processo_id = $1', [alvo.id])).rows;
+      const norm = (t: string) => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+      if (!existentes.some((e) => !e.eh_cliente)) {
+        const jaTem = new Set(existentes.map((e) => norm(e.nome)));
+        for (const pa of d.partes.slice(0, 30)) {
+          if (jaTem.has(norm(pa.nome))) continue;
+          await c.query(
+            `insert into app.processo_partes (escritorio_id, processo_id, nome, polo, eh_cliente, advogados) values ($1, $2, $3, $4, false, $5)`,
+            [alvo.escritorio_id, alvo.id, pa.nome.slice(0, 300), pa.polo, JSON.stringify(pa.advogados.map((a) => ({ nome: a })))]);
+          jaTem.add(norm(pa.nome));
+        }
+      }
+    }
+    return novos;
+  }
+
+  /** Prévia para o cadastro pelo número (backlog 152): o que o DataJud e a consulta pública trazem. */
+  async previa(numero: string, sigla: string | null) {
+    const r: { classe: string | null; assunto: string | null; orgao: string | null; juiz: string | null; valor: number | null; partes: ProcessoEsaj['partes']; fontes: string[]; avisos: string[] } =
+      { classe: null, assunto: null, orgao: null, juiz: null, valor: null, partes: [], fontes: [], avisos: [] };
+    if (!sigla) return { ...r, avisos: ['Tribunal não identificado pelo número.'] };
+    try {
+      const inst = await buscarDatajud(sigla, numero);
+      const p = inst.find((i) => i.grau === 'G1') ?? inst[0];
+      if (p) {
+        Object.assign(r, { classe: p.classe?.nome ?? null, assunto: assuntosTexto(p), orgao: p.orgaoJulgador?.nome ?? null });
+        r.fontes.push('DataJud (CNJ)');
+      } else r.avisos.push('O DataJud ainda não tem este processo.');
+    } catch (erro) {
+      r.avisos.push(`DataJud: ${(erro as Error).message}`);
+    }
+    if (temEsaj(sigla) && process.env.SCIADV_CONSULTA_PUBLICA !== 'desligada') {
+      try {
+        const e = await consultarEsaj(sigla, numero);
+        Object.assign(r, { classe: r.classe ?? e.classe, assunto: r.assunto ?? e.assunto, orgao: e.vara ?? r.orgao, juiz: e.juiz, valor: e.valor, partes: e.partes });
+        r.fontes.push(`consulta pública do ${sigla}`);
+      } catch (erro) {
+        r.avisos.push((erro as Error).message);
+      }
+    }
+    return r;
   }
 
   /** Chamado pelo vigia: processos ativos e monitorados sem consulta há mais de 12 horas. */

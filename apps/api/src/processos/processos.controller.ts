@@ -48,13 +48,19 @@ interface DadosProcesso {
   numero: string; classe: string | null; assunto: string | null; area: string | null; fase: string | null; comarca: string | null;
   responsavel: string; clienteId: string | null; cliente: string | null; polo: string; contraria: string | null;
   valorCausa: number | null; tags: string[]; rito: string; tipoCaso: string;
+  /** Acompanhamento de processo de terceiros (backlog 153): sem cliente. */
+  acompanhamento: boolean; motivo: string | null;
 }
 
 /** Valida os campos do cadastro (tela ou importação). */
 function lerProcesso(b: Record<string, unknown>, usuarioPadrao: string): DadosProcesso {
   const clienteId = uuid(b.clienteId, 'o cliente', { obrigatorio: false });
   const tipoCaso = umDe(b.tipoCaso, 'o tipo de caso', TIPOS_CASO, { obrigatorio: false }) ?? 'judicial';
+  const acompanhamento = b.acompanhamento === true || b.acompanhamento === 'true' || b.acompanhamento === 'on';
+  if (acompanhamento && tipoCaso !== 'judicial') throw new BadRequestException('Só processos judiciais podem ser acompanhados.');
   return {
+    acompanhamento,
+    motivo: acompanhamento ? texto(b.motivo, 'o motivo do acompanhamento', { obrigatorio: false, max: 500 }) : null,
     // Caso sem processo judicial (consultivo, administrativo...): o número interno nasce no cadastro.
     numero: tipoCaso === 'judicial' ? numeroCnj(b.numeroCnj) : '',
     tipoCaso,
@@ -66,7 +72,7 @@ function lerProcesso(b: Record<string, unknown>, usuarioPadrao: string): DadosPr
     comarca: texto(b.comarca, 'a comarca', { obrigatorio: false, max: 120 }),
     responsavel: uuid(b.responsavelId, 'o responsável', { obrigatorio: false }) ?? usuarioPadrao,
     clienteId,
-    cliente: clienteId ? null : texto(b.cliente, 'o nome do cliente (ou escolha um cadastrado)', { max: 200 }),
+    cliente: clienteId || acompanhamento ? null : texto(b.cliente, 'o nome do cliente (ou escolha um cadastrado)', { max: 200 }),
     polo: umDe(typeof b.poloCliente === 'string' ? b.poloCliente.toLowerCase() : b.poloCliente, 'o polo do cliente', POLOS, { obrigatorio: false }) ?? 'ativo',
     contraria: texto(b.parteContraria, 'a parte contrária', { obrigatorio: false, max: 200 }),
     valorCausa: valor(b.valorCausa),
@@ -98,11 +104,16 @@ async function inserirProcesso(c: pg.PoolClient, d: DadosProcesso, origem: 'manu
     'select id from ref.tribunais where segmento_j = $1 and codigo_tr = $2', [d.numero.slice(13, 14), d.numero.slice(14, 16)]) : { rows: [] };
   const { rows } = await c.query<{ id: string }>(
     `insert into app.processos (numero_cnj, tribunal_id, classe, assunto, area, fase, valor_causa,
-                                responsavel_id, comarca, tags, origem, criado_por, rito, tipo_caso, monitorado)
-     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, app.usuario_atual(), $12, $13, $14) returning id`,
+                                responsavel_id, comarca, tags, origem, criado_por, rito, tipo_caso, monitorado, vinculo, motivo_acompanhamento)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, app.usuario_atual(), $12, $13, $14, $15, $16) returning id`,
     [d.numero, tribunal.rows[0]?.id ?? null, d.classe, d.assunto, d.area, d.fase, d.valorCausa, d.responsavel, d.comarca, d.tags, origem,
-      d.rito, d.tipoCaso, d.tipoCaso === 'judicial']);
+      d.rito, d.tipoCaso, d.tipoCaso === 'judicial', d.acompanhamento ? 'acompanhamento' : 'carteira', d.motivo]);
   const id = rows[0]!.id;
+  if (d.acompanhamento && !d.clienteId && !d.cliente) {
+    // Acompanhamento: sem cliente. As partes chegam da consulta pública do tribunal (ou são cadastradas à mão).
+    if (d.contraria) await c.query('insert into app.processo_partes (processo_id, nome, polo, eh_cliente) values ($1, $2, $3, false)', [id, d.contraria, 'passivo']);
+    return { id };
+  }
   const cadastrado = d.clienteId
     ? (await c.query<{ id: string; nome: string }>('select id, nome from app.pessoas where id = $1 and eh_cliente', [d.clienteId])).rows[0]
     : undefined;
@@ -148,9 +159,11 @@ export class ProcessosController {
     const area = umDe(q.area, 'a área', AREAS, { obrigatorio: false });
     const responsavel = uuid(q.responsavelId, 'o responsável', { obrigatorio: false });
     const risco = umDe(q.risco, 'o risco', RISCOS, { obrigatorio: false });
+    // Carteira (padrão), só os acompanhados (backlog 153) ou todos.
+    const vinculo = q.vinculo === 'todos' ? null : q.vinculo === 'acompanhamento' ? 'acompanhamento' : 'carteira';
     return this.banco.comEscritorio(ctx, async (c) => {
       const { rows } = await c.query(
-        `select pr.id, app.cnj_formatar(pr.numero_cnj) numero_cnj, pr.classe, pr.area, pr.fase, pr.status,
+        `select pr.id, app.cnj_formatar(pr.numero_cnj) numero_cnj, pr.classe, pr.area, pr.fase, pr.status, pr.vinculo, pr.motivo_acompanhamento,
                 pr.sigiloso_interno, t.sigla tribunal, u.nome responsavel, pr.tags, pr.risco, pr.resultado, pr.comarca,
                 (select string_agg(pp.nome, ', ') from app.processo_partes pp
                   where pp.processo_id = pr.id and pp.eh_cliente) clientes,
@@ -169,12 +182,26 @@ export class ProcessosController {
             and ($5::app.area_direito is null or pr.area = $5)
             and ($6::uuid is null or pr.responsavel_id = $6)
             and ($7::text is null or pr.risco = $7)
+            and ($8::text is null or pr.vinculo = $8)
           order by proximo_vencimento nulls last, pr.criado_em desc
           limit 300`,
-        [termo, digitos, status, etiqueta, area, responsavel, risco],
+        [termo, digitos, status, etiqueta, area, responsavel, risco, vinculo],
       );
       return rows;
     });
+  }
+
+  /**
+   * Cadastro pelo número (backlog 152): antes de salvar, mostra o que o DataJud e a consulta pública do
+   * tribunal trazem (classe, assunto, vara, juiz, valor e partes), para a pessoa conferir e completar.
+   */
+  @Get('consulta-numero')
+  async consultaNumero(@Contexto() ctx: ContextoRequisicao, @Query('numero') n?: string) {
+    const numero = numeroCnj(n);
+    const sigla = await this.banco.comEscritorio(ctx, async (c) => (await c.query<{ sigla: string }>(
+      'select sigla from ref.tribunais where segmento_j = $1 and codigo_tr = $2', [numero.slice(13, 14), numero.slice(14, 16)])).rows[0]?.sigla ?? null);
+    const ja = await this.banco.comEscritorio(ctx, async (c) => (await c.query<{ id: string }>('select id from app.processos where numero_cnj = $1', [numero])).rows[0]?.id ?? null);
+    return { numero, tribunal: sigla, jaCadastrado: ja, ...(await this.andamentos.previa(numero, sigla)) };
   }
 
   /** Cadastro manual de processo, com cliente e parte contrária. */
@@ -435,7 +462,8 @@ export class ProcessosController {
         `select pr.id, app.cnj_formatar(pr.numero_cnj) numero_cnj, pr.classe, pr.assunto, pr.area, pr.fase,
                 pr.valor_causa, pr.status, pr.sigiloso_interno, pr.responsavel_id, pr.tribunal_id, pr.comarca_id,
                 pr.orgao_julgador, pr.juiz, pr.comarca, pr.rito, pr.tipo_caso, pr.resumo_ia, pr.resumo_ia_em, app.ia_configurada() ia_ligada, pr.origem, pr.origem_campos, pr.tags, pr.resultado, pr.encerrado_em::text encerrado_em,
-                pr.motivo_encerramento, pr.risco, pr.valor_provisionado, pr.criado_em, pr.ultima_movimentacao_em,
+                pr.motivo_encerramento, pr.risco, pr.valor_provisionado, pr.chance_exito, pr.vinculo, pr.motivo_acompanhamento,
+                pr.consulta_publica_em, pr.consulta_publica_resultado, pr.criado_em, pr.ultima_movimentacao_em,
                 pr.andamentos_consultados_em, pr.andamentos_resultado, t.sigla tribunal, u.nome responsavel,
                 (select quantidade from app.andamentos_compactados ac where ac.processo_id = pr.id) andamentos_compactados
            from app.processos pr
@@ -531,6 +559,12 @@ export class ProcessosController {
     if ('rito' in b) campos.push(['rito', umDe(b.rito, 'o rito', RITOS)]);
     if ('etiquetas' in b) campos.push(['tags', lerEtiquetas(b.etiquetas)]);
     if ('risco' in b) campos.push(['risco', umDe(b.risco, 'o risco', RISCOS, { obrigatorio: false })]);
+    if ('chanceExito' in b) {
+      const ch = b.chanceExito === '' || b.chanceExito === null ? null : Number(b.chanceExito);
+      if (ch !== null && (!Number.isInteger(ch) || ch < 0 || ch > 100)) throw new BadRequestException('Chance de êxito de 0 a 100%.');
+      campos.push(['chance_exito', ch]);
+    }
+    if ('vinculo' in b) campos.push(['vinculo', umDe(b.vinculo, 'o vínculo', ['carteira', 'acompanhamento'] as const)]);
     if ('valorProvisionado' in b) campos.push(['valor_provisionado', valor(b.valorProvisionado)]);
     if ('valorCausa' in b) campos.push(['valor_causa', valor(b.valorCausa)]);
     if ('responsavelId' in b) campos.push(['responsavel_id', uuid(b.responsavelId, 'o responsável')]);

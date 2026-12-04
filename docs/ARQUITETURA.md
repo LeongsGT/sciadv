@@ -63,7 +63,7 @@ apenas no próprio computador.
   (`SCIADV_VIGIA_INTERVALO_MS`). Ele cuida de:
   - prazos e escalonamento;
   - captura do DJEN e diários;
-  - andamentos do DataJud;
+  - andamentos do DataJud e da consulta pública do eSAJ;
   - e-mails;
   - texto e OCR dos documentos;
   - cobranças e notas (Asaas);
@@ -97,6 +97,14 @@ apenas no próprio computador.
   - plantão e WhatsApp: `alertas/plantao.ts`, com `SCIADV_WHATSAPP_URL` nos testes;
   - caixa IMAP de intimações: `captura/caixa-email.ts`, com IMAP falso nos testes;
   - sugestão de prazo pela IA: `IaService.sugerirPendentes`.
+- **Processos e tribunais**:
+  - `andamentos/esaj.ts` lê a página da consulta pública do eSAJ (sem banco, testada em `processos2.test.ts`);
+    `andamentos.service.ts` junta DataJud e eSAJ e grava só os andamentos mais novos;
+  - `processos.vinculo` separa a carteira dos processos só acompanhados, que ficam fora dos relatórios e do painel;
+  - `app.processo_provisoes` guarda, por gatilho, cada mudança de risco, provisão e chance de êxito;
+  - `processos/visoes.controller.ts`: linha do tempo, árvore, provisões, jurisprudência guardada e o pacote do protocolo
+    (`protocolo.ts` divide os PDFs pelo limite de cada sistema);
+  - `calculos/calculo.ts` faz o cálculo judicial sem banco; `IndicesService` busca os índices no Banco Central e guarda em `ref.indices`.
 - **Estado temporário** (logins com Google/Microsoft em andamento, limites de tentativas) fica no
   banco (`estado.ts`, `app.estado_temporario`), não na memória da API.
 - **Infraestrutura** (`infra/` e `backups/`):
@@ -113,6 +121,7 @@ apenas no próprio computador.
 - **Serviços de fora**: cada um tem uma variável de ambiente que troca o endereço, usada pelos
   testes:
   - `SCIADV_DJEN_URL`, `SCIADV_DATAJUD_URL`;
+  - `SCIADV_ESAJ_URL` (consulta pública; `SCIADV_CONSULTA_PUBLICA=desligada` desliga), `SCIADV_BCB_URL` (índices do Banco Central);
   - `ANTHROPIC_BASE_URL`;
   - `SCIADV_ASAAS_URL`, `SCIADV_ZAPSIGN_URL`;
   - `SCIADV_OIDC_GOOGLE`, `SCIADV_OIDC_MICROSOFT`.

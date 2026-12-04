@@ -15,6 +15,7 @@ export async function criarProcesso(_: Estado, fd: FormData): Promise<Estado> {
       area: txt(fd, 'area'), fase: txt(fd, 'fase'), valorCausa: txt(fd, 'valorCausa'),
       responsavelId: txt(fd, 'responsavelId'), clienteId: txt(fd, 'clienteId'), cliente: txt(fd, 'cliente'), poloCliente: txt(fd, 'poloCliente'),
       parteContraria: txt(fd, 'parteContraria'), comarca: txt(fd, 'comarca'), tipoCaso: txt(fd, 'tipoCaso'), rito: txt(fd, 'rito'),
+      acompanhamento: fd.get('acompanhamento') === 'on', motivo: txt(fd, 'motivo'),
     }));
   });
   if (r?.erro) return r;
@@ -33,6 +34,7 @@ export async function editarProcesso(_: Estado, fd: FormData): Promise<Estado> {
       ...(fd.has('etiquetas') ? { etiquetas: txt(fd, 'etiquetas') ?? '' } : {}),
       ...(fd.has('risco') ? { risco: txt(fd, 'risco') ?? null } : {}),
       ...(fd.has('valorProvisionado') ? { valorProvisionado: txt(fd, 'valorProvisionado') ?? null } : {}),
+      ...(fd.has('chanceExito') ? { chanceExito: txt(fd, 'chanceExito') ?? null } : {}),
     });
     refresh();
     return { ok: 'Dados do processo salvos.' };
@@ -151,5 +153,44 @@ export async function excluirFiltro(_: Estado, fd: FormData): Promise<Estado> {
     await api.excluirFiltro(txt(fd, 'id')!);
     refresh();
     return null;
+  });
+}
+
+// --- Jurisprudência (backlog 156) ----------------------------------------------------------
+
+export async function guardarJulgado(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    await api.guardarJulgado(txt(fd, 'id')!, {
+      tribunal: txt(fd, 'tribunal'), numero: txt(fd, 'numero'), julgadoEm: txt(fd, 'julgadoEm'), ementa: txt(fd, 'ementa'), link: txt(fd, 'link'), observacao: txt(fd, 'observacao'),
+    });
+    refresh();
+    return { ok: 'Julgado guardado.' };
+  });
+}
+
+export async function apagarJulgado(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    await api.apagarJulgado(txt(fd, 'id')!, txt(fd, 'julgado')!);
+    refresh();
+    return { ok: 'Removido.' };
+  });
+}
+
+export async function salvarPerfisProtocolo(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    await api.definirPerfisProtocolo({ pje: txt(fd, 'pje'), esaj: txt(fd, 'esaj'), eproc: txt(fd, 'eproc'), projudi: txt(fd, 'projudi') });
+    refresh();
+    return { ok: 'Limites salvos.' };
+  });
+}
+
+// --- Cálculos judiciais (backlog 157) ------------------------------------------------------
+
+export async function guardarCalculo(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    const dados = JSON.parse(String(fd.get('dados') ?? '{}')) as Record<string, unknown>;
+    await api.guardarCalculo({ ...dados, titulo: txt(fd, 'titulo') });
+    refresh();
+    return { ok: 'Cálculo guardado.' };
   });
 }

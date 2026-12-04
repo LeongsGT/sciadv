@@ -76,6 +76,47 @@ export class Ambiente {
   anthropic: { beta: string; chave: string; corpo: Record<string, unknown> }[] = [];
   /** Resposta da IA falsa ao pedido de sugestão de prazo (JSON, como o assistente devolve). */
   anthropicSugestao = 'Aqui está:\n{"tipo": "contestacao", "dias": 15, "unidade": "dias_uteis", "motivo": "Citação para contestar.", "trecho": "apresentar contestação no prazo de 15 dias", "tarefa": {"titulo": "Elaborar contestação", "descricao": "Reunir documentos com o cliente e redigir a defesa."}, "audiencia": null}';
+  /** Consulta pública do eSAJ falsa: página HTML por número formatado. */
+  esajPaginas = new Map<string, string>();
+  esajConsultas: string[] = [];
+  portaEsaj = 0;
+  private esajServidor?: Server;
+  /** Banco Central falso (SGS): variação mensal por código da série. */
+  bcbValores: Record<number, number> = { 433: 0.5, 188: 0.4, 10764: 0.45, 189: 0.3, 4390: 1 };
+  bcbConsultas: string[] = [];
+  portaBcb = 0;
+  private bcbServidor?: Server;
+
+  private criarEsaj() {
+    return createServer((req, res) => {
+      const url = new URL(req.url ?? '/', 'http://x');
+      const numero = url.searchParams.get('dadosConsulta.valorConsultaNuUnificado') ?? '';
+      this.esajConsultas.push(numero);
+      const html = this.esajPaginas.get(numero) ?? '<html><body>Não existem informações disponíveis para os parâmetros informados.</body></html>';
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+      res.end(html);
+    });
+  }
+
+  private criarBcb() {
+    return createServer((req, res) => {
+      const url = new URL(req.url ?? '/', 'http://x');
+      const m = /bcdata\.sgs\.(\d+)\/dados$/.exec(url.pathname);
+      this.bcbConsultas.push(url.pathname + url.search);
+      const valor = m ? this.bcbValores[Number(m[1])] : undefined;
+      const dt = (s: string | null) => { const x = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(s ?? ''); return x ? new Date(Date.UTC(+x[3]!, +x[2]! - 1, 1)) : null; };
+      const de = dt(url.searchParams.get('dataInicial'));
+      const ate = dt(url.searchParams.get('dataFinal'));
+      if (valor === undefined || !de || !ate) { res.writeHead(404); res.end('[]'); return; }
+      const dados: { data: string; valor: string }[] = [];
+      for (const d = de; d <= ate; d.setUTCMonth(d.getUTCMonth() + 1)) {
+        dados.push({ data: `01/${String(d.getUTCMonth() + 1).padStart(2, '0')}/${d.getUTCFullYear()}`, valor: String(valor) });
+      }
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify(dados));
+    });
+  }
+
   /** WhatsApp falso (API da Meta): mensagens recebidas. */
   whatsappMensagens: { telefoneId: string; token: string; corpo: Record<string, unknown> }[] = [];
   portaWhatsapp = 0;
@@ -401,6 +442,12 @@ export class Ambiente {
     await new Promise<void>((r) => this.anthropicServidor!.listen(portaAnthropic, '127.0.0.1', () => r()));
     this.portaAnthropic = portaAnthropic;
 
+    this.portaEsaj = await portaLivre();
+    this.esajServidor = this.criarEsaj();
+    await new Promise<void>((r) => this.esajServidor!.listen(this.portaEsaj, '127.0.0.1', () => r()));
+    this.portaBcb = await portaLivre();
+    this.bcbServidor = this.criarBcb();
+    await new Promise<void>((r) => this.bcbServidor!.listen(this.portaBcb, '127.0.0.1', () => r()));
     this.portaImap = await portaLivre();
     this.imapServidor = this.criarImap();
     await new Promise<void>((r) => this.imapServidor!.listen(this.portaImap, '127.0.0.1', () => r()));
@@ -497,7 +544,7 @@ export class Ambiente {
       DATABASE_URL: postgres ?? `postgres://postgres:postgres@127.0.0.1:${portaDb}/postgres`,
       DB_ROLE: 'sciadv_app', PG_POOL_MAX: postgres ? '5' : '1', API_PORT: String(portaApi), AUTH_MODE: 'token',
       SCIADV_SEGREDO_SESSAO: 'segredo-de-teste', SCIADV_ARQUIVOS_DIR: join(raizApi, 'test', '.arquivos'),
-      SCIADV_DJEN_URL: `http://127.0.0.1:${portaDjen}/comunicacao`, SCIADV_VIGIA_INTERVALO_MS: '1500', SCIADV_LGPD_INTERVALO_MS: '1000', SCIADV_CAIXA_SEM_TLS: 'sim', SCIADV_WHATSAPP_URL: `http://127.0.0.1:${this.portaWhatsapp}`,
+      SCIADV_DJEN_URL: `http://127.0.0.1:${portaDjen}/comunicacao`, SCIADV_VIGIA_INTERVALO_MS: '1500', SCIADV_LGPD_INTERVALO_MS: '1000', SCIADV_CAIXA_SEM_TLS: 'sim', SCIADV_WHATSAPP_URL: `http://127.0.0.1:${this.portaWhatsapp}`, SCIADV_ESAJ_URL: `http://127.0.0.1:${this.portaEsaj}`, SCIADV_BCB_URL: `http://127.0.0.1:${this.portaBcb}`,
       SCIADV_CAPTURA: 'desligada', NODE_ENV: 'test',
       SCIADV_DATAJUD_URL: `http://127.0.0.1:${portaDatajud}`, SCIADV_DATAJUD_PAUSA_MS: '50',
       SCIADV_ANDAMENTOS_AUTOMATICO: 'desligado', SCIADV_DJEN_PAUSA_MS: '10', SCIADV_EMAIL_FIM_DE_SEMANA: 'sim',
@@ -556,6 +603,8 @@ export class Ambiente {
     await new Promise<void>((r) => (this.zapsignServidor ? this.zapsignServidor.close(() => r()) : r()));
     await new Promise<void>((r) => (this.s3Servidor ? this.s3Servidor.close(() => r()) : r()));
     await new Promise<void>((r) => (this.whatsappServidor ? this.whatsappServidor.close(() => r()) : r()));
+    await new Promise<void>((r) => (this.esajServidor ? this.esajServidor.close(() => r()) : r()));
+    await new Promise<void>((r) => (this.bcbServidor ? this.bcbServidor.close(() => r()) : r()));
     this.imapServidor?.close();
   }
 

@@ -2745,6 +2745,154 @@ describe('intimações e prazos (segunda rodada)', () => {
   });
 });
 
+describe('processos e tribunais (segunda rodada)', () => {
+  const esperarAte = async <T>(fn: () => Promise<T>, ok: (v: T) => boolean, ms = 15_000) => {
+    const fim = Date.now() + ms;
+    let v = await fn();
+    while (!ok(v) && Date.now() < fim) {
+      await new Promise((r) => setTimeout(r, 300));
+      v = await fn();
+    }
+    return v;
+  };
+  const tjsp = cnj(9951, '2026', '8', '26', '0100');
+  const fmt = (n: string) => `${n.slice(0, 7)}-${n.slice(7, 9)}.${n.slice(9, 13)}.${n.slice(13, 14)}.${n.slice(14, 16)}.${n.slice(16)}`;
+  let processoSp = '';
+
+  it('cadastro pelo número: a consulta pública traz vara, juiz, partes e os andamentos mais recentes', async () => {
+    amb.esajPaginas.set(fmt(tjsp), `<html><span id="classeProcesso">Procedimento Comum Cível</span><span id="varaProcesso">3ª Vara Cível</span>
+      <span id="juizProcesso">Juiz de Teste</span><div id="valorAcaoProcesso">R$ 50.000,00</div>
+      <table id="tableTodasPartes"><tr><td><span class="tipoDeParticipacao">Reqte</span></td><td class="nomeParteEAdvogado">Cliente Paulista</td></tr>
+      <tr><td><span class="tipoDeParticipacao">Reqdo</span></td><td class="nomeParteEAdvogado">Empresa Ré Ltda<br><span>Advogado:</span> Dr. Fulano</td></tr></table>
+      <tbody id="tabelaTodasMovimentacoes"><tr><td class="dataMovimentacao">01/12/2026</td><td class="descricaoMovimentacao">Recebidos os autos</td></tr></tbody></html>`);
+    const prev = (await amb.req('GET', `/processos/consulta-numero?numero=${tjsp}`, undefined, luisa)).corpo;
+    expect(prev).toMatchObject({ tribunal: 'TJSP', jaCadastrado: null, orgao: '3ª Vara Cível', juiz: 'Juiz de Teste', valor: 50000 });
+    expect(prev.partes.map((p: { nome: string; polo: string }) => `${p.polo}:${p.nome}`)).toEqual(['ativo:Cliente Paulista', 'passivo:Empresa Ré Ltda']);
+    expect(prev.fontes).toContain('consulta pública do TJSP');
+
+    const p = await amb.req('POST', '/processos', { numeroCnj: tjsp, cliente: 'Cliente Paulista' }, luisa);
+    processoSp = p.corpo.id;
+    const ficha = await esperarAte(async () => (await amb.req('GET', `/processos/${processoSp}`, undefined, luisa)).corpo, (f) => Boolean(f.consulta_publica_em));
+    expect(ficha).toMatchObject({ juiz: 'Juiz de Teste', orgao_julgador: '3ª Vara Cível' });
+    expect(ficha.partes.find((x: { eh_cliente: boolean }) => !x.eh_cliente)).toMatchObject({ nome: 'Empresa Ré Ltda', polo: 'passivo' });
+    expect(ficha.partes.filter((x: { nome: string }) => x.nome === 'Cliente Paulista')).toHaveLength(1);
+    expect(ficha.andamentos.some((a: { descricao: string }) => a.descricao === 'Recebidos os autos')).toBe(true);
+    expect((await amb.req('GET', `/processos/consulta-numero?numero=${tjsp}`, undefined, luisa)).corpo.jaCadastrado).toBe(processoSp);
+  });
+
+  it('acompanhamento de processo de terceiros: sem cliente, fora da carteira e dos relatórios', async () => {
+    const n = cnj(9952);
+    expect((await amb.req('POST', '/processos', { numeroCnj: n }, luisa)).status).toBe(400);
+    const p = await amb.req('POST', '/processos', { numeroCnj: n, acompanhamento: true, motivo: 'Caso paradigma do mesmo juízo' }, luisa);
+    expect(p.status).toBe(201);
+    const carteira = (await amb.req('GET', '/processos?status=todos', undefined, luisa)).corpo as { id: string }[];
+    expect(carteira.some((x) => x.id === p.corpo.id)).toBe(false);
+    const acomp = (await amb.req('GET', '/processos?vinculo=acompanhamento&status=todos', undefined, luisa)).corpo as { id: string; motivo_acompanhamento: string }[];
+    expect(acomp.find((x) => x.id === p.corpo.id)?.motivo_acompanhamento).toBe('Caso paradigma do mesmo juízo');
+    const rel = (await amb.req('GET', '/relatorios/processos?status=todos', undefined, helena)).corpo;
+    expect(rel.linhas.some((l: { id: string }) => l.id === p.corpo.id)).toBe(false);
+  });
+
+  it('provisão e chance de êxito com histórico; relatório da carteira com resumo e planilha em duas abas', async () => {
+    expect((await amb.req('PATCH', `/processos/${processoSp}`, { chanceExito: 120 }, helena)).status).toBe(400);
+    await amb.req('PATCH', `/processos/${processoSp}`, { risco: 'possivel', valorProvisionado: '10.000,00', chanceExito: 60 }, helena);
+    await amb.req('PATCH', `/processos/${processoSp}`, { risco: 'provavel', valorProvisionado: '25.000,00', chanceExito: 30 }, helena);
+    const hist = (await amb.req('GET', `/processos/${processoSp}/provisoes`, undefined, helena)).corpo as { risco: string; valor: string; chance_exito: number; registrado_por: string }[];
+    expect(hist.slice(0, 2).map((h) => `${h.risco}:${Number(h.valor)}:${h.chance_exito}`)).toEqual(['provavel:25000:30', 'possivel:10000:60']);
+    expect(hist[0]!.registrado_por).toBe('Helena Andrade');
+
+    const hoje = new Date().toISOString().slice(0, 10);
+    const rel = (await amb.req('GET', `/relatorios/processos?status=todos&de=2026-01-01&ate=${hoje}`, undefined, helena)).corpo;
+    expect(rel.resumo.total).toBe(rel.linhas.length);
+    expect(rel.resumo.porRisco.find((x: { risco: string }) => x.risco === 'provavel').provisao).toBeGreaterThanOrEqual(25000);
+    expect(rel.resumo.maioresProvisoes.some((x: { numero_cnj: string }) => x.numero_cnj === fmt(tjsp))).toBe(true);
+    expect(rel.resumo.periodo.novos).toBeGreaterThan(0);
+    const x = await fetch(`${amb.api}/relatorios/processos.xlsx?status=todos`, { headers: { authorization: `Bearer ${helena}` } });
+    const { lerZip } = await import('../src/documentos/texto.js');
+    const partes = lerZip(Buffer.from(await x.arrayBuffer()));
+    expect([...partes.keys()]).toEqual(expect.arrayContaining(['xl/worksheets/sheet1.xml', 'xl/worksheets/sheet2.xml']));
+    expect(partes.get('xl/workbook.xml')!.toString()).toMatch(/name="Resumo".*name="Processos"/);
+  });
+
+  it('linha do tempo e árvore de relacionados com o próximo prazo de cada um', async () => {
+    const lt = (await amb.req('GET', `/processos/${DEMO.procMarcos}/linha-do-tempo`, undefined, helena)).corpo as { tipo: string; quando: string }[];
+    expect([...new Set(lt.map((x) => x.tipo))]).toEqual(expect.arrayContaining(['prazo', 'intimacao']));
+    expect(lt.every((x, i) => i === 0 || x.quando <= lt[i - 1]!.quando)).toBe(true);
+    const so = (await amb.req('GET', `/processos/${DEMO.procMarcos}/linha-do-tempo?tipos=prazo`, undefined, helena)).corpo as { tipo: string }[];
+    expect(so.length).toBeGreaterThan(0);
+    expect(so.every((x) => x.tipo === 'prazo')).toBe(true);
+
+    const recurso = await amb.req('POST', '/processos', { numeroCnj: cnj(9953), cliente: 'Cliente Paulista' }, helena);
+    const incidente = await amb.req('POST', '/processos', { numeroCnj: cnj(9954), cliente: 'Cliente Paulista' }, helena);
+    await amb.req('POST', `/processos/${processoSp}/relacionados`, { tipo: 'recurso', numeroCnj: cnj(9953) }, helena);
+    await amb.req('POST', `/processos/${recurso.corpo.id}/relacionados`, { tipo: 'incidente', numeroCnj: cnj(9954) }, helena);
+    await amb.req('POST', '/prazos', { processoId: recurso.corpo.id, descricao: 'Contrarrazões', quantidade: 15, unidade: 'dias_uteis', dataDisponibilizacao: '2027-02-01' }, helena);
+    const arv = (await amb.req('GET', `/processos/${incidente.corpo.id}/arvore`, undefined, helena)).corpo as { id: string; nivel: number; tipo: string | null; atual: boolean; proximo_prazo: { descricao: string } | null }[];
+    expect(arv.map((x) => [x.id, x.nivel, x.tipo])).toEqual([[processoSp, 0, null], [recurso.corpo.id, 1, 'recurso'], [incidente.corpo.id, 2, 'incidente']]);
+    expect(arv[1]!.proximo_prazo?.descricao).toBe('Contrarrazões');
+    expect(arv[2]!.atual).toBe(true);
+  });
+
+  it('jurisprudência: atalhos de pesquisa com os termos do processo e julgados guardados', async () => {
+    const j = (await amb.req('GET', `/processos/${processoSp}/jurisprudencia`, undefined, luisa)).corpo;
+    expect(j.termos).toMatch(/Procedimento Comum Cível/);
+    expect(j.pesquisar.map((x: { base: string }) => x.base)).toEqual(['STJ', 'STF', 'TST']);
+    expect(j.pesquisar[0].url).toMatch(/^https:\/\/scon\.stj\.jus\.br\/SCON\/pesquisar\.jsp\?livre=/);
+    expect((await amb.req('POST', `/processos/${processoSp}/jurisprudencia`, { tribunal: 'STJ', ementa: 'curta' }, luisa)).status).toBe(400);
+    const g = await amb.req('POST', `/processos/${processoSp}/jurisprudencia`, { tribunal: 'STJ', numero: 'REsp 1.234.567', julgadoEm: '2025-05-10', ementa: 'Responsabilidade civil. Dano moral configurado. Precedente favorável.', link: 'https://scon.stj.jus.br/x' }, luisa);
+    expect(g.status).toBe(201);
+    expect((await amb.req('GET', `/processos/${processoSp}/jurisprudencia`, undefined, luisa)).corpo.julgados[0]).toMatchObject({ numero: 'REsp 1.234.567', criado_por: 'Luísa Martins' });
+    expect((await amb.req('DELETE', `/processos/${processoSp}/jurisprudencia/${g.corpo.id}`, undefined, luisa)).status).toBe(200);
+  });
+
+  it('cálculo judicial com índices do Banco Central, guardado no processo', async () => {
+    const corpo = { parcelas: [{ descricao: 'Indenização', valor: '10.000,00', data: '2025-01-15' }], dataCalculo: '2026-01-15', correcao: 'ipca', juros: 'simples', honorariosPercentual: '10' };
+    const s = (await amb.req('POST', '/calculos/simular', corpo, luisa)).corpo;
+    expect(s.resultado.linhas[0].fatorCorrecao).toBeCloseTo(1.005 ** 12, 6);
+    expect(s.resultado.linhas[0].jurosPercentual).toBeCloseTo(12.1667, 3);
+    expect(s.resultado.honorarios).toBeCloseTo(s.resultado.subtotal * 0.1, 2);
+    expect(amb.bcbConsultas.some((u) => u.includes('bcdata.sgs.433'))).toBe(true);
+    // Segunda vez: os índices já estão no banco, sem nova consulta.
+    const antes = amb.bcbConsultas.length;
+    await amb.req('POST', '/calculos/simular', corpo, luisa);
+    expect(amb.bcbConsultas.length).toBe(antes);
+    expect((await amb.req('POST', '/calculos/simular', { ...corpo, dataCalculo: '2024-01-01' }, luisa)).corpo.message).toMatch(/depois da data do cálculo/);
+    const g = await amb.req('POST', '/calculos', { ...corpo, titulo: 'Atualização da condenação', processoId: processoSp }, luisa);
+    expect(g.status).toBe(201);
+    const lista = (await amb.req('GET', `/calculos?processoId=${processoSp}`, undefined, luisa)).corpo as { titulo: string; total: string }[];
+    expect(lista[0]).toMatchObject({ titulo: 'Atualização da condenação' });
+    expect(Number(lista[0]!.total)).toBeCloseTo(s.resultado.total, 2);
+  });
+
+  it('protocolo assistido: PDFs no limite do sistema, imagens viram PDF, outros formatos ficam de fora', async () => {
+    const { PDFDocument, StandardFonts } = await import('pdf-lib');
+    const doc = await PDFDocument.create();
+    const f = await doc.embedFont(StandardFonts.Helvetica);
+    // ~1,5 MB de conteúdo: passa do limite de 1 MB e precisa ser dividido.
+    for (let i = 0; i < 45; i++) doc.addPage().drawText(randomBytes(25_000).toString('base64'), { x: 5, y: 800, size: 4, font: f, maxWidth: 590, lineHeight: 4 });
+    const grande = Buffer.from(await doc.save({ useObjectStreams: false }));
+    expect(grande.length).toBeGreaterThan(1024 * 1024);
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+    const subir = async (nome: string, mime: string, dados: Buffer) =>
+      (await amb.req('POST', '/documentos', { processoId: processoSp, tipo: 'outro', arquivoNome: nome, mime, arquivoBase64: dados.toString('base64') }, luisa)).corpo.id as string;
+    const ids = [await subir('Petição inicial.pdf', 'application/pdf', grande), await subir('foto.png', 'image/png', png), await subir('planilha.xlsx', 'application/vnd.ms-excel', Buffer.from('x'))];
+    expect((await amb.req('PUT', '/processos/protocolo/perfis', { pje: 1, esaj: 30, eproc: 11, projudi: 10 }, luisa)).status).toBe(403);
+    expect((await amb.req('PUT', '/processos/protocolo/perfis', { pje: 1, esaj: 30, eproc: 11, projudi: 10 }, helena)).corpo.pje.limiteMb).toBe(1);
+    const r = await fetch(`${amb.api}/processos/${processoSp}/protocolo`, {
+      method: 'POST', headers: { authorization: `Bearer ${luisa}`, 'content-type': 'application/json' }, body: JSON.stringify({ documentos: ids, sistema: 'pje' }),
+    });
+    expect(r.status).toBe(201);
+    const { lerZip } = await import('../src/documentos/texto.js');
+    const zip = lerZip(Buffer.from(await r.arrayBuffer()));
+    const nomes = [...zip.keys()].sort();
+    expect(nomes.filter((n) => n.includes('Peticao-inicial-parte')).length).toBeGreaterThan(1);
+    expect(nomes.filter((n) => n.endsWith('.pdf')).every((n) => zip.get(n)!.length <= 1024 * 1024)).toBe(true);
+    expect(nomes.some((n) => /foto\.pdf$/.test(n))).toBe(true);
+    expect(zip.get('LEIA-ME.txt')!.toString()).toMatch(/planilha\.xlsx: NÃO incluído/);
+    await amb.req('PUT', '/processos/protocolo/perfis', { pje: 10, esaj: 30, eproc: 11, projudi: 10 }, helena);
+  });
+});
+
 describe('convite de usuário', () => {
   it('sócia convida sem senha; código errado não entra; o certo define a senha uma única vez', async () => {
     const r = await amb.req('POST', '/usuarios', { nome: 'Convidada E2E', email: 'convidada.e2e@demo.sciadv.test', papel: 'estagiario' }, helena);
