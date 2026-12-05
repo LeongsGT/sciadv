@@ -13,7 +13,7 @@
     "cobertura": "nest build && node scripts/cobertura.mjs"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "1.8.0",
+    "@anthropic-ai/sdk": "1.12.0",
     "@nestjs/common": "^12.6.3",
     "@nestjs/core": "^12.6.3",
     "@nestjs/platform-express": "^12.6.3",
@@ -23,8 +23,8 @@
     "@signpdf/signpdf": "3.4.0",
     "@simplewebauthn/server": "14.1.0",
     "@tesseract.js-data/por": "1.0.0",
-    "imapflow": "2.12.1",
-    "mailparser": "3.14.5",
+    "imapflow": "2.12.2",
+    "mailparser": "3.15.0",
     "node-forge": "1.4.3",
     "nodemailer": "10.6.1",
     "pdf-lib": "1.17.1",
@@ -32,7 +32,7 @@
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2",
     "tesseract.js": "7.0.0",
-    "unpdf": "0.12.1",
+    "unpdf": "0.12.2",
     "web-push": "3.6.7"
   },
   "devDependencies": {
