@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import {
-  baixarLancamento, cancelarCobranca, cancelarLancamento, cancelarNota, criarContrato, criarLancamento, emitirCobranca, emitirNota,
+  anexarBoleto, baixarLancamento, cancelarCobranca, cancelarLancamento, cancelarNota, criarContrato, criarLancamento, emitirCobranca, emitirNota,
   estornarLancamento, registrarNotaManual,
 } from "@/app/acoes";
 import { campo, FormAcao, rotuloCampo } from "@/components/formularios";
@@ -316,13 +316,27 @@ export function ListaLancamentos({ lancamentos, hoje, mostrarCliente = true }: {
             <p className="text-sm">
               <span className={`mr-2 rounded px-1.5 py-0.5 text-[11px] font-medium ${tomSituacao(l.situacao)}`}>{situacaoLancamento(l.situacao)}</span>
               <span className="font-medium">{l.descricao}</span>
+              {l.aprovacao === "pendente" && <span className="ml-2 rounded bg-atencao-fundo px-1.5 py-0.5 text-[11px] font-medium text-atencao">espera aprovação do sócio</span>}
+              {l.aprovacao === "recusada" && <span className="ml-2 rounded bg-critico-fundo px-1.5 py-0.5 text-[11px] font-medium text-critico" title={l.aprovacao_motivo ?? undefined}>recusada</span>}
             </p>
             <p className="mt-0.5 text-xs text-texto-suave">
               {[categoriaFinanceira(l.categoria),
                 l.situacao === "pago" ? `${l.natureza === "receita" ? "recebido" : "pago"} em ${dataBr(l.pago_em)}${l.forma_pagamento ? ` (${formaPagamento(l.forma_pagamento)})` : ""}` : `vence ${dataBr(l.vencimento)}`,
                 mostrarCliente ? l.pessoa : null, l.reembolsavel ? "cobrada do cliente" : null].filter(Boolean).join(" · ")}
               {l.numero_cnj && l.processo_id && <> · <Link href={`/processos/${l.processo_id}`} className="font-mono hover:underline">{l.numero_cnj}</Link></>}
+              {l.boleto_nome && <> · <a href={`/financeiro-boleto/${l.id}`} target="_blank" rel="noreferrer" className="underline">boleto</a></>}
+              {l.codigo_barras && <> · <span className="font-mono">{l.codigo_barras}</span></>}
             </p>
+            {l.natureza === "despesa" && l.situacao !== "pago" && l.situacao !== "cancelado" && (
+              <details className="mt-1 text-xs">
+                <summary className="cursor-pointer text-destaque">{l.boleto_nome || l.codigo_barras ? "Trocar boleto" : "Anexar boleto"}</summary>
+                <FormAcao acao={anexarBoleto} rotulo="Guardar" variante="secundario" className="mt-2 flex flex-wrap items-end gap-2">
+                  <input type="hidden" name="id" value={l.id} />
+                  <input name="arquivo" type="file" accept="application/pdf,image/png,image/jpeg" aria-label={`Boleto de ${l.descricao}`} className="text-xs" />
+                  <input name="codigoBarras" inputMode="numeric" placeholder="Código de barras (opcional)" aria-label={`Código de barras de ${l.descricao}`} className={`${campo} w-72`} />
+                </FormAcao>
+              </details>
+            )}
           </div>
           <div className="flex shrink-0 flex-col items-start gap-1.5 sm:items-end">
             <span className={`font-mono text-sm font-semibold ${l.natureza === "receita" ? "text-ok" : "text-critico"}`}>

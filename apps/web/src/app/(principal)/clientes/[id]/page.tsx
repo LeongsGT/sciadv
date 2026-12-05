@@ -46,6 +46,8 @@ async function Conteudo({ params }: { params: PageProps<"/clientes/[id]">["param
     if (erro instanceof ErroApi) return <ErroCarga mensagem={erro.message} />;
     throw erro;
   }
+  // Risco de inadimplência (backlog 257): só para quem vê o financeiro.
+  const risco = await api.riscoCliente(id).catch(() => null);
   const hoje = hojeLocal();
   const fisica = c.tipo === "fisica";
   const endereco = [c.logradouro && `${c.logradouro}${c.numero ? `, ${c.numero}` : ""}${c.complemento ? ` – ${c.complemento}` : ""}`,
@@ -69,6 +71,14 @@ async function Conteudo({ params }: { params: PageProps<"/clientes/[id]">["param
           <p className="text-sm text-texto-suave">
             {[fisica ? "Pessoa física" : "Pessoa jurídica", c.documento && `${fisica ? "CPF" : "CNPJ"} ${documentoBr(c.documento)}`].filter(Boolean).join(" · ")}
           </p>
+          {risco && risco.nivel !== "sem_historico" && (
+            <p className="text-sm">
+              <span className={risco.nivel === "alto" ? "font-medium text-critico" : risco.nivel === "medio" ? "font-medium text-atencao" : "text-ok"}>
+                Risco de inadimplência {risco.nivel === "medio" ? "médio" : risco.nivel}
+              </span>
+              <span className="text-xs text-texto-suave"> · {risco.motivo}</span>
+            </p>
+          )}
         </div>
         <div className="flex shrink-0 flex-wrap gap-2">
           {c.whatsapp && (

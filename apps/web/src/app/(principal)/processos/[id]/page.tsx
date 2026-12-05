@@ -83,6 +83,7 @@ async function Conteudo({ params }: { params: PageProps<"/processos/[id]">["para
           <Link href={`/processos/${p.id}/pecas`} className="text-destaque hover:underline">Peças</Link>
           <Link href={`/processos/${p.id}/protocolo`} className="text-destaque hover:underline">Preparar protocolo</Link>
           <Link href={`/processos/${p.id}/alvaras`} className="text-destaque hover:underline">Alvarás</Link>
+          <Link href={`/processos/${p.id}/honorarios-fase`} className="text-destaque hover:underline">Honorários por fase</Link>
         </nav>
         {p.tags.length > 0 && (
           <div className="mt-1 flex flex-wrap gap-1">

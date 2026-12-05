@@ -9,6 +9,7 @@ import type { OpcaoParticipante } from "@/components/rateio";
 import { atualizarCobrancas, desfazerRepasse, pagarRepasse } from "@/app/acoes";
 import { ListaContratos } from "@/components/contratos";
 import { Adiantamentos, CobrancaContador, Conciliacao, Horas, Previstos, Resultados } from "./_abas";
+import { Aprovacoes, Cartao as AbaCartao, Fechamento, Impostos, Inadimplencia, Orcamento, Socios } from "./_abas3";
 import { api, type ContratoHonorarios, ErroApi, type Lancamento, type NotaFiscal, type Repasses, type ResumoFinanceiro } from "@/lib/api";
 import { categoriaFinanceira, dataBr, dinheiro, documentoBr, FORMAS_PAGAMENTO, formaPagamento, situacaoNota } from "@/lib/formato";
 
@@ -28,6 +29,12 @@ const ABAS = [
   { id: "notas", rotulo: "Notas fiscais" },
   { id: "resultados", rotulo: "DRE, fluxo e metas" },
   { id: "cobranca", rotulo: "Régua e contador" },
+  { id: "impostos", rotulo: "Impostos" },
+  { id: "fechamento", rotulo: "Fechamento e relatório" },
+  { id: "orcamento", rotulo: "Orçamento" },
+  { id: "inadimplencia", rotulo: "Inadimplência" },
+  { id: "socios", rotulo: "Distribuição de lucros" },
+  { id: "cartao", rotulo: "Cartão de crédito" },
 ] as const;
 
 const mudarMes = (mes: string, delta: number) => {
@@ -160,7 +167,15 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/financeiro
       </nav>
 
       <Suspense fallback={<Carregando />}>
-        {aba === "conciliacao" ? <Conciliacao situacao={["pendente", "conciliado", "ignorado"].includes(String(sp.situacao)) ? String(sp.situacao) : "pendente"} />
+        {aba === "impostos" ? <Impostos ano={typeof sp.ano === "string" && /^\d{4}$/.test(sp.ano) ? sp.ano : String(ano)} />
+          : aba === "fechamento" ? <Fechamento mesAnterior={mudarMes(hoje.slice(0, 7), -1)} />
+          : aba === "orcamento" ? <Orcamento ano={typeof sp.ano === "string" && /^\d{4}$/.test(sp.ano) ? sp.ano : String(ano)} />
+          : aba === "inadimplencia" ? <Inadimplencia />
+          : aba === "socios" ? <Socios de={typeof sp.de === "string" && /^\d{4}-\d{2}-\d{2}$/.test(sp.de) ? sp.de : `${hoje.slice(0, 4)}-01-01`}
+              ate={typeof sp.ate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(sp.ate) ? sp.ate : hoje} reserva={typeof sp.reserva === "string" && /^\d{1,3}([.,]\d{1,2})?$/.test(sp.reserva) ? sp.reserva : "0"} />
+          : aba === "cartao" ? <AbaCartao cartaoId={typeof sp.cartao === "string" && /^[0-9a-f-]{36}$/.test(sp.cartao) ? sp.cartao : undefined}
+              mes={typeof sp.fatura === "string" && /^\d{4}-\d{2}$/.test(sp.fatura) ? sp.fatura : undefined} />
+          : aba === "conciliacao" ? <Conciliacao situacao={["pendente", "conciliado", "ignorado"].includes(String(sp.situacao)) ? String(sp.situacao) : "pendente"} />
           : aba === "previstos" ? <Previstos processos={processos} hoje={hoje} />
           : aba === "horas" ? <Horas mes={mes} hoje={hoje} />
           : aba === "adiantamentos" ? <Adiantamentos clientes={clientes} hoje={hoje} pessoaId={typeof sp.pessoaId === "string" && /^[0-9a-f-]{36}$/.test(sp.pessoaId) ? sp.pessoaId : undefined} />
@@ -169,7 +184,8 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/financeiro
           : aba === "contratos" ? <Contratos clientes={clientes} processos={processos} hoje={hoje} />
           : aba === "repasses" ? <ListaRepasses hoje={hoje} />
             : aba === "notas" ? <Notas mes={mes} />
-              : <Lancamentos aba={aba} mes={mes} clientes={clientes} processos={processos} hoje={hoje} />}
+              : aba === "pagar" ? <div className="flex flex-col gap-5"><Aprovacoes /><Lancamentos aba={aba} mes={mes} clientes={clientes} processos={processos} hoje={hoje} /></div>
+                : <Lancamentos aba={aba} mes={mes} clientes={clientes} processos={processos} hoje={hoje} />}
       </Suspense>
     </>
   );

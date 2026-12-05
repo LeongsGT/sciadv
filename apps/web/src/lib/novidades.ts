@@ -30,6 +30,8 @@ export const NOVIDADES: Novidade[] = [
         'PDF único para protocolo com índice e páginas numeradas, lista de conferência por tipo de peça, alvarás até o repasse e pedido de documentos ao cliente pelo portal.',
       ] },
       { area: 'Financeiro', itens: [
+        'Contas a pagar com aprovação do sócio e boleto, provisão de impostos, fechamento do mês e relatório mensal aos sócios por e-mail.',
+        'Orçamento por centro de custo, risco de inadimplência por cliente, honorários por fase, distribuição de lucros e conciliação do cartão de crédito.',
         'Conciliação OFX, DRE, fluxo projetado, régua de cobrança, horas, centros de custo, metas e adiantamentos.',
       ] },
       { area: 'Clientes e equipe', itens: [

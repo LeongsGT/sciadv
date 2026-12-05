@@ -56,7 +56,7 @@ export class FeriadosService {
                 'calendario:' || $1::text
            from app.usuarios u
           where u.ativo and u.papel in ('socio_admin', 'coordenador')
-            and not exists (select 1 from app.calendario_revisoes r where r.escritorio_id = u.escritorio_id and r.ano = $1)
+            and not exists (select 1 from app.calendario_revisoes r where r.escritorio_id = u.escritorio_id and r.ano = $1::int)
          on conflict (escritorio_id, destinatario_id, chave_dedup) do nothing`, [ano + 1]));
     }
     if (hoje.getUTCMonth() !== 11) return 0;

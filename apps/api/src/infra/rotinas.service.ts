@@ -23,6 +23,8 @@ export const ROTINAS: Record<string, string> = {
   agendas: 'Agendas externas',
   cobrancas: 'Cobranças (Asaas)',
   regua_cobranca: 'Régua de cobrança (lembretes aos clientes)',
+  contas_pagar: 'Aviso das contas a pagar que vencem',
+  relatorio_financeiro: 'Relatório financeiro do mês aos sócios',
   avisos_cliente: 'Avisos de andamento ao cliente (rascunhos)',
   datas_clientes: 'Aniversários e datas dos clientes',
   chat: 'Alertas no Teams e no Slack',

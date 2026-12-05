@@ -83,6 +83,17 @@ export async function baixarDocumento(id: string): Promise<Response> {
   }
 }
 
+/** Boleto anexado a uma conta a pagar (backlog 251). */
+export async function baixarBoleto(id: string): Promise<Response> {
+  const token = (await cookies()).get(COOKIE_SESSAO)?.value;
+  if (!token) return new Response('Sessão expirada. Entre de novo no SciAdv.', { status: 401 });
+  try {
+    return await fetch(`${apiUrl()}/financeiro/lancamentos/${encodeURIComponent(id)}/boleto`, { headers: { authorization: `Bearer ${token}`, ...(await origem()) }, cache: 'no-store' });
+  } catch {
+    return new Response('O serviço de dados do SciAdv não respondeu.', { status: 503 });
+  }
+}
+
 /** Planilha do relatório de processos (binário, repassado como download). */
 export async function baixarPlanilhaProcessos(consultaUrl: string): Promise<Response> {
   const token = (await cookies()).get(COOKIE_SESSAO)?.value;

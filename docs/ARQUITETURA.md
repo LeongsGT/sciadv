@@ -152,6 +152,17 @@ apenas no próprio computador.
   - O cliente S3 é próprio (`s3.ts`, assinatura V4, sem o SDK da AWS).
   - A configuração da instalação fica em `app.config_instalacao`, com os segredos cifrados.
   - Com `SCIADV_HOSPEDADO=sim`, essas telas não aparecem.
+- **Financeiro, terceira rodada** (migração 0058, `financeiro/gestao*.ts`):
+  - aprovação de contas a pagar pelo gatilho `app.lancamentos_aprovacao` (a partir de
+    `escritorios.aprovacao_despesas_acima`; a baixa de despesa pendente ou recusada é recusada pelo banco);
+    boleto em `lancamentos.boleto_storage_key`; aviso de vencimento pela rotina `contas_pagar`;
+  - fechamento do mês pelo gatilho `app.lancamentos_fechamento`: nada pago em mês de `app.meses_fechados` muda
+    com usuário na sessão (as rotinas do sistema ficam de fora); só o sócio reabre;
+  - impostos (`impostosDoMes`), risco de inadimplência, distribuição de lucros e fatura do cartão são funções puras
+    em `financeiro/gestao.ts`; o relatório mensal aos sócios é a rotina `relatorio_financeiro`;
+  - honorários por fase: o gatilho em `processos.fase` chama `app.faturar_fase` (SECURITY DEFINER), que lança a
+    receita mesmo quando quem muda a fase não vê o financeiro;
+  - o identificador do Pix (`txidDoLancamento`) no extrato aponta a cobrança na conciliação.
 - **Produção jurídica** (migração 0057):
   - peças (`documentos/pecas.controller.ts`, `app.pecas` e `app.pecas_versoes`): criadas em branco ou de um
     modelo preenchido com `valoresDosCampos`; cada salvamento com mudança é uma versão; Word por `gerarDocx`;

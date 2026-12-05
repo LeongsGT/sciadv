@@ -2,6 +2,9 @@
 // escritório (backlog 87). Não depende de banco nem de integração: o cliente paga pelo app do
 // banco dele e o escritório dá baixa ao ver o crédito.
 
+/** Identificador (txid) do PIX de um lançamento: vai no BR Code e volta na descrição de alguns extratos (backlog 255). */
+export const txidDoLancamento = (id: string) => `SCIADV${id.replace(/-/g, '').slice(0, 19)}`;
+
 const campo = (id: string, valor: string) => `${id}${String(valor.length).padStart(2, '0')}${valor}`;
 
 /** Texto sem acentos e só com caracteres aceitos no BR Code. */

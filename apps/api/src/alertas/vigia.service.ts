@@ -21,6 +21,7 @@ import { PlantaoService, WhatsappService } from './plantao.js';
 import { CaixaEmailService } from '../captura/caixa-email.js';
 import { FeriadosService } from '../calendario/catalogo.js';
 import { FinanceiroRotinasService } from '../financeiro/financeiro-rotinas.service.js';
+import { FinanceiroGestaoService } from '../financeiro/gestao.service.js';
 import { RelacionamentoService } from '../clientes/relacionamento.service.js';
 import { ChatService } from '../equipe/chat.service.js';
 import { SugestoesService } from '../infra/sugestoes.js';
@@ -50,6 +51,7 @@ export class VigiaService implements OnApplicationBootstrap, OnModuleDestroy {
 
   constructor(
     private readonly banco: BancoService,
+    private readonly financeiroGestao: FinanceiroGestaoService,
     private readonly captura: CapturaService,
     private readonly andamentos: AndamentosService,
     private readonly email: EmailService,
@@ -100,6 +102,8 @@ export class VigiaService implements OnApplicationBootstrap, OnModuleDestroy {
     // Mensalidades novas primeiro, para a consulta das cobranças já pegar as do mês.
     r.disparar('cobrancas', async () => { await r.executar('assinaturas_asaas', () => this.financeiro.assinaturas()); return this.cobrancas.atualizarPendentes(); });
     r.disparar('regua_cobranca', () => this.financeiro.regua());
+    r.disparar('contas_pagar', () => this.financeiroGestao.avisarContasPagar());
+    r.disparar('relatorio_financeiro', () => this.financeiroGestao.relatorioMensal());
     r.disparar('avisos_cliente', () => this.relacionamento.prepararAvisos());
     r.disparar('datas_clientes', () => this.relacionamento.lembrarDatas());
     r.disparar('chat', () => this.chat.enviarPendentes());

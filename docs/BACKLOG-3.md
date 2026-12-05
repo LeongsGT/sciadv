@@ -93,16 +93,16 @@ Prioridade: **P0**, risco para o uso real; **P1**, importante nos primeiros mese
 
 ## Financeiro
 
-251. **P1**: contas a pagar com aprovação do sócio, boleto anexado e aviso de vencimento.
-252. **P1**: provisão de impostos conforme o regime (Simples ou Lucro Presumido), com o calendário de recolhimento.
-253. **P1**: fechamento do mês: mês fechado não aceita lançamento retroativo sem a liberação do sócio.
-254. **P1**: relatório mensal automático para os sócios (receita, inadimplência, resultado, previsão) por e-mail.
-255. **P2**: Pix pela chave do próprio escritório, com QR Code na cobrança e baixa assistida pelo extrato.
-256. **P2**: orçamento anual por centro de custo comparado com o realizado.
-257. **P2**: risco de inadimplência por cliente, pelo histórico de atrasos.
-258. **P2**: honorários por fase: a parcela é faturada quando o processo muda de fase.
-259. **P2**: distribuição de lucros entre sócios, com regras e demonstrativo.
-260. **P2**: conciliação do cartão de crédito do escritório.
+251. ✅ **P1**: contas a pagar com aprovação do sócio, boleto anexado e aviso de vencimento. (o sócio define o valor a partir do qual a conta lançada por outra pessoa espera aprovação, e o banco recusa pagar antes; boleto em PDF ou foto e código de barras na conta; alerta 3 dias antes e no dia)
+252. ✅ **P1**: provisão de impostos conforme o regime (Simples ou Lucro Presumido), com o calendário de recolhimento. (aba Impostos: DAS pela alíquota efetiva; no presumido PIS, COFINS, ISS e, por trimestre, IRPJ com adicional e CSLL, com as datas de vencimento; lança as guias em A pagar uma vez por competência; é estimativa, a guia do contador manda)
+253. ✅ **P1**: fechamento do mês: mês fechado não aceita lançamento retroativo sem a liberação do sócio. (o banco recusa lançar, baixar, estornar ou cancelar o que foi pago no mês fechado; só o sócio reabre, com motivo; os totais ficam guardados no fechamento)
+254. ✅ **P1**: relatório mensal automático para os sócios (receita, inadimplência, resultado, previsão) por e-mail. (todo começo de mês, a partir das 8h, com comparação ao mês anterior e quem mais pagou; também na tela e com "Enviar agora")
+255. ✅ **P2**: Pix pela chave do próprio escritório, com QR Code na cobrança e baixa assistida pelo extrato. (Pix e QR Code já vinham do 87; agora o identificador do Pix da cobrança na descrição do extrato aponta o lançamento na conciliação, mesmo longe do vencimento)
+256. ✅ **P2**: orçamento anual por centro de custo comparado com o realizado. (aba Orçamento: valor do ano ou mês a mês, por centro ou do escritório todo, com o realizado pelo rateio de cada lançamento)
+257. ✅ **P2**: risco de inadimplência por cliente, pelo histórico de atrasos. (baixo, médio ou alto pelos atrasos dos últimos 3 anos e o que está vencido; lista na aba Inadimplência e aviso na ficha do cliente)
+258. ✅ **P2**: honorários por fase: a parcela é faturada quando o processo muda de fase. (parcelas por fase na ficha do processo; quando a fase passa a conter o nome, a receita é lançada e quem cadastrou é avisado, mesmo se quem mudou a fase não vê o financeiro)
+259. ✅ **P2**: distribuição de lucros entre sócios, com regras e demonstrativo. (quotas que somam 100%, reserva em %, simulação do período e registro com o demonstrativo de cada sócio)
+260. ✅ **P2**: conciliação do cartão de crédito do escritório. (cartões com o dia de vencimento; fatura em OFX ou CSV, sem repetir; cada compra é ligada a uma despesa sugerida, vira despesa paga no cartão ou é ignorada)
 
 ## Indicadores e relatórios
 

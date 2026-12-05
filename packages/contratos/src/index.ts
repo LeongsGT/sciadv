@@ -273,6 +273,8 @@ export interface Lancamento {
   situacao: 'aberto' | 'vencido' | 'pago' | 'cancelado'; criado_por: string;
   cobranca: CobrancaResumo | null; nota: NotaResumo | null; eh_repasse: boolean;
   eh_fatura_horas?: boolean;
+  /** Conta a pagar (backlog 251): aprovação do sócio, boleto anexado e código de barras. */
+  aprovacao?: 'pendente' | 'aprovada' | 'recusada' | null; aprovacao_motivo?: string | null; boleto_nome?: string | null; codigo_barras?: string | null;
 }
 export interface CobrancaResumo {
   id: string; forma: 'boleto' | 'pix' | 'boleto_pix'; status: 'pendente' | 'vencida' | 'paga' | 'estornada'; link: string | null;

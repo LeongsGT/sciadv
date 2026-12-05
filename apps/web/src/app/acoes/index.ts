@@ -19,3 +19,4 @@ export * from './equipe';
 export * from './implantacao';
 export * from './prazos3';
 export * from './producao';
+export * from './financeiro3';

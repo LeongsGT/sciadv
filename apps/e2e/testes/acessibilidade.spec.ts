@@ -14,7 +14,8 @@ const TELAS = ['/', '/intimacoes', '/prazos', '/processos', `/processos/${DEMO.p
   '/financeiro?aba=conciliacao', '/financeiro?aba=previstos', '/financeiro?aba=horas', '/financeiro?aba=adiantamentos', '/financeiro?aba=resultados', '/financeiro?aba=cobranca',
   '/atendimento', '/atendimento?aba=avisos', '/atendimento?aba=precadastros', '/atendimento?aba=datas', '/atendimento?aba=satisfacao', '/atendimento?aba=pagina', `/clientes/${DEMO.clienteMarcos}`,
   '/equipe', '/equipe?aba=produtividade', '/equipe?aba=treinamento', '/equipe?aba=integracoes', '/equipe?aba=filiais', '/equipe?aba=importar', '/apresentacao', '/sugestao', '/implantacao', '/ajuda', '/novidades', '/termos', '/prazos?aba=prescricao', '/imprimir/pauta',
-  `/processos/${DEMO.procMarcos}/pecas`, `/processos/${DEMO.procMarcos}/alvaras`, '/biblioteca', `/clientes/${DEMO.clienteMarcos}/pedidos-documentos?lista=peticao_inicial`, `/processos/${DEMO.procMarcos}/protocolo?tipo=recurso`];
+  `/processos/${DEMO.procMarcos}/pecas`, `/processos/${DEMO.procMarcos}/alvaras`, '/biblioteca', `/clientes/${DEMO.clienteMarcos}/pedidos-documentos?lista=peticao_inicial`, `/processos/${DEMO.procMarcos}/protocolo?tipo=recurso`,
+  '/financeiro?aba=pagar', '/financeiro?aba=impostos', '/financeiro?aba=fechamento', '/financeiro?aba=orcamento', '/financeiro?aba=inadimplencia', '/financeiro?aba=socios', '/financeiro?aba=cartao', `/processos/${DEMO.procMarcos}/honorarios-fase`];
 
 async function analisar(page: import('@playwright/test').Page) {
   const r = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();

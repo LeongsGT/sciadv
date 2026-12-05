@@ -6,7 +6,7 @@ import { cifrar, decifrar } from '../cifra.js';
 import { data, texto, umDe } from '../validacao.js';
 import { Asaas } from './asaas.js';
 import { amigavel, CobrancasService, comGestao, configAsaas } from './cobrancas.service.js';
-import { brCodePix, normalizarChavePix } from './pix.js';
+import { brCodePix, normalizarChavePix, txidDoLancamento } from './pix.js';
 
 const sim = (v: unknown) => v === true || v === 'true' || v === 'on';
 const BILLING = { boleto: 'BOLETO', pix: 'PIX', boleto_pix: 'UNDEFINED' } as const;
@@ -107,7 +107,7 @@ export class CobrancasController {
       if (!cfg?.pix_chave) throw new BadRequestException('Cadastre a chave PIX do escritório em Configurações › Cobrança.');
       const copiaECola = brCodePix({
         chave: cfg.pix_chave, nome: cfg.pix_nome, cidade: cfg.pix_cidade, valor: Number(l.valor),
-        txid: `SCIADV${id.replace(/-/g, '').slice(0, 19)}`,
+        txid: txidDoLancamento(id),
       });
       return { copiaECola, valor: Number(l.valor), descricao: l.descricao, cliente: l.nome };
     });

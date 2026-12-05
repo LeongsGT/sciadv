@@ -2,6 +2,8 @@
 // fluxo de caixa projetado, rateio por centro de custo e exportação para o contador.
 // Testado em financeiro2.test.ts.
 
+import { txidDoLancamento } from './pix.js';
+
 const sem = (t: string) => t.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/[^a-z0-9]+/g, ' ').trim();
 const dias = (a: string, b: string) => Math.round((Date.parse(`${a}T00:00:00Z`) - Date.parse(`${b}T00:00:00Z`)) / 86_400_000);
 const centavos = (v: number) => Math.round(v * 100);
@@ -26,14 +28,21 @@ export function sugerirConciliacao(item: ItemExtrato, candidatos: CandidatoConci
   const alvo = centavos(Math.abs(item.valor));
   const texto = ` ${sem(item.descricao)} `;
   const saida: Sugestao[] = [];
+  const colado = texto.replace(/ /g, '');
   for (const c of candidatos) {
     if (c.natureza !== natureza) continue;
     const jaBaixado = c.pago_em !== null;
     if (centavos(jaBaixado ? c.valor_pago ?? c.valor : c.valor) !== alvo) continue;
+    // O identificador do PIX da cobrança no extrato (backlog 255) vale mais que a data.
+    const comTxid = colado.includes(txidDoLancamento(c.id).toLowerCase());
     const distancia = Math.abs(dias(item.data, jaBaixado ? c.pago_em! : c.vencimento));
-    if (distancia > (jaBaixado ? 5 : 45)) continue;
+    if (distancia > (jaBaixado ? 5 : comTxid ? 120 : 45)) continue;
     let pontos = 50 + Math.max(0, 30 - distancia * (jaBaixado ? 6 : 1));
     const motivos = ['mesmo valor'];
+    if (comTxid) {
+      pontos += 40;
+      motivos.push('identificador do PIX da cobrança');
+    }
     if (distancia <= 3) motivos.push(jaBaixado ? 'baixado na mesma data' : 'perto do vencimento');
     const nomes = sem(c.pessoa ?? '').split(' ').filter((p) => p.length > 3);
     const comuns = nomes.filter((p) => texto.includes(` ${p} `)).length;

@@ -13,6 +13,7 @@ import { apiAgenda } from './agenda';
 import { apiEquipe } from './equipe';
 import { apiServidor } from './servidor';
 import { apiProducao } from './producao';
+import { apiGestaoFinanceira } from './gestao-financeira';
 
 export const api = {
   ...apiAcesso,
@@ -25,4 +26,5 @@ export const api = {
   ...apiEquipe,
   ...apiServidor,
   ...apiProducao,
+  ...apiGestaoFinanceira,
 };
