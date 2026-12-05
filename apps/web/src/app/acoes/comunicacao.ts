@@ -11,6 +11,7 @@ export async function configurarCaixaIntimacoes(_: Estado, fd: FormData): Promis
     await api.configurarCaixaIntimacoes({
       host: txt(fd, 'host'), porta: txt(fd, 'porta'), tls: fd.get('tls') === 'on', usuario: txt(fd, 'usuario'),
       senha: (fd.get('senha') as string) || undefined, pasta: txt(fd, 'pasta'), remetentes: txt(fd, 'remetentes') ?? '',
+      processosPorEmail: fd.get('processosPorEmail') === 'on',
     });
     const r = await api.lerCaixaIntimacoes();
     refresh();

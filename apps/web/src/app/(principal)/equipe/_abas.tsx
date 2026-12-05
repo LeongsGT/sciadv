@@ -5,6 +5,7 @@ import {
 import { ErroCarga, Secao, Vazio } from "@/components/estado";
 import { FormAcao } from "@/components/formularios";
 import { ImportarOutros } from "@/components/importar-outros";
+import { Correios, Webhooks } from "./_integracoes3";
 import { api, ErroApi } from "@/lib/api";
 import { campo, rotuloCampo } from "@/lib/estilos";
 import { dataBr, dataLocal, dinheiro } from "@/lib/formato";
@@ -227,8 +228,11 @@ export async function Integracoes({ origem }: { origem: string }) {
             <div><label className={rotuloCampo} htmlFor="ck-nome">Para quê</label><input id="ck-nome" name="nome" required maxLength={80} placeholder="Ex.: site do escritório" className={campo} /></div>
             <label className="flex items-center gap-1 pb-2 text-xs"><input type="checkbox" name="escrita" /> Pode gravar (criar clientes e atendimentos)</label>
           </FormAcao>
+          <p className="text-xs"><Link href="/integracoes/api" className="text-destaque underline">Documentação da API, com exemplos</Link> (para quem vai programar, ou para ligar no Zapier e no Make).</p>
         </div>
       </Secao>
+      <Webhooks />
+      <Correios />
     </div>
   );
 }

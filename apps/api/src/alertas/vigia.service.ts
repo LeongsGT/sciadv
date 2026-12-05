@@ -23,6 +23,7 @@ import { FeriadosService } from '../calendario/catalogo.js';
 import { FinanceiroRotinasService } from '../financeiro/financeiro-rotinas.service.js';
 import { FinanceiroGestaoService } from '../financeiro/gestao.service.js';
 import { IndicadoresService } from '../relatorios/indicadores.service.js';
+import { Integracoes3Service } from '../integracoes/integracoes3.service.js';
 import { avisarValidadesCofre } from '../seguranca/seguranca3.controller.js';
 import { RelacionamentoService } from '../clientes/relacionamento.service.js';
 import { ChatService } from '../equipe/chat.service.js';
@@ -55,6 +56,7 @@ export class VigiaService implements OnApplicationBootstrap, OnModuleDestroy {
     private readonly banco: BancoService,
     private readonly financeiroGestao: FinanceiroGestaoService,
     private readonly indicadores: IndicadoresService,
+    private readonly integracoes3: Integracoes3Service,
     private readonly captura: CapturaService,
     private readonly andamentos: AndamentosService,
     private readonly email: EmailService,
@@ -112,6 +114,8 @@ export class VigiaService implements OnApplicationBootstrap, OnModuleDestroy {
     r.disparar('relatorios_salvos', () => this.indicadores.relatoriosSalvos());
     r.disparar('exportacao_bi', () => this.indicadores.exportarBi());
     r.disparar('cofre_validade', () => this.banco.comoSistema((c) => avisarValidadesCofre(c)));
+    r.disparar('webhooks', async () => { await this.integracoes3.emitirPrazosVencendo(); return this.integracoes3.entregarWebhooks(); });
+    r.disparar('correios', () => this.integracoes3.rastrear());
     r.disparar('avisos_cliente', () => this.relacionamento.prepararAvisos());
     r.disparar('datas_clientes', () => this.relacionamento.lembrarDatas());
     r.disparar('chat', () => this.chat.enviarPendentes());

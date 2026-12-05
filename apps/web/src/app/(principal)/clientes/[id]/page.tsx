@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { editarCliente, registrarAtendimento } from "@/app/acoes";
+import { consentimentoBoletim, editarCliente, registrarAtendimento } from "@/app/acoes";
 import { PortalCliente } from "@/components/portal";
 import { ConversaCliente, RelacionamentoCliente } from "@/components/relacionamento";
 import { EnviarDocumento, FormCliente, ListaDocumentos } from "@/components/clientes";
@@ -18,6 +18,15 @@ import {
 } from "@/lib/formato";
 
 export const metadata: Metadata = { title: "Cliente" };
+
+function BoletimCliente({ id, consentido, desde, origem, temEmail }: { id: string; consentido: boolean; desde: string | null; origem: string | null; temEmail: boolean }) {
+  return (
+    <FormAcao acao={consentimentoBoletim} rotulo={consentido ? "Tirar do boletim" : "Registrar consentimento"} variante="secundario" className="mt-1 flex flex-wrap items-center gap-2 text-xs">
+      <input type="hidden" name="pessoaId" value={id} /><input type="hidden" name="consentido" value={consentido ? "nao" : "sim"} />
+      <span className="text-texto-suave">Boletim por e-mail: {consentido ? `autorizou em ${dataBr(dataLocal(desde!))}${origem === "portal" ? " pelo portal" : ""}` : "não autorizou"}{!temEmail ? " (sem e-mail cadastrado)" : ""}.</span>
+    </FormAcao>
+  );
+}
 
 export default function FichaCliente({ params }: PageProps<"/clientes/[id]">) {
   return (
@@ -71,6 +80,7 @@ async function Conteudo({ params }: { params: PageProps<"/clientes/[id]">["param
           <p className="text-sm text-texto-suave">
             {[fisica ? "Pessoa física" : "Pessoa jurídica", c.documento && `${fisica ? "CPF" : "CNPJ"} ${documentoBr(c.documento)}`].filter(Boolean).join(" · ")}
           </p>
+          <BoletimCliente id={c.id} consentido={!!c.boletim_consentido_em && !c.boletim_saiu_em} desde={c.boletim_consentido_em ?? null} origem={c.boletim_origem ?? null} temEmail={!!c.email} />
           {risco && risco.nivel !== "sem_historico" && (
             <p className="text-sm">
               <span className={risco.nivel === "alto" ? "font-medium text-critico" : risco.nivel === "medio" ? "font-medium text-atencao" : "text-ok"}>

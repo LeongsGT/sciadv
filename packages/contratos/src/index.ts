@@ -89,7 +89,7 @@ export interface ResultadoCalculo {
   linhas: { descricao: string; data: string; valor: number; fatorCorrecao: number; corrigido: number; jurosPercentual: number; juros: number; total: number }[];
   subtotal: number; multa: number; honorariosCumprimento: number; honorarios: number; total: number; avisos: string[]; memoria: string[];
 }
-export interface CaixaIntimacoes { host: string; porta: number; tls: boolean; usuario: string; pasta: string; remetentes: string[]; ativo: boolean; ultima_leitura_em: string | null; ultimo_erro: string | null; importadas: number }
+export interface CaixaIntimacoes { host: string; porta: number; tls: boolean; usuario: string; pasta: string; remetentes: string[]; ativo: boolean; ultima_leitura_em: string | null; ultimo_erro: string | null; importadas: number; processos_por_email?: boolean; emails_arquivados?: number }
 export interface Plantao { id: string; usuario_id: string; nome: string; inicio: string; fim: string; agora: boolean }
 export interface SessaoAparelho { id: string; meio: string; navegador: string | null; sistema: string | null; ip: string | null; externo: boolean; criada_em: string; ultimo_uso_em: string }
 export interface ChaveSeguranca { id: string; nome: string; criada_em: string; ultimo_uso_em: string | null }
@@ -208,6 +208,8 @@ export interface ClienteFicha {
   profissao: string | null; representante: string | null; cep: string | null; logradouro: string | null; numero: string | null;
   complemento: string | null; bairro: string | null; cidade: string | null; uf: string | null; observacoes: string | null;
   ativo: boolean; criado_em: string; criado_por_nome: string | null;
+  /** Boletim por e-mail (backlog 290): consentimento com data e origem. */
+  boletim_consentido_em?: string | null; boletim_saiu_em?: string | null; boletim_origem?: string | null;
   processos: { id: string; numero_cnj: string; classe: string | null; status: string; area: string | null; polo: string; tribunal: string | null; responsavel: string | null; parte_contraria: string | null }[];
   prazos: { id: string; descricao: string; data_vencimento: string; processo_id: string; numero_cnj: string; responsavel: string }[];
   documentos: Documento[];

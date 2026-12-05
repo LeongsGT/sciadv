@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { documentoPortal, mensagemPortal } from "@/app/acoes";
+import { boletimPortal, documentoPortal, mensagemPortal } from "@/app/acoes";
 import { FormAcao } from "@/components/formularios";
 import { apiPublica, type DadosPortal, ErroApi } from "@/lib/api";
 import { campo, rotuloCampo } from "@/lib/estilos";
@@ -98,6 +98,14 @@ async function Conteudo({ params }: { params: PageProps<"/portal/[token]">["para
       <Suspense fallback={null}>
         <Conversa token={token} processos={d.processos.map((p) => ({ id: p.id, numero: p.numero_cnj }))} />
       </Suspense>
+      <section className="rounded-lg border border-borda bg-superficie px-4 py-3 text-sm" aria-labelledby="boletim">
+        <h2 id="boletim" className="font-medium">Boletim do escritório</h2>
+        <p className="text-texto-suave">Novidades legais e avisos gerais por e-mail, de vez em quando. Você pode sair quando quiser.</p>
+        <div className="mt-2 flex flex-wrap gap-2">
+          <FormAcao acao={boletimPortal} rotulo="Quero receber" variante="secundario" className="flex items-center gap-2"><input type="hidden" name="token" value={token} /><input type="hidden" name="receber" value="sim" /></FormAcao>
+          <FormAcao acao={boletimPortal} rotulo="Não quero receber" variante="secundario" className="flex items-center gap-2"><input type="hidden" name="token" value={token} /><input type="hidden" name="receber" value="nao" /></FormAcao>
+        </div>
+      </section>
       <p className="text-center text-xs text-texto-suave">Link pessoal: não compartilhe. Atualizado em {dataHora(new Date().toISOString())}.</p>
     </>
   );

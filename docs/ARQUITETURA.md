@@ -152,6 +152,14 @@ apenas no próprio computador.
   - O cliente S3 é próprio (`s3.ts`, assinatura V4, sem o SDK da AWS).
   - A configuração da instalação fica em `app.config_instalacao`, com os segredos cifrados.
   - Com `SCIADV_HOSPEDADO=sim`, essas telas não aparecem.
+- **Integrações, terceira rodada** (migração 0061, `integracoes/integracoes3*.ts`):
+  - e-mail no processo: `processos.codigo_email`; a leitura da caixa (`captura/caixa-email.ts`) acha o código no
+    endereço ("+p-código") ou no assunto ("[P-código]") e guarda o .eml e os anexos nos documentos;
+  - webhooks: `app.emitir_evento` põe na fila (`app.webhook_entregas`), por gatilhos em `intimacoes` e `lancamentos`
+    e pela rotina `webhooks` (prazo vencendo); a entrega assina com HMAC (`assinarWebhook`) e recusa rede interna;
+  - API pública: `/v1/openapi.json` (`equipe/openapi.ts`, aberta), `/v1/eventos`, `/v1/webhooks` e `/v1/ligacoes`;
+  - Correios: token pelo cartão de postagem e rastreio (`rastrear`, rotina `correios`); boletim com consentimento
+    em `pessoas.boletim_*` e saída por `app.sair_do_boletim`.
 - **Segurança, terceira rodada** (migração 0060, `seguranca/seguranca3*.ts`):
   - `audit.logs` encadeada: o gatilho `audit.encadear` (com trava por escritório) grava `hash_anterior` e `hash`
     (`audit.hash_registro`); `audit.verificar_cadeia` refaz a cadeia;

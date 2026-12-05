@@ -1,13 +1,15 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import {
   BadRequestException, Body, type CanActivate, Controller, type ExecutionContext, ForbiddenException, Get, HttpException, HttpStatus, Injectable,
-  NotFoundException, Param, ParseUUIDPipe, Post, Query, Res, UnauthorizedException, UseGuards,
+  Delete, NotFoundException, Param, ParseUUIDPipe, Post, Query, Res, UnauthorizedException, UseGuards,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { BancoService } from '../banco/banco.service.js';
 import { Contexto, type ContextoRequisicao } from '../auth/contexto.js';
 import { camposCliente } from '../clientes/clientes.controller.js';
 import { CONJUNTOS_BI, conjuntoBi } from '../relatorios/indicadores.service.js';
+import { criarWebhook } from '../integracoes/integracoes3.controller.js';
+import { EVENTOS, telefoneComparavel } from '../integracoes/integracoes3.js';
 import { data, uuid } from '../validacao.js';
 
 // API pública com chave (backlog 199). A chave tem o formato sciadv_<prefixo>_<segredo>: o prefixo
@@ -157,6 +159,57 @@ export class ApiPublicaController {
       return (await c.query<{ id: string }>(
         `insert into app.atendimentos (pessoa_id, processo_id, canal, resumo, atendido_por) values ($1, $2, 'outro', $3, app.usuario_atual()) returning id`,
         [id, processoId, resumo])).rows[0]!;
+    });
+  }
+
+  // --- Webhooks pela API (backlog 286): Zapier e Make assinam e cancelam sozinhos (REST hooks) ----
+
+  @Get('eventos')
+  eventos() {
+    return Object.entries(EVENTOS).filter(([k]) => k !== 'ping').map(([evento, descricao]) => ({ evento, descricao }));
+  }
+
+  @Post('webhooks')
+  async assinar(@Contexto() ctx: ContextoRequisicao, @Body() b: Record<string, unknown>) {
+    return this.banco.comEscritorio(ctx, (c) => criarWebhook(c, b, 'api'));
+  }
+
+  @Delete('webhooks/:id')
+  async cancelar(@Contexto() ctx: ContextoRequisicao, @Param('id', ParseUUIDPipe) id: string) {
+    return this.banco.comEscritorio(ctx, async (c) => {
+      if (!(await c.query(`delete from app.webhooks where id = $1 and origem = 'api'`, [id])).rowCount) throw new NotFoundException('Assinatura não encontrada.');
+      return { id };
+    });
+  }
+
+  // --- Telefonia (backlog 289): a central manda cada ligação; vira atendimento do cliente ----------
+
+  @Post('ligacoes')
+  async ligacao(@Contexto() ctx: ContextoRequisicao, @Body() b: Record<string, unknown>) {
+    const telefone = telefoneComparavel(String(b.telefone ?? ''));
+    if (telefone.length < 10) throw new BadRequestException('Informe o telefone do cliente com DDD.');
+    const direcao = b.direcao === 'saida' ? 'saida' : 'entrada';
+    const inicio = typeof b.inicio === 'string' && !Number.isNaN(Date.parse(b.inicio)) ? b.inicio : new Date().toISOString();
+    const duracao = Math.max(0, Math.round(Number(b.duracaoSegundos) || 0));
+    const idExterno = typeof b.id === 'string' && b.id ? b.id.slice(0, 120) : null;
+    const nota = typeof b.resumo === 'string' ? b.resumo.trim().slice(0, 4000) : '';
+    const gravacao = typeof b.gravacaoUrl === 'string' && /^https:\/\//.test(b.gravacaoUrl) ? b.gravacaoUrl.slice(0, 500) : null;
+    return this.banco.comEscritorio(ctx, async (c) => {
+      const pessoas = (await c.query<{ id: string; nome: string }>(
+        `select id, nome from app.pessoas where right(regexp_replace(coalesce(telefone, ''), '\\D', '', 'g'), 11) = $1 or right(regexp_replace(coalesce(whatsapp, ''), '\\D', '', 'g'), 11) = $1
+            or right(regexp_replace(coalesce(telefone, ''), '\\D', '', 'g'), 10) = right($1, 10) or right(regexp_replace(coalesce(whatsapp, ''), '\\D', '', 'g'), 10) = right($1, 10)
+          order by eh_cliente desc limit 2`, [telefone])).rows;
+      if (!pessoas.length) throw new NotFoundException('Nenhum cliente com este telefone. A ligação não foi registrada.');
+      const atendente = typeof b.atendenteEmail === 'string'
+        ? (await c.query<{ id: string }>('select id from app.usuarios where lower(email) = lower($1) and ativo', [b.atendenteEmail])).rows[0]?.id : undefined;
+      const minutos = `${Math.floor(duracao / 60)}min${String(duracao % 60).padStart(2, '0')}s`;
+      const resumo = `Ligação ${direcao === 'entrada' ? 'recebida' : 'feita'} (${minutos}).${nota ? ` ${nota}` : ''}${gravacao ? ` Gravação: ${gravacao}` : ''}`;
+      const r = await c.query<{ id: string }>(
+        `insert into app.atendimentos (pessoa_id, canal, data_hora, resumo, atendido_por, origem, duracao_segundos, id_externo)
+         values ($1, 'telefone', $2, $3, coalesce($4, app.usuario_atual()), 'telefonia', $5, $6)
+         on conflict (escritorio_id, id_externo) where id_externo is not null do nothing returning id`,
+        [pessoas[0]!.id, inicio, resumo, atendente ?? null, duracao, idExterno]);
+      return { atendimentoId: r.rows[0]?.id ?? null, cliente: pessoas[0]!.nome, repetida: !r.rowCount, ambiguo: pessoas.length > 1 };
     });
   }
 }

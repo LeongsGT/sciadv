@@ -17,6 +17,7 @@ import { apiProducao } from './producao';
 import { apiGestaoFinanceira } from './gestao-financeira';
 import { apiIndicadores } from './indicadores';
 import { apiSeguranca3 } from './seguranca3';
+import { apiIntegracoes3 } from './integracoes3';
 
 export const api = {
   ...apiAcesso,
@@ -32,4 +33,5 @@ export const api = {
   ...apiGestaoFinanceira,
   ...apiIndicadores,
   ...apiSeguranca3,
+  ...apiIntegracoes3,
 };

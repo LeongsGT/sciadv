@@ -1,7 +1,9 @@
 import { createHash } from 'node:crypto';
 import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Injectable, Logger, Post, Put, UseGuards } from '@nestjs/common';
 import { ImapFlow } from 'imapflow';
-import { simpleParser } from 'mailparser';
+import { type ParsedMail, simpleParser } from 'mailparser';
+import { gravarArquivo, novaChaveArquivo } from '../arquivos.js';
+import { codigosDoEmail } from '../integracoes/integracoes3.js';
 import { Contexto, ContextoGuard, type ContextoRequisicao, exigirGestor } from '../auth/contexto.js';
 import { BancoService } from '../banco/banco.service.js';
 import { cifrar, decifrar } from '../cifra.js';
@@ -14,7 +16,7 @@ import { texto } from '../validacao.js';
 
 const INTERVALO_MS = Number(process.env.SCIADV_CAIXA_INTERVALO_MS) || 10 * 60 * 1000;
 
-interface ConfigCaixa { escritorio_id: string; host: string; porta: number; tls: boolean; usuario: string; senha_cifrada: string; pasta: string; remetentes: string[]; ultimo_uid: string; ultima_leitura_em: Date | null }
+interface ConfigCaixa { escritorio_id: string; host: string; porta: number; tls: boolean; usuario: string; senha_cifrada: string; pasta: string; remetentes: string[]; ultimo_uid: string; ultima_leitura_em: Date | null; processos_por_email: boolean }
 
 import { numerosCnj, remetenteAceito } from './remetentes.js';
 
@@ -32,7 +34,7 @@ export class CaixaEmailService {
   /** Rotina (vigia): lê as caixas configuradas, cada uma no máximo a cada 10 minutos. */
   async lerPendentes(forcarEscritorio?: string): Promise<number> {
     const caixas = await this.banco.comoSistema(async (c) => (await c.query<ConfigCaixa>(
-      `select escritorio_id, host, porta, tls, usuario, senha_cifrada, pasta, remetentes, ultimo_uid::text, ultima_leitura_em
+      `select escritorio_id, host, porta, tls, usuario, senha_cifrada, pasta, remetentes, ultimo_uid::text, ultima_leitura_em, processos_por_email
          from app.config_caixa_intimacoes
         where ativo and ($1::uuid is not null and escritorio_id = $1 or $1::uuid is null and (ultima_leitura_em is null or ultima_leitura_em < now() - $2 * interval '1 millisecond'))`,
       [forcarEscritorio ?? null, INTERVALO_MS])).rows);
@@ -80,6 +82,17 @@ export class CaixaEmailService {
       maiorUid = Math.max(maiorUid, m.uid);
       const e = await simpleParser(m.fonte);
       const de = e.from?.value[0]?.address ?? '';
+      // E-mail encaminhado para o endereço de um processo (backlog 281): vai para a pasta dele.
+      if (cx.processos_por_email) {
+        const enderecos = [e.to, e.cc].flatMap((x) => (Array.isArray(x) ? x : x ? [x] : [])).flatMap((a) => a.value.map((v) => v.address ?? ''));
+        const entregue = e.headers.get('delivered-to');
+        if (typeof entregue === 'string') enderecos.push(entregue);
+        const codigos = codigosDoEmail(enderecos, e.subject ?? '');
+        if (codigos.length) {
+          await this.arquivarNoProcesso(cx.escritorio_id, codigos, e, m.fonte);
+          continue;
+        }
+      }
       if (!remetenteAceito(de, cx.remetentes)) continue;
       const corpo = (e.text?.trim() || (typeof e.html === 'string' ? htmlParaTexto(e.html) : '')).slice(0, 200_000);
       const teor = `${e.subject ? `${e.subject}\n\n` : ''}${corpo}`.trim();
@@ -88,6 +101,44 @@ export class CaixaEmailService {
     }
     await this.banco.comoSistema((c) => c.query('update app.config_caixa_intimacoes set ultimo_uid = greatest(ultimo_uid, $2) where escritorio_id = $1', [cx.escritorio_id, maiorUid]));
     return novas;
+  }
+
+  /** Guarda o e-mail (.eml) e cada anexo nos documentos do processo e avisa o responsável. Não repete o mesmo e-mail. */
+  private async arquivarNoProcesso(escritorioId: string, codigos: string[], e: ParsedMail, fonte: Buffer): Promise<void> {
+    const hashEml = createHash('sha256').update(fonte).digest('hex');
+    await this.banco.comoSistema(async (c) => {
+      for (const codigo of codigos) {
+        const p = (await c.query<{ id: string; responsavel_id: string | null; quem: string }>(
+          `select pr.id, pr.responsavel_id, coalesce(pr.responsavel_id, (select u.id from app.usuarios u where u.escritorio_id = $1 and u.ativo and u.papel = 'socio_admin' order by u.criado_em limit 1)) quem
+             from app.processos pr where pr.escritorio_id = $1 and pr.codigo_email = $2`, [escritorioId, codigo])).rows[0];
+        if (!p) continue;
+        if ((await c.query('select 1 from app.documentos where processo_id = $1 and sha256 = $2', [p.id, hashEml])).rowCount) continue;
+        const rem = e.from?.value[0];
+        const de = rem ? (rem.name ? `${rem.name} <${rem.address}>` : rem.address ?? 'remetente desconhecido') : 'remetente desconhecido';
+        const assunto = (e.subject ?? '(sem assunto)').slice(0, 150);
+        const guardar = async (nome: string, mime: string, dados: Buffer, tipo: string, descricao: string) => {
+          const chave = novaChaveArquivo(escritorioId, nome);
+          gravarArquivo(chave, dados);
+          await c.query(
+            `insert into app.documentos (escritorio_id, processo_id, tipo, descricao, nome_arquivo, storage_key, mime_type, tamanho_bytes, sha256, enviado_por)
+             values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+            [escritorioId, p.id, tipo, descricao.slice(0, 300), nome.slice(0, 200), chave, mime, dados.length,
+              tipo === 'email' ? hashEml : createHash('sha256').update(dados).digest('hex'), p.quem]);
+        };
+        const nomeEml = `${assunto.replace(/[\\/:*?"<>|]/g, ' ').trim() || 'email'}.eml`;
+        await guardar(nomeEml, 'message/rfc822', fonte, 'email', `E-mail de ${de}: ${assunto}`);
+        for (const a of e.attachments.filter((x) => x.contentDisposition !== 'inline' || x.filename).slice(0, 30)) {
+          await guardar(a.filename ?? 'anexo', a.contentType || 'application/octet-stream', a.content, 'outro', `Anexo do e-mail "${assunto}"`);
+        }
+        await c.query('update app.config_caixa_intimacoes set emails_arquivados = emails_arquivados + 1 where escritorio_id = $1', [escritorioId]);
+        if (p.quem) {
+          await c.query(
+            `insert into app.alertas (escritorio_id, destinatario_id, nivel, tipo, titulo, corpo, processo_id, chave_dedup)
+             values ($1, $2, 'informativo', 'email_processo', left($3, 200), $4, $5, $6) on conflict do nothing`,
+            [escritorioId, p.quem, `E-mail arquivado no processo: ${assunto}`, `De ${de}, com ${e.attachments.length} anexo(s).`, p.id, `email_processo:${hashEml}:${p.id}`]);
+        }
+      }
+    });
   }
 
   /** Uma intimação por número CNJ citado (ou uma só, para verificar, se não citar nenhum). */
@@ -144,7 +195,7 @@ export class CaixaEmailController {
   async ver(@Contexto() ctx: ContextoRequisicao) {
     await this.gestao(ctx);
     return this.banco.comEscritorio(ctx, async (c) => (await c.query(
-      `select host, porta, tls, usuario, pasta, remetentes, ativo, ultima_leitura_em, ultimo_erro, importadas from app.config_caixa_intimacoes`)).rows[0] ?? null);
+      `select host, porta, tls, usuario, pasta, remetentes, ativo, ultima_leitura_em, ultimo_erro, importadas, processos_por_email, emails_arquivados from app.config_caixa_intimacoes`)).rows[0] ?? null);
   }
 
   @Put()
@@ -162,15 +213,16 @@ export class CaixaEmailController {
       const atual = (await c.query<{ senha_cifrada: string }>('select senha_cifrada from app.config_caixa_intimacoes')).rows[0];
       if (!senha && !atual) throw new BadRequestException('Informe a senha da caixa (de preferência uma senha de aplicativo).');
       await c.query(
-        `insert into app.config_caixa_intimacoes (host, porta, tls, usuario, senha_cifrada, pasta, remetentes, ativo)
-         values ($1, $2, $3, $4, $5, $6, $7, true)
+        `insert into app.config_caixa_intimacoes (host, porta, tls, usuario, senha_cifrada, pasta, remetentes, ativo, processos_por_email)
+         values ($1, $2, $3, $4, $5, $6, $7, true, $8)
          on conflict (escritorio_id) do update set host = excluded.host, porta = excluded.porta, tls = excluded.tls, usuario = excluded.usuario,
                 senha_cifrada = excluded.senha_cifrada, pasta = excluded.pasta, remetentes = excluded.remetentes, ativo = true,
+                processos_por_email = excluded.processos_por_email,
                 ultimo_erro = null, atualizado_em = now(),
                 ultimo_uid = case when app.config_caixa_intimacoes.host = excluded.host and app.config_caixa_intimacoes.usuario = excluded.usuario
                                   and app.config_caixa_intimacoes.pasta = excluded.pasta then app.config_caixa_intimacoes.ultimo_uid else 0 end`,
         [host, porta, b.tls !== false && b.tls !== 'false', usuario, senha ? cifrar(senha, 'imap') : atual!.senha_cifrada,
-          texto(b.pasta, 'a pasta', { obrigatorio: false, max: 200 }) ?? 'INBOX', remetentes]);
+          texto(b.pasta, 'a pasta', { obrigatorio: false, max: 200 }) ?? 'INBOX', remetentes, b.processosPorEmail !== false && b.processosPorEmail !== 'false']);
       return { ok: true };
     });
   }

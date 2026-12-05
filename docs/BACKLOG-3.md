@@ -132,16 +132,16 @@ Prioridade: **P0**, risco para o uso real; **P1**, importante nos primeiros mese
 
 ## Integrações
 
-281. **P1**: e-mail no processo: mensagem encaminhada para o endereço do processo vai para a pasta dele, com os anexos.
-282. **P1**: agenda nos dois sentidos com Google e Microsoft (hoje só há a assinatura iCal). **[ext]**
-283. **P1**: webhooks de saída: avisar outros sistemas quando entra intimação, vence prazo ou cai pagamento.
-284. **P1**: documentação navegável da API pública (OpenAPI), com exemplos.
-285. **P2**: Google Drive e OneDrive: abrir e salvar documentos do processo. **[ext]**
-286. **P2**: Zapier e Make, por meio dos webhooks e da API.
-287. **P2**: PJe: protocolo de peças pelo MNI. **[ext]**
-288. **P2**: rastreio de cartas e AR dos Correios no processo. **[ext]**
-289. **P2**: telefonia: ligações registradas no atendimento do cliente. **[ext]**
-290. **P2**: boletim por e-mail para clientes que consentiram (novidades legais, avisos do escritório).
+281. ✅ **P1**: e-mail no processo: mensagem encaminhada para o endereço do processo vai para a pasta dele, com os anexos. (cada processo tem um endereço: caixa+p-código@domínio, ou o código no assunto; o e-mail (.eml) e os anexos entram nos documentos do processo e o responsável é avisado; usa a caixa IMAP das intimações)
+282. **P1**: agenda nos dois sentidos com Google e Microsoft (hoje só há a assinatura iCal). **[ext]** (não iniciado: precisa registrar o SciAdv como aplicativo no Google e na Microsoft para o acesso às agendas; hoje há a assinatura iCal nos dois sentidos, item 71)
+283. ✅ **P1**: webhooks de saída: avisar outros sistemas quando entra intimação, vence prazo ou cai pagamento. (intimação nova, prazo vencendo (3 dias, 1 dia e no dia) e pagamento recebido; POST assinado com HMAC-SHA256, novas tentativas em 1 min a 6 h, desliga após 20 falhas; endereço https e fora da rede interna)
+284. ✅ **P1**: documentação navegável da API pública (OpenAPI), com exemplos. (OpenAPI 3.1 aberta em /api/v1/openapi.json e a página navegável com exemplos em Equipe › Integrações)
+285. **P2**: Google Drive e OneDrive: abrir e salvar documentos do processo. **[ext]** (não iniciado: precisa registrar o SciAdv como aplicativo no Google e na Microsoft)
+286. ✅ **P2**: Zapier e Make, por meio dos webhooks e da API. (Zapier e Make assinam e cancelam os eventos sozinhos pela chave da API (POST e DELETE /v1/webhooks), com a lista de eventos em /v1/eventos)
+287. **P2**: PJe: protocolo de peças pelo MNI. **[ext]** (não iniciado: o MNI do PJe exige credenciamento do sistema no tribunal e o certificado do advogado)
+288. 🟡 **P2**: rastreio de cartas e AR dos Correios no processo. **[ext]** (objetos cadastrados no processo, com o código conferido pelo dígito; com o contrato dos Correios (usuário, código de acesso e cartão), consulta a cada 6 horas e aviso na entrega; testado com um servidor que imita a API dos Correios, a real ainda não)
+289. 🟡 **P2**: telefonia: ligações registradas no atendimento do cliente. **[ext]** (a central telefônica manda cada ligação para /v1/ligacoes e ela vira atendimento do cliente pelo telefone, sem repetir; nenhuma central específica testada ainda)
+290. ✅ **P2**: boletim por e-mail para clientes que consentiram (novidades legais, avisos do escritório). (só para quem consentiu, com data e origem (ficha do cliente ou portal); cada e-mail traz o link de saída, com confirmação por botão)
 
 ## Celular e acesso
 

@@ -1,4 +1,5 @@
 import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpCode, HttpException, HttpStatus, NotFoundException, Param, ParseUUIDPipe, Post, Query, Req, Res } from '@nestjs/common';
+import { randomBytes } from 'node:crypto';
 import type { Request, Response } from 'express';
 import { guardarArquivo } from '../arquivos.js';
 import { BancoService } from '../banco/banco.service.js';
@@ -127,6 +128,45 @@ export class PublicoController {
           where d.pessoa_id = $1 and d.escritorio_id = $2 and d.enviado_pelo_cliente and d.excluido_em is null order by d.criado_em desc limit 50`,
         [l.pessoa_id, l.escritorio_id])).rows,
     }));
+  }
+
+  // --- 290: boletim -----------------------------------------------------------------------------
+
+  /** O cliente liga ou desliga o boletim pelo portal (consentimento com data e origem). */
+  @Post('portal/:token/boletim')
+  @HttpCode(200)
+  async boletimPortal(@Param('token') token: string, @Body() b: Record<string, unknown>) {
+    const l = await this.portal(token);
+    const sim = b.receber === true || b.receber === 'true' || b.receber === 'on';
+    await this.banco.comoSistema((c) => c.query(
+      `update app.pessoas set boletim_consentido_em = case when $3 then coalesce(boletim_consentido_em, now()) else boletim_consentido_em end,
+              boletim_origem = case when $3 then coalesce(boletim_origem, 'portal') else boletim_origem end,
+              boletim_saiu_em = case when $3 then null else coalesce(boletim_saiu_em, now()) end,
+              boletim_token = coalesce(boletim_token, $4)
+        where id = $1 and escritorio_id = $2`, [l.pessoa_id, l.escritorio_id, sim, randomBytes(18).toString('hex')]));
+    return { receber: sim };
+  }
+
+  /** Página de saída do boletim: quem é e se ainda recebe (o link do e-mail). */
+  @Get('publico/boletim/:token')
+  async boletim(@Param('token') token: string) {
+    if (!/^[0-9a-f]{36}$/.test(token)) throw new NotFoundException('Link inválido.');
+    await this.limitar('boletim', 120, 10);
+    const p = await this.banco.comoSistema(async (c) => (await c.query<{ nome: string; escritorio: string; recebe: boolean }>(
+      `select pe.nome, e.nome escritorio, pe.boletim_consentido_em is not null and pe.boletim_saiu_em is null recebe
+         from app.pessoas pe join app.escritorios e on e.id = pe.escritorio_id where pe.boletim_token = $1`, [token])).rows[0]);
+    if (!p) throw new NotFoundException('Link inválido.');
+    return { nome: p.nome.split(' ')[0], escritorio: p.escritorio, recebe: p.recebe };
+  }
+
+  @Post('publico/boletim/:token/sair')
+  @HttpCode(200)
+  async sairBoletim(@Param('token') token: string) {
+    if (!/^[0-9a-f]{36}$/.test(token)) throw new NotFoundException('Link inválido.');
+    await this.limitar('boletim', 120, 10);
+    const nome = await this.banco.comoSistema(async (c) => (await c.query<{ n: string | null }>('select app.sair_do_boletim($1) n', [token])).rows[0]!.n);
+    if (!nome) throw new NotFoundException('Link inválido.');
+    return { ok: true };
   }
 
   /** Pedidos de documentos em aberto do escritório para o cliente (backlog 250). */

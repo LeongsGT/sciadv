@@ -59,6 +59,10 @@ export async function CaixaIntimacoes() {
               <label className={rotuloCampo} htmlFor="imap-rem">Remetentes aceitos (domínio ou endereço)</label>
               <input id="imap-rem" name="remetentes" required defaultValue={c?.remetentes.join(", ") ?? ""} placeholder="@tjmg.jus.br, @trt3.jus.br" className={campo} />
             </div>
+            <label className="flex items-center gap-2 text-sm sm:col-span-2">
+              <input type="checkbox" name="processosPorEmail" defaultChecked={c?.processos_por_email ?? true} />
+              E-mail para o endereço do processo (caixa+p-código@…, ou com [P-código] no assunto) vai para os documentos dele{c?.emails_arquivados ? ` · ${c.emails_arquivados} arquivado(s)` : ""}
+            </label>
           </FormAcao>
         </details>
         {c && (

@@ -30,6 +30,8 @@ export const ROTINAS: Record<string, string> = {
   relatorios_salvos: 'Envio dos relatórios salvos',
   exportacao_bi: 'Arquivos para BI',
   cofre_validade: 'Validade dos certificados do cofre',
+  webhooks: 'Entrega dos webhooks',
+  correios: 'Rastreio dos Correios',
   avisos_cliente: 'Avisos de andamento ao cliente (rascunhos)',
   datas_clientes: 'Aniversários e datas dos clientes',
   chat: 'Alertas no Teams e no Slack',

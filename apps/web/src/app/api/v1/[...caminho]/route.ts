@@ -16,3 +16,4 @@ async function repassar(req: Request, { params }: RouteContext<"/api/v1/[...cami
 
 export const GET = repassar;
 export const POST = repassar;
+export const DELETE = repassar;

@@ -24,6 +24,11 @@ export const NOVIDADES: Novidade[] = [
         'Consulta pública dos tribunais, linha do tempo, jurisprudência ligada ao processo e protocolo assistido.',
         'Versões e pastas de documentos, modelos condicionais, Word para PDF, assinatura com certificado A1 e digitalização.',
       ] },
+      { area: 'Integrações', itens: [
+        'E-mail encaminhado para o endereço do processo vai para os documentos dele, com os anexos.',
+        'Webhooks assinados para outros sistemas (intimação nova, prazo vencendo, pagamento recebido), com Zapier e Make pela API e a documentação navegável.',
+        'Rastreio dos Correios no processo, ligações da central telefônica no atendimento e boletim por e-mail para os clientes que autorizaram.',
+      ] },
       { area: 'Segurança e privacidade', itens: [
         'Auditoria encadeada por hash e exportável como prova, alerta de atividade fora do padrão e acesso de emergência a processo restrito.',
         'Cofre de senhas dos tribunais e certificados, códigos de recuperação da verificação em duas etapas e política de senha por papel.',
