@@ -78,7 +78,7 @@ export class IndicadoresController {
     const dias = Math.min(720, Math.max(15, Number(diasQ) || 60));
     return this.gestao(ctx, async (c) => {
       const fases = (await c.query(
-        `select min(f.fase) fase, count(*)::int passagens, count(*) filter (where f.fim is null)::int agora,
+        `select (array_agg(f.fase order by f.inicio desc))[1] fase, count(*)::int passagens, count(*) filter (where f.fim is null)::int agora,
                 round(avg(extract(epoch from coalesce(f.fim, now()) - f.inicio) / 86400))::int media_dias,
                 round(percentile_cont(0.5) within group (order by extract(epoch from coalesce(f.fim, now()) - f.inicio) / 86400))::int mediana_dias
            from app.processo_fases f join app.processos pr on pr.id = f.processo_id
