@@ -77,7 +77,7 @@ async function ConteudoMeuDia() {
         )}
       </Secao>
 
-      <div className="grid gap-5 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         <Secao titulo="Audiências de hoje" contagem={dados.audienciasHoje.length}>
           {dados.audienciasHoje.length === 0 ? (
             <Vazio texto="Nenhuma audiência hoje." />
@@ -86,14 +86,14 @@ async function ConteudoMeuDia() {
               {dados.audienciasHoje.map((a) => (
                 <li key={a.id} className="flex items-start justify-between gap-4 px-4 py-3">
                   <div className="min-w-0">
-                    <p className="text-sm font-medium">{hora(a.inicio)} · {a.titulo}</p>
+                    <p className="text-sm font-medium"><Link href={`/audiencia/${a.id}`} className="underline">{hora(a.inicio)} · {a.titulo}</Link></p>
                     {a.numero_cnj && <p className="font-mono text-xs text-texto-suave">{a.numero_cnj}</p>}
                   </div>
                   {a.link_sala ? (
                     <a href={a.link_sala} target="_blank" rel="noreferrer" className="shrink-0 rounded-md bg-destaque px-3 py-1.5 text-xs font-medium text-superficie">
                       Entrar na sala
                     </a>
-                  ) : (a.endereco && <span className="text-xs text-texto-suave">{a.endereco}</span>)}
+                  ) : (a.endereco && <a href={`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(a.endereco)}`} target="_blank" rel="noreferrer" className="text-xs text-destaque underline">{a.endereco} · rota</a>)}
                 </li>
               ))}
             </ul>

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Avisador } from "@/components/avisador";
 import { ExigirSeguranca, ExigirTermos, Inatividade } from "@/components/seguranca";
+import { SincronizarCelular } from "@/components/celular-offline";
 import { AvisoNovidades } from "@/components/novidades";
 import { AvisoManutencao } from "@/components/manutencao";
 import { CronometroAtivo } from "@/components/cronometro";
@@ -100,6 +101,7 @@ async function Seguranca() {
   return (
     <>
       <Inatividade minutos={eu.inatividadeMinutos} />
+      <SincronizarCelular />
       <Ajuda mostrarTour={!eu.tourConcluido && !eu.senhaVencida && !eu.precisa2fa && !eu.termosPendentes} />
       <ExigirSeguranca pendente={eu.senhaVencida || eu.precisa2fa} />
       <ExigirTermos pendente={Boolean(eu.termosPendentes) && !eu.senhaVencida && !eu.precisa2fa} />

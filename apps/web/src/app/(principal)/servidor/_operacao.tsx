@@ -148,7 +148,7 @@ export async function RegistroServidor({ filtros }: { filtros: Promise<{ nivel?:
               {Object.entries(NIVEIS).map(([v, rot]) => <option key={v} value={v}>{rot}</option>)}
             </select>
           </div>
-          <div className="min-w-48 flex-1">
+          <div className="min-w-[min(12rem,100%)] flex-1">
             <label className={rotuloCampo} htmlFor="rg-busca">Procurar</label>
             <input id="rg-busca" name="busca" defaultValue={f.busca ?? ""} placeholder="Ex.: Captura, backup, timeout" className={campo} />
           </div>

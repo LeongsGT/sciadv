@@ -173,7 +173,7 @@ async function Conteudo({ params }: { params: PageProps<"/processos/[id]">["para
                 {t.status === "bloqueada" ? (
                   <span className="text-xs text-texto-suave">{statusTarefa(t.status)}</span>
                 ) : (
-                  <div className="flex gap-2">
+                  <div className="flex flex-wrap gap-2">
                     <SelectSalva acao={editarTarefa} id={t.id} nome="status" rotulo="Status" valor={t.status}
                                  opcoes={STATUS_TAREFA.map((s) => ({ valor: s, rotulo: statusTarefa(s) }))} />
                     <SelectSalva acao={editarTarefa} id={t.id} nome="responsavelId" rotulo="Responsável"
@@ -208,7 +208,7 @@ async function Conteudo({ params }: { params: PageProps<"/processos/[id]">["para
         </details>
       </Secao>
 
-      <div className="grid gap-5 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         <Secao titulo="Dados do processo">
           <div className="px-4 py-3 text-sm">
             <dl className="grid grid-cols-[120px_1fr] gap-y-1">
@@ -365,7 +365,7 @@ async function Conteudo({ params }: { params: PageProps<"/processos/[id]">["para
         </Secao>
       )}
 
-      <div className="grid gap-5 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         <Partes p={p} contatos={contatos.filter((c) => c.categorias.includes("parte_contraria"))} />
         <Envolvidos p={p} contatos={contatos.filter((c) => !c.categorias.includes("parte_contraria") || c.categorias.length > 1)} />
       </div>

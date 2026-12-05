@@ -163,11 +163,11 @@ export function EnviarDocumento({ processoId, pessoaId, tipoPadrao = "outro" }: 
     return () => form?.removeEventListener("reset", limpar);
   }, []);
   return (
-    <FormAcao acao={enviarDocumento} rotulo="Enviar" pendente="Enviando…" limparAoSalvar className="grid gap-3 sm:grid-cols-[1fr_1fr_auto]">
+    <FormAcao acao={enviarDocumento} rotulo="Enviar" pendente="Enviando…" limparAoSalvar className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_1fr_auto]">
       {processoId && <input type="hidden" name="processoId" value={processoId} />}
       {pessoaId && <input type="hidden" name="pessoaId" value={pessoaId} />}
       <div className="sm:col-span-3">
-        <label className="flex cursor-pointer items-center gap-3 rounded-md border border-dashed border-borda px-3 py-3 text-sm hover:bg-fundo">
+        <label className="flex min-w-0 cursor-pointer items-center gap-3 rounded-md border border-dashed border-borda px-3 py-3 text-sm hover:bg-fundo">
           <span className="rounded-md bg-fundo px-2 py-1 text-xs font-medium">Escolher arquivos</span>
           <span className="truncate text-texto-suave">{nomes.length ? nomes.join(", ") : "PDF, imagem, Word… até 50 MB cada"}</span>
           <input ref={campoArquivo} type="file" name="arquivo" multiple required className="sr-only" onChange={(e) => setNomes([...(e.target.files ?? [])].map((f) => f.name))} />
@@ -220,7 +220,7 @@ export function ListaDocumentos({ documentos, mostrarProcesso = false, zapsign =
                 mostrarProcesso && d.numero_cnj ? `processo ${d.numero_cnj}` : null].filter(Boolean).join(" · ")}
             </p>
           </div>
-          <div className="flex shrink-0 items-center gap-3">
+          <div className="flex shrink-0 flex-wrap items-center gap-3">
             <Link href={`/documento/${d.id}`} className="text-xs text-destaque hover:underline" aria-label={`Detalhes de ${d.nome_arquivo}`}>Detalhes</Link>
             {d.tipo !== "comprovante_protocolo" && <MostrarAoCliente id={d.id} ligado={!!d.compartilhar_cliente} />}
             {!["comprovante_protocolo", "decisao", "peca"].includes(d.tipo) && <Assinatura d={d} zapsign={zapsign} />}

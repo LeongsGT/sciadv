@@ -68,7 +68,7 @@ export function Partes({ p, contatos = [] }: { p: ProcessoFicha; contatos?: Cont
               {x.pessoa_id ? <Link href={`/clientes/${x.pessoa_id}`} className="font-medium hover:underline">{x.nome}</Link> : <span className="font-medium">{x.nome}</span>}
               {x.eh_cliente && <span className="ml-2 rounded bg-destaque/15 px-1.5 py-0.5 text-[11px] text-destaque">cliente</span>}
             </p>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <SelectSalva acao={editarPoloParte} id={`${p.id}|${x.id}`} nome="polo" rotulo="Polo" valor={x.polo}
                            opcoes={Object.entries(POLO).map(([v, r]) => ({ valor: v, rotulo: r }))} />
               <details className="text-xs">

@@ -110,7 +110,7 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/financeiro
                 detalhe={`${r.atrasado.pagar.quantidade} lançamento(s)`} />
       </div>
 
-      <div className="grid gap-5 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         <Secao titulo={`Por categoria em ${MESES[m - 1]}`}>
           {r.categorias.length === 0 ? <Vazio texto="Nada lançado neste mês." /> : (
             <table className="w-full text-sm">

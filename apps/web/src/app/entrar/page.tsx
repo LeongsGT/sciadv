@@ -1,3 +1,4 @@
+import { LimparCelularAoSair } from "@/components/celular-offline";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import Link from "next/link";
@@ -19,6 +20,7 @@ const CONTAS_DEMO = [
 export default function Entrar({ searchParams }: PageProps<"/entrar">) {
   return (
     <div className="flex min-h-screen items-center justify-center px-4 py-10">
+      <LimparCelularAoSair />
       <div className="w-full max-w-sm">
         <div className="mb-6 flex flex-col items-center gap-3">
           <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-destaque text-2xl font-bold text-superficie">S</div>

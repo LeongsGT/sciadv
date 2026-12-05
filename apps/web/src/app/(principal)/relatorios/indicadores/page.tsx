@@ -68,7 +68,7 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/relatorios
         <p className="px-4 py-2 text-xs text-texto-suave">Entradas e encerramentos no período. Tempo médio: do cadastro ao encerramento, dos encerrados no período. Êxito do ponto de vista do cliente.</p>
       </Secao>
 
-      <div className="grid gap-5 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         <Secao titulo="Tempo em cada fase">
           {f.fases.length === 0 ? <Vazio texto="Informe a fase na ficha dos processos: o histórico começa a contar daí." /> : (
             <table className="w-full text-sm">

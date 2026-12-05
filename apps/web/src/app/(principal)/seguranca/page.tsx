@@ -7,6 +7,7 @@ import { campo, rotuloCampo } from "@/lib/estilos";
 import { Carregando, ErroCarga, Secao } from "@/components/estado";
 import { DoisFatores } from "@/components/seguranca";
 import { CodigosRecuperacao } from "@/components/seguranca3";
+import { OpcaoCelularOffline } from "@/components/celular-offline";
 import { api, ErroApi, type ChaveSeguranca, type Eu, type PoliticaSeguranca, type SessaoAparelho } from "@/lib/api";
 import { dataBr, dataLocal, hora, papel } from "@/lib/formato";
 
@@ -71,6 +72,12 @@ async function Conteudo() {
       <Secao titulo="Verificação em duas etapas">
         <div className="px-4 py-3">
           <DoisFatores ativo={eu.totpAtivo} />
+        </div>
+      </Secao>
+
+      <Secao titulo="Celular sem internet">
+        <div className="px-4 py-3">
+          <OpcaoCelularOffline />
         </div>
       </Secao>
 

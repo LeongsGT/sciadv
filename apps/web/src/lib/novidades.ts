@@ -29,6 +29,13 @@ export const NOVIDADES: Novidade[] = [
         'Webhooks assinados para outros sistemas (intimação nova, prazo vencendo, pagamento recebido), com Zapier e Make pela API e a documentação navegável.',
         'Rastreio dos Correios no processo, ligações da central telefônica no atendimento e boletim por e-mail para os clientes que autorizaram.',
       ] },
+      { area: 'Celular', itens: [
+        'Notificações com botão: concluir ou adiar a tarefa e dar o prazo como cumprido (para quem pode) direto do aviso.',
+        'Modo audiência: ficha resumida, rota no Google Maps ou Waze, notas rápidas, resultado e o prazo que saiu na audiência.',
+        'Compartilhar foto, PDF ou áudio do celular direto no processo, assinatura do cliente na tela e atalhos no ícone do app.',
+        'Dia sem internet: prazos, agenda e tarefas guardados cifrados no aparelho, e tarefas anotadas vão quando a conexão volta.',
+        'Telas testadas num celular, com letra grande e leitor de tela.',
+      ] },
       { area: 'Segurança e privacidade', itens: [
         'Auditoria encadeada por hash e exportável como prova, alerta de atividade fora do padrão e acesso de emergência a processo restrito.',
         'Cofre de senhas dos tribunais e certificados, códigos de recuperação da verificação em duas etapas e política de senha por papel.',

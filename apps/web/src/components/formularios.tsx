@@ -318,7 +318,7 @@ export function BaixaPrazo({ acao, id, gestor }: { acao: Acao; id: string; gesto
       <input type="hidden" name="id" value={id} />
       <input type="hidden" name="modo" value={modo} />
       {gestor && (
-        <div className="flex gap-4 text-sm">
+        <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
           <label className="flex items-center gap-2">
             <input type="radio" checked={modo === 'comprovante'} onChange={() => setModo('comprovante')} /> Com comprovante
           </label>

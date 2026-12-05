@@ -145,13 +145,13 @@ Prioridade: **P0**, risco para o uso real; **P1**, importante nos primeiros mese
 
 ## Celular e acesso
 
-291. **P1**: celular sem internet: prazos, agenda e tarefas do dia disponíveis offline, sincronizados ao voltar.
-292. **P1**: acesso de fora do escritório sem abrir porta no roteador (túnel seguro). **[ext]**
-293. **P1**: notificações com ação: marcar o prazo como cumprido ou adiar a tarefa direto do aviso.
-294. **P1**: modo audiência: ficha resumida, notas rápidas e registro do resultado com os próximos prazos.
-295. **P2**: compartilhar do celular para o SciAdv (foto, PDF, áudio) direto no processo.
-296. **P2**: assinatura do cliente na tela do celular, presencialmente.
-297. **P2**: endereço do fórum com rota até a audiência.
-298. **P2**: celular testado com leitor de tela e fonte grande.
-299. **P2**: atalhos na tela inicial do celular (novo prazo, agenda do dia).
-300. **P2**: app nas lojas (Android e iOS) com o mesmo código do celular. **[ext]**
+291. ✅ **P1**: celular sem internet: prazos, agenda e tarefas do dia disponíveis offline, sincronizados ao voltar. (opção em Minha segurança, por aparelho: o dia (prazos de 45 dias, agenda e tarefas, sem a lista de clientes) fica no IndexedDB cifrado com AES-GCM por uma chave que não sai do aparelho, vale 3 dias e é renovado a cada 30 minutos com internet; a página sem conexão mostra o dia e anota tarefas, enviadas quando a conexão volta; desligar ou sair apaga tudo)
+292. 🟡 **P1**: acesso de fora do escritório sem abrir porta no roteador (túnel seguro). **[ext]** (a porta 47801 do servidor, só local, para o Tailscale ou o Cloudflare Tunnel, marca todo acesso como "de fora" e segue a política do escritório; guia passo a passo na Ajuda; falta testar com um túnel de verdade e, se quiser, embutir o túnel no instalador)
+293. ✅ **P1**: notificações com ação: marcar o prazo como cumprido ou adiar a tarefa direto do aviso. (tarefa: "Concluir" e "Adiar 1 dia"; prazo: "Cumprido" dá baixa sem comprovante só para sócio-administrador ou coordenador com a permissão, os demais abrem o processo para anexar o protocolo; só no aviso da própria pessoa)
+294. ✅ **P1**: modo audiência: ficha resumida, notas rápidas e registro do resultado com os próximos prazos. (tela Audiências (hoje e amanhã) e /audiencia/:id: partes, prazos, últimos andamentos e documentos; o resultado fica no compromisso e vira nota no processo; o prazo da audiência é criado ali mesmo)
+295. ✅ **P2**: compartilhar do celular para o SciAdv (foto, PDF, áudio) direto no processo. (o app instalado aparece no "Compartilhar" do Android; os arquivos esperam 30 minutos, só para a mesma sessão, enquanto a pessoa escolhe o processo)
+296. ✅ **P2**: assinatura do cliente na tela do celular, presencialmente. (quadro para assinar com o dedo; o SciAdv guarda um PDF novo com a página de assinatura: declaração, SHA-256 do original, nome, CPF, data, IP e a nota da Lei 14.063/2020 (assinatura eletrônica simples))
+297. ✅ **P2**: endereço do fórum com rota até a audiência. (Google Maps, Waze e Mapas da Apple no modo audiência, na agenda e no Meu dia)
+298. ✅ **P2**: celular testado com leitor de tela e fonte grande. (teste no navegador em 375×812 com toque: 12 telas do dia a dia sem rolar para o lado, inclusive com a letra em 200%, e o axe sem violação grave; o teste achou e corrigiu grades, filtros e caixas que empurravam a tela)
+299. ✅ **P2**: atalhos na tela inicial do celular (novo prazo, agenda do dia). (segurar o ícone do app: agenda de hoje, meus prazos, audiências de hoje e digitalizar; o prazo novo nasce da intimação ou do processo, por isso o atalho é para a lista)
+300. **P2**: app nas lojas (Android e iOS) com o mesmo código do celular. **[ext]** (não iniciado: precisa das contas de desenvolvedor do Google Play e da Apple; o app instalado pelo navegador já cobre notificações, atalhos e compartilhar)

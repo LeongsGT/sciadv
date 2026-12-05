@@ -61,7 +61,7 @@ export function Assinatura({ d, zapsign }: { d: Documento; zapsign: boolean }) {
   return (
     <details className="text-xs">
       <summary className="cursor-pointer text-texto-suave hover:text-texto">{a?.status === "recusado" ? "recusado: enviar de novo" : "Assinatura"}</summary>
-      <div className="mt-2 flex w-80 flex-col gap-4">
+      <div className="mt-2 flex w-80 max-w-[calc(100vw-4rem)] flex-col gap-4">
         {zapsign && pdf && (
           <FormAcao acao={enviarParaAssinatura} rotulo="Enviar para assinatura" pendente="Enviando…">
             <input type="hidden" name="id" value={d.id} />

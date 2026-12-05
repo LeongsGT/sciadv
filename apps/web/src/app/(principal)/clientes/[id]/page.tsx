@@ -104,7 +104,7 @@ async function Conteudo({ params }: { params: PageProps<"/clientes/[id]">["param
         </div>
       </header>
 
-      <div className="grid gap-5 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         <Secao titulo="Cadastro">
           <div className="px-4 py-3 text-sm">
             <dl className="grid grid-cols-[110px_1fr] gap-x-3 gap-y-1">

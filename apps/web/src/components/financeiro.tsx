@@ -158,7 +158,7 @@ function Cobrar({ l }: { l: Lancamento }) {
         </Link>
         <details>
           <summary className="cursor-pointer text-texto-suave hover:text-critico">Cancelar cobrança</summary>
-          <div className="mt-2 w-64">
+          <div className="mt-2 w-64 max-w-[calc(100vw-4rem)]">
             <FormAcao acao={cancelarCobranca} rotulo="Cancelar no Asaas" variante="perigo" pendente="Cancelando…">
               <input type="hidden" name="id" value={cb.id} />
               <p className="text-texto-suave">O boleto e o PIX deixam de valer.</p>
@@ -171,7 +171,7 @@ function Cobrar({ l }: { l: Lancamento }) {
   return (
     <details>
       <summary className={`cursor-pointer ${botaoPequeno}`}>Cobrar</summary>
-      <div className="mt-2 flex w-64 flex-col gap-3">
+      <div className="mt-2 flex w-64 max-w-[calc(100vw-4rem)] flex-col gap-3">
         <FormAcao acao={emitirCobranca} rotulo="Emitir pelo Asaas" pendente="Emitindo…">
           <input type="hidden" name="id" value={l.id} />
           <select name="forma" defaultValue="boleto_pix" aria-label="Forma de cobrança" className={campo}>
@@ -204,7 +204,7 @@ function NotaFiscal({ l, hoje }: { l: Lancamento; hoje: string }) {
         )}
         <details>
           <summary className="cursor-pointer text-texto-suave hover:text-critico">{n.status === "erro" ? "Descartar nota" : "Cancelar nota"}</summary>
-          <div className="mt-2 w-64">
+          <div className="mt-2 w-64 max-w-[calc(100vw-4rem)]">
             <FormAcao acao={cancelarNota} rotulo={n.status === "erro" ? "Descartar" : "Cancelar a nota"} variante="perigo" pendente="Cancelando…">
               <input type="hidden" name="id" value={n.id} />
               {n.mensagem && <p className="text-critico">{n.mensagem}</p>}
@@ -217,7 +217,7 @@ function NotaFiscal({ l, hoje }: { l: Lancamento; hoje: string }) {
   return (
     <details>
       <summary className="cursor-pointer text-texto-suave hover:text-texto">Nota fiscal</summary>
-      <div className="mt-2 flex w-72 flex-col gap-4">
+      <div className="mt-2 flex w-72 max-w-[calc(100vw-4rem)] flex-col gap-4">
         <FormAcao acao={emitirNota} rotulo="Emitir pelo Asaas" pendente="Enviando…">
           <input type="hidden" name="id" value={l.id} />
           <div>
@@ -248,7 +248,7 @@ function AcoesLancamento({ l, hoje }: { l: Lancamento; hoje: string }) {
   if (l.situacao === "cancelado") return null;
   if (l.eh_repasse) return <span className="text-xs text-texto-suave">pagamento de repasse (desfaz em Repasses)</span>;
   return (
-    <div className="flex flex-wrap items-center justify-end gap-2 text-xs">
+    <div className="flex flex-wrap items-center gap-2 text-xs sm:justify-end">
       {l.natureza === "receita" && l.situacao !== "pago" && <Cobrar l={l} />}
       {l.eh_fatura_horas && l.situacao !== "pago" && <Link href={`/imprimir/fatura/${l.id}`} target="_blank" className={botaoPequeno}>Fatura</Link>}
       {l.natureza === "receita" && <NotaFiscal l={l} hoje={hoje} />}
@@ -257,7 +257,7 @@ function AcoesLancamento({ l, hoje }: { l: Lancamento; hoje: string }) {
           <summary className="cursor-pointer rounded-md border border-borda px-2 py-1 font-medium text-destaque hover:bg-fundo">
             {l.natureza === "receita" ? "Receber" : "Pagar"}
           </summary>
-          <div className="mt-2 w-64">
+          <div className="mt-2 w-64 max-w-[calc(100vw-4rem)]">
             <FormAcao acao={baixarLancamento} rotulo="Confirmar baixa" pendente="Salvando…">
               <input type="hidden" name="id" value={l.id} />
               <div>
@@ -333,7 +333,7 @@ export function ListaLancamentos({ lancamentos, hoje, mostrarCliente = true }: {
                 <FormAcao acao={anexarBoleto} rotulo="Guardar" variante="secundario" className="mt-2 flex flex-wrap items-end gap-2">
                   <input type="hidden" name="id" value={l.id} />
                   <input name="arquivo" type="file" accept="application/pdf,image/png,image/jpeg" aria-label={`Boleto de ${l.descricao}`} className="text-xs" />
-                  <input name="codigoBarras" inputMode="numeric" placeholder="Código de barras (opcional)" aria-label={`Código de barras de ${l.descricao}`} className={`${campo} w-72`} />
+                  <input name="codigoBarras" inputMode="numeric" placeholder="Código de barras (opcional)" aria-label={`Código de barras de ${l.descricao}`} className={`${campo} w-72 max-w-full`} />
                 </FormAcao>
               </details>
             )}

@@ -257,9 +257,10 @@ function GradeHorario({ dias, hoje, relogio, segmentos, choques, abrir, novo, ab
       <div className="grid border-b border-borda" style={{ gridTemplateColumns: colunas }}>
         <div />
         {dias.map((dia) => (
-          <button key={dia} type="button" onClick={() => abrirDia(dia)} aria-label={`${DIAS_SEMANA[diaDaSemana(dia)]} ${partes(dia).d}: abrir ${dataPorExtenso(dia)}`} className="flex flex-col items-center py-2 hover:bg-fundo">
+          <button key={dia} type="button" onClick={() => abrirDia(dia)} className="flex flex-col items-center py-2 hover:bg-fundo">
             <span className={`text-[11px] font-medium uppercase ${dia === hoje ? "text-destaque" : "text-texto-suave"}`}>{DIAS_SEMANA[diaDaSemana(dia)]}</span>
             <span className={`flex h-9 w-9 items-center justify-center rounded-full text-lg font-semibold ${dia === hoje ? "bg-destaque text-superficie" : ""}`}>{partes(dia).d}</span>
+            <span className="sr-only">: abrir {dataPorExtenso(dia)}</span>
           </button>
         ))}
       </div>
@@ -295,7 +296,7 @@ function GradeHorario({ dias, hoje, relogio, segmentos, choques, abrir, novo, ab
                           className={`absolute flex flex-col overflow-hidden rounded-md border px-1.5 py-0.5 text-left shadow-sm hover:brightness-110 ${(CORES[p.item.cor] ?? CORES.outro!).bloco} ${choque ? "ring-2 ring-atencao" : ""}`}
                           style={{ top: topo, height: altura, left: `calc(${p.coluna * largura}% + 2px)`, width: `calc(${largura}% - 4px)` }}>
                     <span className="truncate text-[11px] font-semibold leading-tight">{choque && "⚠ "}{p.item.titulo}</span>
-                    {altura > 30 && <span className="truncate font-mono text-[10px] opacity-90">{p.item.inicio}–{p.item.fim}</span>}
+                    {altura > 30 && <span className="truncate font-mono text-[10px]">{p.item.inicio}–{p.item.fim}</span>}
                   </button>
                 );
               })}
@@ -400,6 +401,8 @@ function Detalhes({ ev, choque, fechar, editar }: { ev: EventoAgenda; choque?: s
       </div>
       <footer className="flex flex-wrap items-center gap-2 border-t border-borda px-5 py-3">
         {ev.link_sala && <a href={ev.link_sala} target="_blank" rel="noreferrer" className="rounded-md bg-destaque px-3 py-2 text-sm font-medium text-superficie">Entrar na sala</a>}
+        {ev.endereco && <a href={`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(ev.endereco)}`} target="_blank" rel="noreferrer" className="rounded-md border border-borda px-3 py-2 text-sm hover:bg-fundo">Rota</a>}
+        {(ev.tipo === "audiencia" || ev.tipo === "pericia") && <a href={`/audiencia/${ev.id}`} className="rounded-md border border-borda px-3 py-2 text-sm hover:bg-fundo">Modo audiência</a>}
         <button type="button" onClick={() => editar(ev)} className="rounded-md border border-borda px-3 py-2 text-sm hover:bg-fundo">Editar</button>
         <form action={acao} className="ml-auto flex flex-wrap items-center gap-2">
           <input type="hidden" name="id" value={ev.id} />

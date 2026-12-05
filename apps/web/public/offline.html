@@ -4,18 +4,91 @@
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <title>SciAdv · sem conexão</title>
   <style>
-    body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; background: #111112; color: #ececea;
-           font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; padding: 24px; text-align: center; }
-    .marca { width: 56px; height: 56px; border-radius: 14px; background: #2f5bd3; color: #fff; font: 700 28px/56px system-ui; margin: 0 auto 16px; }
-    button { margin-top: 16px; padding: 10px 18px; border-radius: 8px; border: 0; background: #2f5bd3; color: #fff; font: inherit; font-weight: 600; }
+    body { margin: 0; min-height: 100vh; background: #111112; color: #ececea; font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; padding: 20px; }
+    main { max-width: 560px; margin: 0 auto; }
+    .marca { width: 48px; height: 48px; border-radius: 12px; background: #2f5bd3; color: #fff; font: 700 24px/48px system-ui; text-align: center; }
+    h1 { font-size: 19px; margin: 12px 0 4px; } h2 { font-size: 16px; margin: 20px 0 6px; }
+    .suave { color: #b4b4ae; font-size: 14px; }
+    ul { list-style: none; padding: 0; margin: 0; } li { padding: 8px 0; border-bottom: 1px solid #2a2a2c; }
+    .atrasado { color: #ff8a80; }
+    button, input { font: inherit; border-radius: 8px; }
+    button { margin-top: 10px; padding: 10px 16px; border: 0; background: #2f5bd3; color: #fff; font-weight: 600; }
+    input { width: 100%; box-sizing: border-box; padding: 10px; border: 1px solid #3a3a3c; background: #1c1c1e; color: #ececea; margin-top: 4px; }
+    label { font-size: 14px; color: #b4b4ae; display: block; margin-top: 8px; }
   </style>
 </head>
 <body>
-  <div>
-    <div class="marca">S</div>
-    <h1 style="font-size:18px;margin:0">Sem conexão com o escritório</h1>
-    <p style="color:#9a9a95">Confira a internet do celular (e o Tailscale, se o escritório usa). Por segurança, os dados não ficam guardados no celular.</p>
-    <button onclick="location.reload()">Tentar de novo</button>
+<main>
+  <div class="marca" aria-hidden="true">S</div>
+  <h1>Sem conexão com o escritório</h1>
+  <p class="suave" id="aviso">Confira a internet do celular (e o Tailscale, se o escritório usa).</p>
+  <div id="dia" hidden>
+    <h2>Prazos</h2><ul id="prazos"></ul>
+    <h2>Agenda</h2><ul id="agenda"></ul>
+    <h2>Tarefas</h2><ul id="tarefas"></ul>
+    <h2>Anotar uma tarefa</h2>
+    <form id="anotar">
+      <label for="titulo">O que fazer</label><input id="titulo" required maxlength="300">
+      <label for="data">Para quando (opcional)</label><input id="data" type="date">
+      <button type="submit">Anotar</button>
+      <p class="suave" id="anotadas" role="status"></p>
+    </form>
   </div>
+  <button onclick="location.reload()">Tentar de novo</button>
+</main>
+<script>
+// Celular sem internet (backlog 291): lê o dia guardado (cifrado) pelo app e guarda as tarefas
+// anotadas para mandar quando a conexão voltar. Mesmo banco de lib/offline-celular.ts.
+(function () {
+  var VALIDADE = 3 * 86400000;
+  var br = function (d) { return d ? d.split('-').reverse().join('/') : ''; };
+  function abrir() {
+    return new Promise(function (ok, falha) {
+      var r = indexedDB.open('sciadv-offline', 1);
+      r.onupgradeneeded = function () { r.result.createObjectStore('dados'); };
+      r.onsuccess = function () { ok(r.result); }; r.onerror = function () { falha(r.error); };
+    });
+  }
+  function ler(db, k) { return new Promise(function (ok) { var r = db.transaction('dados').objectStore('dados').get(k); r.onsuccess = function () { ok(r.result); }; r.onerror = function () { ok(undefined); }; }); }
+  function gravar(db, k, v) { return new Promise(function (ok) { var t = db.transaction('dados', 'readwrite'); t.objectStore('dados').put(v, k); t.oncomplete = ok; t.onerror = ok; }); }
+  function item(lista, texto, classe) { var li = document.createElement('li'); li.textContent = texto; if (classe) li.className = classe; document.getElementById(lista).appendChild(li); }
+  if (!window.indexedDB || localStorage.getItem('sciadv-celular-offline') !== 'sim') {
+    document.getElementById('aviso').textContent += ' Para ver o seu dia sem internet, ligue em Minha segurança › Celular sem internet.';
+    return;
+  }
+  abrir().then(function (db) {
+    return Promise.all([ler(db, 'chave'), ler(db, 'pacote'), ler(db, 'fila')]).then(function (r) {
+      var chave = r[0], guardado = r[1], fila = r[2] || [];
+      if (!chave || !guardado) return;
+      if (Date.now() - guardado.em > VALIDADE) { document.getElementById('aviso').textContent = 'O dia guardado passou de 3 dias. Abra o SciAdv com internet para renovar.'; return; }
+      return crypto.subtle.decrypt({ name: 'AES-GCM', iv: guardado.iv }, chave, guardado.cifrado).then(function (claro) {
+        var p = JSON.parse(new TextDecoder().decode(claro));
+        var hoje = p.hoje;
+        document.getElementById('aviso').textContent = 'Guardado em ' + new Date(guardado.em).toLocaleString('pt-BR') + '. Sem internet, o que anotar vai quando a conexão voltar.';
+        (p.prazos || []).forEach(function (x) { item('prazos', br(x.data_vencimento) + ' · ' + x.descricao + (x.numero_cnj ? ' · ' + x.numero_cnj : ''), hoje && x.data_vencimento < hoje ? 'atrasado' : ''); });
+        (p.eventos || []).forEach(function (x) { item('agenda', br(x.data) + ' ' + x.hora_inicio + ' · ' + x.titulo + (x.endereco ? ' · ' + x.endereco : '')); });
+        (p.tarefas || []).forEach(function (x) { item('tarefas', (x.data ? br(x.data) + ' · ' : '') + x.titulo); });
+        if (!(p.prazos || []).length) item('prazos', 'Nenhum prazo nos próximos 45 dias.');
+        if (!(p.eventos || []).length) item('agenda', 'Nada na agenda.');
+        if (!(p.tarefas || []).length) item('tarefas', 'Nenhuma tarefa.');
+        document.getElementById('dia').hidden = false;
+        var anotadas = document.getElementById('anotadas');
+        if (fila.length) anotadas.textContent = fila.length + ' tarefa(s) esperando a conexão.';
+        document.getElementById('anotar').addEventListener('submit', function (ev) {
+          ev.preventDefault();
+          var titulo = document.getElementById('titulo').value.trim();
+          if (!titulo) return;
+          fila.push({ id: crypto.randomUUID(), tipo: 'tarefa', titulo: titulo, data: document.getElementById('data').value || null, criadoEm: new Date().toISOString() });
+          gravar(db, 'fila', fila).then(function () {
+            item('tarefas', titulo + ' (anotada agora)');
+            document.getElementById('titulo').value = '';
+            anotadas.textContent = fila.length + ' tarefa(s) esperando a conexão.';
+          });
+        });
+      });
+    });
+  }).catch(function () { /* navegador sem IndexedDB: fica a mensagem */ });
+})();
+</script>
 </body>
 </html>

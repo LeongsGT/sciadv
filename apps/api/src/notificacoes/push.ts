@@ -1,3 +1,4 @@
+import { acoesDaNotificacao } from '../celular/celular.js';
 import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Injectable, Logger, Post, UseGuards } from '@nestjs/common';
 import webpush from 'web-push';
 import { BancoService } from '../banco/banco.service.js';
@@ -36,7 +37,7 @@ export class PushService {
   }
 
   /** Envia para os aparelhos; inscrição que o serviço de push diz que acabou é apagada. */
-  async enviar(inscricoes: { id: string; endpoint: string; p256dh: string; auth: string }[], msg: { titulo: string; corpo: string; url: string; tag?: string }) {
+  async enviar(inscricoes: { id: string; endpoint: string; p256dh: string; auth: string }[], msg: { titulo: string; corpo: string; url: string; tag?: string; alerta?: string; acoes?: { action: string; title: string }[] }) {
     const { publica, privada } = await this.chavesVapid();
     const mortas: string[] = [];
     const usadas: string[] = [];
@@ -65,9 +66,9 @@ export class PushService {
     this.enviando = true;
     try {
       const pendentes = await this.banco.comoSistema(async (c) => (await c.query<{
-        id: string; titulo: string; corpo: string; processo_id: string | null; inscricoes: { id: string; endpoint: string; p256dh: string; auth: string }[];
+        id: string; titulo: string; corpo: string; processo_id: string | null; prazo_id: string | null; tarefa_id: string | null; nivel: string; inscricoes: { id: string; endpoint: string; p256dh: string; auth: string }[];
       }>(
-        `select a.id, a.titulo, a.corpo, a.processo_id,
+        `select a.id, a.titulo, a.corpo, a.processo_id, a.prazo_id, a.tarefa_id, a.nivel::text nivel,
                 json_agg(json_build_object('id', s.id, 'endpoint', s.endpoint, 'p256dh', s.p256dh, 'auth', s.auth)) inscricoes
            from app.alertas a join app.push_inscricoes s on s.usuario_id = a.destinatario_id
           where a.push_em is null and a.nivel in ('critico', 'alto') and a.criado_em > now() - interval '2 hours'
@@ -78,6 +79,8 @@ export class PushService {
       for (const a of pendentes) {
         const r = await this.enviar(a.inscricoes, {
           titulo: a.titulo, corpo: a.corpo.slice(0, 240), url: a.processo_id ? `/processos/${a.processo_id}` : '/alertas', tag: a.id,
+          // Botões da notificação (backlog 293): o service worker manda a ação com o id do aviso.
+          alerta: a.id, acoes: acoesDaNotificacao(a),
         });
         r.mortas.forEach((x) => mortas.add(x));
         r.usadas.forEach((x) => usadas.add(x));

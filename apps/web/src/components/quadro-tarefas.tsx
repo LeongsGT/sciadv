@@ -89,7 +89,7 @@ export function QuadroTarefas({ tarefas, usuarios, hoje }: { tarefas: Item[]; us
                         onDragEnd={() => { setArrastando(null); setAlvo(null); }}
                         onDragOver={(e) => { if (arrastando && arrastando !== t.id) { e.preventDefault(); e.stopPropagation(); setAlvo({ coluna: col.chave, antesDe: t.id }); } }}
                         onDrop={(e) => { e.preventDefault(); e.stopPropagation(); soltar(col.chave, t.id); }}
-                        className={`rounded-md border bg-fundo p-2.5 ${arrastando === t.id ? "opacity-40" : ""} ${alvo?.antesDe === t.id ? "border-t-2 border-t-destaque" : "border-borda"} ${t.status === "bloqueada" ? "opacity-70" : "cursor-grab"}`}>
+                        className={`rounded-md border bg-fundo p-2.5 ${arrastando === t.id ? "opacity-40" : ""} ${alvo?.antesDe === t.id ? "border-t-2 border-t-destaque" : "border-borda"} ${t.status === "bloqueada" ? "border-dashed" : "cursor-grab"}`}>
                       <button type="button" onClick={() => setAberta(t.id)} className="w-full text-left">
                         <p className="text-sm font-medium leading-snug">{t.titulo}</p>
                       </button>

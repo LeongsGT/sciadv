@@ -273,8 +273,15 @@ apenas no próprio computador.
 - **Estilos**: Tailwind 4, com tokens de cor em `globals.css` (claro, escuro e "igual ao sistema").
   As classes de campo e botão ficam em `src/lib/estilos.ts`. Não importe essas constantes de um
   módulo `'use client'` numa página do servidor: a página recebe uma referência, não o texto.
-- **Celular**: `app/manifest.ts`, `public/sw.js` e `public/offline.html`. O service worker só guarda
-  arquivos estáticos.
+- **Celular**: `app/manifest.ts` (atalhos e `share_target` para `/compartilhar`), `public/sw.js` e
+  `public/offline.html`. O service worker só guarda arquivos estáticos; os botões da notificação vão por
+  `/notificacao-acao` para `POST /alertas/:id/acao`. O dia sem internet (opcional, por aparelho) fica em
+  `lib/offline-celular.ts`: IndexedDB `sciadv-offline`, cifrado com AES-GCM por uma chave não exportável,
+  lido também pela `offline.html`. O compartilhado espera em memória (`app/compartilhar/guarda.ts`, 30 min,
+  presa à sessão) até escolher o processo.
+- **Largura no celular**: `globals.css` deixa o texto longo quebrar (`overflow-wrap`) e item de grade
+  encolher (`.grid > * { min-width: 0 }`). Linha com vários controles leva `flex-wrap`; caixa de largura
+  fixa leva um `max-w`. O teste `apps/e2e/testes/celular.spec.ts` confere 375px com a letra em 200%.
 
 ## Desktop (`apps/desktop`)
 

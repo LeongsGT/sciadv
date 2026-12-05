@@ -84,4 +84,13 @@ body {
   background: var(--fundo);
   color: var(--texto);
   font-family: var(--font-geist-sans), system-ui, sans-serif;
+  /* Número de processo, e-mail e links longos quebram a linha em vez de empurrar a tela para o lado
+     (celular e letra grande, backlog 298). */
+  overflow-wrap: break-word;
+}
+
+/* Item de grade não alarga a coluna além da tela (select com opção longa, rótulo, campo de arquivo):
+   no celular e com letra grande, a grade de uma coluna cabe na largura (backlog 298). */
+@layer base {
+  .grid > * { min-width: 0; }
 }

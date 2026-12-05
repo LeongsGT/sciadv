@@ -96,4 +96,19 @@ export const GUIAS: Guia[] = [
     'O pedido ganha um código (como ABCD-2345). Use o código se falar com o suporte por outro meio.',
     'A resposta aparece na mesma tela e no sino de alertas.',
   ] },
+  { id: 'acesso-de-fora', titulo: 'Acessar de fora do escritório', resumo: 'Celular e casa sem abrir porta no roteador.', link: { href: '/configuracoes', rotulo: 'Abrir as Configurações' }, passos: [
+    'Nunca abra a porta do SciAdv no roteador. O acesso de fora passa por um túnel seguro que roda no computador servidor.',
+    'Tailscale (mais simples): instale no servidor e nos celulares da equipe, entre com a mesma conta e, no servidor, ligue o "serve" apontando para a porta 47801. O endereço fica como https://servidor.seu-tailnet.ts.net.',
+    'Cloudflare Tunnel (sem instalar nada no celular): crie o túnel no painel da Cloudflare com um domínio do escritório e aponte para http://127.0.0.1:47801 no servidor.',
+    'A porta 47801 marca todo acesso como "de fora": em Configurações › Política de segurança, escolha se o acesso de fora fica desligado, só com verificação em duas etapas ou liberado.',
+    'Teste do celular com o Wi-Fi desligado: abra o endereço https, entre e confira o aviso de acesso de fora na auditoria.',
+  ] },
+  { id: 'celular', titulo: 'SciAdv no celular', resumo: 'Instalar, notificações com botão, audiência e sem internet.', link: { href: '/audiencia', rotulo: 'Abrir as audiências' }, passos: [
+    'Instale pelo navegador (Android: "Instalar app"; iPhone: Compartilhar › "Adicionar à Tela de Início"). Segure o ícone para os atalhos: agenda de hoje, meus prazos, audiências e digitalizar.',
+    'Notificações: ligue em Configurações (seção do celular). O aviso de tarefa tem "Concluir" e "Adiar 1 dia"; o de prazo tem "Cumprido", que só dá baixa sem comprovante para quem pode; os demais abrem o processo para anexar o protocolo.',
+    'Modo audiência: em Audiências (ou no compromisso da agenda), a ficha resumida, a rota no Google Maps ou Waze, notas rápidas, o resultado e o prazo que saiu na audiência.',
+    'Compartilhar: no celular, compartilhe foto, PDF ou áudio com o SciAdv e escolha o processo.',
+    'Assinatura na tela: no documento, "Cliente assina na tela"; o cliente assina com o dedo e o SciAdv guarda um PDF novo com a página de assinatura (assinatura eletrônica simples, Lei 14.063/2020).',
+    'Sem internet: em Minha segurança › Celular sem internet, guarde o seu dia no aparelho (cifrado, vale 3 dias). Tarefas anotadas sem conexão vão quando ela voltar. Sair da conta apaga tudo.',
+  ] },
 ];

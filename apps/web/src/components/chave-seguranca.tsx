@@ -33,7 +33,7 @@ export function CadastrarChave() {
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-end gap-3">
-        <div className="min-w-48 flex-1">
+        <div className="min-w-[min(12rem,100%)] flex-1">
           <label className={rotuloCampo} htmlFor="nome-chave">Nome da chave (para você reconhecer)</label>
           <input id="nome-chave" value={nome} onChange={(e) => setNome(e.target.value)} maxLength={60} placeholder="Ex.: YubiKey azul, celular" className={campo} />
         </div>

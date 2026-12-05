@@ -71,7 +71,8 @@ export async function opcoesChaveExterno(): Promise<{ opcoes?: object; erro?: st
 
 export async function sair() {
   (await cookies()).delete(COOKIE_SESSAO);
-  redirect('/entrar');
+  // "saiu=1": a tela de entrada apaga do aparelho o dia guardado para uso sem internet (backlog 291).
+  redirect('/entrar?saiu=1');
 }
 
 /** Bloqueio por inatividade (backlog 18): encerra a sessão deste computador. */

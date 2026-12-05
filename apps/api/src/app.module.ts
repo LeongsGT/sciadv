@@ -96,6 +96,7 @@ import { Seguranca3Controller } from './seguranca/seguranca3.controller.js';
 import { Integracoes3Controller } from './integracoes/integracoes3.controller.js';
 import { Integracoes3Service } from './integracoes/integracoes3.service.js';
 import { OpenApiController } from './equipe/openapi.js';
+import { CelularController } from './celular/celular.controller.js';
 import { IndicadoresService } from './relatorios/indicadores.service.js';
 import { ProtocoloPecasController } from './processos/protocolo-pecas.controller.js';
 import { AlvarasController } from './processos/alvaras.controller.js';
@@ -107,7 +108,7 @@ import { PedidosDocumentosController } from './clientes/pedidos-documentos.contr
     SaudeController, AuthController, UsuariosController, CockpitController,
     ProcessosController, ProcessoDetalhesController, PrazosController, TarefasController, IntimacoesController, AgendaController, AlertasController, OabsController,
     ClientesController, DocumentosController, BackupsController, OnboardingController, FinanceiroController, CobrancasController, RepassesController, DiariosController, AgendasExternasController, LoginExternoController, OfflineController, InteiroTeorController, AssinaturasController, PortalController, PushController, CalendarioController, EsteirasController, NomesController, FiltrosController, NotificacoesController, SegurancaController, RelatoriosController, SalasController, IcalController, TimesheetController, ModelosController, ContatosController, ImportarClientesController, FunilController, IaController, ExportacaoController, DiagnosticoController, ServidorController, ContaController, LgpdController, PlantaoController, CaixaEmailController, ProcessoVisoesController, CalculosController, AcervoController, ConciliacaoController, ResultadosController, ReceitasController, RelacionamentoController, PublicoController, EquipeController, ImportarOutrosController, ApiPublicaController, SugestoesController, ConferenciaController, ImplantacaoController, OperacaoController, PrescricoesController, PortalIntimacoesController, PautaController,
-    PecasController, ProtocoloPecasController, AlvarasController, PedidosDocumentosController, FinanceiroGestaoController, IndicadoresController, Seguranca3Controller, Integracoes3Controller, OpenApiController,
+    PecasController, ProtocoloPecasController, AlvarasController, PedidosDocumentosController, FinanceiroGestaoController, IndicadoresController, Seguranca3Controller, Integracoes3Controller, OpenApiController, CelularController,
   ],
   providers: [{ provide: APP_GUARD, useClass: ManutencaoGuard }, FinanceiroGestaoService, IndicadoresService, Integracoes3Service, OperacaoService, LembretesAudienciaService, CalendarioService, PrazosCalculoService, FeriadosService, PlantaoService, WhatsappService, CaixaEmailService, IndicesService, VigiaService, CapturaService, AndamentosService, EmailService, DocumentosService, IaService, IaDocumentosService, FinanceiroRotinasService, RelacionamentoService, ChatService, ChaveApiGuard, SugestoesService, ConferenciaService, CobrancasService, DiariosService, AgendasExternasService, InteiroTeorService, AssinaturasService, PushService,
     EstadoService, RotinasService, InfraService, AnexosNuvemService, CopiaExternaService, EliminacaoService],

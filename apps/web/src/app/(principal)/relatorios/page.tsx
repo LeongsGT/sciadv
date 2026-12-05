@@ -182,7 +182,7 @@ async function PainelGestao({ de, ate }: { de?: string; ate?: string }) {
         </p>
       </Secao>
 
-      <div className="grid gap-5 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         <Secao titulo="Carteira por área">
           <table className="w-full text-sm">
             <thead>
@@ -275,7 +275,7 @@ async function IndicadoresExito({ de, ate }: { de?: string; ate?: string }) {
         {vazio ? (
           <p className="text-sm text-texto-suave">Nenhum processo encerrado com resultado no período. Ao encerrar um processo, informe o resultado.</p>
         ) : (
-          <div className="grid gap-5 lg:grid-cols-2">
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
             <TabelaExito titulo="Por área" linhas={e.area} nome={(n) => (n === "sem_area" ? "Sem área" : area(n))} />
             <TabelaExito titulo="Por tipo de ação" linhas={e.tipo ?? []} />
             <TabelaExito titulo="Por vara" linhas={e.vara} />

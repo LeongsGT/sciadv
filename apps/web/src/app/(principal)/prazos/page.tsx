@@ -95,7 +95,7 @@ async function Lista({ filtro, responsavel }: { filtro: string; responsavel: str
             {f.rotulo}
           </Link>
         ))}
-        <form className="ml-auto flex items-center gap-2 text-sm">
+        <form className="ml-auto flex flex-wrap items-center gap-2 text-sm">
           <input type="hidden" name="aba" value="lista" /><input type="hidden" name="filtro" value={filtro} />
           <label htmlFor="resp" className="text-texto-suave">Responsável</label>
           <select id="resp" name="responsavel" defaultValue={responsavel} className={`${campo} w-auto py-1`}>
