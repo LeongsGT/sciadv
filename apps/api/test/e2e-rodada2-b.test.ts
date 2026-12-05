@@ -288,7 +288,8 @@ describe('clientes e atendimento (segunda rodada)', () => {
     amb.datajudProcessos.set(numero, [{ grau: 'G1', classe: { codigo: 7, nome: 'Procedimento Comum Cível' }, orgaoJulgador: { codigo: 1, nome: '1ª Vara Cível' },
       movimentos: [{ codigo: 219, nome: 'Julgado procedente o pedido', dataHora: agora }, { codigo: 51, nome: 'Conclusos para despacho', dataHora: agora }] }]);
     await amb.req('POST', `/processos/${processo}/andamentos`, undefined, luisa);
-    expect((await amb.req('POST', '/avisos-cliente/verificar', {}, luisa)).corpo.novos).toBeGreaterThanOrEqual(1);
+    // O vigia também prepara os avisos (a cada 1,5 s nos testes) e pode chegar antes: o que vale é haver um só.
+    expect((await amb.req('POST', '/avisos-cliente/verificar', {}, luisa)).status).toBe(200);
     const avisos = (await amb.req('GET', `/avisos-cliente?processoId=${processo}`, undefined, luisa)).corpo as { id: string; marco: string; texto: string; pedir_avaliacao: boolean }[];
     expect(avisos).toHaveLength(1);
     expect(avisos[0]).toMatchObject({ marco: 'sentenca', pedir_avaliacao: true });
