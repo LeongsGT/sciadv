@@ -123,6 +123,8 @@ async function UsuarioAtual() {
             <Link href="/servidor" className="text-xs text-destaque hover:underline">Servidor</Link>
           )}
           {(eu.papel === "socio_admin" || eu.papel === "coordenador") && <Link href="/lgpd" className="text-xs text-destaque hover:underline">LGPD</Link>}
+          {(eu.papel === "socio_admin" || eu.papel === "coordenador") && <Link href="/seguranca/escritorio" className="text-xs text-destaque hover:underline">Segurança do escritório</Link>}
+          <Link href="/cofre" className="text-xs text-destaque hover:underline">Cofre</Link>
           {(eu.papel === "socio_admin" || eu.papel === "coordenador") && <Link href="/implantacao" className="text-xs text-destaque hover:underline">Implantação</Link>}
           <Link href="/ajuda" className="text-xs text-destaque hover:underline">Central de ajuda</Link>
           <Link href="/sobre" className="text-xs text-destaque hover:underline">Sobre</Link>

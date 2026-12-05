@@ -6,6 +6,7 @@ import { FormAcao } from "@/components/formularios";
 import { campo, rotuloCampo } from "@/lib/estilos";
 import { Carregando, ErroCarga, Secao } from "@/components/estado";
 import { DoisFatores } from "@/components/seguranca";
+import { CodigosRecuperacao } from "@/components/seguranca3";
 import { api, ErroApi, type ChaveSeguranca, type Eu, type PoliticaSeguranca, type SessaoAparelho } from "@/lib/api";
 import { dataBr, dataLocal, hora, papel } from "@/lib/formato";
 
@@ -26,9 +27,9 @@ export default function MinhaSeguranca() {
 }
 
 async function Conteudo() {
-  let eu: Eu, politica: PoliticaSeguranca, sessoes: { atual: string | null; sessoes: SessaoAparelho[] }, chaves: ChaveSeguranca[];
+  let eu: Eu, politica: PoliticaSeguranca, sessoes: { atual: string | null; sessoes: SessaoAparelho[] }, chaves: ChaveSeguranca[], codigos: { restantes: number };
   try {
-    [eu, politica, sessoes, chaves] = await Promise.all([api.eu(), api.politica(), api.minhasSessoes(), api.minhasChaves()]);
+    [eu, politica, sessoes, chaves, codigos] = await Promise.all([api.eu(), api.politica(), api.minhasSessoes(), api.minhasChaves(), api.codigosRecuperacao()]);
   } catch (erro) {
     if (erro instanceof ErroApi) return <ErroCarga mensagem={erro.message} />;
     throw erro;
@@ -70,6 +71,12 @@ async function Conteudo() {
       <Secao titulo="Verificação em duas etapas">
         <div className="px-4 py-3">
           <DoisFatores ativo={eu.totpAtivo} />
+        </div>
+      </Secao>
+
+      <Secao titulo="Códigos de recuperação">
+        <div className="px-4 py-3">
+          <CodigosRecuperacao restantes={codigos.restantes} podeGerar={eu.totpAtivo || chaves.length > 0} />
         </div>
       </Secao>
 

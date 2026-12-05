@@ -29,6 +29,7 @@ export const ROTINAS: Record<string, string> = {
   resumo_semanal: 'Resumo semanal de cada advogado',
   relatorios_salvos: 'Envio dos relatórios salvos',
   exportacao_bi: 'Arquivos para BI',
+  cofre_validade: 'Validade dos certificados do cofre',
   avisos_cliente: 'Avisos de andamento ao cliente (rascunhos)',
   datas_clientes: 'Aniversários e datas dos clientes',
   chat: 'Alertas no Teams e no Slack',

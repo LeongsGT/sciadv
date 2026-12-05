@@ -152,6 +152,18 @@ apenas no próprio computador.
   - O cliente S3 é próprio (`s3.ts`, assinatura V4, sem o SDK da AWS).
   - A configuração da instalação fica em `app.config_instalacao`, com os segredos cifrados.
   - Com `SCIADV_HOSPEDADO=sim`, essas telas não aparecem.
+- **Segurança, terceira rodada** (migração 0060, `seguranca/seguranca3*.ts`):
+  - `audit.logs` encadeada: o gatilho `audit.encadear` (com trava por escritório) grava `hash_anterior` e `hash`
+    (`audit.hash_registro`); `audit.verificar_cadeia` refaz a cadeia;
+  - comportamento fora do padrão em `audit.conferir_comportamento`, chamada por `audit.evento` (eventos
+    `documento_aberto`, `processo_aberto` e `login`), com limites em `escritorios.alerta_comportamento`;
+  - quebra do vidro em `app.quebrar_vidro` (SECURITY DEFINER): acesso em `processo_acessos` com `expira_em`,
+    respeitado pela política `sigilo_interno`;
+  - cofre (`app.cofre`, senha cifrada com `cifrar(…, 'cofre')`), retenção (`app.retencao_documentos`, `app.descartes`),
+    códigos de recuperação (`auth.codigos_recuperacao`, só hash), política por papel (`app.politicas_papel`, lida por
+    `auth.minha_seguranca` e `app.politica_senha_papel`) e incidentes (`app.incidentes`);
+  - CI: `scripts/auditoria-dependencias.mjs` com `.github/dependencias-aceitas.json`; varredura das rotas em
+    `apps/api/test/rotas.ts` (lista revisada das públicas em `rotas.test.ts` e chamada sem login no e2e).
 - **Indicadores e relatórios, terceira rodada** (migração 0059, `relatorios/indicadores*.ts`):
   - histórico de fases em `app.processo_fases`, gravado pelo gatilho `app.registrar_fase` (SECURITY DEFINER);
   - jurimetria pelos andamentos: do primeiro andamento à primeira sentença (códigos de julgamento da TPU ou o texto);

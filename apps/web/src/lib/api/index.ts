@@ -16,6 +16,7 @@ import { apiServidor } from './servidor';
 import { apiProducao } from './producao';
 import { apiGestaoFinanceira } from './gestao-financeira';
 import { apiIndicadores } from './indicadores';
+import { apiSeguranca3 } from './seguranca3';
 
 export const api = {
   ...apiAcesso,
@@ -30,4 +31,5 @@ export const api = {
   ...apiProducao,
   ...apiGestaoFinanceira,
   ...apiIndicadores,
+  ...apiSeguranca3,
 };

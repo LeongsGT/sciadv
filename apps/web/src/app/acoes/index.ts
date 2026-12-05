@@ -21,3 +21,4 @@ export * from './prazos3';
 export * from './producao';
 export * from './financeiro3';
 export * from './indicadores';
+export * from './seguranca3';

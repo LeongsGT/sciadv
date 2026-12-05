@@ -156,6 +156,8 @@ async function Conteudo() {
         <p className="px-4 py-3 text-sm">
           Um relatório de impacto à proteção de dados montado com o que o escritório usa de fato, para revisar, completar e guardar:{" "}
           <Link href="/lgpd/ripd" className="font-medium text-destaque hover:underline">abrir o RIPD</Link>.
+          {" "}Veja também a <Link href="/lgpd/retencao" className="font-medium text-destaque underline">retenção por tipo de documento</Link> e o{" "}
+          <Link href="/lgpd/incidentes" className="font-medium text-destaque underline">plano de resposta a incidentes</Link>.
         </p>
       </Secao>
     </>

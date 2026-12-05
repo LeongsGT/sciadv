@@ -1,0 +1,56 @@
+// Varredura das rotas (backlog 275): toda rota sem guarda precisa estar nesta lista revisada, com o
+// motivo. Rota nova sem guarda (esqueceram o @UseGuards) quebra o teste.
+import { describe, expect, it } from 'vitest';
+import { levantarRotas } from './rotas.js';
+
+const PUBLICAS: Record<string, string> = {
+  'GET /saude': 'saúde do servidor para o app de desktop e o monitoramento',
+  'POST /auth/entrar': 'login',
+  'POST /auth/convite': 'primeiro acesso com o código do convite',
+  'GET /auth/externo/provedores': 'login com Google/Microsoft: lista os provedores ligados',
+  'POST /auth/externo/inicio': 'login com Google/Microsoft',
+  'POST /auth/externo/retorno': 'login com Google/Microsoft',
+  'POST /auth/externo/codigo': 'login com Google/Microsoft',
+  'POST /auth/externo/chave': 'login com Google/Microsoft',
+  'GET /onboarding/situacao': 'primeiro acesso da instalação',
+  'POST /onboarding/escritorio': 'cria o escritório só quando a instalação está vazia',
+  'POST /onboarding/copias': 'primeiro acesso: lista as cópias para restaurar (instalação vazia)',
+  'POST /onboarding/trazer': 'primeiro acesso: restaura a cópia (instalação vazia)',
+  'GET /onboarding/trazer': 'primeiro acesso: andamento da restauração',
+  'GET /portal/:token': 'portal do cliente pelo link (token em hash)',
+  'GET /portal/:token/documentos/:id': 'portal do cliente pelo link',
+  'GET /portal/:token/conversa': 'portal do cliente pelo link',
+  'GET /portal/:token/pedidos': 'portal do cliente pelo link',
+  'POST /portal/:token/mensagens': 'portal do cliente pelo link',
+  'POST /portal/:token/documentos': 'portal do cliente pelo link',
+  'GET /publico/pre-cadastro/:token': 'pré-cadastro pelo link',
+  'POST /publico/pre-cadastro/:token': 'pré-cadastro pelo link',
+  'GET /publico/avaliacao/:token': 'pesquisa de satisfação pelo link',
+  'POST /publico/avaliacao/:token': 'pesquisa de satisfação pelo link',
+  'GET /publico/escritorio/:slug': 'página pública do escritório',
+  'GET /publico/escritorio/:slug/horarios': 'página pública do escritório',
+  'POST /publico/escritorio/:slug/contato': 'página pública do escritório (com limite de tentativas)',
+  'POST /publico/escritorio/:slug/agendar': 'página pública do escritório (com limite de tentativas)',
+  'GET /publico/whatsapp/:escritorioId': 'verificação do webhook do WhatsApp (token do Meta)',
+  'POST /publico/whatsapp/:escritorioId': 'webhook do WhatsApp (assinatura do Meta conferida)',
+  'GET /ical/:token': 'agenda em iCal pelo link secreto',
+  'POST /diagnostico/erro': 'erros da tela (sem dados, com limite)',
+  'GET /metricas': 'confere o token das métricas dentro da rota',
+  'POST /servidor/manutencao/atualizacao': 'confere o segredo interno do app de desktop dentro da rota',
+  'PUT /plataforma/escritorios/:id/limites': 'confere o segredo interno da plataforma dentro da rota',
+};
+
+describe('varredura das rotas (275)', () => {
+  const rotas = levantarRotas();
+
+  it('acha as rotas', () => {
+    expect(rotas.length).toBeGreaterThan(400);
+    expect(rotas).toContainEqual(expect.objectContaining({ metodo: 'GET', caminho: '/processos/:id', protegida: true }));
+  });
+
+  it('toda rota sem guarda é pública de propósito, e a lista não tem sobra', () => {
+    const abertas = rotas.filter((r) => !r.protegida).map((r) => `${r.metodo} ${r.caminho}`).sort();
+    expect(abertas.filter((r) => !PUBLICAS[r])).toEqual([]);
+    expect(Object.keys(PUBLICAS).filter((r) => !abertas.includes(r))).toEqual([]);
+  });
+});

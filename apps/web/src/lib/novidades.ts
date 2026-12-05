@@ -24,6 +24,11 @@ export const NOVIDADES: Novidade[] = [
         'Consulta pública dos tribunais, linha do tempo, jurisprudência ligada ao processo e protocolo assistido.',
         'Versões e pastas de documentos, modelos condicionais, Word para PDF, assinatura com certificado A1 e digitalização.',
       ] },
+      { area: 'Segurança e privacidade', itens: [
+        'Auditoria encadeada por hash e exportável como prova, alerta de atividade fora do padrão e acesso de emergência a processo restrito.',
+        'Cofre de senhas dos tribunais e certificados, códigos de recuperação da verificação em duas etapas e política de senha por papel.',
+        'Retenção por tipo de documento com descarte registrado e plano de resposta a incidentes com os rascunhos para a ANPD e os titulares.',
+      ] },
       { area: 'Indicadores e relatórios', itens: [
         'Indicadores por área, tempo em cada fase, processos parados, êxito por tipo de ação e tempo até a sentença por vara.',
         'Contingências para o balanço do cliente empresa, relatório periódico ao cliente, resumo semanal de cada advogado e relatórios salvos com envio agendado.',

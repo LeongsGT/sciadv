@@ -119,16 +119,16 @@ Prioridade: **P0**, risco para o uso real; **P1**, importante nos primeiros mese
 
 ## Segurança e privacidade
 
-271. **P1**: documentos cifrados no disco do servidor, não só na cópia externa.
-272. **P1**: alerta de comportamento fora do padrão: download em massa, acesso de madrugada, muitos processos abertos em pouco tempo.
-273. **P1**: auditoria à prova de alteração (registros encadeados por hash) e exportável como prova.
-274. **P1**: acesso de emergência ("quebra do vidro"): o sócio libera um processo restrito com justificativa, registro e aviso.
-275. **P1**: verificação de segurança no CI: dependências com falha conhecida e varredura automática das rotas.
-276. **P2**: cofre de credenciais dos tribunais e dos certificados, com registro de cada uso.
-277. **P2**: retenção por tipo de documento, com descarte registrado ao fim do prazo.
-278. **P2**: recuperação da conta do sócio admin (perdeu o celular da verificação em duas etapas) com procedimento seguro.
-279. **P2**: política de senha e de sessão configurável por papel.
-280. **P2**: plano de resposta a incidente pronto, com o modelo de comunicação à ANPD e aos titulares.
+271. ✅ **P1**: documentos cifrados no disco do servidor, não só na cópia externa. (já vinha do 12: AES-256-GCM em todo arquivo gravado, e a rotina cifra os antigos; agora a tela Segurança do escritório mostra quanto está cifrado)
+272. ✅ **P1**: alerta de comportamento fora do padrão: download em massa, acesso de madrugada, muitos processos abertos em pouco tempo. (documentos ou processos abertos acima do limite em X minutos e login de madrugada avisam os sócios; limites ajustáveis)
+273. ✅ **P1**: auditoria à prova de alteração (registros encadeados por hash) e exportável como prova. (cada registro guarda o hash SHA-256 do anterior do escritório; a verificação refaz a cadeia e aponta onde quebrou; exportação em JSON com os hashes e o hash do próprio arquivo)
+274. ✅ **P1**: acesso de emergência ("quebra do vidro"): o sócio libera um processo restrito com justificativa, registro e aviso. (pelo número do processo, por 24 horas, com motivo obrigatório; aviso crítico ao responsável, a quem tem acesso e aos outros sócios)
+275. ✅ **P1**: verificação de segurança no CI: dependências com falha conhecida e varredura automática das rotas. (o CI falha com falha alta ou crítica nova nas dependências, com uma lista revisada das aceitas e data para rever; o nodemailer foi atualizado; testes conferem que toda rota sem guarda é pública de propósito e que todo GET protegido recusa quem não entrou)
+276. ✅ **P2**: cofre de credenciais dos tribunais e dos certificados, com registro de cada uso. (senhas cifradas e certificados; o sócio libera cada item para quem precisa; ver a senha ou baixar o certificado pede o motivo e fica registrado; aviso 30 e 7 dias antes de vencer)
+277. ✅ **P2**: retenção por tipo de documento, com descarte registrado ao fim do prazo. (anos por tipo, da criação ou do encerramento do processo; o descarte apaga o arquivo e guarda nome, tipo, hash, regra, quem e quando)
+278. ✅ **P2**: recuperação da conta do sócio admin (perdeu o celular da verificação em duas etapas) com procedimento seguro. (10 códigos de recuperação de uso único, guardados só em hash; o uso avisa os sócios; outro sócio continua podendo desligar a verificação de alguém)
+279. ✅ **P2**: política de senha e de sessão configurável por papel. (senha mínima, troca, duas etapas obrigatórias e inatividade por papel; vazio segue o escritório; a senha mínima vale a mais exigente)
+280. ✅ **P2**: plano de resposta a incidente pronto, com o modelo de comunicação à ANPD e aos titulares. (passos do plano, registro do incidente com o prazo de 3 dias úteis da Resolução CD/ANPD 15/2024 e rascunhos da comunicação à ANPD e aos titulares com o encarregado do escritório)
 
 ## Integrações
 

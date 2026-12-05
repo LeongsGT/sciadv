@@ -16,7 +16,8 @@ const TELAS = ['/', '/intimacoes', '/prazos', '/processos', `/processos/${DEMO.p
   '/equipe', '/equipe?aba=produtividade', '/equipe?aba=treinamento', '/equipe?aba=integracoes', '/equipe?aba=filiais', '/equipe?aba=importar', '/apresentacao', '/sugestao', '/implantacao', '/ajuda', '/novidades', '/termos', '/prazos?aba=prescricao', '/imprimir/pauta',
   `/processos/${DEMO.procMarcos}/pecas`, `/processos/${DEMO.procMarcos}/alvaras`, '/biblioteca', `/clientes/${DEMO.clienteMarcos}/pedidos-documentos?lista=peticao_inicial`, `/processos/${DEMO.procMarcos}/protocolo?tipo=recurso`,
   '/financeiro?aba=pagar', '/financeiro?aba=impostos', '/financeiro?aba=fechamento', '/financeiro?aba=orcamento', '/financeiro?aba=inadimplencia', '/financeiro?aba=socios', '/financeiro?aba=cartao', `/processos/${DEMO.procMarcos}/honorarios-fase`,
-  '/relatorios/indicadores', `/clientes/${DEMO.clienteMarcos}/relatorio`, `/imprimir/contingencias?clienteId=${DEMO.clienteMarcos}`];
+  '/relatorios/indicadores', `/clientes/${DEMO.clienteMarcos}/relatorio`, `/imprimir/contingencias?clienteId=${DEMO.clienteMarcos}`,
+  '/seguranca/escritorio', '/cofre', '/lgpd/retencao', '/lgpd/incidentes'];
 
 async function analisar(page: import('@playwright/test').Page) {
   const r = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();

@@ -279,6 +279,8 @@ export class ProcessosController {
   @Get(':id')
   async ficha(@Contexto() ctx: ContextoRequisicao, @Param('id', ParseUUIDPipe) id: string) {
     return this.banco.comEscritorio(ctx, async (c) => {
+      // Processo aberto na auditoria (backlog 272): base do alerta de muitos processos em pouco tempo.
+      await c.query('select audit.evento(app.tenant_atual(), app.usuario_atual(), $1, $2)', ['processo_aberto', { processo_id: id }]);
       const proc = await c.query(
         `select pr.id, app.cnj_formatar(pr.numero_cnj) numero_cnj, pr.classe, pr.assunto, pr.area, pr.fase,
                 pr.valor_causa, pr.status, pr.sigiloso_interno, pr.responsavel_id, pr.tribunal_id, pr.comarca_id,

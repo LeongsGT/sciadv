@@ -83,6 +83,17 @@ export async function baixarDocumento(id: string): Promise<Response> {
   }
 }
 
+/** Exportação da auditoria com os hashes (backlog 273). */
+export async function baixarAuditoria(consulta: string): Promise<Response> {
+  const token = (await cookies()).get(COOKIE_SESSAO)?.value;
+  if (!token) return new Response('Sessão expirada. Entre de novo no SciAdv.', { status: 401 });
+  try {
+    return await fetch(`${apiUrl()}/auditoria/exportar?${consulta}`, { headers: { authorization: `Bearer ${token}`, ...(await origem()) }, cache: 'no-store' });
+  } catch {
+    return new Response('O serviço de dados do SciAdv não respondeu.', { status: 503 });
+  }
+}
+
 /** Boleto anexado a uma conta a pagar (backlog 251). */
 export async function baixarBoleto(id: string): Promise<Response> {
   const token = (await cookies()).get(COOKIE_SESSAO)?.value;

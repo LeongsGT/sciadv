@@ -4,6 +4,7 @@ import { BancoService } from '../banco/banco.service.js';
 import { decifrar } from '../cifra.js';
 import { EstadoService } from '../estado.js';
 import { conferirCodigo } from '../seguranca/totp.js';
+import { ehCodigoRecuperacao, hashCodigo } from '../seguranca/seguranca3.js';
 import { Contexto, ContextoGuard, type ContextoRequisicao, motivoRecusaExterno, pedidoExterno } from './contexto.js';
 import { abrirSessao } from './sessoes.js';
 import { conferirLogin, opcoesLogin } from '../seguranca/passkeys.js';
@@ -69,7 +70,24 @@ export class AuthController {
     if (pedidoExterno(req)) await this.conferirExterno(linha.escritorio_id, linha.usuario_id, segundoFator);
     if (segundoFator) {
       // Chave de segurança (passkey) ou código do aplicativo autenticador, o que a pessoa tiver.
-      if (corpo.codigo?.trim() && linha.totp_ativo) {
+      if (corpo.codigo?.trim() && ehCodigoRecuperacao(corpo.codigo)) {
+        // Código de recuperação (backlog 278): uso único; os sócios são avisados.
+        const restantes = await this.banco.comEscritorio(ctx, async (c) => {
+          const n = (await c.query<{ n: number }>('select auth.usar_codigo_recuperacao($1) n', [hashCodigo(corpo.codigo!)])).rows[0]!.n;
+          if (n < 0) return n;
+          await c.query('select audit.evento(app.tenant_atual(), app.usuario_atual(), $1, $2)', ['codigo_recuperacao_usado', { restantes: n }]);
+          await c.query(
+            `insert into app.alertas (escritorio_id, destinatario_id, nivel, tipo, titulo, corpo, chave_dedup)
+             select app.tenant_atual(), u.id, 'critico', 'codigo_recuperacao', left((select nome from app.usuarios where id = app.usuario_atual()) || ' entrou com um código de recuperação', 200),
+                    'Se não foi a própria pessoa, encerre as sessões dela e troque a senha. Restam ' || $1 || ' código(s).', 'recuperacao:' || app.usuario_atual() || ':' || now()
+               from app.usuarios u where u.ativo and (u.papel = 'socio_admin' or u.id = app.usuario_atual()) on conflict do nothing`, [n]);
+          return n;
+        });
+        if (restantes < 0) {
+          await evento('login_2fa_recusado');
+          return recusar('Código de recuperação incorreto ou já usado.');
+        }
+      } else if (corpo.codigo?.trim() && linha.totp_ativo) {
         let segredo: string;
         try {
           segredo = decifrar(linha.totp_segredo!, 'totp');

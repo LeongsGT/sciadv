@@ -6,7 +6,7 @@ import { hashCodigo, novoCodigoConvite } from '../auth/onboarding.controller.js'
 import { Contexto, ContextoGuard, type ContextoRequisicao, esquecerSessao } from '../auth/contexto.js';
 import { abrirSessao } from '../auth/sessoes.js';
 import { conferirSenha, gerarHashSenha } from '../auth/token.js';
-import { politicaDoEscritorio, validarSenha } from '../seguranca/senha.js';
+import { politicaDoEscritorio, type PoliticaSenha, validarSenha } from '../seguranca/senha.js';
 import { emSequencia } from '../sequencia.js';
 import { data, inteiro, texto, umDe } from '../validacao.js';
 
@@ -24,8 +24,14 @@ export class UsuariosController {
   constructor(private readonly banco: BancoService) {}
 
   /** Senha nova conferida contra a política do escritório (backlog 22). */
-  private async senhaNova(ctx: ContextoRequisicao, v: unknown) {
-    return validarSenha(v, await this.banco.comEscritorio(ctx, (c) => politicaDoEscritorio(c, ctx.escritorioId)));
+  private async senhaNova(ctx: ContextoRequisicao, v: unknown, alvo?: { usuarioId?: string; papel?: unknown }) {
+    // A política do papel da pessoa (backlog 279), quando mais exigente que a do escritório.
+    return validarSenha(v, await this.banco.comEscritorio(ctx, async (c) => {
+      const papel = typeof alvo?.papel === 'string' ? alvo.papel
+        : (await c.query<{ p: string }>('select papel::text p from app.usuarios where id = $1', [alvo?.usuarioId ?? ctx.usuarioId])).rows[0]?.p;
+      if (!papel || !['socio_admin', 'coordenador', 'associado', 'estagiario'].includes(papel)) return politicaDoEscritorio(c, ctx.escritorioId);
+      return (await c.query<PoliticaSenha>('select * from app.politica_senha_papel($1, $2)', [ctx.escritorioId, papel])).rows[0] ?? politicaDoEscritorio(c, ctx.escritorioId);
+    }));
   }
 
   /** Usuários ativos do escritório (para escolher responsável e revisor). */
@@ -65,7 +71,7 @@ export class UsuariosController {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new BadRequestException('E-mail inválido.');
     const papel = umDe(b.papel, 'o papel', PAPEIS)!;
     const comSenha = typeof b.senha === 'string' && b.senha !== '';
-    const hash = comSenha ? await gerarHashSenha(await this.senhaNova(ctx, b.senha)) : null;
+    const hash = comSenha ? await gerarHashSenha(await this.senhaNova(ctx, b.senha, { papel })) : null;
     const codigo = comSenha ? null : novoCodigoConvite();
     return this.banco.comEscritorio(ctx, async (c) => {
       await exigirSocio(c);
@@ -146,7 +152,7 @@ export class UsuariosController {
   @Post('usuarios/:id/senha')
   @HttpCode(200)
   async redefinirSenha(@Contexto() ctx: ContextoRequisicao, @Param('id', ParseUUIDPipe) id: string, @Body() b: Record<string, unknown>) {
-    const hash = await gerarHashSenha(await this.senhaNova(ctx, b.senha));
+    const hash = await gerarHashSenha(await this.senhaNova(ctx, b.senha, { usuarioId: id }));
     const r = await this.banco.comEscritorio(ctx, async (c) => {
       await exigirSocio(c);
       await c.query('select auth.definir_senha($1, $2)', [id, hash]);

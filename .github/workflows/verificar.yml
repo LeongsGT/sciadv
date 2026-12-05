@@ -63,6 +63,9 @@ jobs:
       - name: Código morto e dependências sem uso
         run: pnpm exec knip --no-progress
 
+      - name: Falhas conhecidas nas dependências (backlog 275)
+        run: node scripts/auditoria-dependencias.mjs
+
       - name: Cobertura do motor de prazos, da web e da API (com piso)
         run: |
           pnpm --filter @sciadv/prazos build
