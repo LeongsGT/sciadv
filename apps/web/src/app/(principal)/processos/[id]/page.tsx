@@ -251,6 +251,7 @@ async function Conteudo({ params }: { params: PageProps<"/processos/[id]">["para
                   </div>
                   <div><label className={rotuloCampo} htmlFor="e-juiz">Juiz</label><input id="e-juiz" name="juiz" defaultValue={p.juiz ?? ""} placeholder="Para os indicadores de êxito" className={campo} /></div>
                   <div><label className={rotuloCampo} htmlFor="e-fase">Fase</label><input id="e-fase" name="fase" defaultValue={p.fase ?? ""} className={campo} /></div>
+                  <div className="sm:col-span-2"><label className={rotuloCampo} htmlFor="e-passo">Próximo passo (o cliente vê no portal)</label><input id="e-passo" name="proximoPassoCliente" maxLength={500} defaultValue={p.proximo_passo_cliente ?? ""} placeholder="Ex.: aguardamos a audiência; avisaremos a data." className={campo} /></div>
                   <div><label className={rotuloCampo} htmlFor="e-valor">Valor da causa (R$)</label><input id="e-valor" name="valorCausa" defaultValue={p.valor_causa ? String(p.valor_causa).replace(".", ",") : ""} className={campo} /></div>
                   <div>
                     <label className={rotuloCampo} htmlFor="e-resp">Responsável</label>

@@ -1,12 +1,13 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import {
   BadRequestException, Body, type CanActivate, Controller, type ExecutionContext, ForbiddenException, Get, HttpException, HttpStatus, Injectable,
-  NotFoundException, Param, ParseUUIDPipe, Post, Query, UnauthorizedException, UseGuards,
+  NotFoundException, Param, ParseUUIDPipe, Post, Query, Res, UnauthorizedException, UseGuards,
 } from '@nestjs/common';
-import type { Request } from 'express';
+import type { Request, Response } from 'express';
 import { BancoService } from '../banco/banco.service.js';
 import { Contexto, type ContextoRequisicao } from '../auth/contexto.js';
 import { camposCliente } from '../clientes/clientes.controller.js';
+import { CONJUNTOS_BI, conjuntoBi } from '../relatorios/indicadores.service.js';
 import { data, uuid } from '../validacao.js';
 
 // API pública com chave (backlog 199). A chave tem o formato sciadv_<prefixo>_<segredo>: o prefixo
@@ -59,6 +60,20 @@ const pagina = (q: Record<string, string | undefined>) => {
 @UseGuards(ChaveApiGuard)
 export class ApiPublicaController {
   constructor(private readonly banco: BancoService) {}
+
+  /**
+   * Conjuntos inteiros em CSV para ferramentas de BI (backlog 268): Power BI, Excel e Google Planilhas
+   * leem pela URL com a chave no cabeçalho. Valem as permissões de quem criou a chave.
+   */
+  @Get('bi/:conjunto')
+  async bi(@Contexto() ctx: ContextoRequisicao, @Param('conjunto') conjunto: string, @Res() res: Response) {
+    const nome = conjunto.replace(/\.csv$/, '');
+    if (!CONJUNTOS_BI[nome]) throw new NotFoundException(`Conjunto desconhecido. Use: ${Object.keys(CONJUNTOS_BI).map((x) => `${x}.csv`).join(', ')}.`);
+    const csv = await this.banco.comEscritorio(ctx, (c) => conjuntoBi(c, nome, ctx.escritorioId));
+    res.setHeader('content-type', 'text/csv; charset=utf-8');
+    res.setHeader('content-disposition', `attachment; filename="${nome}.csv"`);
+    res.end(csv);
+  }
 
   @Get('processos')
   async processos(@Contexto() ctx: ContextoRequisicao, @Query() q: Record<string, string | undefined>) {

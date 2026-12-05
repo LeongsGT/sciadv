@@ -19,7 +19,7 @@ export class EmailService {
   constructor(private readonly banco: BancoService) {}
 
   /** Envia pelo servidor do escritório. A configuração é lida como sistema (a senha nunca passa pela tela). */
-  async enviar(escritorioId: string, para: string, assunto: string, texto: string, html: string) {
+  async enviar(escritorioId: string, para: string, assunto: string, texto: string, html: string, anexos: { nome: string; conteudo: Buffer; tipo: string }[] = []) {
     const cfg = await this.banco.comoSistema(async (c) => (await c.query<ConfigEmail>(
       'select host, porta, seguro, usuario, senha_cifrada, remetente from app.config_email where escritorio_id = $1 and ativo', [escritorioId])).rows[0]);
     if (!cfg) throw new Error('O e-mail do escritório não está configurado (Configurações → E-mail).');
@@ -35,7 +35,8 @@ export class EmailService {
       connectionTimeout: 15_000, greetingTimeout: 15_000, socketTimeout: 30_000,
       tls: { rejectUnauthorized: process.env.SCIADV_SMTP_IGNORAR_CERTIFICADO !== 'sim' },
     });
-    await transporte.sendMail({ from: cfg.remetente, to: para, subject: assunto, text: texto, html });
+    await transporte.sendMail({ from: cfg.remetente, to: para, subject: assunto, text: texto, html,
+      attachments: anexos.map((a) => ({ filename: a.nome, content: a.conteudo, contentType: a.tipo })) });
   }
 
   /** Corpo do resumo do dia de uma pessoa: prazos, compromissos, tarefas e intimações para triar. */

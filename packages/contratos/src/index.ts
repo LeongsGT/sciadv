@@ -14,7 +14,7 @@ export interface Painel {
   risco: { risco: string; processos: number; provisionado: string }[];
 }
 export interface LinhaExito { nome: string; favoravel: number; parcial: number; desfavoravel: number; acordo: number; outros: number; total: number; taxa: number | null }
-export interface Exito { de: string | null; ate: string | null; area: LinhaExito[]; vara: LinhaExito[]; juiz: LinhaExito[] }
+export interface Exito { de: string | null; ate: string | null; area: LinhaExito[]; vara: LinhaExito[]; juiz: LinhaExito[]; tipo?: LinhaExito[] }
 export interface RelatorioProcessos {
   escritorio: string; hoje: string; cliente: { nome: string; documento: string | null } | null;
   linhas: {
@@ -144,6 +144,8 @@ export interface TarefaResumo {
 
 export interface ProcessoFicha {
   id: string; numero_cnj: string; classe: string | null; assunto: string | null; area: string | null; fase: string | null;
+  /** Próximo passo explicado ao cliente no portal (backlog 270). */
+  proximo_passo_cliente?: string | null;
   valor_causa: string | null; status: string; sigiloso_interno: boolean; responsavel_id: string | null; tribunal: string | null;
   responsavel: string | null; origem: string; criado_em: string; orgao_julgador: string | null; juiz: string | null; comarca: string | null;
   rito: string; tipo_caso: string; resumo_ia: string | null; resumo_ia_em: string | null; ia_ligada: boolean;
@@ -177,7 +179,10 @@ export interface Documento {
 export interface LinkPortal { id: string; criado_em: string; expira_em: string; revogado_em: string | null; ultimo_acesso_em: string | null; acessos: number; criado_por: string; valido: boolean }
 export interface DadosPortal {
   escritorio: { nome: string; cidade: string | null; uf: string | null }; cliente: string;
+  /** Resumo da carteira do cliente (backlog 270). */
+  resumo?: { emAndamento: number; encerrados: number; proximasAudiencias: number; movimentados30dias: number };
   processos: { id: string; numero_cnj: string; classe: string | null; assunto: string | null; orgao: string | null; situacao: string;
+    fase?: string | null; proximo_passo?: string | null; fase_desde?: string | null; ultima_movimentacao?: string | null;
     andamentos: { data: string; descricao: string }[]; audiencias: { inicio: string; titulo: string; modalidade: string | null; endereco: string | null }[] }[];
   documentos: { id: string; nome: string; descricao: string | null; criado_em: string; numero_cnj: string | null }[];
 }
@@ -395,7 +400,7 @@ export interface SugestaoIaOk {
 
 export interface PreferenciasNotificacao {
   notificar_windows: boolean; som: boolean; nivel_minimo: string; silencio_inicio: string | null; silencio_fim: string | null;
-  email_diario: boolean; email_hora: string; email_enviado_em: string | null; email: string; emailConfigurado: boolean;
+  email_diario: boolean; email_hora: string; email_enviado_em: string | null; email: string; emailConfigurado: boolean; email_semanal?: boolean;
 }
 export interface ConfigEmail {
   host: string; porta: number; seguro: boolean; usuario: string | null; tem_senha: boolean; remetente: string; ativo: boolean;

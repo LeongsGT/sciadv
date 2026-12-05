@@ -170,7 +170,7 @@ export async function salvarPreferencias(_: Estado, fd: FormData): Promise<Estad
     await api.salvarPreferencias({
       notificarWindows: fd.get('notificarWindows') === 'on', som: fd.get('som') === 'on', nivelMinimo: txt(fd, 'nivelMinimo'),
       silencioInicio: txt(fd, 'silencioInicio') ?? null, silencioFim: txt(fd, 'silencioFim') ?? null,
-      emailDiario: fd.get('emailDiario') === 'on', emailHora: txt(fd, 'emailHora'),
+      emailDiario: fd.get('emailDiario') === 'on', emailHora: txt(fd, 'emailHora'), emailSemanal: fd.get('emailSemanal') === 'on',
     });
     refresh();
     return { ok: 'Preferências salvas.' };

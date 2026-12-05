@@ -24,6 +24,11 @@ export const NOVIDADES: Novidade[] = [
         'Consulta pública dos tribunais, linha do tempo, jurisprudência ligada ao processo e protocolo assistido.',
         'Versões e pastas de documentos, modelos condicionais, Word para PDF, assinatura com certificado A1 e digitalização.',
       ] },
+      { area: 'Indicadores e relatórios', itens: [
+        'Indicadores por área, tempo em cada fase, processos parados, êxito por tipo de ação e tempo até a sentença por vara.',
+        'Contingências para o balanço do cliente empresa, relatório periódico ao cliente, resumo semanal de cada advogado e relatórios salvos com envio agendado.',
+        'Dados em CSV para Power BI e Excel, e fase e próximo passo de cada processo no portal do cliente.',
+      ] },
       { area: 'Produção jurídica', itens: [
         'Peças redigidas no app a partir dos modelos, com versões, revisão antes de protocolar (com ou sem IA) e Word gerado no processo.',
         'Biblioteca do escritório com teses, trechos e julgados, inserida no texto da peça.',

@@ -42,6 +42,13 @@ async function Conteudo({ params }: { params: PageProps<"/portal/[token]">["para
         <p className="text-sm text-texto-suave">Acompanhe aqui seus processos. Dúvidas, fale com o escritório.</p>
       </header>
 
+      {d.resumo && d.processos.length > 0 && (
+        <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4" aria-label="Resumo dos seus processos">
+          {([["Em andamento", d.resumo.emAndamento], ["Encerrados", d.resumo.encerrados], ["Audiências marcadas", d.resumo.proximasAudiencias], ["Movimentados em 30 dias", d.resumo.movimentados30dias]] as const).map(([rotulo, n]) => (
+            <div key={rotulo} className="rounded-lg border border-borda bg-superficie px-3 py-2"><dt className="text-xs text-texto-suave">{rotulo}</dt><dd className="text-lg font-semibold">{n}</dd></div>
+          ))}
+        </dl>
+      )}
       {d.processos.length === 0 && <p className="rounded-lg border border-borda bg-superficie p-4 text-sm">Nenhum processo para mostrar.</p>}
       {d.processos.map((p) => (
         <section key={p.id} className="rounded-lg border border-borda bg-superficie">
@@ -49,6 +56,8 @@ async function Conteudo({ params }: { params: PageProps<"/portal/[token]">["para
             <p className="font-mono text-sm">{p.numero_cnj}</p>
             <p className="font-medium">{[p.classe, p.assunto].filter(Boolean).join(" · ") || "Processo"}</p>
             <p className="text-xs text-texto-suave">{[p.orgao, SITUACAO[p.situacao] ?? p.situacao].filter(Boolean).join(" · ")}</p>
+            {p.fase && <p className="mt-1 text-sm">Fase: <strong>{p.fase}</strong>{p.fase_desde ? <span className="text-xs text-texto-suave"> desde {data(p.fase_desde)}</span> : null}</p>}
+            {p.proximo_passo && <p className="mt-1 rounded-md bg-fundo px-3 py-2 text-sm"><span className="font-medium">Próximo passo:</span> {p.proximo_passo}</p>}
           </div>
           {p.audiencias.length > 0 && (
             <div className="border-b border-borda bg-atencao-fundo px-4 py-3 text-sm">

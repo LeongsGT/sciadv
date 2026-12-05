@@ -96,7 +96,7 @@ export class RelatoriosController {
       await exigirPermissao(c, 'relatorios', 'Você não tem permissão para ver os relatórios da gestão.');
       const linhas = (await c.query<{ grupo: string; nome: string; favoravel: number; parcial: number; desfavoravel: number; acordo: number; outros: number }>(
         `with enc as (
-           select pr.area::text area, nullif(trim(pr.orgao_julgador), '') vara, nullif(trim(pr.juiz), '') juiz, pr.resultado,
+           select pr.area::text area, nullif(trim(pr.orgao_julgador), '') vara, nullif(trim(pr.juiz), '') juiz, nullif(trim(pr.classe), '') tipo_acao, pr.resultado,
                   coalesce((select pp.polo::text from app.processo_partes pp where pp.processo_id = pr.id and pp.eh_cliente
                              order by pp.polo limit 1), 'ativo') polo
              from app.processos pr
@@ -112,7 +112,8 @@ export class RelatoriosController {
          grupos as (
            select 'area' grupo, coalesce(area, 'sem_area') nome, classe from cls
            union all select 'vara', coalesce(vara, 'Não informada'), classe from cls
-           union all select 'juiz', coalesce(juiz, 'Não informado'), classe from cls)
+           union all select 'juiz', coalesce(juiz, 'Não informado'), classe from cls
+           union all select 'tipo', coalesce(tipo_acao, 'Não informado'), classe from cls)
          select grupo, nome,
                 count(*) filter (where classe = 'favoravel')::int favoravel, count(*) filter (where classe = 'parcial')::int parcial,
                 count(*) filter (where classe = 'desfavoravel')::int desfavoravel, count(*) filter (where classe = 'acordo')::int acordo,
@@ -127,104 +128,22 @@ export class RelatoriosController {
         area: comTaxa.filter((l) => l.grupo === 'area'),
         vara: comTaxa.filter((l) => l.grupo === 'vara'),
         juiz: comTaxa.filter((l) => l.grupo === 'juiz'),
+        // Tipo de ação (backlog 263): a classe processual.
+        tipo: comTaxa.filter((l) => l.grupo === 'tipo'),
       };
-    });
-  }
-
-  private async processos(ctx: ContextoRequisicao, f: FiltroProcessos) {
-    const clienteId = f.clienteId && UUID.test(f.clienteId) ? f.clienteId : null;
-    const responsavelId = f.responsavelId && UUID.test(f.responsavelId) ? f.responsavelId : null;
-    const status = f.status && ['ativo', 'suspenso', 'arquivado', 'em_andamento'].includes(f.status) ? f.status : null;
-    return this.banco.comEscritorio(ctx, async (c) => {
-      const cliente = clienteId ? (await c.query<{ nome: string; documento: string | null }>(
-        'select nome, documento from app.pessoas where id = $1', [clienteId])).rows[0] ?? null : null;
-      if (clienteId && !cliente) throw new BadRequestException('Cliente não encontrado.');
-      const escritorio = (await c.query<{ nome: string; hoje: string }>(
-        `select nome, (now() at time zone fuso_horario)::date::text hoje from app.escritorios where id = app.tenant_atual()`)).rows[0]!;
-      const linhas = (await c.query<{
-        id: string; cliente: string; numero_cnj: string; classe: string | null; assunto: string | null; area: string | null; tribunal: string | null;
-        orgao_julgador: string | null; juiz: string | null; fase: string | null; status: string; responsavel: string | null; valor_causa: string | null;
-        risco: string | null; valor_provisionado: string | null; chance_exito: number | null; parte_contraria: string | null; ultimo_andamento: string | null;
-        ultimo_andamento_em: string | null; proximo_prazo: string | null; proximo_prazo_em: string | null; resultado: string | null;
-        encerrado_em: string | null; criado_em: string;
-      }>(
-        `select pr.id, coalesce(cl.nome, '(sem cliente)') cliente, app.cnj_formatar(pr.numero_cnj) numero_cnj, pr.classe, pr.assunto, pr.area::text area,
-                t.sigla tribunal, pr.orgao_julgador, pr.juiz, pr.fase, pr.status::text status, u.nome responsavel, pr.valor_causa::text valor_causa,
-                pr.risco, pr.valor_provisionado::text valor_provisionado, pr.chance_exito,
-                (select string_agg(pp.nome, '; ') from app.processo_partes pp where pp.processo_id = pr.id and not pp.eh_cliente and pp.polo <> 'terceiro') parte_contraria,
-                an.descricao ultimo_andamento, (an.data_hora at time zone e.fuso_horario)::date::text ultimo_andamento_em,
-                pz.descricao proximo_prazo, pz.data_vencimento::text proximo_prazo_em,
-                pr.resultado, pr.encerrado_em::text encerrado_em, (pr.criado_em at time zone e.fuso_horario)::date::text criado_em
-           from app.processos pr
-           join app.escritorios e on e.id = pr.escritorio_id
-           left join ref.tribunais t on t.id = pr.tribunal_id
-           left join app.usuarios u on u.id = pr.responsavel_id
-           left join lateral (select coalesce(pe.nome, pp.nome) nome, pp.pessoa_id from app.processo_partes pp
-                                left join app.pessoas pe on pe.id = pp.pessoa_id
-                               where pp.processo_id = pr.id and pp.eh_cliente
-                                 and ($1::uuid is null or pp.pessoa_id = $1)) cl on true
-           left join lateral (select a.descricao, a.data_hora from app.andamentos a where a.processo_id = pr.id order by a.data_hora desc limit 1) an on true
-           left join lateral (select p.descricao, p.data_vencimento from app.prazos p where p.processo_id = pr.id and p.status = 'aberto'
-                               order by p.data_vencimento limit 1) pz on true
-          where pr.vinculo = 'carteira' and ($1::uuid is null or cl.pessoa_id = $1)
-            and ($2::text is null or ($2 = 'em_andamento' and pr.status <> 'arquivado') or pr.status::text = $2)
-            and ($3::uuid is null or pr.responsavel_id = $3)
-          order by lower(coalesce(cl.nome, 'zzz')), pr.status = 'arquivado', pr.criado_em desc`,
-        [clienteId, status, responsavelId])).rows;
-      return { escritorio: escritorio.nome, hoje: escritorio.hoje, cliente, linhas, resumo: resumoCarteira(linhas, f.de, f.ate) };
     });
   }
 
   /** Processos por cliente (backlog 96): tela e impressão (PDF pelo navegador). */
   @Get('processos')
   async processosJson(@Contexto() ctx: ContextoRequisicao, @Query() q: FiltroProcessos) {
-    return this.processos(ctx, q);
+    return relatorioCarteira(this.banco, ctx, q);
   }
 
   /** O mesmo relatório em planilha do Excel. */
   @Get('processos.xlsx')
   async processosXlsx(@Contexto() ctx: ContextoRequisicao, @Query() q: FiltroProcessos, @Res() res: Response) {
-    const r = await this.processos(ctx, q);
-    const br = (d: string) => d.split('-').reverse().join('/');
-    const s = r.resumo;
-    const resumo: Celula[][] = [
-      ['Processos na carteira', s.total], ['Em andamento', s.emAndamento], ['Encerrados', s.encerrados],
-      ['Valor das causas', { dinheiro: s.valorCausas }], ['Provisão total', { dinheiro: s.provisaoTotal }],
-      ...(s.periodo ? [['Período', `${br(s.periodo.de)} a ${br(s.periodo.ate)}`], ['Novos no período', s.periodo.novos], ['Encerrados no período', s.periodo.encerrados]] as Celula[][] : []),
-      [null, null],
-      ['Risco', 'Processos', 'Provisão'],
-      ...s.porRisco.map((x) => [x.risco ? RISCOS[x.risco] ?? x.risco : 'Não avaliado', x.processos, { dinheiro: x.provisao }] as Celula[]),
-      [null, null],
-      ['Área', 'Processos'], ...s.porArea.map((x) => [x.nome ? AREAS[x.nome] ?? x.nome : 'Sem área', x.processos] as Celula[]),
-      [null, null],
-      ['Tribunal', 'Processos'], ...s.porTribunal.map((x) => [x.nome ?? '—', x.processos] as Celula[]),
-      [null, null],
-      ['Maiores provisões', 'Processo', 'Provisão'], ...s.maioresProvisoes.map((x) => [x.cliente, x.numero_cnj, { dinheiro: x.valor }] as Celula[]),
-    ];
-    const arquivo = planilhas([{
-      aba: 'Resumo',
-      titulo: `${r.escritorio} · Carteira${r.cliente ? ` de ${r.cliente.nome}` : ''} · emitido em ${br(r.hoje)}`,
-      colunas: [{ nome: 'Indicador', largura: 34 }, { nome: 'Valor', largura: 30 }, { nome: '', largura: 18 }],
-      linhas: resumo,
-    }, {
-      aba: 'Processos',
-      titulo: `${r.escritorio} · Processos${r.cliente ? ` de ${r.cliente.nome}` : ' por cliente'} · emitido em ${br(r.hoje)}`,
-      colunas: [
-        { nome: 'Cliente', largura: 30 }, { nome: 'Número', largura: 27 }, { nome: 'Parte contrária', largura: 30 }, { nome: 'Classe', largura: 26 },
-        { nome: 'Área', largura: 14 }, { nome: 'Tribunal', largura: 10 }, { nome: 'Vara / órgão', largura: 30 }, { nome: 'Juiz', largura: 22 },
-        { nome: 'Fase', largura: 16 }, { nome: 'Situação', largura: 12 }, { nome: 'Responsável', largura: 20 }, { nome: 'Valor da causa', largura: 16 },
-        { nome: 'Risco', largura: 11 }, { nome: 'Chance de êxito', largura: 12 }, { nome: 'Provisionado', largura: 16 }, { nome: 'Último andamento', largura: 40 }, { nome: 'Data do andamento', largura: 12 },
-        { nome: 'Próximo prazo', largura: 34 }, { nome: 'Vencimento', largura: 12 }, { nome: 'Resultado', largura: 20 }, { nome: 'Encerrado em', largura: 12 },
-        { nome: 'Cadastrado em', largura: 12 },
-      ],
-      linhas: r.linhas.map((l) => [
-        l.cliente, l.numero_cnj, l.parte_contraria, l.classe, l.area ? AREAS[l.area] ?? l.area : null, l.tribunal, l.orgao_julgador, l.juiz,
-        l.fase, STATUS[l.status] ?? l.status, l.responsavel, { dinheiro: l.valor_causa }, l.risco ? RISCOS[l.risco] : null, l.chance_exito === null ? null : `${l.chance_exito}%`, { dinheiro: l.valor_provisionado },
-        l.ultimo_andamento, { data: l.ultimo_andamento_em }, l.proximo_prazo, { data: l.proximo_prazo_em },
-        l.resultado ? RESULTADOS[l.resultado] ?? l.resultado : null, { data: l.encerrado_em }, { data: l.criado_em },
-      ]),
-    }]);
-    const nome = `processos${r.cliente ? `-${r.cliente.nome.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}` : ''}-${r.hoje}.xlsx`;
+    const { arquivo, nome } = planilhaCarteira(await relatorioCarteira(this.banco, ctx, q));
     res.setHeader('content-type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     res.setHeader('content-length', String(arquivo.length));
     res.setHeader('content-disposition', `attachment; filename*=UTF-8''${encodeURIComponent(nome)}`);
@@ -266,4 +185,94 @@ export function resumoCarteira(linhas: LinhaCarteira[], de?: string, ate?: strin
       encerrados: linhas.filter((l) => l.encerrado_em && l.encerrado_em >= d && l.encerrado_em <= a).length,
     } : null,
   };
+}
+
+/** Relatório da carteira (backlog 96), também usado nos envios agendados (backlog 266 e 269) com a pessoa que configurou. */
+export async function relatorioCarteira(banco: BancoService, ctx: ContextoRequisicao, f: FiltroProcessos) {
+  const clienteId = f.clienteId && UUID.test(f.clienteId) ? f.clienteId : null;
+  const responsavelId = f.responsavelId && UUID.test(f.responsavelId) ? f.responsavelId : null;
+  const status = f.status && ['ativo', 'suspenso', 'arquivado', 'em_andamento'].includes(f.status) ? f.status : null;
+  return banco.comEscritorio(ctx, async (c) => {
+    const cliente = clienteId ? (await c.query<{ nome: string; documento: string | null }>(
+      'select nome, documento from app.pessoas where id = $1', [clienteId])).rows[0] ?? null : null;
+    if (clienteId && !cliente) throw new BadRequestException('Cliente não encontrado.');
+    const escritorio = (await c.query<{ nome: string; hoje: string }>(
+      `select nome, (now() at time zone fuso_horario)::date::text hoje from app.escritorios where id = app.tenant_atual()`)).rows[0]!;
+    const linhas = (await c.query<{
+      id: string; cliente: string; numero_cnj: string; classe: string | null; assunto: string | null; area: string | null; tribunal: string | null;
+      orgao_julgador: string | null; juiz: string | null; fase: string | null; status: string; responsavel: string | null; valor_causa: string | null;
+      risco: string | null; valor_provisionado: string | null; chance_exito: number | null; parte_contraria: string | null; ultimo_andamento: string | null;
+      ultimo_andamento_em: string | null; proximo_prazo: string | null; proximo_prazo_em: string | null; resultado: string | null;
+      encerrado_em: string | null; criado_em: string;
+    }>(
+      `select pr.id, coalesce(cl.nome, '(sem cliente)') cliente, app.cnj_formatar(pr.numero_cnj) numero_cnj, pr.classe, pr.assunto, pr.area::text area,
+              t.sigla tribunal, pr.orgao_julgador, pr.juiz, pr.fase, pr.status::text status, u.nome responsavel, pr.valor_causa::text valor_causa,
+              pr.risco, pr.valor_provisionado::text valor_provisionado, pr.chance_exito,
+              (select string_agg(pp.nome, '; ') from app.processo_partes pp where pp.processo_id = pr.id and not pp.eh_cliente and pp.polo <> 'terceiro') parte_contraria,
+              an.descricao ultimo_andamento, (an.data_hora at time zone e.fuso_horario)::date::text ultimo_andamento_em,
+              pz.descricao proximo_prazo, pz.data_vencimento::text proximo_prazo_em,
+              pr.resultado, pr.encerrado_em::text encerrado_em, (pr.criado_em at time zone e.fuso_horario)::date::text criado_em
+         from app.processos pr
+         join app.escritorios e on e.id = pr.escritorio_id
+         left join ref.tribunais t on t.id = pr.tribunal_id
+         left join app.usuarios u on u.id = pr.responsavel_id
+         left join lateral (select coalesce(pe.nome, pp.nome) nome, pp.pessoa_id from app.processo_partes pp
+                              left join app.pessoas pe on pe.id = pp.pessoa_id
+                             where pp.processo_id = pr.id and pp.eh_cliente
+                               and ($1::uuid is null or pp.pessoa_id = $1)) cl on true
+         left join lateral (select a.descricao, a.data_hora from app.andamentos a where a.processo_id = pr.id order by a.data_hora desc limit 1) an on true
+         left join lateral (select p.descricao, p.data_vencimento from app.prazos p where p.processo_id = pr.id and p.status = 'aberto'
+                             order by p.data_vencimento limit 1) pz on true
+        where pr.vinculo = 'carteira' and ($1::uuid is null or cl.pessoa_id = $1)
+          and ($2::text is null or ($2 = 'em_andamento' and pr.status <> 'arquivado') or pr.status::text = $2)
+          and ($3::uuid is null or pr.responsavel_id = $3)
+        order by lower(coalesce(cl.nome, 'zzz')), pr.status = 'arquivado', pr.criado_em desc`,
+      [clienteId, status, responsavelId])).rows;
+    return { escritorio: escritorio.nome, hoje: escritorio.hoje, cliente, linhas, resumo: resumoCarteira(linhas, f.de, f.ate) };
+  });
+}
+
+/** Planilha do relatório da carteira (resumo e processos). */
+export function planilhaCarteira(r: Awaited<ReturnType<typeof relatorioCarteira>>) {
+  const br = (d: string) => d.split('-').reverse().join('/');
+  const s = r.resumo;
+  const resumo: Celula[][] = [
+    ['Processos na carteira', s.total], ['Em andamento', s.emAndamento], ['Encerrados', s.encerrados],
+    ['Valor das causas', { dinheiro: s.valorCausas }], ['Provisão total', { dinheiro: s.provisaoTotal }],
+    ...(s.periodo ? [['Período', `${br(s.periodo.de)} a ${br(s.periodo.ate)}`], ['Novos no período', s.periodo.novos], ['Encerrados no período', s.periodo.encerrados]] as Celula[][] : []),
+    [null, null],
+    ['Risco', 'Processos', 'Provisão'],
+    ...s.porRisco.map((x) => [x.risco ? RISCOS[x.risco] ?? x.risco : 'Não avaliado', x.processos, { dinheiro: x.provisao }] as Celula[]),
+    [null, null],
+    ['Área', 'Processos'], ...s.porArea.map((x) => [x.nome ? AREAS[x.nome] ?? x.nome : 'Sem área', x.processos] as Celula[]),
+    [null, null],
+    ['Tribunal', 'Processos'], ...s.porTribunal.map((x) => [x.nome ?? '—', x.processos] as Celula[]),
+    [null, null],
+    ['Maiores provisões', 'Processo', 'Provisão'], ...s.maioresProvisoes.map((x) => [x.cliente, x.numero_cnj, { dinheiro: x.valor }] as Celula[]),
+  ];
+  const arquivo = planilhas([{
+    aba: 'Resumo',
+    titulo: `${r.escritorio} · Carteira${r.cliente ? ` de ${r.cliente.nome}` : ''} · emitido em ${br(r.hoje)}`,
+    colunas: [{ nome: 'Indicador', largura: 34 }, { nome: 'Valor', largura: 30 }, { nome: '', largura: 18 }],
+    linhas: resumo,
+  }, {
+    aba: 'Processos',
+    titulo: `${r.escritorio} · Processos${r.cliente ? ` de ${r.cliente.nome}` : ' por cliente'} · emitido em ${br(r.hoje)}`,
+    colunas: [
+      { nome: 'Cliente', largura: 30 }, { nome: 'Número', largura: 27 }, { nome: 'Parte contrária', largura: 30 }, { nome: 'Classe', largura: 26 },
+      { nome: 'Área', largura: 14 }, { nome: 'Tribunal', largura: 10 }, { nome: 'Vara / órgão', largura: 30 }, { nome: 'Juiz', largura: 22 },
+      { nome: 'Fase', largura: 16 }, { nome: 'Situação', largura: 12 }, { nome: 'Responsável', largura: 20 }, { nome: 'Valor da causa', largura: 16 },
+      { nome: 'Risco', largura: 11 }, { nome: 'Chance de êxito', largura: 12 }, { nome: 'Provisionado', largura: 16 }, { nome: 'Último andamento', largura: 40 }, { nome: 'Data do andamento', largura: 12 },
+      { nome: 'Próximo prazo', largura: 34 }, { nome: 'Vencimento', largura: 12 }, { nome: 'Resultado', largura: 20 }, { nome: 'Encerrado em', largura: 12 },
+      { nome: 'Cadastrado em', largura: 12 },
+    ],
+    linhas: r.linhas.map((l) => [
+      l.cliente, l.numero_cnj, l.parte_contraria, l.classe, l.area ? AREAS[l.area] ?? l.area : null, l.tribunal, l.orgao_julgador, l.juiz,
+      l.fase, STATUS[l.status] ?? l.status, l.responsavel, { dinheiro: l.valor_causa }, l.risco ? RISCOS[l.risco] : null, l.chance_exito === null ? null : `${l.chance_exito}%`, { dinheiro: l.valor_provisionado },
+      l.ultimo_andamento, { data: l.ultimo_andamento_em }, l.proximo_prazo, { data: l.proximo_prazo_em },
+      l.resultado ? RESULTADOS[l.resultado] ?? l.resultado : null, { data: l.encerrado_em }, { data: l.criado_em },
+    ]),
+  }]);
+  const nome = `processos${r.cliente ? `-${r.cliente.nome.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}` : ''}-${r.hoje}.xlsx`;
+  return { arquivo, nome };
 }

@@ -30,7 +30,7 @@ export class NotificacoesController {
       `select coalesce(p.notificar_windows, true) notificar_windows, coalesce(p.som, true) som, coalesce(p.nivel_minimo, 'alto') nivel_minimo,
               to_char(p.silencio_inicio, 'HH24:MI') silencio_inicio, to_char(p.silencio_fim, 'HH24:MI') silencio_fim,
               coalesce(p.email_diario, false) email_diario, to_char(coalesce(p.email_hora, '07:00'), 'HH24:MI') email_hora,
-              p.email_enviado_em::text email_enviado_em, u.email
+              p.email_enviado_em::text email_enviado_em, coalesce(p.email_semanal, true) email_semanal, u.email
          from app.usuarios u left join app.preferencias_usuario p on p.usuario_id = u.id
         where u.id = app.usuario_atual()`)).rows[0];
   }
@@ -50,14 +50,16 @@ export class NotificacoesController {
       sim(b.notificarWindows), sim(b.som), umDe(b.nivelMinimo, 'o nível mínimo', NIVEIS, { obrigatorio: false }) ?? 'alto',
       hora(b.silencioInicio, 'A hora de início do silêncio'), hora(b.silencioFim, 'A hora de fim do silêncio'),
       sim(b.emailDiario), hora(b.emailHora, 'A hora do e-mail') ?? '07:00',
+      // Resumo semanal (backlog 267): ligado por padrão; quem não manda o campo não muda nada.
+      'emailSemanal' in b ? sim(b.emailSemanal) : true,
     ];
     if ((dados[3] === null) !== (dados[4] === null)) throw new BadRequestException('Informe o início e o fim do horário de silêncio (ou nenhum dos dois).');
     return this.banco.comEscritorio(ctx, async (c) => {
       await c.query(
-        `insert into app.preferencias_usuario (usuario_id, notificar_windows, som, nivel_minimo, silencio_inicio, silencio_fim, email_diario, email_hora)
-         values (app.usuario_atual(), $1, $2, $3, $4, $5, $6, $7)
+        `insert into app.preferencias_usuario (usuario_id, notificar_windows, som, nivel_minimo, silencio_inicio, silencio_fim, email_diario, email_hora, email_semanal)
+         values (app.usuario_atual(), $1, $2, $3, $4, $5, $6, $7, $8)
          on conflict (usuario_id) do update set notificar_windows = $1, som = $2, nivel_minimo = $3, silencio_inicio = $4,
-           silencio_fim = $5, email_diario = $6, email_hora = $7, atualizado_em = now()`, dados);
+           silencio_fim = $5, email_diario = $6, email_hora = $7, email_semanal = $8, atualizado_em = now()`, dados);
       return this.preferencias(c);
     });
   }

@@ -86,6 +86,7 @@ async function Conteudo({ params }: { params: PageProps<"/clientes/[id]">["param
           )}
           {c.email && <a href={`mailto:${c.email}`} className="rounded-md border border-borda bg-superficie px-3 py-2 text-sm hover:bg-fundo">E-mail</a>}
           <a href={`/exportar/cliente/${c.id}`} title="Dados do cliente para atender pedido do titular (LGPD)" className="rounded-md border border-borda bg-superficie px-3 py-2 text-sm hover:bg-fundo">Exportar dados</a>
+          <Link href={`/clientes/${c.id}/relatorio`} title="Contingências e relatório periódico ao cliente" className="rounded-md border border-borda bg-superficie px-3 py-2 text-sm hover:bg-fundo">Relatórios</Link>
           <Link href={`/clientes/${c.id}/pedidos-documentos`} title="Pedir documentos ao cliente pelo portal" className="rounded-md border border-borda bg-superficie px-3 py-2 text-sm hover:bg-fundo">Pedir documentos</Link>
           <Link href={`/clientes/${c.id}/titular`} title="O que guardamos, pedidos do titular e eliminação (LGPD)" className="rounded-md border border-borda bg-superficie px-3 py-2 text-sm hover:bg-fundo">Dados pessoais</Link>
           <Link href={`/modelos/gerar?pessoaId=${c.id}`} className="rounded-md border border-borda bg-superficie px-3 py-2 text-sm hover:bg-fundo">Gerar documento</Link>

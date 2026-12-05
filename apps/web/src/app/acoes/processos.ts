@@ -29,6 +29,7 @@ export async function editarProcesso(_: Estado, fd: FormData): Promise<Estado> {
       fase: txt(fd, 'fase') ?? null, valorCausa: txt(fd, 'valorCausa') ?? null, comarca: txt(fd, 'comarca') ?? null,
       ...(fd.has('orgaoJulgador') ? { orgaoJulgador: txt(fd, 'orgaoJulgador') ?? null } : {}),
       ...(fd.has('juiz') ? { juiz: txt(fd, 'juiz') ?? null } : {}),
+      ...(fd.has('proximoPassoCliente') ? { proximoPassoCliente: txt(fd, 'proximoPassoCliente') ?? null } : {}),
       ...(fd.has('rito') ? { rito: txt(fd, 'rito') } : {}),
       responsavelId: txt(fd, 'responsavelId'), status: txt(fd, 'status'),
       ...(fd.has('etiquetas') ? { etiquetas: txt(fd, 'etiquetas') ?? '' } : {}),

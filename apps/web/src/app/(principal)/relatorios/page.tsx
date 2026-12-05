@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { Carregando, ErroCarga, Secao } from "@/components/estado";
 import { campo, rotuloCampo } from "@/lib/estilos";
+import { RelatoriosSalvos } from "./salvos";
 import { api, ErroApi, type ClienteResumo, type Eu, type LinhaExito, type Painel, type Exito, type Usuario } from "@/lib/api";
 import { area, dataBr, dinheiro, papelCurto } from "@/lib/formato";
 
@@ -36,8 +37,12 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/relatorios
   return (
     <>
       <ProcessosPorCliente clientes={clientes} usuarios={usuarios} />
+      <RelatoriosSalvos clientes={clientes} usuarios={usuarios} />
       {gestao ? (
         <>
+          <p className="flex flex-wrap gap-4 text-sm">
+            <Link href="/relatorios/indicadores" className="text-destaque underline">Indicadores por área, tempo por fase e jurimetria</Link>
+          </p>
           <PainelGestao de={um(q.de)} ate={um(q.ate)} />
           <IndicadoresExito de={um(q.exitoDe)} ate={um(q.exitoAte)} />
         </>
@@ -270,8 +275,9 @@ async function IndicadoresExito({ de, ate }: { de?: string; ate?: string }) {
         {vazio ? (
           <p className="text-sm text-texto-suave">Nenhum processo encerrado com resultado no período. Ao encerrar um processo, informe o resultado.</p>
         ) : (
-          <div className="grid gap-5 lg:grid-cols-3">
+          <div className="grid gap-5 lg:grid-cols-2">
             <TabelaExito titulo="Por área" linhas={e.area} nome={(n) => (n === "sem_area" ? "Sem área" : area(n))} />
+            <TabelaExito titulo="Por tipo de ação" linhas={e.tipo ?? []} />
             <TabelaExito titulo="Por vara" linhas={e.vara} />
             <TabelaExito titulo="Por juiz" linhas={e.juiz} />
           </div>

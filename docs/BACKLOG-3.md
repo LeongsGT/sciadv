@@ -106,16 +106,16 @@ Prioridade: **P0**, risco para o uso real; **P1**, importante nos primeiros mese
 
 ## Indicadores e relatórios
 
-261. **P1**: painel por área: entradas, encerramentos, êxito, tempo médio e carteira ativa.
-262. **P1**: tempo por fase do processo, e onde os processos ficam parados.
-263. **P1**: êxito por tipo de ação, vara e juízo, com os dados do próprio escritório.
-264. **P1**: contingências para clientes empresas: classificação provável, possível e remota, e o relatório para o balanço.
-265. **P2**: tempo médio da vara até a sentença, com os dados do DataJud (jurimetria básica).
-266. **P2**: relatório periódico automático para o cliente empresa (carteira, valores, riscos).
-267. **P2**: resumo semanal por e-mail para cada advogado: o que vence, o que entrou, o que está parado.
-268. **P2**: exportação para ferramentas de BI (arquivos agendados ou um acesso só de leitura ao banco).
-269. **P2**: relatórios salvos com filtros e envio agendado.
-270. **P2**: indicadores do cliente no portal (processos, fases, próximos passos).
+261. ✅ **P1**: painel por área: entradas, encerramentos, êxito, tempo médio e carteira ativa. (Relatórios › Indicadores: por área, no período escolhido, com êxito do ponto de vista do cliente e tempo do cadastro ao encerramento)
+262. ✅ **P1**: tempo por fase do processo, e onde os processos ficam parados. (histórico de cada mudança de fase, a partir de agora; mediana em cada fase e os processos sem movimento há X dias, por fase)
+263. ✅ **P1**: êxito por tipo de ação, vara e juízo, com os dados do próprio escritório. (o êxito por área, vara e juiz do 98 ganhou o tipo de ação, pela classe processual)
+264. ✅ **P1**: contingências para clientes empresas: classificação provável, possível e remota, e o relatório para o balanço. (relatório para imprimir com passivo e ativo contingentes e o tratamento do CPC 25; usa a provisão do advogado ou, sem ela, o valor da causa como estimativa)
+265. ✅ **P2**: tempo médio da vara até a sentença, com os dados do DataJud (jurimetria básica). (da distribuição à primeira sentença pelos andamentos dos processos do escritório: mediana, média, menor e maior por vara)
+266. ✅ **P2**: relatório periódico automático para o cliente empresa (carteira, valores, riscos). (mensal ou trimestral, por e-mail ao cliente com a planilha da carteira; risco e provisão opcionais; "Enviar agora")
+267. ✅ **P2**: resumo semanal por e-mail para cada advogado: o que vence, o que entrou, o que está parado. (às segundas, ligado por padrão e desligável nas notificações; não sai quando não há nada)
+268. ✅ **P2**: exportação para ferramentas de BI (arquivos agendados ou um acesso só de leitura ao banco). (CSV de processos, prazos, tarefas, intimações e lançamentos pela chave da API; no servidor próprio, com SCIADV_BI_DIR, os arquivos são gravados todo dia)
+269. ✅ **P2**: relatórios salvos com filtros e envio agendado. (filtro da carteira salvo, enviado por e-mail com a planilha toda semana ou todo mês, para quem criou e as pessoas escolhidas, respeitando o sigilo)
+270. ✅ **P2**: indicadores do cliente no portal (processos, fases, próximos passos). (resumo da carteira, fase de cada processo desde quando e o próximo passo escrito pelo advogado na ficha)
 
 ## Segurança e privacidade
 

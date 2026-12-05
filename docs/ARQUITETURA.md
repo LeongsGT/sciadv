@@ -152,6 +152,16 @@ apenas no próprio computador.
   - O cliente S3 é próprio (`s3.ts`, assinatura V4, sem o SDK da AWS).
   - A configuração da instalação fica em `app.config_instalacao`, com os segredos cifrados.
   - Com `SCIADV_HOSPEDADO=sim`, essas telas não aparecem.
+- **Indicadores e relatórios, terceira rodada** (migração 0059, `relatorios/indicadores*.ts`):
+  - histórico de fases em `app.processo_fases`, gravado pelo gatilho `app.registrar_fase` (SECURITY DEFINER);
+  - jurimetria pelos andamentos: do primeiro andamento à primeira sentença (códigos de julgamento da TPU ou o texto);
+  - contingências pelo CPC 25 (`classificarContingencias`); relatório da carteira (`relatorioCarteira` e
+    `planilhaCarteira`, em `relatorios.controller.ts`) reaproveitado nos envios ao cliente e nos relatórios salvos,
+    sempre montado com a pessoa que configurou (as permissões e o sigilo dela valem);
+  - rotinas `relatorios_clientes`, `resumo_semanal`, `relatorios_salvos` e `exportacao_bi` (com `SCIADV_BI_DIR`);
+    a primeira passada de cada uma só marca o período, para não disparar e-mails ao ligar;
+  - `GET /v1/bi/<conjunto>.csv` na API pública; o e-mail aceita anexos;
+  - `portal.dados` traz o resumo, a fase e `processos.proximo_passo_cliente`.
 - **Financeiro, terceira rodada** (migração 0058, `financeiro/gestao*.ts`):
   - aprovação de contas a pagar pelo gatilho `app.lancamentos_aprovacao` (a partir de
     `escritorios.aprovacao_despesas_acima`; a baixa de despesa pendente ou recusada é recusada pelo banco);

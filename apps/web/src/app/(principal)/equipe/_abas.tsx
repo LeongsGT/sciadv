@@ -212,7 +212,10 @@ export async function Integracoes({ origem }: { origem: string }) {
             Para ligar outros sistemas (site, BI, ERP). Endereço: <span className="font-mono">{origem}/api/v1/</span> (processos, processos/&lt;id&gt;, prazos, clientes;
             com escrita: POST clientes e clientes/&lt;id&gt;/atendimentos). Mande a chave em <span className="font-mono">Authorization: Bearer sciadv_…</span>.
             Cada chave age com as permissões e a carteira de quem a criou; até 120 pedidos por minuto.
-          </p>
+          
+            {" "}Para BI (Power BI, Excel, Google Planilhas): <span className="font-mono">GET /v1/bi/processos.csv</span>, <span className="font-mono">prazos.csv</span>,{" "}
+            <span className="font-mono">tarefas.csv</span>, <span className="font-mono">intimacoes.csv</span> e <span className="font-mono">lancamentos.csv</span> trazem a tabela inteira em CSV.
+            No servidor próprio, com SCIADV_BI_DIR, os mesmos arquivos são gravados todo dia numa pasta.</p>
           {chaves.map((k) => (
             <div key={k.id} className={`flex flex-wrap items-center justify-between gap-2 rounded-md border border-borda px-3 py-2 ${k.revogada_em ? "opacity-60" : ""}`}>
               <span><strong className="font-medium">{k.nome}</strong> · <span className="font-mono">sciadv_{k.prefixo}_…</span> · {k.escrita ? "leitura e escrita" : "só leitura"} · criada por {k.criado_por}

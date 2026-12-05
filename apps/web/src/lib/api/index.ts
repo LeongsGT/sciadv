@@ -3,6 +3,7 @@
 export * from './nucleo';
 export * from './tipos';
 export type { Alvara, ItemBiblioteca, PontoPeca, TipoPeca } from './producao';
+export type { Contingencias } from './indicadores';
 import { apiAcesso } from './acesso';
 import { apiProcessos } from './processos';
 import { apiIntimacoes } from './intimacoes';
@@ -14,6 +15,7 @@ import { apiEquipe } from './equipe';
 import { apiServidor } from './servidor';
 import { apiProducao } from './producao';
 import { apiGestaoFinanceira } from './gestao-financeira';
+import { apiIndicadores } from './indicadores';
 
 export const api = {
   ...apiAcesso,
@@ -27,4 +29,5 @@ export const api = {
   ...apiServidor,
   ...apiProducao,
   ...apiGestaoFinanceira,
+  ...apiIndicadores,
 };

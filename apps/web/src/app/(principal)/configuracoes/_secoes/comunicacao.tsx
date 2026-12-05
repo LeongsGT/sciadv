@@ -46,6 +46,9 @@ export async function Notificacoes() {
             <label className={rotuloCampo} htmlFor="nt-eh">Às</label>
             <input id="nt-eh" name="emailHora" type="time" defaultValue={p.email_hora} className={campo} />
           </div>
+          <label className="flex items-center gap-2 text-sm sm:col-span-4">
+            <input type="checkbox" name="emailSemanal" defaultChecked={p.email_semanal ?? true} disabled={!p.emailConfigurado} /> Resumo da semana às segundas-feiras: prazos da semana, o que entrou e os processos parados
+          </label>
           <p className="text-xs text-texto-suave sm:col-span-4">
             {p.emailConfigurado
               ? <>Prazos vencidos, de hoje e dos próximos 3 dias, sua agenda e tarefas, de segunda a sexta.{p.email_enviado_em ? ` Último envio: ${dataBr(p.email_enviado_em)}.` : ""}</>
