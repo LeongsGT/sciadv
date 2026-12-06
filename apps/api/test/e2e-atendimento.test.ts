@@ -315,10 +315,16 @@ describe('fora do horário, retomada e avaliação (306, 314, 315)', () => {
     const texto = JSON.stringify(amb.whatsappMensagens.slice(antes));
     expect(texto).toContain('Plantão para urgências');
     expect(texto).toContain('a partir das 09:00');
-    // Só uma vez por conversa, mesmo com a rotina rodando de novo.
-    const quantas = amb.whatsappMensagens.filter((w) => JSON.stringify(w.corpo).includes('fora do horário de atendimento')).length;
-    await new Promise((r) => setTimeout(r, 2000));
-    expect(amb.whatsappMensagens.filter((w) => JSON.stringify(w.corpo).includes('fora do horário de atendimento'))).toHaveLength(quantas);
+    // Uma vez por conversa, mesmo com a rotina rodando de novo. Outras conversas abertas do
+    // escritório também recebem o aviso (é para isso que ele serve): o que se conta aqui é só o
+    // que foi para este número.
+    const paraEsteNumero = () => amb.whatsappMensagens.filter((w) => {
+      const c = w.corpo as { to?: string };
+      return c.to === '5531922221111' && JSON.stringify(w.corpo).includes('fora do horário de atendimento');
+    }).length;
+    expect(paraEsteNumero()).toBe(1);
+    await new Promise((r) => setTimeout(r, 3000));
+    expect(paraEsteNumero()).toBe(1);
   });
 
   it('lead parado volta para a fila nos degraus da régua', async () => {
