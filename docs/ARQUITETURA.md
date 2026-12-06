@@ -1,7 +1,7 @@
 # SciAdv: como o sistema é montado
 
 Guia para quem for manter o projeto. Para o que o sistema faz, veja `docs/BACKLOG.md`,
-`docs/BACKLOG-2.md` e `docs/BACKLOG-3.md`. Por que é assim: `docs/decisoes/`. Como contribuir:
+`docs/BACKLOG-2.md`, `docs/BACKLOG-3.md` e `docs/BACKLOG-4.md`. Por que é assim: `docs/decisoes/`. Como contribuir:
 `CONTRIBUTING.md`.
 
 ## Visão geral

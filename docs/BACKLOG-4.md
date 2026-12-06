@@ -1,0 +1,272 @@
+# SciAdv: quarta rodada (tarefas 301 a 500)
+
+Avaliação de 06/12/2026, com a terceira rodada (`docs/BACKLOG-3.md`) concluída no que dependia só
+de código. Esta rodada nasceu de uma comparação com o que está no mercado: **Astrea (Aurum)**,
+**Themis (Aurum)**, **ADVBOX**, **Projuris ADV**, **SAJ ADV (Softplan)**, **CPJ-3C**, **EasyJur**,
+**Jusbrasil / Digesto / Escavador**, **ZapSign**, **Asaas**, e a leva nova de CRMs jurídicos de
+WhatsApp com IA (Chat Jurídico, Lawtrex, NOUS, Causa, Juris Bots, SabioAdv).
+
+## O que a comparação mostrou
+
+O SciAdv já cobre, e em vários pontos com mais cuidado do que o mercado, o **núcleo da gestão**:
+processo, intimação, prazo (com motor próprio, testado e com testes de mutação), tarefa, agenda,
+documento, financeiro, portal do cliente, auditoria encadeada, RLS por escritório, backup testado,
+desktop que roda sozinho sem TI. Nada disso precisa ser refeito.
+
+As diferenças que o mercado explora e que o SciAdv ainda não tem são de cinco tipos:
+
+1. **A porta de entrada do cliente.** Os concorrentes novos não brigam por gestão, brigam pelo
+   WhatsApp: atendimento com API oficial da Meta, triagem por IA, funil com rastreio do anúncio que
+   trouxe o lead, contrato e pagamento fechados na própria conversa. O SciAdv tem funil (31),
+   portal (184) e WhatsApp pelo 92/148/182, mas não tem uma **caixa de atendimento** de verdade.
+2. **IA que opera, não que resume.** A Donna da ADVBOX responde "quais tarefas estão atrasadas" com
+   os dados do escritório; o Flowter gera a próxima tarefa sozinho; o Jux da Aurum escreve a peça.
+   O SciAdv tem IA pontual (42, 51, 141, 161, 162, 166, 167, 245). Falta o **copiloto com os dados
+   reais** e as **automações que disparam sem ninguém pedir**.
+3. **Medir trabalho, não presença.** O Taskscore da ADVBOX dá peso em pontos a cada tarefa e vira a
+   base de meta, custo e bônus. O SciAdv mede produtividade por contagem (95, 192). Falta o peso.
+4. **As áreas do direito.** Previdenciário, trabalhista, criminal, família e o massificado têm
+   cálculo, documento e esteira próprios. Hoje o SciAdv é neutro de área, o que é bom para a base
+   e ruim na hora de vender para quem é especialista.
+5. **O negócio do SciAdv.** Licença, assentos, cobrança, loja de integrações, importador de quem
+   vem do concorrente, instalação em rede corporativa. Sem isso o produto não escala além do
+   primeiro escritório.
+
+Legenda: **[ext]** depende de conta, contrato ou serviço de terceiros.
+Prioridade: **P0**, risco para o uso real; **P1**, importante nos primeiros meses; **P2**, diferencial.
+
+## Atendimento e captação
+
+301. **P0**: caixa de atendimento unificada: WhatsApp, e-mail, portal e telefone na mesma tela, por cliente e por lead, com quem está atendendo e o que falta responder.
+302. **P0**: WhatsApp pela API oficial da Meta (Cloud API): número do escritório, vários atendentes, histórico dentro do processo e do cliente. **[ext]**
+303. **P1**: modelos de mensagem aprovados pela Meta (templates), com variáveis do processo, para poder iniciar conversa fora da janela de 24 horas. **[ext]**
+304. **P1**: triagem do lead por IA na primeira mensagem: área do direito, urgência, comarca e se é caso do escritório, antes de ocupar um advogado.
+305. **P1**: funil com origem do lead rastreada: anúncio, campanha, indicação, site, QR Code impresso, com `utm` guardado até o contrato.
+306. **P1**: resposta fora do horário com aviso honesto do prazo de retorno e agendamento do primeiro atendimento na própria conversa.
+307. **P1**: tempo de primeira resposta medido por canal, com meta e aviso ao responsável quando passa.
+308. **P1**: contrato e procuração assinados na conversa: link de assinatura enviado no WhatsApp e confirmação de volta no atendimento.
+309. **P1**: pagamento da entrada no fechamento: link ou Pix na conversa e o lançamento já nascendo na ficha. **[ext]**
+310. **P2**: fila de distribuição de leads entre advogados, por área, carteira e disponibilidade, com rodízio justo.
+311. **P2**: motivo da perda do lead obrigatório, com relatório do que mais faz perder caso.
+312. **P2**: score do caso na captação: viabilidade, valor estimado e esforço, a partir do histórico do próprio escritório.
+313. **P2**: proposta de honorários gerada do atendimento, com três opções e validade, acompanhada até o aceite.
+314. **P2**: lembrete de retomada: lead que parou de responder volta para a fila em 2, 7 e 30 dias.
+315. **P2**: avaliação do atendimento logo depois do primeiro contato, separada da pesquisa de satisfação do caso (185).
+316. **P2**: página de captação por área com formulário, prova social e agendamento, gerada pelo próprio app. **[ext]**
+317. **P2**: chamada de vídeo com o cliente dentro do app, com registro no atendimento. **[ext]**
+318. **P2**: gravação e transcrição do atendimento por telefone e vídeo, com resumo e tarefas sugeridas (fecha o 190).
+319. **P2**: parceiros e indicações: cadastro, comissão por caso fechado e repasse acompanhado no financeiro.
+320. **P2**: conformidade com o Provimento 205/2021 da OAB na captação: textos de publicidade conferidos antes de publicar, com o que é proibido.
+
+## IA que trabalha
+
+321. **P0**: copiloto do escritório: pergunta em linguagem comum sobre processos, prazos, tarefas, agenda e financeiro, respondendo só o que a pessoa tem permissão de ver, com a fonte de cada número.
+322. **P0**: custo da IA visível: quanto cada recurso gastou no mês, por pessoa e por tipo, com teto por escritório e corte antes de estourar.
+323. **P1**: IA local opcional (modelo no próprio servidor) para escritórios que não querem mandar dado nenhum para fora, com o mesmo conjunto de recursos reduzido. **[ext]**
+324. **P1**: escolha do modelo por tarefa (rápido e barato para triagem, forte para peça), com registro de qual modelo gerou o quê.
+325. **P1**: toda resposta da IA com as fontes clicáveis, e nenhuma afirmação sobre processo sem o andamento que a sustenta.
+326. **P1**: próxima tarefa gerada sozinha quando a tarefa anterior termina ou o processo muda de fase, com responsável e prazo em dias úteis, pelas esteiras (63) e revisável.
+327. **P1**: regras do escritório em "quando acontecer isso, faça aquilo", montadas na tela, sem programar, com teste antes de ligar.
+328. **P1**: resumo do processo em uma página, atualizado a cada andamento novo, para quem pega o caso no meio.
+329. **P1**: resumo da semana por pessoa escrito pela IA a partir do que de fato andou, para a reunião de segunda.
+330. **P2**: tradução do andamento para o cliente em linguagem simples, com aprovação do advogado antes de sair (amplia o 92).
+331. **P2**: comparação de versões de documento pela IA: o que mudou e o que isso significa.
+332. **P2**: pergunta sobre um documento específico, com a resposta apontando a página e o trecho.
+333. **P2**: busca por sentido no acervo, não só por palavra: "casos parecidos com este" achando processo, peça e julgado.
+334. **P2**: achar o precedente contrário antes do adversário: a IA aponta o que enfraquece a tese da peça.
+335. **P2**: audiência transcrita e resumida, com os pontos que viraram prazo ou tarefa.
+336. **P2**: ditado: o advogado fala e a nota, o andamento ou o rascunho da peça nascem escritos.
+337. **P2**: conferência de cálculo pela IA sobre a planilha do adversário, apontando onde as contas divergem.
+338. **P2**: o que a IA não pode fazer, escrito e aplicado: nada de assinar, protocolar, dar baixa em prazo ou mandar mensagem a cliente sem gente no meio.
+339. **P2**: avaliação contínua da IA do próprio escritório: amostra de sugestões conferidas por gente, com acerto por tipo, como já existe para intimação (235).
+340. **P2**: aviso quando a IA erra muito num tipo de tarefa, com desligamento sugerido daquele uso até revisar o modelo ou o prompt.
+
+## Produtividade e gestão da equipe
+
+341. **P1**: peso em pontos por tipo de tarefa, sugerido pelo sistema e ajustado pelo escritório, com a pontuação de cada pessoa no período.
+342. **P1**: meta de pontos por pessoa e por equipe, com acompanhamento diário e aviso de quem está muito acima ou muito abaixo.
+343. **P1**: custo por ponto: a folha e os custos fixos divididos pela produção, para saber quanto custa cada tipo de tarefa.
+344. **P1**: carga de trabalho em pontos, não em quantidade, na redistribuição de prazos e tarefas (amplia o 145).
+345. **P1**: bônus e participação calculados por pontos e por resultado, com o demonstrativo de cada pessoa.
+346. **P1**: tempo real por tarefa comparado ao peso, para corrigir pesos irreais em vez de culpar a pessoa.
+347. **P1**: painel do dia de cada pessoa com no máximo o que cabe no dia, e o resto explicitamente empurrado.
+348. **P2**: foco: período sem notificação, com os prazos críticos ainda passando.
+349. **P2**: chat interno da equipe por processo e por caso, com menção e o histórico ficando no processo.
+350. **P2**: base de conhecimento interna do escritório: como fazemos cada coisa, ligada à tela e à tarefa onde serve.
+351. **P2**: avaliação de desempenho por período, juntando pontos, prazos cumpridos, retrabalho e a nota do coordenador.
+352. **P2**: controle de ponto dos estagiários, com a jornada do contrato e aviso de excesso.
+353. **P2**: escala de plantão e de férias no calendário, com cobertura obrigatória antes de aprovar a ausência (amplia o 191).
+354. **P2**: retrabalho medido: peça devolvida pela revisão, prazo recadastrado, tarefa reaberta, por pessoa e por tipo.
+355. **P2**: reunião de equipe com pauta gerada do sistema: o que atrasou, o que vence, o que travou.
+356. **P2**: onboarding do novo colaborador com trilha, acessos e primeiro caso acompanhado, com o progresso visível ao coordenador.
+357. **P2**: carteira por advogado com teto: avisa antes de passar do número de processos que a pessoa consegue cuidar.
+358. **P2**: delegação com aceite: a tarefa delegada espera o "recebi" e volta ao delegante se ninguém aceitar.
+359. **P2**: saída de colaborador: lista do que ele é responsável, com redistribuição obrigatória antes de encerrar o acesso.
+360. **P2**: quem fez o quê em cada processo, para a hora de dividir honorário de êxito entre quem trabalhou.
+
+## Áreas do direito
+
+361. **P1**: previdenciário: cadastro do CNIS, contagem de tempo de contribuição, carência e simulação do benefício, com o que falta para cada regra.
+362. **P1**: previdenciário: cálculo da RMI e dos atrasados com correção, e a conferência contra o cálculo do INSS.
+363. **P1**: trabalhista: cálculo de verbas rescisórias, horas extras, adicionais e FGTS, com a planilha para juntar.
+364. **P1**: trabalhista: controle da audiência una, do acordo e das parcelas do acordo até a quitação.
+365. **P1**: cálculo de liquidação com os índices oficiais por tribunal (amplia o 157), com memória de cálculo imprimível.
+366. **P1**: acordo como objeto próprio: parcelas, garantias, descumprimento, execução do acordo e baixa quando quita.
+367. **P1**: cumprimento de sentença: a partir do trânsito, cria o cálculo, o prazo e a peça, sem recomeçar o processo do zero.
+368. **P1**: família: cálculo e revisão de alimentos, acompanhamento do pagamento e o pedido de prisão quando atrasa.
+369. **P1**: criminal: execução penal com atestado de pena, detração, remição e as datas de progressão e de livramento.
+370. **P1**: criminal: controle de prazos de prisão, audiência de custódia e flagrante, com o plantão (149).
+371. **P1**: massificado: ação em lote a partir de uma planilha, com a peça gerada por linha e o protocolo em fila.
+372. **P1**: massificado: triagem em lote dos andamentos repetidos, com regra por texto e ação em massa.
+373. **P2**: tributário: controle de débito, parcelamento, compensação e as certidões com data de validade.
+374. **P2**: certidões: pedido, guarda e aviso de vencimento das certidões usadas pelo escritório e pelos clientes.
+375. **P2**: precatórios e RPV: posição na fila, cessão, atualização do valor e o recebimento.
+376. **P2**: depósitos judiciais e contas vinculadas: saldo, rendimento e levantamento, ligado ao alvará (249).
+377. **P2**: consumidor: cálculo do dano, histórico de condenações por fornecedor e a tese que funcionou.
+378. **P2**: imobiliário e contratos: controle de garantia, vencimento, reajuste e renovação.
+379. **P2**: empresarial: recuperação judicial e falência com habilitação de crédito e assembleia.
+380. **P2**: esteira própria por tipo de ação, com os prazos e as peças daquela área já nos lugares certos.
+381. **P2**: biblioteca de peças por área, separada da geral, mantida por quem é da área.
+382. **P2**: perícia: indicação do assistente, quesitos, prazo do laudo e o acompanhamento até a impugnação.
+383. **P2**: testemunhas: arrolamento, intimação, contato e a confirmação de presença na audiência.
+384. **P2**: cálculo de custas e preparo por tribunal, com a guia gerada e o comprovante no processo.
+385. **P2**: tabela de honorários da OAB por área e estado, como piso na hora de propor.
+
+## Cliente empresa e departamento jurídico
+
+386. **P1**: faturamento por diretriz do cliente: o que é faturável, limite por tipo de tarefa e recusa do que o cliente não paga.
+387. **P1**: orçamento por caso aprovado pelo cliente, com aviso quando o trabalho passa do aprovado.
+388. **P1**: fatura no formato que o cliente corporativo exige (LEDES e planilha padrão), gerada do timesheet. **[ext]**
+389. **P1**: portal do cliente empresa com a carteira toda, filtros, relatórios e os documentos, separado do portal da pessoa física.
+390. **P1**: prazo de resposta combinado com o cliente por tipo de demanda, medido e mostrado no portal.
+391. **P1**: consultivo: demanda que não é processo (parecer, contrato, dúvida) com fila, responsável, prazo e entrega.
+392. **P1**: contrato do cliente de ponta a ponta: minuta, negociação, versões, assinatura, vigência, reajuste e renovação.
+393. **P2**: diretrizes do cliente na hora da peça: o que pode e o que não pode, conferido antes de enviar.
+394. **P2**: aprovações do cliente: o que precisa de autorização antes de recorrer, de acordar ou de gastar.
+395. **P2**: relatório de contingência no padrão do cliente, pronto para o balanço dele (amplia o 264).
+396. **P2**: vários escritórios parceiros no mesmo caso, com quem faz o quê e o rateio do honorário.
+397. **P2**: departamento jurídico como cliente: o jurídico da empresa usando o SciAdv com os escritórios externos dele dentro.
+398. **P2**: compliance e política interna: denúncia, apuração e o registro, para o cliente que contrata isso.
+399. **P2**: pesquisa de satisfação do cliente empresa por caso e por período, com o resultado ao sócio responsável.
+400. **P2**: reunião periódica de carteira com o cliente: pauta, ata e os compromissos gerados como tarefa.
+
+## Financeiro avançado
+
+401. **P1**: extrato do banco puxado sozinho por Open Finance, sem importar arquivo todo mês. **[ext]**
+402. **P1**: conciliação automática do que casa sem dúvida, deixando para a pessoa só o que precisa de decisão.
+403. **P1**: boleto e Pix lidos por foto: o código de barras e o valor entram na conta a pagar sem digitar.
+404. **P1**: régua de cobrança completa, com a mensagem por canal e a parada automática quando paga (fecha o 174).
+405. **P1**: repasse ao correspondente e ao parceiro calculado e acompanhado até o pagamento, com o comprovante.
+406. **P1**: adiantamento de despesa com prestação de contas por foto do recibo, aprovada pelo sócio.
+407. **P1**: caixa pequeno do escritório com saldo, entrada, saída e fechamento do dia.
+408. **P1**: nota fiscal emitida de verdade no município do escritório, com a baixa do recebimento. **[ext]**
+409. **P1**: previsão de caixa com o que é provável, não só com o que está lançado: êxito esperado, acordo em curso e inadimplência histórica.
+410. **P2**: assinatura recorrente do cliente (consultivo mensal) com cobrança automática e reajuste anual. **[ext]**
+411. **P2**: múltiplas tabelas de hora por cliente, por senioridade e por tipo de trabalho.
+412. **P2**: honorário de êxito com cálculo pelo proveito real do cliente, não pelo valor da causa.
+413. **P2**: conta de cada processo: tudo que entrou e saiu daquele caso, com o resultado dele ao final.
+414. **P2**: rentabilidade por cliente, por área e por sócio, juntando honorário recebido e custo de produção em pontos (343).
+415. **P2**: inadimplência com corte de serviço combinado: o que acontece quando o cliente não paga, escrito e aplicado.
+416. **P2**: integração com o contador por arquivo padrão e por acesso só de leitura (fecha o 178).
+417. **P2**: imposto do sócio: carnê-leão e livro-caixa do profissional, além do regime do escritório (252).
+418. **P2**: conferência mensal fechada com assinatura do sócio, guardada como prova do que foi aprovado.
+
+## Documentos, arquivo e protocolo
+
+419. **P1**: assinatura com certificado ICP-Brasil A1 e A3 dentro do app, para o que o tribunal exige (fecha o 170). **[ext]**
+420. **P1**: assinatura por link do próprio SciAdv, sem depender de serviço de fora, com validação pública do documento assinado.
+421. **P1**: procurações e substabelecimentos controlados: quem tem poderes em cada processo, o que falta e o que está vencendo.
+422. **P1**: arquivo físico: onde está a pasta de papel, quem pegou, quando devolve e a etiqueta com QR Code para achar.
+423. **P1**: papel timbrado e a marca do escritório em tudo que sai impresso ou em PDF.
+424. **P1**: protocolo com comprovante obrigatório: prazo não fecha sem o protocolo anexado, salvo liberação registrada.
+425. **P2**: malote e protocolo físico: o que saiu, com quem, para onde e o retorno.
+426. **P2**: OCR melhor: tabela reconhecida como tabela, documento torto endireitado e a busca achando dentro da foto (amplia o 80).
+427. **P2**: conferência de integridade dos documentos: hash de cada arquivo verificado periodicamente, com aviso de arquivo corrompido.
+428. **P2**: lixeira com restauração para documento, processo, cliente e lançamento apagados por engano, com prazo de guarda.
+429. **P2**: duplicados achados e juntados: dois cadastros do mesmo cliente ou do mesmo processo viram um, sem perder histórico.
+430. **P2**: modelos com blocos reutilizáveis: mudar o endereço do escritório em um lugar e valer em todos os modelos.
+431. **P2**: numeração e carimbo de páginas por padrão do tribunal na juntada (amplia o 242).
+432. **P2**: documento com validade: certidão, procuração e contrato avisando antes de vencer.
+433. **P2**: exportação do processo inteiro em uma pasta organizada, para mandar a outro advogado ou devolver ao cliente.
+434. **P2**: acesso ao documento por link com prazo e senha, para mandar a quem não tem conta, com registro de quem abriu.
+
+## Jurimetria e inteligência de dados
+
+435. **P1**: tempo esperado do caso pela vara, pelo tipo de ação e pela fase, com o que o próprio escritório viveu e o que o DataJud mostra.
+436. **P1**: perfil do juízo: o que decide, em quanto tempo e o que costuma pedir antes de decidir.
+437. **P1**: chance de êxito estimada no cadastro do caso, com o intervalo e a quantidade de casos que sustenta o número.
+438. **P1**: valor esperado do caso: proveito provável vezes a chance, contra o custo de produção, para decidir se vale pegar.
+439. **P1**: onde o escritório perde dinheiro: casos que custaram mais em pontos do que o honorário recebido.
+440. **P2**: alerta de mudança de entendimento: tese do escritório afetada por decisão nova de tribunal superior. **[ext]**
+441. **P2**: monitoramento de lei e norma que afeta as teses e os modelos do escritório, com a lista do que revisar. **[ext]**
+442. **P2**: carteira do adversário recorrente: quantas vezes enfrentamos, com que resultado e o que funcionou.
+443. **P2**: comparação anônima com outros escritórios que usam o SciAdv, com adesão voluntária.
+444. **P2**: previsão de entrada de trabalho: quantas intimações e prazos esperar na semana, para dimensionar a equipe.
+445. **P2**: simulação: o que acontece com a carga e o caixa se a carteira crescer 30%.
+446. **P2**: painel do sócio em uma tela só, com os seis números que importam e o motivo de cada um ter mudado.
+447. **P2**: exportação dos dados para quem quer analisar fora, com dicionário dos campos (amplia o 268).
+448. **P2**: relatório anual do escritório pronto para a reunião de sócios, com o ano inteiro em números e texto.
+
+## Interface e uso diário
+
+449. **P0**: busca única com um atalho: processo, cliente, prazo, documento, pessoa e tela, achados pelo mesmo campo.
+450. **P0**: atalhos de teclado para o que se faz dez vezes por dia, com a lista na tela e sem precisar do mouse.
+451. **P1**: tela inicial que a pessoa monta, com os blocos que ela usa e na ordem dela.
+452. **P1**: filtros salvos e favoritos em toda lista, com o último filtro lembrado por pessoa.
+453. **P1**: desfazer a última ação em lista e formulário, com aviso curto e tempo para voltar atrás.
+454. **P1**: edição em massa nas listas: mudar responsável, etiqueta ou fase de muitos de uma vez, com conferência antes.
+455. **P1**: marca do escritório no app: logo, cor e nome em relatórios, portal e e-mails.
+456. **P1**: tela cheia de leitura para peça e documento longo, sem menu, com anotação.
+457. **P2**: duas telas: o advogado com o processo numa e a peça na outra, sem perder o lugar.
+458. **P2**: histórico pessoal: o que eu abri e mexi nos últimos dias, para retomar de onde parei.
+459. **P2**: rascunho que não se perde: formulário interrompido volta do jeito que estava, inclusive depois de fechar o app.
+460. **P2**: modo leve para computador antigo e internet ruim, com menos coisa na tela e tudo funcionando.
+461. **P2**: acessibilidade até o nível AA em todas as telas, não só nas 12 do dia a dia (amplia o 298).
+462. **P2**: impressão caprichada de toda lista e ficha, com cabeçalho, data e quem imprimiu.
+463. **P2**: aviso de alteração simultânea: duas pessoas no mesmo processo se veem e não sobrescrevem o trabalho da outra.
+464. **P2**: texto do app revisado por inteiro, com as mesmas palavras para as mesmas coisas e nenhum termo de técnico.
+465. **P2**: tour por área, não só o de primeiro uso, para quem entra num módulo que nunca abriu.
+466. **P2**: espanhol e inglês na interface, para cliente estrangeiro e para escritório de fronteira.
+
+## Migração e implantação
+
+467. **P0**: importador do Astrea: clientes, processos, andamentos, prazos, financeiro e documentos, com o mapeamento na tela e a conferência do que entrou. **[ext]**
+468. **P0**: importador do Projuris e do ADVBOX, pelo mesmo caminho do 467. **[ext]**
+469. **P1**: importador do CPJ e do SAJ ADV, e do Excel de quem não tem sistema. **[ext]**
+470. **P1**: conferência da importação: contagem por tipo, o que não entrou e por quê, com o relatório para o escritório assinar.
+471. **P1**: importação em duas etapas: primeiro um ensaio que não grava nada e mostra o resultado, depois a de verdade.
+472. **P1**: funcionar junto com o sistema antigo por algumas semanas, sem duplicar prazo nem intimação.
+473. **P2**: implantação com acompanhamento: as duas primeiras semanas com uma lista de conferência diária e o problema indo direto ao suporte.
+474. **P2**: treinamento por papel com prova curta no fim, e o registro de quem fez.
+475. **P2**: voltar atrás: desfazer uma importação inteira enquanto o escritório ainda está decidindo.
+476. **P2**: sair do SciAdv sem reféns: exportação completa e documentada, em formato que outro sistema leia (amplia o 11).
+
+## Infraestrutura, TI e instalação corporativa
+
+477. **P1**: instalador por máquina e por rede, com instalação silenciosa e configuração em arquivo, para quem tem TI.
+478. **P1**: funcionar em terminal remoto e em desktop remoto, com vários usuários no mesmo servidor.
+479. **P1**: servidor sem tela: o SciAdv como serviço do Windows, subindo sozinho e sem ninguém logado.
+480. **P1**: segunda cópia externa em outro provedor, com rodízio e aviso se uma das duas parar.
+481. **P1**: troca de servidor guiada: mover o escritório para outro computador com uma lista de passos e conferência no fim.
+482. **P1**: suporte remoto com autorização do sócio, por tempo limitado e com tudo registrado.
+483. **P2**: alta disponibilidade simples: o segundo computador (129) assume sozinho quando o primeiro cai, em modo leitura primeiro.
+484. **P2**: janela de atualização escolhida pelo escritório, com o aviso à equipe e nada atualizando no meio do expediente.
+485. **P2**: guia de antivírus e firewall, com as exclusões e as portas, para o app não ser bloqueado.
+486. **P2**: versão para Mac e para Linux, para o sócio que não usa Windows.
+487. **P2**: página de situação interna: o que está funcionando, o que está lento e o que falhou nas últimas 24 horas.
+488. **P2**: diagnóstico em um clique, gerando um arquivo que o suporte leia sem precisar de acesso à máquina (amplia o 208).
+
+## O negócio do SciAdv
+
+489. **P0**: licença e assentos: quantas pessoas o escritório contratou, o que acontece ao passar e a renovação. **[ext]**
+490. **P0**: ativação sem internet permanente, para o escritório que fica offline, com validade e renovação simples.
+491. **P1**: planos e cobrança do próprio SciAdv: teste, assinatura, cartão ou boleto, atraso e suspensão. **[ext]**
+492. **P1**: painel do operador: os escritórios, a versão de cada um, o que está quebrado e o uso, sem ver dado de processo.
+493. **P1**: telemetria opcional e explicada: o que é enviado, para quê, com o escritório podendo desligar.
+494. **P1**: recursos ligados e desligados por plano, sem instalador diferente.
+495. **P2**: loja de integrações: o que existe, o que o escritório já ligou e o que precisa de conta de terceiro.
+496. **P2**: página pública do produto com download, requisitos, preços e comparação honesta com o mercado (fecha o 210). **[ext]**
+497. **P2**: lista de novidades pública e um canal para pedido de recurso, com o que foi aceito e o que não.
+498. **P2**: programa de indicação entre escritórios, com desconto para quem indica.
+499. **P2**: modelos e teses compartilhados pela comunidade de escritórios, com curadoria e sem dado de cliente.
+500. **P2**: contrato, SLA e política de privacidade do SciAdv como serviço, revisados por advogado. **[ext]**
