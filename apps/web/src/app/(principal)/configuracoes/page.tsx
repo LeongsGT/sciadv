@@ -13,6 +13,7 @@ import { NomesMonitorados, DiariosComplementares } from "./_secoes/captura";
 import { Notificacoes, EmailEscritorio, AgendaExterna, CelularSecao } from "./_secoes/comunicacao";
 import { Permissoes, PoliticaSeguranca, LoginExterno } from "./_secoes/seguranca";
 import { Salas, AssistenteIa, Cobranca, AssinaturaEletronica } from "./_secoes/servicos";
+import { AcertoDaIa, CustoDaIa, LimitesDaIa, ModelosDaIa } from "./_secoes/ia-custo";
 import { PlanoLimites } from "./_secoes/plano";
 import { LembreteCliente } from "@/components/prazos3";
 import { CaixaIntimacoes, Plantoes, WhatsappEscritorio } from "./_secoes/plantao";
@@ -314,6 +315,24 @@ async function Conteudo() {
           <AssistenteIa socio={socio} />
         </Suspense>
       )}
+      {gestor && (
+        <Suspense fallback={null}>
+          <CustoDaIa />
+        </Suspense>
+      )}
+      {gestor && (
+        <Suspense fallback={null}>
+          <ModelosDaIa gestao={gestor} />
+        </Suspense>
+      )}
+      {gestor && (
+        <Suspense fallback={null}>
+          <AcertoDaIa />
+        </Suspense>
+      )}
+      <Suspense fallback={null}>
+        <LimitesDaIa />
+      </Suspense>
       {gestor && (
         <Suspense fallback={null}>
           <Cobranca socio={socio} />

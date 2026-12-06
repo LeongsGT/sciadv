@@ -5,13 +5,24 @@ import type { ContextoRequisicao } from '../auth/contexto.js';
 import { BancoService } from '../banco/banco.service.js';
 import { decifrar } from '../cifra.js';
 import { CLASSES, type Classe, classificarPorRegras } from '../intimacoes/classificar.js';
+import { conferirTeto, custoCentavos, ehRecurso, escolherModelo, type Recurso } from './custo.js';
 
 // Assistente de IA do escritório (backlog 42 e 51), com a chave da API da Anthropic do próprio
 // escritório (cifrada no banco). Só vão para a API textos públicos do processo: andamentos e
 // intimações do Diário. Notas internas, clientes e documentos não saem do escritório.
-const MODELO = 'claude-opus-5-5';
+//
+// Backlog 322, 323 e 324: cada chamada diz para que serve (`recurso`), e daí saem o modelo, o
+// esforço, o registro do custo e o corte quando o escritório estoura o teto do mês. Com a IA local
+// ligada, a mesma chamada vai para o servidor do próprio escritório.
 
 export class ErroIa extends Error {}
+
+/** O que a chamada é, para escolher o modelo, medir o custo e aparecer na tela do gasto. */
+export interface Pedido {
+  recurso: Recurso;
+  usuarioId?: string | null;
+  timeout?: number;
+}
 
 @Injectable()
 export class IaService {
@@ -20,37 +31,59 @@ export class IaService {
 
   constructor(private readonly banco: BancoService) {}
 
-  private async cliente(escritorioId: string): Promise<Anthropic | null> {
-    const cfg = await this.banco.comoSistema(async (c) => (await c.query<{ chave_cifrada: string }>(
-      'select chave_cifrada from app.config_ia where escritorio_id = $1 and ativo', [escritorioId])).rows[0]);
-    if (!cfg) return null;
+  /** Configuração da IA do escritório, incluindo o servidor de casa e os preços cadastrados. */
+  private async ajustes(escritorioId: string) {
+    return this.banco.comoSistema(async (c) => {
+      const cfg = (await c.query<{ chave_cifrada: string; base_url: string | null; modelo_local: string | null; teto_mes_centavos: number | null }>(
+        'select chave_cifrada, base_url, modelo_local, teto_mes_centavos from app.config_ia where escritorio_id = $1 and ativo',
+        [escritorioId])).rows[0];
+      if (!cfg) return null;
+      const modelos = (await c.query<{ recurso: string; modelo: string; esforco: string }>(
+        'select recurso, modelo, esforco from app.ia_modelos where escritorio_id = $1', [escritorioId])).rows;
+      const precos = (await c.query<{ modelo: string; entrada_centavos_mi: string; saida_centavos_mi: string }>(
+        'select modelo, entrada_centavos_mi, saida_centavos_mi from app.ia_precos where escritorio_id = $1', [escritorioId])).rows;
+      const gasto = Number((await c.query<{ g: string }>('select app.ia_gasto_mes($1) g', [escritorioId])).rows[0]?.g ?? 0);
+      return { cfg, modelos, precos, gasto };
+    });
+  }
+
+  private cliente(cfg: { chave_cifrada: string; base_url: string | null }, local: boolean): Anthropic {
     let chave: string;
     try {
       chave = decifrar(cfg.chave_cifrada, 'anthropic');
     } catch {
       throw new ErroIa('Não foi possível ler a chave guardada. Cadastre a chave de novo em Configurações → Assistente de IA.');
     }
-    return new Anthropic({ apiKey: chave, timeout: 90_000, maxRetries: 2 });
+    // 323: com o servidor de casa, a chave vale para ele (muitos pedem uma qualquer) e nada sai do escritório.
+    return new Anthropic({ apiKey: chave, timeout: 90_000, maxRetries: 2, ...(local && cfg.base_url ? { baseURL: cfg.base_url } : {}) });
   }
 
   /** Uma pergunta, uma resposta em texto. Erros viram mensagens em português para a tela. */
-  async perguntar(escritorioId: string, system: string, conteudo: string, effort: 'low' | 'medium' | 'high', maxTokens: number, opcoes: { timeout?: number } = {}): Promise<string> {
-    const client = await this.cliente(escritorioId);
-    if (!client) throw new ErroIa('O assistente de IA não está ligado. Um sócio pode ligar em Configurações → Assistente de IA.');
+  async perguntar(escritorioId: string, system: string, conteudo: string, effort: 'low' | 'medium' | 'high', maxTokens: number,
+                  opcoes: { timeout?: number } & Partial<Pedido> = {}): Promise<string> {
+    const a = await this.ajustes(escritorioId);
+    if (!a) throw new ErroIa('O assistente de IA não está ligado. Um sócio pode ligar em Configurações → Assistente de IA.');
+    const recurso: Recurso = opcoes.recurso && ehRecurso(opcoes.recurso) ? opcoes.recurso : 'acervo';
+    const escolha = escolherModelo(recurso, a.modelos, a.cfg);
+    // 322: teto do escritório, conferido antes de gastar.
+    const teto = conferirTeto({ teto_mes_centavos: a.cfg.teto_mes_centavos, gasto_centavos: a.gasto });
+    if (!teto.pode) throw new ErroIa(teto.aviso!);
     // Limite do plano (backlog 228, versão hospedada).
     const limite = await this.banco.comoSistema(async (c) => (await c.query<{ max: number; usado: number }>(
       `select l.max_ia_mes max, coalesce(u.chamadas, 0) usado from app.limites_escritorio l
          left join app.ia_uso u on u.escritorio_id = l.escritorio_id and u.mes = date_trunc('month', now())::date
         where l.escritorio_id = $1 and l.max_ia_mes is not null`, [escritorioId])).rows[0]);
     if (limite && limite.usado >= limite.max) throw new ErroIa(`Limite de ${limite.max} pedidos ao assistente de IA neste mês atingido. Volta no mês que vem, ou fale com o suporte para ampliar.`);
+    const client = this.cliente(a.cfg, escolha.local);
+    const comecou = Date.now();
     try {
       const r = await client.beta.messages.create({
-        model: MODELO,
+        model: escolha.modelo,
         max_tokens: maxTokens,
         // Se o modelo recusar por política, a própria API tenta de novo num modelo alternativo.
         betas: ['server-side-fallback-2026-07-01'],
         fallbacks: 'default',
-        output_config: { effort },
+        output_config: { effort: escolha.esforco ?? effort },
         system,
         messages: [{ role: 'user', content: conteudo }],
       }, opcoes.timeout ? { timeout: opcoes.timeout } : undefined);
@@ -60,25 +93,47 @@ export class IaService {
          on conflict (escritorio_id, mes) do update set chamadas = app.ia_uso.chamadas + 1,
            tokens_entrada = app.ia_uso.tokens_entrada + excluded.tokens_entrada, tokens_saida = app.ia_uso.tokens_saida + excluded.tokens_saida`,
         [escritorioId, r.usage?.input_tokens ?? 0, r.usage?.output_tokens ?? 0])).catch(() => undefined);
+      await this.registrar(escritorioId, {
+        recurso, usuarioId: opcoes.usuarioId ?? null, modelo: escolha.modelo, local: escolha.local,
+        entrada: r.usage?.input_tokens ?? 0, saida: r.usage?.output_tokens ?? 0, ms: Date.now() - comecou, precos: a.precos,
+      });
       if (r.stop_reason === 'refusal') throw new ErroIa('O assistente não respondeu a este pedido.');
       const texto = r.content.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join('').trim();
       if (!texto) throw new ErroIa('O assistente respondeu vazio. Tente de novo.');
       return texto;
     } catch (erro) {
+      await this.registrar(escritorioId, {
+        recurso, usuarioId: opcoes.usuarioId ?? null, modelo: escolha.modelo, local: escolha.local,
+        entrada: 0, saida: 0, ms: Date.now() - comecou, precos: a.precos, erro: (erro as Error).message,
+      });
       if (erro instanceof ErroIa) throw erro;
+      const onde = escolha.local ? 'do servidor de IA do escritório' : 'da Anthropic';
       if (erro instanceof Anthropic.AuthenticationError || erro instanceof Anthropic.PermissionDeniedError) {
-        throw new ErroIa('A chave da API da Anthropic foi recusada. Confira a chave em Configurações → Assistente de IA.');
+        throw new ErroIa(`A chave da API ${onde} foi recusada. Confira a chave em Configurações → Assistente de IA.`);
       }
       if (erro instanceof Anthropic.RateLimitError) throw new ErroIa('Limite de uso da API atingido. Tente de novo em alguns minutos.');
-      if (erro instanceof Anthropic.APIConnectionError) throw new ErroIa('Sem conexão com a API da Anthropic. Confira a internet.');
-      if (erro instanceof Anthropic.APIError) throw new ErroIa(`A API da Anthropic respondeu com erro (${erro.status ?? 'sem código'}).`);
+      if (erro instanceof Anthropic.APIConnectionError) throw new ErroIa(`Sem conexão com a API ${onde}. ${escolha.local ? 'Confira se o servidor de IA está no ar.' : 'Confira a internet.'}`);
+      if (erro instanceof Anthropic.APIError) throw new ErroIa(`A API ${onde} respondeu com erro (${erro.status ?? 'sem código'}).`);
       throw erro;
     }
   }
 
+  /** Registro de cada chamada (backlog 322): quem pediu, para quê, qual modelo e quanto custou. */
+  private async registrar(escritorioId: string, d: {
+    recurso: string; usuarioId: string | null; modelo: string; local: boolean; entrada: number; saida: number; ms: number;
+    precos: { modelo: string; entrada_centavos_mi: string; saida_centavos_mi: string }[]; erro?: string;
+  }) {
+    const custo = custoCentavos(d.modelo, { entrada: d.entrada, saida: d.saida }, d.precos);
+    await this.banco.comoSistema((c) => c.query(
+      `insert into app.ia_chamadas (escritorio_id, usuario_id, recurso, modelo, local, tokens_entrada, tokens_saida, custo_centavos, ms, ok, erro)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+      [escritorioId, d.usuarioId, d.recurso, d.modelo, d.local, d.entrada, d.saida, custo ?? 0, d.ms, !d.erro, d.erro?.slice(0, 500) ?? null],
+    )).catch(() => undefined);
+  }
+
   /** Teste da chave: uma pergunta mínima. */
   async testar(escritorioId: string): Promise<string> {
-    return this.perguntar(escritorioId, 'Responda apenas com a palavra OK.', 'Teste de conexão.', 'low', 64);
+    return this.perguntar(escritorioId, 'Responda apenas com a palavra OK.', 'Teste de conexão.', 'low', 64, { recurso: 'teste' });
   }
 
   /**
@@ -93,7 +148,7 @@ export class IaService {
       + '(decisões, sentença, audiências, prazos abertos por intimação) com as datas, e (3) o que parece ser o próximo passo. '
       + 'Não invente fatos, prazos ou valores que não estejam no texto; se algo não estiver claro, diga que não está claro. '
       + 'Sem cabeçalhos nem markdown; use frases diretas.',
-      conteudo, 'medium', 2000);
+      conteudo, 'medium', 2000, { recurso: 'resumo_processo', usuarioId: ctx.usuarioId });
     const em = await this.banco.comEscritorio(ctx, async (c) => (await c.query<{ em: string }>(
       'update app.processos set resumo_ia = $2, resumo_ia_em = now() where id = $1 returning resumo_ia_em::text em', [processoId, resumo])).rows[0]!.em);
     return { resumo, em };
@@ -149,7 +204,7 @@ export class IaService {
             + 'sentenca = sentença; acordao = acórdão; decisao = decisão interlocutória ou liminar; despacho = despacho de mero expediente; '
             + 'audiencia = designação de audiência; pauta = inclusão em pauta ou sessão de julgamento; citacao = citação; '
             + 'manifestacao = intimação para a parte se manifestar ou praticar ato em prazo; outro = nenhuma das anteriores.',
-            `${i.tipo_comunicacao ?? ''}\n${i.teor}`, 'low', 256);
+            `${i.tipo_comunicacao ?? ''}\n${i.teor}`, 'low', 256, { recurso: 'classificacao' });
           const palavra = resposta.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').match(/[a-z]+/)?.[0] ?? '';
           const classe: Classe = (CLASSES as readonly string[]).includes(palavra) ? (palavra as Classe) : 'outro';
           await this.banco.comoSistema((c) => c.query(
@@ -183,7 +238,7 @@ export class IaService {
       [`Processo: ${i.numero ?? 'sem número'}${i.classe ? ` · ${i.classe}` : ''}`, `Tipo de comunicação: ${i.tipo_comunicacao ?? '—'}`,
         '<teor>', i.teor.slice(0, 8000), '</teor>',
         ...(i.inteiro_teor ? ['<inteiro_teor>', i.inteiro_teor.slice(0, 20000), '</inteiro_teor>'] : [])].join('\n'),
-      'medium', 1500);
+      'medium', 1500, { recurso: 'sugestao_prazo' });
     const json = /\{[\s\S]*\}/.exec(resposta)?.[0];
     let bruto: Record<string, unknown>;
     try {

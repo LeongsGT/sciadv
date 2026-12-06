@@ -60,26 +60,26 @@ Prioridade: **P0**, risco para o uso real; **P1**, importante nos primeiros mese
 
 ## IA que trabalha
 
-321. **P0**: copiloto do escritório: pergunta em linguagem comum sobre processos, prazos, tarefas, agenda e financeiro, respondendo só o que a pessoa tem permissão de ver, com a fonte de cada número.
-322. **P0**: custo da IA visível: quanto cada recurso gastou no mês, por pessoa e por tipo, com teto por escritório e corte antes de estourar.
-323. **P1**: IA local opcional (modelo no próprio servidor) para escritórios que não querem mandar dado nenhum para fora, com o mesmo conjunto de recursos reduzido. **[ext]**
-324. **P1**: escolha do modelo por tarefa (rápido e barato para triagem, forte para peça), com registro de qual modelo gerou o quê.
-325. **P1**: toda resposta da IA com as fontes clicáveis, e nenhuma afirmação sobre processo sem o andamento que a sustenta.
-326. **P1**: próxima tarefa gerada sozinha quando a tarefa anterior termina ou o processo muda de fase, com responsável e prazo em dias úteis, pelas esteiras (63) e revisável.
-327. **P1**: regras do escritório em "quando acontecer isso, faça aquilo", montadas na tela, sem programar, com teste antes de ligar.
-328. **P1**: resumo do processo em uma página, atualizado a cada andamento novo, para quem pega o caso no meio.
-329. **P1**: resumo da semana por pessoa escrito pela IA a partir do que de fato andou, para a reunião de segunda.
-330. **P2**: tradução do andamento para o cliente em linguagem simples, com aprovação do advogado antes de sair (amplia o 92).
-331. **P2**: comparação de versões de documento pela IA: o que mudou e o que isso significa.
-332. **P2**: pergunta sobre um documento específico, com a resposta apontando a página e o trecho.
-333. **P2**: busca por sentido no acervo, não só por palavra: "casos parecidos com este" achando processo, peça e julgado.
-334. **P2**: achar o precedente contrário antes do adversário: a IA aponta o que enfraquece a tese da peça.
-335. **P2**: audiência transcrita e resumida, com os pontos que viraram prazo ou tarefa.
-336. **P2**: ditado: o advogado fala e a nota, o andamento ou o rascunho da peça nascem escritos.
-337. **P2**: conferência de cálculo pela IA sobre a planilha do adversário, apontando onde as contas divergem.
-338. **P2**: o que a IA não pode fazer, escrito e aplicado: nada de assinar, protocolar, dar baixa em prazo ou mandar mensagem a cliente sem gente no meio.
-339. **P2**: avaliação contínua da IA do próprio escritório: amostra de sugestões conferidas por gente, com acerto por tipo, como já existe para intimação (235).
-340. **P2**: aviso quando a IA erra muito num tipo de tarefa, com desligamento sugerido daquele uso até revisar o modelo ou o prompt.
+321. ✅ **P0**: copiloto do escritório: pergunta em linguagem comum sobre processos, prazos, tarefas, agenda e financeiro, respondendo só o que a pessoa tem permissão de ver, com a fonte de cada número. (a IA escolhe uma de 13 consultas prontas, nunca escreve SQL; a consulta roda com o login de quem perguntou, então a RLS decide o que aparece; a resposta sai só das linhas que voltaram, com os links para conferir; o que ele não sabe ele diz)
+322. ✅ **P0**: custo da IA visível: quanto cada recurso gastou no mês, por pessoa e por tipo, com teto por escritório e corte antes de estourar. (cada chamada fica registrada com uso, modelo, tokens, tempo e custo; o preço de cada modelo é cadastrado pelo escritório, porque o SciAdv não inventa preço; o teto corta antes da chamada e avisa a 80%)
+323. 🟡 **P1**: IA local opcional (modelo no próprio servidor) para escritórios que não querem mandar dado nenhum para fora, com o mesmo conjunto de recursos reduzido. **[ext]** (o escritório aponta o endereço do servidor e o nome do modelo, e todas as chamadas passam a ir para lá; o servidor precisa atender a mesma API de mensagens (um proxy compatível na frente do Ollama, por exemplo); testado contra um servidor que imita essa API, não contra um modelo local de verdade)
+324. ✅ **P1**: escolha do modelo por tarefa (rápido e barato para triagem, forte para peça), com registro de qual modelo gerou o quê. (19 usos listados, cada um com modelo e esforço próprios e um padrão sensato; o modelo usado fica no registro da chamada e na tela do custo)
+325. ✅ **P1**: toda resposta da IA com as fontes clicáveis, e nenhuma afirmação sobre processo sem o andamento que a sustenta. (o copiloto devolve as linhas que leu como links; as linhas vão para a IA sem ids; a pergunta sobre um documento devolve o trecho de onde tirou a resposta)
+326. ✅ **P1**: próxima tarefa gerada sozinha quando a tarefa anterior termina ou o processo muda de fase, com responsável e prazo em dias úteis, pelas esteiras (63) e revisável. (virou caso das regras do 327: os gatilhos "tarefa concluída" e "processo mudou de fase" criam a tarefa seguinte com responsável e data, e tudo fica registrado)
+327. ✅ **P1**: regras do escritório em "quando acontecer isso, faça aquilo", montadas na tela, sem programar, com teste antes de ligar. (8 gatilhos, condições por campo do gatilho e 4 ações: criar tarefa, avisar, etiquetar e trocar o responsável; o teste mostra quantos casos dos últimos 30 dias teriam entrado, sem fazer nada; a regra só liga depois de testada e nunca age duas vezes no mesmo caso)
+328. ✅ **P1**: resumo do processo em uma página, atualizado a cada andamento novo, para quem pega o caso no meio. (o resumo guarda até onde leu e só é refeito quando entra andamento depois disso, com teto de 3 processos por volta da rotina)
+329. ✅ **P1**: resumo da semana por pessoa escrito pela IA a partir do que de fato andou, para a reunião de segunda. (na segunda de manhã, com prazos baixados, tarefas concluídas, audiências, peças e intimações da semana; semana sem nada não vira texto)
+330. ✅ **P2**: tradução do andamento para o cliente em linguagem simples, com aprovação do advogado antes de sair (amplia o 92). (ferramenta de texto no copiloto: o advogado cola o trecho e recebe a versão sem juridiquês, para revisar antes de mandar)
+331. ✅ **P2**: comparação de versões de documento pela IA: o que mudou e o que isso significa. (duas versões do mesmo documento, com o que entrou, o que saiu e o efeito prático para o cliente)
+332. ✅ **P2**: pergunta sobre um documento específico, com a resposta apontando a página e o trecho. (o documento vai em blocos numerados e a resposta cita o bloco; os blocos citados voltam inteiros para a pessoa ler o que a IA leu)
+333. 🟡 **P2**: busca por sentido no acervo, não só por palavra: "casos parecidos com este" achando processo, peça e julgado. (a busca por palavra no acervo já existe (item 166); a busca por sentido precisa de vetores, e o banco embutido (PGlite) não tem a extensão para isso — fica para quem usa PostgreSQL de verdade)
+334. ✅ **P2**: achar o precedente contrário antes do adversário: a IA aponta o que enfraquece a tese da peça. (lista os pontos frágeis, o que falta provar e o entendimento contrário, marcando [CONFERIR] em vez de inventar julgado, e termina dizendo qual é o ponto mais frágil)
+335. 🟡 **P2**: audiência transcrita e resumida, com os pontos que viraram prazo ou tarefa. **[ext]** (a transcrição colada ou gravada vira resumo e lista do que fazer; transformar o áudio em texto ainda depende de um serviço de fora)
+336. **P2**: ditado: o advogado fala e a nota, o andamento ou o rascunho da peça nascem escritos. (não iniciado: depende de reconhecimento de fala no navegador ou de um serviço de fora)
+337. ✅ **P2**: conferência de cálculo pela IA sobre a planilha do adversário, apontando onde as contas divergem. (compara as duas contas, aponta parcela que falta, valor que diverge, índice e juros, e diz qual é a maior divergência; não refaz o cálculo nem inventa índice)
+338. ✅ **P2**: o que a IA não pode fazer, escrito e aplicado: nada de assinar, protocolar, dar baixa em prazo ou mandar mensagem a cliente sem gente no meio. (8 limites na tela, cada um com o porquê e onde está a trava; o teste confere que as regras e as rotinas de IA só criam tarefa, aviso, etiqueta e responsável)
+339. ✅ **P2**: avaliação contínua da IA do próprio escritório: amostra de sugestões conferidas por gente, com acerto por tipo, como já existe para intimação (235). (a triagem do atendimento e o polegar do copiloto viram amostra; a tela mostra o acerto por uso e avisa que abaixo de 10 conferências o número ainda não diz nada)
+340. ✅ **P2**: aviso quando a IA erra muito num tipo de tarefa, com desligamento sugerido daquele uso até revisar o modelo ou o prompt. (abaixo de 60% de acerto em 10 ou mais conferências nos últimos 60 dias, a coordenação e os sócios são avisados, uma vez por mês e por uso)
 
 ## Produtividade e gestão da equipe
 

@@ -33,6 +33,8 @@ export const ROTINAS: Record<string, string> = {
   webhooks: 'Entrega dos webhooks',
   correios: 'Rastreio dos Correios',
   atendimento: 'Caixa de atendimento (triagem, demora, retomada, avaliação)',
+  regras: 'Regras do escritório (quando acontecer isso, faça aquilo)',
+  resumos_ia: 'Resumos da IA (processo e semana) e acerto',
   avisos_cliente: 'Avisos de andamento ao cliente (rascunhos)',
   datas_clientes: 'Aniversários e datas dos clientes',
   chat: 'Alertas no Teams e no Slack',

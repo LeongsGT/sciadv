@@ -96,7 +96,20 @@ export class Ambiente {
   anthropic: { beta: string; chave: string; corpo: Record<string, unknown> }[] = [];
   /** Resposta da IA falsa ao pedido de sugestão de prazo (JSON, como o assistente devolve). */
   anthropicRevisao = '{"pontos": [{"ponto": "Objeto claro e delimitado", "situacao": "ok", "trecho": "prestação de serviços", "comentario": "Bem definido."}, {"ponto": "Multa por atraso ou descumprimento (percentual e limite legal)", "situacao": "atencao", "trecho": "multa de 20%", "comentario": "Acima do usual."}], "resumo": "Multa alta."}';
-  anthropicTriagem = '{"area": "trabalhista", "urgencia": "alta", "comarca": "Contagem", "juridico": true, "resumo": "Demitido sem justa causa, quer saber os direitos."}';
+  /** O copiloto manda a pergunta e o catálogo; o servidor falso escolhe pela palavra-chave. */
+  copilotoEscolha(pergunta: string): string {
+    const p = pergunta.toLowerCase();
+    // "consulta:<nome>" força a escolha: é assim que o teste roda todas as consultas do catálogo.
+    const forcada = /consulta:([a-z_]+)/.exec(p)?.[1];
+    if (forcada) return JSON.stringify({ consulta: forcada, argumentos: { texto: 'a', dias: 30, mes: 0, pessoa: '' } });
+    if (p.includes('receber') || p.includes('inadimpl')) return '{"consulta": "a_receber", "argumentos": {}}';
+    if (p.includes('parado')) return '{"consulta": "processos_parados", "argumentos": {"dias": 60}}';
+    if (p.includes('equipe') || p.includes('carteira')) return '{"consulta": "carteira_por_pessoa", "argumentos": {}}';
+    if (p.includes('prazo')) return '{"consulta": "prazos_que_vencem", "argumentos": {"dias": 30}}';
+    return '{"consulta": null}';
+  }
+
+  anthropicTriagem ='{"area": "trabalhista", "urgencia": "alta", "comarca": "Contagem", "juridico": true, "resumo": "Demitido sem justa causa, quer saber os direitos."}';
   anthropicSugestao ='Aqui está:\n{"tipo": "contestacao", "dias": 15, "unidade": "dias_uteis", "motivo": "Citação para contestar.", "trecho": "apresentar contestação no prazo de 15 dias", "tarefa": {"titulo": "Elaborar contestação", "descricao": "Reunir documentos com o cliente e redigir a defesa."}, "audiencia": null}';
   /** Consulta pública do eSAJ falsa: página HTML por número formatado. */
   esajPaginas = new Map<string, string>();
@@ -473,7 +486,17 @@ export class Ambiente {
           return;
         }
         const sistema = String(corpo.system ?? '');
-        const texto = sistema.includes('atendimento de um escritório') ? this.anthropicTriagem
+        const pergunta = String(corpo.messages?.[0]?.content ?? '');
+        const texto = sistema.includes('Escolha UMA consulta') ? this.copilotoEscolha(pergunta)
+          : sistema.includes('usando SOMENTE a tabela de dados') ? `Pelos dados do escritório: ${pergunta.split('\n').at(-1) ?? ''}`.slice(0, 300)
+            : sistema.includes('Reescreva o texto') ? 'Em palavras simples: o juiz decidiu o seu caso e o escritório vai explicar os próximos passos.'
+              : sistema.includes('advogado da outra parte') ? '- A tese depende de prova documental que não foi juntada.\n- [CONFERIR: entendimento do TST sobre o tema]\nO ponto mais frágil é: a falta de prova do dano.'
+                : sistema.includes('confere cálculos judiciais') ? '- A outra parte não incluiu o FGTS.\n- A diferença em reais é de R$ 1.200,00.\nA maior divergência é o índice de correção.'
+                  : sistema.includes('resume, para um advogado brasileiro, a transcrição') ? 'A audiência terminou sem acordo.\n- Juntar o laudo em 10 dias'
+                    : sistema.includes('compara duas versões') ? '- A cláusula de multa subiu de 10% para 20%, o que piora a posição do cliente.'
+                      : sistema.includes('UM documento') ? 'O prazo de pagamento é de 30 dias [bloco 1].'
+                        : sistema.includes('resumo da semana') ? 'Você baixou prazos e concluiu tarefas nesta semana. Dois prazos seguem atrasados.'
+                          : sistema.includes('atendimento de um escritório') ? this.anthropicTriagem
           : sistema.includes('triar intimações') ? this.anthropicSugestao
           : sistema.startsWith('Classifique') ? 'decisao'
           : sistema.includes('apenas com a palavra OK') ? 'OK'

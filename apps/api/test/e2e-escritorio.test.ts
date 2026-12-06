@@ -418,7 +418,8 @@ describe('processos e prazos: ritos, horas, casos, classificação e IA', () => 
     const pedido = amb.anthropic.at(-1)!;
     expect(pedido.chave).toBe(chave);
     expect(pedido.beta).toContain('server-side-fallback-2026-07-01');
-    expect(pedido.corpo).toMatchObject({ model: 'claude-opus-5-5', fallbacks: 'default', output_config: { effort: 'low' } });
+    // O teste da chave usa o modelo rápido e barato (backlog 324: modelo por tarefa).
+    expect(pedido.corpo).toMatchObject({ model: 'claude-haiku-5-5', fallbacks: 'default', output_config: { effort: 'low' } });
 
     const r = await amb.req('POST', `/processos/${DEMO.procHorizonte}/resumo-ia`, {}, luisa);
     expect(r.status).toBe(200);

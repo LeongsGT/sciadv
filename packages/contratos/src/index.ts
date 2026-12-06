@@ -557,7 +557,12 @@ export interface ResultadoBusca {
   id: string; nome_arquivo: string; tipo: string; descricao: string | null; mime_type: string; criado_em: string; processo_id: string | null;
   pessoa_id: string | null; texto_status: string | null; numero_cnj: string | null; pessoa: string | null; trecho: string | null;
 }
-export interface ConfigIa { ligada: boolean; configurada: boolean; ativo: boolean; classificarComIa: boolean; enviarDocumentos?: boolean; chaveFinal: string | null; atualizadoEm: string | null }
+export interface ConfigIa {
+  ligada: boolean; configurada: boolean; ativo: boolean; classificarComIa: boolean; enviarDocumentos?: boolean;
+  chaveFinal: string | null; atualizadoEm: string | null;
+  // Backlog 321, 322, 323 e 328: copiloto, resumos em dia, teto de gasto e servidor de IA do escritório.
+  copiloto: boolean; resumoAutomatico: boolean; baseUrl: string | null; modeloLocal: string | null; tetoMesCentavos: number | null;
+}
 export interface Sala { id: string; nome: string; capacidade: number | null; ativa: boolean }
 export interface Disponibilidade {
   duracao: number;

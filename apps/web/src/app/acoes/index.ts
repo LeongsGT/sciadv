@@ -25,3 +25,4 @@ export * from './seguranca3';
 export * from './integracoes3';
 export * from './celular';
 export * from './atendimento';
+export * from './ia2';

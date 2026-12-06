@@ -148,7 +148,7 @@ export class AtendimentoService {
             'urgencia (alta, media ou baixa), comarca (a cidade citada, ou null), juridico (true se é uma questão jurídica, false se é propaganda, engano ou conversa fiada)',
             'e resumo (uma frase de até 200 caracteres com o que a pessoa quer).',
             'Não invente nada que não esteja na mensagem. Em dúvida, use null.'].join(' '),
-          `Mensagem de ${p.pessoa}:\n\n${p.texto.slice(0, 4000)}`, 'low', 400);
+          `Mensagem de ${p.pessoa}:\n\n${p.texto.slice(0, 4000)}`, 'low', 400, { recurso: 'triagem_atendimento' });
         const bruto = JSON.parse(resposta.replace(/^[^{]*/, '').replace(/[^}]*$/, '') || '{}') as Record<string, unknown>;
         triagem = {
           area: typeof bruto.area === 'string' ? bruto.area : null,

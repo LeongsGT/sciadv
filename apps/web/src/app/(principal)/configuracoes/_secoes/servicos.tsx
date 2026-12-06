@@ -74,6 +74,24 @@ export async function AssistenteIa({ socio }: { socio: boolean }) {
             <label className="flex items-center gap-2"><input type="checkbox" name="ativo" defaultChecked={cfg.configurada ? cfg.ativo : true} /> Assistente ligado</label>
             <label className="flex items-center gap-2"><input type="checkbox" name="classificarComIa" defaultChecked={cfg.classificarComIa} /> Classificar intimações que as regras não reconhecem</label>
             <label className="flex items-center gap-2 sm:col-span-2"><input type="checkbox" name="enviarDocumentos" defaultChecked={cfg.enviarDocumentos} /> Mandar documentos para a IA (rascunho, resumo, revisão de contratos e perguntas)</label>
+            <label className="flex items-center gap-2"><input type="checkbox" name="copiloto" defaultChecked={cfg.copiloto} /> Copiloto: perguntas sobre os dados do escritório</label>
+            <label className="flex items-center gap-2"><input type="checkbox" name="resumoAutomatico" defaultChecked={cfg.resumoAutomatico} /> Manter os resumos de processo e da semana em dia</label>
+            <div>
+              <label className={rotuloCampo} htmlFor="ia-teto">Teto de gasto por mês (R$, em branco: sem teto)</label>
+              <input id="ia-teto" name="tetoMesReais" inputMode="decimal" defaultValue={cfg.tetoMesCentavos === null ? "" : (cfg.tetoMesCentavos / 100).toFixed(2)} className={campo} />
+            </div>
+            <div>
+              <label className={rotuloCampo} htmlFor="ia-base">Servidor de IA do escritório (opcional)</label>
+              <input id="ia-base" name="baseUrl" defaultValue={cfg.baseUrl ?? ""} placeholder="http://127.0.0.1:4000" className={campo} />
+            </div>
+            <div className="sm:col-span-2">
+              <label className={rotuloCampo} htmlFor="ia-modelo-local">Modelo que esse servidor atende</label>
+              <input id="ia-modelo-local" name="modeloLocal" defaultValue={cfg.modeloLocal ?? ""} placeholder="modelo-da-casa" className={campo} />
+              <p className="mt-1 text-xs text-texto-suave">
+                Com o servidor preenchido, nada sai do escritório: as chamadas vão para ele. Ele precisa atender a mesma API de mensagens
+                (um Ollama, LM Studio ou llama.cpp atrás de um proxy compatível, por exemplo).
+              </p>
+            </div>
           </FormAcao>
         ) : (
           <p className="text-xs text-texto-suave">Só o sócio administrador cadastra a chave.</p>

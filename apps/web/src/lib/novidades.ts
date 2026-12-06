@@ -29,6 +29,15 @@ export const NOVIDADES: Novidade[] = [
         'Webhooks assinados para outros sistemas (intimação nova, prazo vencendo, pagamento recebido), com Zapier e Make pela API e a documentação navegável.',
         'Rastreio dos Correios no processo, ligações da central telefônica no atendimento e boletim por e-mail para os clientes que autorizaram.',
       ] },
+      { area: 'IA que trabalha', itens: [
+        'Copiloto: pergunte em português sobre prazos, tarefas, processos, agenda, equipe e atendimento; a resposta sai dos dados do escritório, com os links para conferir, e respeita o que cada pessoa pode ver.',
+        'Custo da IA à vista: gasto por uso, por pessoa e por mês, com teto que corta antes de estourar. O preço de cada modelo é cadastrado pelo escritório — o SciAdv não inventa preço.',
+        'Modelo por tarefa: triagem com o rápido e barato, peça e revisão com o mais forte. Quem quiser pode usar um servidor de IA no próprio escritório.',
+        'Regras do escritório: "quando acontecer isso, faça aquilo", montadas na tela e testadas contra os últimos 30 dias antes de ligar.',
+        'Resumo do processo refeito sozinho quando entra andamento novo, e o resumo da semana de cada pessoa na segunda de manhã.',
+        'Reescrever em linguagem simples, listar o que o adversário vai dizer, perguntar sobre um documento com o trecho, comparar versões, resumir transcrição e conferir o cálculo da outra parte.',
+        'O que a IA não faz está escrito na tela, com o porquê e onde está a trava, e o acerto dela é medido pelas conferências de quem usa.',
+      ] },
       { area: 'Atendimento e captação', itens: [
         'Caixa de atendimento: WhatsApp, portal, e-mail, telefone e balcão numa tela só, com dono, estado e o que falta responder.',
         'Número desconhecido no WhatsApp vira contato e lead no funil, com a conversa ligada a ele.',

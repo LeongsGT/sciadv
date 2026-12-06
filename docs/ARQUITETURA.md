@@ -276,6 +276,30 @@ apenas no próprio computador.
     `app.pode('financeiro')`, conferido na rota com mensagem própria antes de o banco recusar.
   - `SCIADV_ATENDIMENTO_TESTE=sim` encolhe as esperas (meta em segundos, nota 2 s depois de resolver),
     só nos testes.
+- **IA que trabalha** (`ia/`, backlog 321 a 340):
+  - **Toda chamada diz para que serve** (`recurso`, lista em `ia/custo.ts`). Daí saem o modelo
+    (`app.ia_modelos`, com o padrão por tarefa), o esforço, o registro em `app.ia_chamadas` (quem,
+    quanto, quantos tokens, quanto tempo) e o corte pelo teto do mês. Sem preço cadastrado
+    (`app.ia_precos`), o custo fica em branco de propósito: o SciAdv não inventa preço.
+  - **IA no servidor do escritório**: `config_ia.base_url` + `modelo_local`. O SDK aponta para lá
+    (`baseURL`), então o servidor precisa atender a mesma API de mensagens.
+  - **Copiloto** (`ia/copiloto.ts` e `copiloto.service.ts`): a IA NÃO escreve SQL. Ela escolhe pelo
+    nome uma das consultas prontas do catálogo; o SciAdv roda essa consulta com
+    `comEscritorio(ctx)`, então a RLS decide o que a pessoa vê; depois a IA escreve a resposta só
+    com as linhas que voltaram. As linhas vão para a IA sem ids, e as fontes clicáveis saem delas.
+    O teste `e2e-ia.test.ts` roda todas as consultas do catálogo contra o banco.
+  - **Regras do escritório** (`ia/regras.ts` e `regras.service.ts`): cada gatilho tem uma consulta
+    de fatos dos últimos N dias; a mesma consulta serve ao teste contra o passado (sem executar) e
+    à rotina. `app.regras_execucoes` tem unique (regra, alvo): uma regra nunca age duas vezes no
+    mesmo fato. As ações são criar tarefa, avisar, etiquetar e trocar o responsável — nada de prazo
+    nem de dinheiro.
+  - **Resumos** (`ia/resumos.service.ts`): o do processo guarda até onde leu (`resumo_ia_ate`) e só
+    se refaz com andamento novo; o da semana nasce na segunda, a partir do que de fato andou.
+  - **Acerto da IA** (`app.ia_conferencias`): toda vez que alguém confirma ou corrige uma sugestão
+    (triagem do atendimento, polegar do copiloto), vira amostra. Abaixo de 60% em 10 amostras, a
+    coordenação é avisada. A sugestão de prazo (235) entra na mesma tela pela coluna
+    `prazos.sugestao_resultado`.
+  - **O que a IA não faz** está em `ia/limites.ts`, cada linha apontando a trava no código.
 - **Serviços de fora**: cada um tem uma variável de ambiente que troca o endereço, usada pelos
   testes:
   - `SCIADV_DJEN_URL`, `SCIADV_DATAJUD_URL`;

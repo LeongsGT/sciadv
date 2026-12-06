@@ -162,6 +162,17 @@ export class AtendimentoController {
     const resumo = texto(b.resumo, 'o resumo', { obrigatorio: false, max: 300 });
     const doEscritorio = b.doEscritorio === undefined ? null : b.doEscritorio === true;
     return this.banco.comEscritorio(ctx, async (c) => {
+      // 339: a triagem que a IA tinha feito vira amostra de acerto quando a pessoa confirma ou corrige.
+      const ia = (await c.query<{ area: string | null; urgencia: string | null; por: string | null }>(
+        `select triagem->>'area' area, triagem->>'urgencia' urgencia, triagem->>'por' por from app.conversas where id = $1`, [id])).rows[0];
+      if (ia?.por === 'ia') {
+        const igual = (ia.area ?? null) === (area ?? null) && (ia.urgencia ?? null) === (urgencia ?? null);
+        await c.query(
+          `insert into app.ia_conferencias (escritorio_id, recurso, alvo_tipo, alvo_id, resultado, detalhe, usuario_id)
+           values ($1, 'triagem_atendimento', 'conversa', $2, $3, $4, app.usuario_atual())
+           on conflict (escritorio_id, recurso, alvo_id) where alvo_id is not null do nothing`,
+          [ctx.escritorioId, id, igual ? 'seguida' : 'corrigida', JSON.stringify({ ia: { area: ia.area, urgencia: ia.urgencia }, pessoa: { area, urgencia } })]);
+      }
       const r = await c.query<{ oportunidade_id: string | null }>(
         `update app.conversas set triagem = coalesce(triagem, '{}'::jsonb) || jsonb_build_object(
             'area', $2::text, 'urgencia', $3::text, 'comarca', $4::text, 'resumo', $5::text,

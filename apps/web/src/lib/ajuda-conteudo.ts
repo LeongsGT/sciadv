@@ -133,4 +133,26 @@ export const GUIAS: Guia[] = [
     'A conferência é do sistema e não substitui ninguém: quem decide é o escritório, e a decisão ("vou ajustar" ou "publicar assim") fica registrada com nome e data.',
     'Publicar assim mesmo é decisão de sócio ou da coordenação.',
   ] },
+  { id: 'copiloto', titulo: 'Copiloto: perguntar sobre o escritório', resumo: 'Pergunta em português, resposta com as fontes.', link: { href: '/copiloto', rotulo: 'Abrir o copiloto' }, passos: [
+    'Pergunte como falaria com um colega: "quais prazos vencem nesta semana?", "quais processos estão parados?", "como está a carteira da equipe?".',
+    'A resposta sai dos dados do SciAdv, nunca da memória da IA: embaixo dela ficam os links do que foi lido, para você conferir.',
+    'Você só vê o que já veria pelas telas: processo sigiloso, financeiro e agenda de outra pessoa continuam fora.',
+    'Quando a pergunta não cabe no que ele sabe, ele diz isso em vez de inventar. Ele também não dá conselho jurídico.',
+    'O "Serviu / Não serviu" alimenta a medida de acerto da IA, em Configurações.',
+    'Na mesma tela: reescrever em linguagem simples, listar o que o adversário vai dizer, resumir uma transcrição e conferir o cálculo da outra parte.',
+  ] },
+  { id: 'regras-escritorio', titulo: 'Regras: o que o sistema faz sozinho', resumo: 'Quando acontecer isso, faça aquilo.', link: { href: '/regras', rotulo: 'Abrir as regras' }, passos: [
+    'Escolha o gatilho (chegou intimação, prazo cadastrado, tarefa concluída, o processo mudou de fase…), as condições e o que fazer.',
+    'As ações são: criar tarefa, avisar alguém, etiquetar o processo e trocar o responsável. A regra nunca baixa prazo nem mexe em dinheiro.',
+    'Antes de ligar, teste: o SciAdv mostra quantos casos dos últimos 30 dias teriam entrado na regra, sem fazer nada.',
+    'Ligada, ela vale para o que acontecer daí em diante, e cada execução fica registrada, uma vez por caso.',
+    'Mudou a regra? Ela desliga sozinha e pede um teste novo.',
+  ] },
+  { id: 'custo-ia', titulo: 'Quanto a IA custa', resumo: 'Gasto por uso e por pessoa, com teto.', link: { href: '/configuracoes#ia', rotulo: 'Abrir as configurações' }, passos: [
+    'Cada chamada à IA fica registrada: quem pediu, para quê, qual modelo, quantos tokens e quanto tempo levou.',
+    'Para a conta sair em reais, cadastre o preço de cada modelo (centavos por milhão de tokens), como está na página de preços de quem fornece. Sem isso o SciAdv conta os tokens e diz que não estimou — ele não inventa preço.',
+    'O teto do mês corta a IA antes de gastar, com a mensagem explicando. A 80% do teto, o aviso aparece.',
+    'Cada tarefa pode usar um modelo diferente: triagem com o rápido e barato, peça e revisão com o mais forte.',
+    'Quem quiser não mandar nada para fora pode apontar um servidor de IA no próprio escritório, compatível com a mesma API de mensagens.',
+  ] },
 ];

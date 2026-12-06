@@ -27,6 +27,8 @@ import { Integracoes3Service } from '../integracoes/integracoes3.service.js';
 import { avisarValidadesCofre } from '../seguranca/seguranca3.controller.js';
 import { RelacionamentoService } from '../clientes/relacionamento.service.js';
 import { AtendimentoService } from '../atendimento/atendimento.service.js';
+import { RegrasService } from '../ia/regras.service.js';
+import { ResumosService } from '../ia/resumos.service.js';
 import { ChatService } from '../equipe/chat.service.js';
 import { SugestoesService } from '../infra/sugestoes.js';
 import { ConferenciaService } from '../infra/conferencia.js';
@@ -83,6 +85,8 @@ export class VigiaService implements OnApplicationBootstrap, OnModuleDestroy {
     private readonly lembretes: LembretesAudienciaService,
     private readonly conferencia: ConferenciaService,
     private readonly atendimento: AtendimentoService,
+    private readonly regras: RegrasService,
+    private readonly resumosIa: ResumosService,
   ) {}
 
   /**
@@ -119,6 +123,8 @@ export class VigiaService implements OnApplicationBootstrap, OnModuleDestroy {
     r.disparar('webhooks', async () => { await this.integracoes3.emitirPrazosVencendo(); return this.integracoes3.entregarWebhooks(); });
     r.disparar('correios', () => this.integracoes3.rastrear());
     r.disparar('atendimento', () => this.atendimento.atenderPendentes());
+    r.disparar('regras', () => this.regras.aplicarPendentes());
+    r.disparar('resumos_ia', () => this.resumosIa.rodar());
     r.disparar('avisos_cliente', () => this.relacionamento.prepararAvisos());
     r.disparar('datas_clientes', () => this.relacionamento.lembrarDatas());
     r.disparar('chat', () => this.chat.enviarPendentes());

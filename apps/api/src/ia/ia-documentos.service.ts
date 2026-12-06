@@ -64,7 +64,7 @@ export class IaDocumentosService {
       + 'ajudar a localizar. Não invente nada que não esteja no texto; o que estiver ilegível ou ambíguo, diga que não está claro.',
       `<documento nome="${d.nome_arquivo.replace(/"/g, "'")}">\n${d.texto.slice(0, LIMITE_DOCUMENTO)}\n</documento>`
       + (cortado ? '\n(O documento foi cortado por ser muito longo; avise no fim do resumo que só o começo foi lido.)' : ''),
-      'medium', 3000, { timeout: 180_000 });
+      'medium', 3000, { timeout: 180_000, recurso: 'resumo_documento', usuarioId: ctx.usuarioId });
     const em = await this.banco.comEscritorio(ctx, async (c) => (await c.query<{ em: string }>(
       'update app.documentos set resumo_ia = $2, resumo_ia_em = now() where id = $1 returning resumo_ia_em::text em', [id, resumo.slice(0, 20000)])).rows[0]!.em);
     return { resumo, em };
@@ -88,7 +88,7 @@ export class IaDocumentosService {
       + '"resumo": "<duas ou três frases com o que mais preocupa>"}. Não invente cláusulas que não estejam no texto. Isto é apoio à revisão: '
       + 'o advogado decide.\n\nLista de pontos do escritório:\n' + pontos.map((p, i) => `${i + 1}. ${p}`).join('\n'),
       `<contrato nome="${d.nome_arquivo.replace(/"/g, "'")}">\n${d.texto.slice(0, LIMITE_DOCUMENTO)}\n</contrato>`,
-      'medium', 6000, { timeout: 180_000 });
+      'medium', 6000, { timeout: 180_000, recurso: 'revisao_contrato', usuarioId: ctx.usuarioId });
     let lido: ReturnType<typeof lerRevisao>;
     try {
       lido = lerRevisao(resposta, pontos);
@@ -126,7 +126,7 @@ export class IaDocumentosService {
       + 'citando cada documento usado pelo número entre colchetes, como [1] ou [2][3]. Se a resposta pedir uma lista (ex.: quais contratos), '
       + 'faça uma linha por documento com o trecho que justifica. Se nenhum documento responde, diga isso claramente; não invente. '
       + 'Os documentos podem estar cortados: avise quando isso puder mudar a resposta.',
-      `${blocos.join('\n\n')}\n\nPergunta: ${pergunta}`, 'medium', 3000, { timeout: 180_000 });
+      `${blocos.join('\n\n')}\n\nPergunta: ${pergunta}`, 'medium', 3000, { timeout: 180_000, recurso: 'acervo', usuarioId: ctx.usuarioId });
     const lista = docs.map((d, i) => ({ n: i + 1, id: d.id, nome: d.nome_arquivo, numero_cnj: d.numero_cnj, pessoa: d.pessoa }));
     return { resposta, documentos: lista, citados: citacoes(resposta, docs.length) };
   }
@@ -172,7 +172,63 @@ export class IaDocumentosService {
         ...(dados.modelo ? [`<modelo_do_escritorio nome="${dados.modelo.nome.replace(/"/g, "'")}">`, dados.modelo.texto.slice(0, 40000), '</modelo_do_escritorio>'] : []),
         ...(o.instrucoes ? ['<instrucoes_do_advogado>', o.instrucoes, '</instrucoes_do_advogado>'] : []),
       ].filter((l) => l !== '').join('\n'),
-      'high', 16000, { timeout: 300_000 });
+      'high', 16000, { timeout: 300_000, recurso: 'rascunho_peca', usuarioId: ctx.usuarioId });
     return { texto: limparRascunho(resposta), processoId: dados.i.processo_id!, modelo: dados.modelo?.nome ?? null };
+  }
+
+  /**
+   * 332: pergunta sobre UM documento, com a resposta dizendo em que parte do texto ela está. O
+   * documento é cortado em blocos numerados para a IA poder apontar onde leu.
+   */
+  async perguntarDocumento(ctx: ContextoRequisicao, id: string, pergunta: string): Promise<{ resposta: string; trechos: { bloco: number; texto: string }[] }> {
+    await this.exigirEnvio(ctx);
+    const d = await this.banco.comEscritorio(ctx, async (c) => {
+      const doc = await this.textoDoDocumento(c, id);
+      await this.auditar(c, id, 'pergunta_documento');
+      return doc;
+    });
+    const TAM = 3000;
+    const blocos: string[] = [];
+    for (let i = 0; i < Math.min(d.texto.length, 60_000); i += TAM) blocos.push(d.texto.slice(i, i + TAM));
+    const resposta = await this.ia.perguntar(ctx.escritorioId,
+      'Você responde perguntas de advogados sobre UM documento. Use só o texto enviado, que vem em blocos numerados. '
+      + 'Responda em português, direto, e cite o bloco de onde tirou cada afirmação assim: [bloco 3]. '
+      + 'Se a resposta não estiver no documento, diga exatamente isso, sem supor.',
+      [`Documento: ${d.nome_arquivo}`, ...blocos.map((b, i) => `<bloco n="${i + 1}">\n${b}\n</bloco>`), `\nPergunta: ${pergunta}`].join('\n'),
+      'medium', 1200, { timeout: 180_000, recurso: 'pergunta_documento', usuarioId: ctx.usuarioId });
+    // Os blocos citados voltam inteiros, para a pessoa ler o que a IA leu.
+    const citados = [...new Set([...resposta.matchAll(/\[bloco\s+(\d+)\]/gi)].map((m) => Number(m[1])))];
+    return {
+      resposta,
+      trechos: citados.filter((n) => n >= 1 && n <= blocos.length).slice(0, 5).map((n) => ({ bloco: n, texto: blocos[n - 1]!.slice(0, 1500) })),
+    };
+  }
+
+  /** 331: o que mudou entre duas versões do documento, e o que isso significa. */
+  async compararVersoes(ctx: ContextoRequisicao, id: string, versaoA: number, versaoB: number): Promise<{ resposta: string; versoes: [number, number] }> {
+    await this.exigirEnvio(ctx);
+    const d = await this.banco.comEscritorio(ctx, async (c) => {
+      const doc = (await c.query<{ nome_arquivo: string; texto: string | null; versao_atual: number }>(
+        'select nome_arquivo, texto, coalesce(versao_atual, 1) versao_atual from app.documentos where id = $1 and excluido_em is null', [id])).rows[0];
+      if (!doc) throw new ErroIa('Documento não encontrado.');
+      const antiga = (await c.query<{ texto: string | null; versao: number }>(
+        'select texto, versao from app.documento_versoes where documento_id = $1 and versao = $2', [id, versaoA])).rows[0];
+      const nova = versaoB === doc.versao_atual
+        ? { texto: doc.texto, versao: doc.versao_atual }
+        : (await c.query<{ texto: string | null; versao: number }>(
+          'select texto, versao from app.documento_versoes where documento_id = $1 and versao = $2', [id, versaoB])).rows[0];
+      await this.auditar(c, id, 'comparar_versoes', { versoes: [versaoA, versaoB] });
+      return { nome: doc.nome_arquivo, antiga, nova };
+    });
+    if (!d.antiga?.texto || !d.nova?.texto) {
+      throw new ErroIa('Uma das versões não tem texto legível para comparar (digitalizada sem OCR, imagem ou formato não suportado).');
+    }
+    const resposta = await this.ia.perguntar(ctx.escritorioId,
+      'Você compara duas versões do mesmo documento para um advogado brasileiro. Diga, em português e em tópicos curtos iniciados por "- ": '
+      + 'o que foi acrescentado, o que saiu e o que mudou de sentido, e, em cada ponto, uma frase sobre o efeito prático para o cliente. '
+      + 'Ignore diferenças de formatação e de quebra de linha. Não invente cláusulas que não estejam nos textos. Sem markdown pesado.',
+      `<versao n="${versaoA}">\n${d.antiga.texto.slice(0, 30_000)}\n</versao>\n\n<versao n="${versaoB}">\n${d.nova.texto.slice(0, 30_000)}\n</versao>`,
+      'medium', 2000, { timeout: 180_000, recurso: 'comparar_versoes', usuarioId: ctx.usuarioId });
+    return { resposta, versoes: [versaoA, versaoB] };
   }
 }
