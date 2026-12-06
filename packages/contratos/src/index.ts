@@ -419,6 +419,8 @@ export interface ConfigEmail {
 export interface TarefaQuadro extends TarefaResumo {
   descricao: string | null; responsavel_id: string | null; revisor_id: string | null; processo_id: string | null;
   numero_cnj: string | null; prazo: string | null; data_vencimento: string | null;
+  // Backlog 341 e 358: o peso da tarefa e o aceite de quem recebeu a delegação.
+  pontos: number | null; delegada_em: string | null; aceita_em: string | null; delegada_por: string | null;
 }
 
 export interface IntimacaoResumo {

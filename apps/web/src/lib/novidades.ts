@@ -29,6 +29,16 @@ export const NOVIDADES: Novidade[] = [
         'Webhooks assinados para outros sistemas (intimação nova, prazo vencendo, pagamento recebido), com Zapier e Make pela API e a documentação navegável.',
         'Rastreio dos Correios no processo, ligações da central telefônica no atendimento e boletim por e-mail para os clientes que autorizaram.',
       ] },
+      { area: 'Produtividade e equipe', itens: [
+        'Cada tipo de tarefa vale um peso em pontos, combinado pela equipe: mede o trabalho entregue, não a hora de chegada.',
+        'Meta por pessoa e do escritório, comparada com o esperado até hoje — não com a meta do mês inteiro no dia 5.',
+        'O SciAdv compara o peso combinado com o tempo apontado de verdade e sugere ajuste quando o peso não bate.',
+        '"O meu dia" monta o dia até a sua capacidade; o prazo de hoje entra sempre e o que não cabe é dito.',
+        'Custo por ponto (despesa paga ÷ pontos) e bônus do período simulado antes de fechar, por pontos e prazos no prazo.',
+        'Delegação com "recebi": sem aceite no prazo, a tarefa volta para quem delegou. Foco: um tempo sem notificação, menos a crítica.',
+        'Desempenho com retrabalho medido, avaliação do período que a pessoa lê, jornada por semana e escala de plantão e férias.',
+        'Pauta da reunião gerada do sistema, base de conhecimento do escritório e a saída de alguém com a carteira passada de uma vez.',
+      ] },
       { area: 'IA que trabalha', itens: [
         'Copiloto: pergunte em português sobre prazos, tarefas, processos, agenda, equipe e atendimento; a resposta sai dos dados do escritório, com os links para conferir, e respeita o que cada pessoa pode ver.',
         'Custo da IA à vista: gasto por uso, por pessoa e por mês, com teto que corta antes de estourar. O preço de cada modelo é cadastrado pelo escritório — o SciAdv não inventa preço.',

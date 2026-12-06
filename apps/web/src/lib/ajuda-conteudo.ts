@@ -155,4 +155,26 @@ export const GUIAS: Guia[] = [
     'Cada tarefa pode usar um modelo diferente: triagem com o rápido e barato, peça e revisão com o mais forte.',
     'Quem quiser não mandar nada para fora pode apontar um servidor de IA no próprio escritório, compatível com a mesma API de mensagens.',
   ] },
+  { id: 'pontos', titulo: 'Produtividade por peso', resumo: 'Cada tarefa vale pontos; a meta é por mês.', link: { href: '/pontos', rotulo: 'Abrir a produtividade' }, passos: [
+    'Cada tipo de tarefa vale um peso em pontos, combinado pela equipe com a gestão: uma tarefa de 15 minutos pode valer 8 e uma de uma hora, 150.',
+    'A tarefa guarda os pontos do momento em que foi criada: mudar o peso depois não reescreve o que já foi feito.',
+    'O placar compara com o esperado até hoje, não com a meta do mês inteiro. Bem abaixo ou bem acima avisa a pessoa e a coordenação.',
+    'O SciAdv compara o peso combinado com o tempo apontado de verdade e sugere ajuste quando há 5 ou mais tarefas cronometradas.',
+    '"O meu dia" monta o dia até a sua capacidade em pontos; o prazo de hoje entra sempre, e o que não cabe é dito, em vez de virar lista infinita.',
+    'Quem vê o financeiro vê quanto custa um ponto (despesa paga ÷ pontos) e pode simular o bônus do período antes de fechar.',
+  ] },
+  { id: 'equipe-gestao', titulo: 'Desempenho, escala e saída', resumo: 'Avaliação, retrabalho, pauta e quem vai embora.', link: { href: '/equipe?aba=desempenho', rotulo: 'Abrir a equipe' }, passos: [
+    'Desempenho junta o que o sistema mediu: pontos, prazos no prazo, horas e retrabalho (peça devolvida, delegação não aceita, prazo reaberto).',
+    'A avaliação do período fica guardada com pontos fortes, o que melhorar e o combinado; a pessoa é avisada e marca que leu.',
+    'Escala mostra o plantão e quem está fora, com a cobertura de cada ausência.',
+    'A pauta da reunião sai do sistema: prazos atrasados, o que vence na semana, tarefas paradas, sem dono, delegadas sem aceite e carteira acima do teto.',
+    '"Como fazemos" é a base de conhecimento do escritório, com busca e com o artigo aparecendo na tela onde ele serve.',
+    'Na saída de alguém, "Saída" lista tudo o que é da pessoa e passa a carteira inteira para outra, avisando quem recebeu.',
+  ] },
+  { id: 'delegacao-foco', titulo: 'Delegar com aceite e trabalhar em foco', resumo: 'O "recebi" e o tempo sem interrupção.', link: { href: '/pontos', rotulo: 'Abrir a produtividade' }, passos: [
+    'Com a exigência ligada (Produtividade › Combinado da equipe), a tarefa delegada espera o "recebi" de quem recebeu.',
+    'Sem aceite no prazo combinado, ela volta sozinha para quem delegou — ninguém descobre tarde que a tarefa ficou no vácuo.',
+    'Quem não pode pegar devolve na hora, com o motivo, e quem delegou é avisado.',
+    'O foco dá um tempo sem notificação no celular. O que é crítico (prazo de hoje, plantão) passa sempre, e o sino guarda o resto.',
+  ] },
 ];

@@ -5,6 +5,7 @@ import { origemNavegador } from "@/app/acoes/_apoio";
 import { Carregando } from "@/components/estado";
 import { api } from "@/lib/api";
 import { Ausencias, Filiais, Importar, Integracoes, Produtividade, Treinamento } from "./_abas";
+import { Conhecimento, Desempenho, EscalaEPauta, Saida } from "./_gestao";
 
 export const metadata: Metadata = { title: "Equipe" };
 
@@ -15,7 +16,7 @@ export default function Equipe({ searchParams }: PageProps<"/equipe">) {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Equipe</h1>
-          <p className="text-sm text-texto-suave">Ausências, produtividade, treinamento e a gestão do escritório.</p>
+          <p className="text-sm text-texto-suave">Ausências, produtividade, desempenho, escala e o que o escritório já sabe fazer.</p>
         </div>
         <Link href="/apresentacao" className="rounded-md border border-borda px-3 py-2 text-sm hover:bg-fundo">Modo apresentação</Link>
       </div>
@@ -35,6 +36,9 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/equipe">["
     { id: "ausencias", rotulo: "Ausências" },
     { id: "produtividade", rotulo: "Produtividade" },
     { id: "treinamento", rotulo: "Treinamento" },
+    { id: "desempenho", rotulo: "Desempenho" },
+    { id: "conhecimento", rotulo: "Como fazemos" },
+    ...(gestao ? [{ id: "escala", rotulo: "Escala e pauta" }, { id: "saida", rotulo: "Saída" }] : []),
     ...(socio ? [{ id: "integracoes", rotulo: "Integrações" }, { id: "filiais", rotulo: "Filiais" }] : []),
     ...(gestao ? [{ id: "importar", rotulo: "Importar de outro sistema" }] : []),
   ];
@@ -50,7 +54,11 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/equipe">["
         ))}
       </nav>
       <Suspense fallback={<Carregando />}>
-        {aba === "produtividade" ? <Produtividade de={um(sp.de)} ate={um(sp.ate)} />
+        {aba === "desempenho" ? <Desempenho gestao={gestao} />
+          : aba === "conhecimento" ? <Conhecimento busca={um(sp.busca)} />
+            : aba === "escala" ? <EscalaEPauta />
+              : aba === "saida" ? <Saida pessoaId={um(sp.pessoa)} />
+                : aba === "produtividade" ? <Produtividade de={um(sp.de)} ate={um(sp.ate)} />
           : aba === "treinamento" ? <Treinamento gestao={gestao} />
             : aba === "integracoes" ? <Integracoes origem={origem} />
               : aba === "filiais" ? <Filiais />

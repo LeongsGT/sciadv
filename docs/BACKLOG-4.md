@@ -83,26 +83,26 @@ Prioridade: **P0**, risco para o uso real; **P1**, importante nos primeiros mese
 
 ## Produtividade e gestão da equipe
 
-341. **P1**: peso em pontos por tipo de tarefa, sugerido pelo sistema e ajustado pelo escritório, com a pontuação de cada pessoa no período.
-342. **P1**: meta de pontos por pessoa e por equipe, com acompanhamento diário e aviso de quem está muito acima ou muito abaixo.
-343. **P1**: custo por ponto: a folha e os custos fixos divididos pela produção, para saber quanto custa cada tipo de tarefa.
-344. **P1**: carga de trabalho em pontos, não em quantidade, na redistribuição de prazos e tarefas (amplia o 145).
-345. **P1**: bônus e participação calculados por pontos e por resultado, com o demonstrativo de cada pessoa.
-346. **P1**: tempo real por tarefa comparado ao peso, para corrigir pesos irreais em vez de culpar a pessoa.
-347. **P1**: painel do dia de cada pessoa com no máximo o que cabe no dia, e o resto explicitamente empurrado.
-348. **P2**: foco: período sem notificação, com os prazos críticos ainda passando.
-349. **P2**: chat interno da equipe por processo e por caso, com menção e o histórico ficando no processo.
-350. **P2**: base de conhecimento interna do escritório: como fazemos cada coisa, ligada à tela e à tarefa onde serve.
-351. **P2**: avaliação de desempenho por período, juntando pontos, prazos cumpridos, retrabalho e a nota do coordenador.
-352. **P2**: controle de ponto dos estagiários, com a jornada do contrato e aviso de excesso.
-353. **P2**: escala de plantão e de férias no calendário, com cobertura obrigatória antes de aprovar a ausência (amplia o 191).
-354. **P2**: retrabalho medido: peça devolvida pela revisão, prazo recadastrado, tarefa reaberta, por pessoa e por tipo.
-355. **P2**: reunião de equipe com pauta gerada do sistema: o que atrasou, o que vence, o que travou.
-356. **P2**: onboarding do novo colaborador com trilha, acessos e primeiro caso acompanhado, com o progresso visível ao coordenador.
-357. **P2**: carteira por advogado com teto: avisa antes de passar do número de processos que a pessoa consegue cuidar.
-358. **P2**: delegação com aceite: a tarefa delegada espera o "recebi" e volta ao delegante se ninguém aceitar.
-359. **P2**: saída de colaborador: lista do que ele é responsável, com redistribuição obrigatória antes de encerrar o acesso.
-360. **P2**: quem fez o quê em cada processo, para a hora de dividir honorário de êxito entre quem trabalhou.
+341. ✅ **P1**: peso em pontos por tipo de tarefa, sugerido pelo sistema e ajustado pelo escritório, com a pontuação de cada pessoa no período. (11 tipos prontos ao criar o escritório, com peso e tempo típico; a tarefa guarda os pontos do momento, então mudar o peso depois não reescreve o passado; o placar mostra pontos, tarefas e horas por pessoa)
+342. ✅ **P1**: meta de pontos por pessoa e por equipe, com acompanhamento diário e aviso de quem está muito acima ou muito abaixo. (a comparação é com o esperado até hoje, não com a meta do mês inteiro; bem abaixo avisa a pessoa e a coordenação, bem acima avisa também, porque costuma ser carga mal distribuída)
+343. ✅ **P1**: custo por ponto: a folha e os custos fixos divididos pela produção, para saber quanto custa cada tipo de tarefa. (despesa paga do mês dividida pelos pontos entregues, mês a mês; mês sem pontos não vira divisão por zero, fica em branco)
+344. ✅ **P1**: carga de trabalho em pontos, não em quantidade, na redistribuição de prazos e tarefas (amplia o 145). (o placar e o combinado da equipe mostram pontos, horas e processos por pessoa; o painel de prazos do 145 continua para arrastar)
+345. ✅ **P1**: bônus e participação calculados por pontos e por resultado, com o demonstrativo de cada pessoa. (simulação antes de fechar, pesos entre pontos e prazos no prazo escolhidos na hora, sobra do arredondamento para a maior parte e o fechamento só pelo sócio administrador)
+346. ✅ **P1**: tempo real por tarefa comparado ao peso, para corrigir pesos irreais em vez de culpar a pessoa. (a mediana do tempo apontado em cada tipo contra o peso combinado, com a sugestão que iguala os pontos por hora do escritório; só sugere com 5 ou mais tarefas cronometradas)
+347. ✅ **P1**: painel do dia de cada pessoa com no máximo o que cabe no dia, e o resto explicitamente empurrado. (capacidade em pontos por pessoa; prazo de hoje ou atrasado entra sempre, mesmo estourando o dia, e o estouro é dito; o que não coube fica numa lista à parte)
+348. ✅ **P2**: foco: período sem notificação, com os prazos críticos ainda passando. (de 30 minutos a 4 horas, com motivo; no celular só o aviso crítico passa, e o sino continua guardando tudo)
+349. 🟡 **P2**: chat interno da equipe por processo e por caso, com menção e o histórico ficando no processo. (o fio do processo e da tarefa com menção já existe (itens 35 e 64); agora o comentário pode responder a outro e guarda quem já leu, mas a tela do fio com "não lido" ainda não foi feita)
+350. ✅ **P2**: base de conhecimento interna do escritório: como fazemos cada coisa, ligada à tela e à tarefa onde serve. (busca sem acento no título e no texto, etiquetas e a tela em que o artigo aparece; escrita pela gestão, lida por todos)
+351. ✅ **P2**: avaliação de desempenho por período, juntando pontos, prazos cumpridos, retrabalho e a nota do coordenador. (os números vêm do sistema e ficam guardados com a avaliação; a pessoa é avisada, lê e marca como lida, e ninguém vê a avaliação dos outros)
+352. ✅ **P2**: controle de ponto dos estagiários, com a jornada do contrato e aviso de excesso. (jornada por pessoa ou do escritório; as horas apontadas por semana aparecem contra a contratada e o excesso avisa a pessoa e a coordenação)
+353. 🟡 **P2**: escala de plantão e de férias no calendário, com cobertura obrigatória antes de aprovar a ausência (amplia o 191). (a escala mostra plantão e ausências com quem cobre cada uma; a redistribuição antes da ausência já existe (item 191), mas ainda é possível cadastrar a ausência sem escolher substituto)
+354. ✅ **P2**: retrabalho medido: peça devolvida pela revisão, prazo recadastrado, tarefa reaberta, por pessoa e por tipo. (devolução na revisão, delegação não aceita e prazo reaberto, somados por pessoa na tela de desempenho, com o aviso de que o número mede o processo e não a pessoa)
+355. ✅ **P2**: reunião de equipe com pauta gerada do sistema: o que atrasou, o que vence, o que travou. (prazos atrasados, os da semana, tarefas paradas há 14 dias, sem dono, delegadas sem aceite e carteira acima do teto)
+356. 🟡 **P2**: onboarding do novo colaborador com trilha, acessos e primeiro caso acompanhado, com o progresso visível ao coordenador. (a trilha por papel e o progresso da equipe já existem (item 196); falta a lista de acessos a liberar e o primeiro caso acompanhado)
+357. ✅ **P2**: carteira por advogado com teto: avisa antes de passar do número de processos que a pessoa consegue cuidar. (teto do escritório ou por pessoa; passar do teto avisa a coordenação e aparece na pauta da reunião)
+358. ✅ **P2**: delegação com aceite: a tarefa delegada espera o "recebi" e volta ao delegante se ninguém aceitar. (opcional, com o prazo em horas escolhido pelo escritório; quem recebe aceita ou devolve na hora com o motivo, e o que ninguém aceitou volta sozinho)
+359. ✅ **P2**: saída de colaborador: lista do que ele é responsável, com redistribuição obrigatória antes de encerrar o acesso. (a tela lista processos, prazos, tarefas, audiências e clientes da pessoa e passa a carteira inteira para outra de uma vez, avisando quem recebeu; o último dia fica cadastrado)
+360. ✅ **P2**: quem fez o quê em cada processo, para a hora de dividir honorário de êxito entre quem trabalhou. (pontos, horas apontadas, prazos baixados e peças por pessoa, com uma divisão sugerida (60% produção, 40% tempo) para a conversa, não para decidir sozinha)
 
 ## Áreas do direito
 

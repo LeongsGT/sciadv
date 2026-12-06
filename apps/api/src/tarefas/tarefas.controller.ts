@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Get, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Query, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, HttpCode, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { BancoService } from '../banco/banco.service.js';
 import { Contexto, ContextoGuard, type ContextoRequisicao } from '../auth/contexto.js';
 import { alertar, quemSouEu } from '../alertas/alertar.js';
@@ -31,6 +31,7 @@ export class TarefasController {
     return this.banco.comEscritorio(ctx, async (c) =>
       (await c.query(
         `select t.id, t.titulo, t.descricao, t.status, t.prioridade, t.data_interna, t.etapa_ordem, t.posicao_kanban,
+                t.delegada_em, t.aceita_em, t.pontos, dl.nome delegada_por,
                 t.recorrencia, jsonb_array_length(t.checklist) checklist_total,
                 (select count(*)::int from jsonb_array_elements(t.checklist) i where (i->>'feito')::boolean) checklist_feitos,
                 (select count(*)::int from app.comentarios cm where cm.tarefa_id = t.id) comentarios,
@@ -41,6 +42,7 @@ export class TarefasController {
            left join app.usuarios v on v.id = t.revisor_id
            left join app.processos pr on pr.id = t.processo_id
            left join app.prazos p on p.id = t.prazo_id
+           left join app.usuarios dl on dl.id = t.delegada_por
           where t.status not in ('cancelada')
             and (t.status <> 'concluida' or t.concluida_em > now() - interval '7 days')
             and (not $1 or t.responsavel_id = app.usuario_atual() or t.revisor_id = app.usuario_atual())
@@ -63,15 +65,23 @@ export class TarefasController {
     if (recorrencia && !prazoFinal) throw new BadRequestException('Tarefa recorrente precisa da data da primeira vez ("Fazer até").');
     const recorrenciaAte = data(b.recorrenciaAte, 'o fim da recorrência', { obrigatorio: false });
     const checklist = b.checklist !== undefined ? lerChecklist(b.checklist) : [];
+    // 341: o tipo da tarefa diz quanto ela vale; os pontos ficam congelados aqui, para mudar o peso
+    // depois não reescrever o que já foi feito. 358: delegar a outra pessoa espera o "recebi".
+    const tipoTarefaId = uuid(b.tipoTarefaId, 'o tipo da tarefa', { obrigatorio: false });
+    const delegada = responsavelId !== ctx.usuarioId;
     return this.banco.comEscritorio(ctx, async (c) => {
       const { rows } = await c.query<{ id: string }>(
         `insert into app.tarefas (titulo, descricao, processo_id, responsavel_id, revisor_id, prioridade, data_interna,
-                                  recorrencia, recorrencia_ate, checklist, criado_por)
+                                  recorrencia, recorrencia_ate, checklist, criado_por, tipo_tarefa_id, pontos,
+                                  delegada_em, delegada_por)
          select $1, $2, $3, $4, $5, $6, case when $7::date is null then null else ($7::date + time '18:00') at time zone e.fuso_horario end,
-                $8, $9, $10, app.usuario_atual()
+                $8, $9, $10, app.usuario_atual(), $11,
+                (select tt.pontos from app.tipos_tarefa tt where tt.id = $11),
+                case when $12 and coalesce((select exigir_aceite from app.config_equipe), false) then now() end,
+                case when $12 and coalesce((select exigir_aceite from app.config_equipe), false) then app.usuario_atual() end
            from app.escritorios e where e.id = app.tenant_atual()
          returning id`,
-        [titulo, descricao, processoId, responsavelId, revisorId, prioridade, prazoFinal, recorrencia, recorrenciaAte, JSON.stringify(checklist)]);
+        [titulo, descricao, processoId, responsavelId, revisorId, prioridade, prazoFinal, recorrencia, recorrenciaAte, JSON.stringify(checklist), tipoTarefaId, delegada]);
       const id = rows[0]!.id;
       await alertar(c, {
         destinatarioId: responsavelId, nivel: prioridade === 1 ? 'alto' : 'medio', tipo: 'tarefa_atribuida',
@@ -92,7 +102,19 @@ export class TarefasController {
       campos.push(['status', novoStatus]);
       campos.push(['concluida_em', novoStatus === 'concluida' ? new Date() : null]);
     }
-    if ('responsavelId' in b) campos.push(['responsavel_id', uuid(b.responsavelId, 'o responsável', { obrigatorio: false })]);
+    if ('responsavelId' in b) {
+      const novo = uuid(b.responsavelId, 'o responsável', { obrigatorio: false });
+      campos.push(['responsavel_id', novo]);
+      // 358: passar a tarefa para outra pessoa recomeça a espera do "recebi".
+      if (novo && novo !== ctx.usuarioId) {
+        campos.push(['delegada_em', new Date()]);
+        campos.push(['delegada_por', ctx.usuarioId]);
+        campos.push(['aceita_em', null]);
+        campos.push(['devolvida_em', null]);
+      }
+    }
+    // 341: trocar o tipo troca o peso da tarefa daqui para a frente.
+    if ('tipoTarefaId' in b) campos.push(['tipo_tarefa_id', uuid(b.tipoTarefaId, 'o tipo da tarefa', { obrigatorio: false })]);
     if ('revisorId' in b) campos.push(['revisor_id', uuid(b.revisorId, 'o revisor', { obrigatorio: false })]);
     if ('prioridade' in b) campos.push(['prioridade', inteiro(b.prioridade, 'A prioridade', { min: 1, max: 4 })]);
     if ('titulo' in b) campos.push(['titulo', texto(b.titulo, 'o título', { max: 300 })]);
@@ -173,6 +195,41 @@ export class TarefasController {
            from app.comentarios cm join app.usuarios u on u.id = cm.autor_id
           where cm.tarefa_id = $1 order by cm.criado_em`, [id]);
       return { ...t.rows[0], comentarios: comentarios.rows };
+    });
+  }
+
+  // --- 358: delegação com aceite -----------------------------------------------------------------
+
+  /** "Recebi": a tarefa delegada passa a ser da pessoa. */
+  @Post(':id/aceitar')
+  @HttpCode(200)
+  async aceitar(@Contexto() ctx: ContextoRequisicao, @Param('id', ParseUUIDPipe) id: string) {
+    return this.banco.comEscritorio(ctx, async (c) => {
+      const r = await c.query(
+        `update app.tarefas set aceita_em = now() where id = $1 and responsavel_id = app.usuario_atual() and aceita_em is null returning id`, [id]);
+      if (!r.rowCount) throw new NotFoundException('Tarefa não encontrada, já aceita ou não é sua.');
+      return { id, aceita: true };
+    });
+  }
+
+  /** "Não consigo pegar": a tarefa volta para quem delegou, com o motivo. */
+  @Post(':id/devolver-delegacao')
+  @HttpCode(200)
+  async devolverDelegacao(@Contexto() ctx: ContextoRequisicao, @Param('id', ParseUUIDPipe) id: string, @Body() b: Record<string, unknown>) {
+    const motivo = texto(b.motivo, 'o motivo', { max: 500 })!;
+    return this.banco.comEscritorio(ctx, async (c) => {
+      const t = (await c.query<{ titulo: string; delegada_por: string | null; processo_id: string | null }>(
+        `select titulo, delegada_por, processo_id from app.tarefas where id = $1 and responsavel_id = app.usuario_atual() and aceita_em is null`, [id])).rows[0];
+      if (!t) throw new NotFoundException('Tarefa não encontrada, já aceita ou não é sua.');
+      if (!t.delegada_por) throw new BadRequestException('Esta tarefa não foi delegada por ninguém.');
+      await c.query('update app.tarefas set responsavel_id = $2, devolvida_em = now(), delegada_em = null, aceita_em = null where id = $1',
+        [id, t.delegada_por]);
+      await alertar(c, {
+        destinatarioId: t.delegada_por, nivel: 'alto', tipo: 'tarefa_devolvida',
+        titulo: `Devolvida: ${t.titulo}`, corpo: `${await quemSouEu(c)} não pôde pegar: ${motivo}`,
+        chave: `delegacao_devolvida:${id}:${Date.now()}`, processoId: t.processo_id, tarefaId: id,
+      });
+      return { id, devolvida: true };
     });
   }
 

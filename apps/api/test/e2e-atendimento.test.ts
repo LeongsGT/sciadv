@@ -310,19 +310,17 @@ describe('fora do horário, retomada e avaliação (306, 314, 315)', () => {
     }, helena);
     const antes = amb.whatsappMensagens.length;
     await receber('Alguém aí? É urgente!', '5531922221111');
-    await esperar(async () => amb.whatsappMensagens.length > antes
-      && JSON.stringify(amb.whatsappMensagens.slice(antes)).includes('fora do horário de atendimento'), 'a resposta fora do horário');
-    const texto = JSON.stringify(amb.whatsappMensagens.slice(antes));
-    expect(texto).toContain('Plantão para urgências');
-    expect(texto).toContain('a partir das 09:00');
-    // Uma vez por conversa, mesmo com a rotina rodando de novo. Outras conversas abertas do
-    // escritório também recebem o aviso (é para isso que ele serve): o que se conta aqui é só o
-    // que foi para este número.
+    // Outras conversas abertas do escritório também recebem o aviso (é para isso que ele serve):
+    // o que se conta aqui é só o que foi para este número.
     const paraEsteNumero = () => amb.whatsappMensagens.filter((w) => {
       const c = w.corpo as { to?: string };
       return c.to === '5531922221111' && JSON.stringify(w.corpo).includes('fora do horário de atendimento');
     }).length;
-    expect(paraEsteNumero()).toBe(1);
+    await esperar(async () => paraEsteNumero() === 1, 'a resposta fora do horário para este número');
+    const texto = JSON.stringify(amb.whatsappMensagens.slice(antes));
+    expect(texto).toContain('Plantão para urgências');
+    expect(texto).toContain('a partir das 09:00');
+    // E uma vez só, mesmo com a rotina rodando de novo.
     await new Promise((r) => setTimeout(r, 3000));
     expect(paraEsteNumero()).toBe(1);
   });

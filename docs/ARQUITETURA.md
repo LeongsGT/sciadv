@@ -300,6 +300,27 @@ apenas no próprio computador.
     coordenação é avisada. A sugestão de prazo (235) entra na mesma tela pela coluna
     `prazos.sugestao_resultado`.
   - **O que a IA não faz** está em `ia/limites.ts`, cada linha apontando a trava no código.
+- **Produtividade e equipe** (`equipe/`, backlog 341 a 360):
+  - **Pontos**: `app.tipos_tarefa` guarda o peso de cada tipo; `app.tarefas.pontos` é o peso
+    congelado no momento da criação, para mudar a tabela depois não reescrever o passado. Um
+    gatilho em `app.escritorios` cria a lista padrão para escritório novo
+    (`app.tipos_tarefa_padrao`), porque a migração roda antes de existir escritório.
+  - **Meta**: a comparação é sempre com o esperado **até aqui** (`situacao()` em `equipe/pontos.ts`),
+    nunca com a meta do mês inteiro.
+  - **Peso contra tempo real** (`ajustarPesos`): a sugestão iguala a "pontos por hora" do
+    escritório, e só sai com 5 ou mais tarefas cronometradas.
+  - **O dia** (`montarDia`): o inadiável (prazo de hoje ou atrasado) entra sempre, mesmo estourando
+    a capacidade, e o estouro é dito; o resto entra até encher.
+  - **Bônus** (`dividirBonus`): mistura pontos e prazos no prazo nos pesos escolhidos, e a sobra do
+    arredondamento vai para a maior parte, para a soma fechar com o total.
+  - **Delegação com aceite** (358): `tarefas.delegada_em/por` e `aceita_em`; a rotina `equipe`
+    devolve ao delegante o que ninguém aceitou dentro de `config_equipe.aceite_horas`.
+  - **Foco** (348): `app.foco` com validade; o envio de push pula quem está em foco, menos no
+    nível crítico. O sino continua recebendo tudo.
+  - **Retrabalho** (354) sai de dados que já existiam: `tarefas.devolucoes`, `tarefas.devolvida_em`
+    e `prazos.reaberto_em`.
+  - A rotina `equipe` (uma por volta do vigia) devolve delegação sem aceite, e avisa meta muito
+    fora, jornada estourada e carteira acima do teto — cada aviso uma vez por semana ou por mês.
 - **Serviços de fora**: cada um tem uma variável de ambiente que troca o endereço, usada pelos
   testes:
   - `SCIADV_DJEN_URL`, `SCIADV_DATAJUD_URL`;

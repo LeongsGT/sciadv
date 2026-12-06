@@ -23,6 +23,7 @@ import { apiIntegracoes3 } from './integracoes3';
 import { apiCelular } from './celular';
 import { apiAtendimento } from './atendimento';
 import { apiIa2 } from './ia2';
+import { apiEquipe2 } from './equipe2';
 
 export const api = {
   ...apiAcesso,
@@ -42,4 +43,5 @@ export const api = {
   ...apiCelular,
   ...apiAtendimento,
   ...apiIa2,
+  ...apiEquipe2,
 };
