@@ -24,3 +24,4 @@ export * from './indicadores';
 export * from './seguranca3';
 export * from './integracoes3';
 export * from './celular';
+export * from './atendimento';

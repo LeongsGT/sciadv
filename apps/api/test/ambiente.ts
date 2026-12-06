@@ -96,7 +96,8 @@ export class Ambiente {
   anthropic: { beta: string; chave: string; corpo: Record<string, unknown> }[] = [];
   /** Resposta da IA falsa ao pedido de sugestão de prazo (JSON, como o assistente devolve). */
   anthropicRevisao = '{"pontos": [{"ponto": "Objeto claro e delimitado", "situacao": "ok", "trecho": "prestação de serviços", "comentario": "Bem definido."}, {"ponto": "Multa por atraso ou descumprimento (percentual e limite legal)", "situacao": "atencao", "trecho": "multa de 20%", "comentario": "Acima do usual."}], "resumo": "Multa alta."}';
-  anthropicSugestao = 'Aqui está:\n{"tipo": "contestacao", "dias": 15, "unidade": "dias_uteis", "motivo": "Citação para contestar.", "trecho": "apresentar contestação no prazo de 15 dias", "tarefa": {"titulo": "Elaborar contestação", "descricao": "Reunir documentos com o cliente e redigir a defesa."}, "audiencia": null}';
+  anthropicTriagem = '{"area": "trabalhista", "urgencia": "alta", "comarca": "Contagem", "juridico": true, "resumo": "Demitido sem justa causa, quer saber os direitos."}';
+  anthropicSugestao ='Aqui está:\n{"tipo": "contestacao", "dias": 15, "unidade": "dias_uteis", "motivo": "Citação para contestar.", "trecho": "apresentar contestação no prazo de 15 dias", "tarefa": {"titulo": "Elaborar contestação", "descricao": "Reunir documentos com o cliente e redigir a defesa."}, "audiencia": null}';
   /** Consulta pública do eSAJ falsa: página HTML por número formatado. */
   esajPaginas = new Map<string, string>();
   esajConsultas: string[] = [];
@@ -472,7 +473,8 @@ export class Ambiente {
           return;
         }
         const sistema = String(corpo.system ?? '');
-        const texto = sistema.includes('triar intimações') ? this.anthropicSugestao
+        const texto = sistema.includes('atendimento de um escritório') ? this.anthropicTriagem
+          : sistema.includes('triar intimações') ? this.anthropicSugestao
           : sistema.startsWith('Classifique') ? 'decisao'
           : sistema.includes('apenas com a palavra OK') ? 'OK'
           : sistema.includes('revisa contratos') ? this.anthropicRevisao
@@ -619,7 +621,7 @@ export class Ambiente {
       DATABASE_URL: postgres ?? `postgres://postgres:postgres@127.0.0.1:${portaDb}/postgres`,
       DB_ROLE: 'sciadv_app', PG_POOL_MAX: postgres ? '5' : '1', API_PORT: String(portaApi), AUTH_MODE: 'token',
       SCIADV_SEGREDO_SESSAO: 'segredo-de-teste', SCIADV_ARQUIVOS_DIR: join(raizApi, 'test', '.arquivos'),
-      SCIADV_DJEN_URL: `http://127.0.0.1:${portaDjen}/comunicacao`, SCIADV_VIGIA_INTERVALO_MS: '1500', SCIADV_INTEGRACOES_TESTE: 'sim', SCIADV_LGPD_INTERVALO_MS: '1000', SCIADV_CAIXA_SEM_TLS: 'sim', SCIADV_WHATSAPP_URL: `http://127.0.0.1:${this.portaWhatsapp}`, SCIADV_ESAJ_URL: `http://127.0.0.1:${this.portaEsaj}`, SCIADV_BCB_URL: `http://127.0.0.1:${this.portaBcb}`, SCIADV_FEEDBACK_URL: `http://127.0.0.1:${this.portaArquivos}/chat/feedback`, SCIADV_CONFERENCIA: 'desligada',
+      SCIADV_DJEN_URL: `http://127.0.0.1:${portaDjen}/comunicacao`, SCIADV_VIGIA_INTERVALO_MS: '1500', SCIADV_INTEGRACOES_TESTE: 'sim', SCIADV_LGPD_INTERVALO_MS: '1000', SCIADV_CAIXA_SEM_TLS: 'sim', SCIADV_WHATSAPP_URL: `http://127.0.0.1:${this.portaWhatsapp}`, SCIADV_ESAJ_URL: `http://127.0.0.1:${this.portaEsaj}`, SCIADV_BCB_URL: `http://127.0.0.1:${this.portaBcb}`, SCIADV_FEEDBACK_URL: `http://127.0.0.1:${this.portaArquivos}/chat/feedback`, SCIADV_CONFERENCIA: 'desligada', SCIADV_ATENDIMENTO_TESTE: 'sim',
       SCIADV_CAPTURA: 'desligada', NODE_ENV: 'test',
       SCIADV_DATAJUD_URL: `http://127.0.0.1:${portaDatajud}`, SCIADV_DATAJUD_PAUSA_MS: '50',
       SCIADV_ANDAMENTOS_AUTOMATICO: 'desligado', SCIADV_DJEN_PAUSA_MS: '10', SCIADV_EMAIL_FIM_DE_SEMANA: 'sim',

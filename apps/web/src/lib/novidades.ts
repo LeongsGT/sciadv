@@ -29,6 +29,16 @@ export const NOVIDADES: Novidade[] = [
         'Webhooks assinados para outros sistemas (intimação nova, prazo vencendo, pagamento recebido), com Zapier e Make pela API e a documentação navegável.',
         'Rastreio dos Correios no processo, ligações da central telefônica no atendimento e boletim por e-mail para os clientes que autorizaram.',
       ] },
+      { area: 'Atendimento e captação', itens: [
+        'Caixa de atendimento: WhatsApp, portal, e-mail, telefone e balcão numa tela só, com dono, estado e o que falta responder.',
+        'Número desconhecido no WhatsApp vira contato e lead no funil, com a conversa ligada a ele.',
+        'Meta de primeira resposta medida por canal e por pessoa, com aviso a quem deixou passar.',
+        'Resposta automática fora do horário dizendo quando o escritório responde, e rodízio dos leads entre quem atende.',
+        'Triagem da primeira mensagem (área, urgência, comarca) pela IA, para a pessoa conferir, e modelos aprovados da Meta para falar fora da janela de 24 horas.',
+        'Proposta de honorários com até três opções e validade, respondida pelo cliente num link, e o fechamento criando contrato e parcelas.',
+        'Score do caso, origem do lead (campanha e anúncio), retomada do lead parado, nota do atendimento e parceiros que indicam, com comissão.',
+        'Publicidade conferida pelo Provimento 205/2021 da OAB antes de publicar, com a decisão do escritório registrada.',
+      ] },
       { area: 'Celular', itens: [
         'Notificações com botão: concluir ou adiar a tarefa e dar o prazo como cumprido (para quem pode) direto do aviso.',
         'Modo audiência: ficha resumida, rota no Google Maps ou Waze, notas rápidas, resultado e o prazo que saiu na audiência.',

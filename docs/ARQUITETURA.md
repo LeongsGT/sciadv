@@ -250,6 +250,32 @@ apenas no próprio computador.
   - **conferência da captura**: depois das 7h, consulta de novo o DJEN (por OAB) e o DataJud (amostra
     de 15 processos) do dia anterior, grava em `app.conferencias_captura`, recaptura o que faltou e
     avisa a gestão. `SCIADV_CONFERENCIA=desligada` desliga a rodada automática (testes).
+- **Atendimento e captação** (`atendimento/`, backlog 301 a 320):
+  - **Conversa** (`app.conversas`) é a unidade da caixa: uma por pessoa e canal enquanto não for
+    resolvida (índice parcial `conversas_abertas`). A escrita passa só por `atendimento/conversas.ts`
+    (funções soltas, sem serviço, para o WhatsApp, o portal, o e-mail e a tela usarem o mesmo caminho
+    sem os serviços dependerem um do outro). Conversa resolvida há menos de 7 dias reabre; mais velha
+    que isso, começa outra.
+  - **Mensagem de número desconhecido** não é descartada: `receberWhatsapp` cria a pessoa e a
+    oportunidade no funil e liga a conversa a ela.
+  - **Rotina `atendimento`** (`AtendimentoService.atenderPendentes`, uma por rodada do vigia, nesta
+    ordem): resposta fora do horário, triagem pela IA, distribuição (rodízio), aviso de demora na
+    primeira resposta, retomada do lead parado, proposta vencida e pedido de nota.
+  - **Lógica sem banco** em `atendimento/atendimento.ts` (testada em `atendimento.test.ts`): horário
+    no fuso do escritório, parâmetros do modelo da Meta, rodízio, score do caso, régua de retomada e
+    a conferência da publicidade pelo Provimento 205/2021.
+  - **Tempo de primeira resposta** sai das mensagens (primeira entrada e a primeira saída depois
+    dela), não de um contador: `primeira_em` na conversa só marca a espera em curso.
+  - **Fora da janela de 24 horas** o WhatsApp recusa texto livre: o envio vai por
+    `app.modelos_whatsapp` (nome e texto como estão na Meta) por `RelacionamentoService.enviarModelo`.
+  - **Proposta** (`app.propostas`, até 3 opções) e **nota do atendimento** (`app.avaliacoes_atendimento`)
+    são respondidas sem login, pelo token guardado em hash, como o portal: `publico.controller.ts`
+    consulta pelo papel do sistema (não por função `security definer`, que a RLS forçada bloquearia).
+    As páginas são `/proposta/[token]` e `/nota/[token]`, liberadas em `src/proxy.ts`.
+  - **Fechar a proposta** cria contrato, entrada, parcelas e a comissão do parceiro: exige
+    `app.pode('financeiro')`, conferido na rota com mensagem própria antes de o banco recusar.
+  - `SCIADV_ATENDIMENTO_TESTE=sim` encolhe as esperas (meta em segundos, nota 2 s depois de resolver),
+    só nos testes.
 - **Serviços de fora**: cada um tem uma variável de ambiente que troca o endereço, usada pelos
   testes:
   - `SCIADV_DJEN_URL`, `SCIADV_DATAJUD_URL`;

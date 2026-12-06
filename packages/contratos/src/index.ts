@@ -232,6 +232,13 @@ export interface Oportunidade {
   proximo_contato: string | null; observacoes: string | null; motivo_perda: string | null; criado_em: string; atualizado_em: string; fechado_em: string | null;
   pessoa_id: string; pessoa: string; telefone: string | null; whatsapp: string | null; email: string | null; eh_cliente: boolean;
   responsavel_id: string | null; responsavel: string | null;
+  // Captação (backlog 305, 312, 314): de onde veio, quanto vale, quantas retomadas e a conversa.
+  score: string | null;
+  score_detalhe: { confianca: string; pontos: { rotulo: string; valor: string }[] } | null;
+  origem_detalhe: Record<string, string> | null;
+  retomadas: number;
+  proxima_retomada: string | null;
+  conversa_id: string | null;
 }
 export interface Funil { janela: number; itens: Oportunidade[]; fechados: number; perdidos: number; valor_fechado: string; porOrigem: { origem: string; total: number; fechados: number }[] }
 

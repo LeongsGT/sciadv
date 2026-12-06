@@ -224,6 +224,15 @@ export const apiPublica = {
   boletimPortal: (token: string, receber: boolean) => publico<{ receber: boolean }>('POST', `/portal/${encodeURIComponent(token)}/boletim`, { receber }),
   preCadastro: (token: string) => publico<{ escritorio: string; nome: string | null; enviado: boolean }>('GET', `/publico/pre-cadastro/${encodeURIComponent(token)}`),
   enviarPreCadastro: (token: string, corpo: object) => publico<{ ok: true; escritorio: string }>('POST', `/publico/pre-cadastro/${encodeURIComponent(token)}`, corpo),
+  proposta: (token: string) => publico<{
+    id: string; escritorio: string; titulo: string; pessoa: string; opcoes: import('./atendimento').OpcaoProposta[];
+    validade: string; estado: string; opcao_aceita: number | null; vencida: boolean;
+  }>('GET', `/publico/proposta/${encodeURIComponent(token)}`),
+  responderProposta: (token: string, corpo: { aceita: boolean; opcao?: number; motivo?: string }) =>
+    publico<{ ok: true; aceita: boolean }>('POST', `/publico/proposta/${encodeURIComponent(token)}`, corpo),
+  notaAtendimento: (token: string) => publico<{ escritorio: string; respondida: boolean }>('GET', `/publico/avaliar/${encodeURIComponent(token)}`),
+  darNotaAtendimento: (token: string, corpo: { nota: number; comentario?: string }) =>
+    publico<{ ok: true }>('POST', `/publico/avaliar/${encodeURIComponent(token)}`, corpo),
   avaliacao: (token: string) => publico<{ escritorio: string; respondida: boolean }>('GET', `/publico/avaliacao/${encodeURIComponent(token)}`),
   avaliar: (token: string, corpo: { nota: number; comentario?: string }) => publico<{ ok: true }>('POST', `/publico/avaliacao/${encodeURIComponent(token)}`, corpo),
   paginaEscritorio: (slug: string) => publico<{ nome: string; cidade: string | null; uf: string | null; apresentacao: string | null; areas: string | null; advogados: { id: string; nome: string; titulo: string; duracao_min: number; modalidade: string }[] }>('GET', `/publico/escritorio/${encodeURIComponent(slug)}`),

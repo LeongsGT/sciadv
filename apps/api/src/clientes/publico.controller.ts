@@ -8,6 +8,7 @@ import { texto, uuid } from '../validacao.js';
 import { horariosLivres } from './atendimento.js';
 import { camposCliente, documentoValido } from './clientes.controller.js';
 import { hashToken, RelacionamentoService } from './relacionamento.service.js';
+import { registrarEntrada } from '../atendimento/conversas.js';
 
 const TOKEN = /^[A-Za-z0-9_-]{40,64}$/;
 const SLUG = /^[a-z0-9-]{3,50}$/;
@@ -188,14 +189,13 @@ export class PublicoController {
     const msg = texto(b.texto, 'a mensagem', { max: 3000 })!;
     const processoId = await this.processoDoCliente(l.escritorio_id, l.pessoa_id, uuid(b.processoId, 'o processo', { obrigatorio: false }));
     return this.banco.comoSistema(async (c) => {
-      const m = (await c.query<{ id: string }>(
-        `insert into app.mensagens_cliente (escritorio_id, pessoa_id, processo_id, canal, direcao, texto) values ($1, $2, $3, 'portal', 'entrada', $4) returning id`,
-        [l.escritorio_id, l.pessoa_id, processoId, msg])).rows[0]!;
+      // A mensagem do portal entra na caixa de atendimento, como a do WhatsApp (backlog 301).
+      const m = await registrarEntrada(c, l.escritorio_id, { pessoaId: l.pessoa_id, canal: 'portal', texto: msg, processoId });
       const nome = (await c.query<{ nome: string }>('select nome from app.pessoas where id = $1', [l.pessoa_id])).rows[0]!.nome;
       await this.rel.alertar(c, l.escritorio_id, await this.rel.destinatarios(c, l.escritorio_id, l.pessoa_id, processoId), {
-        tipo: 'mensagem_cliente', titulo: `Mensagem de ${nome} pelo portal`, corpo: msg, chave: `mensagem:${m.id}`, processoId,
+        tipo: 'mensagem_cliente', titulo: `Mensagem de ${nome} pelo portal`, corpo: msg, chave: `mensagem:${m.mensagemId}`, processoId,
       });
-      return { id: m.id };
+      return { id: m.mensagemId };
     });
   }
 
@@ -421,6 +421,104 @@ export class PublicoController {
       throw new ForbiddenException('Assinatura inválida.');
     }
     return { recebidas: await this.rel.receberWhatsapp(escritorioId, JSON.parse(corpo.toString('utf8') || '{}')) };
+  }
+
+  // --- 313: proposta de honorários pelo link (sem login) ----------------------------------------
+
+  @Get('publico/proposta/:token')
+  async proposta(@Param('token') token: string) {
+    if (!TOKEN.test(token)) throw new NotFoundException('Link inválido.');
+    await this.limitar(`proposta:${token.slice(0, 12)}`, 30, 60);
+    const p = await this.banco.comoSistema(async (c) => (await c.query(
+      `select p.id, p.escritorio_id, e.nome escritorio, o.titulo, pe.nome pessoa, p.opcoes,
+              p.validade::text validade, p.estado, p.opcao_aceita, p.validade < current_date vencida
+         from app.propostas p
+         join app.oportunidades o on o.id = p.oportunidade_id
+         join app.pessoas pe on pe.id = o.pessoa_id
+         join app.escritorios e on e.id = p.escritorio_id
+        where p.token_hash = $1 and p.estado in ('enviada', 'aceita', 'recusada')`, [hashToken(token)])).rows[0]);
+    if (!p) throw new NotFoundException('Esta proposta não está mais disponível. Fale com o escritório.');
+    return p;
+  }
+
+  @Post('publico/proposta/:token')
+  @HttpCode(200)
+  async responderProposta(@Param('token') token: string, @Body() b: Record<string, unknown>) {
+    if (!TOKEN.test(token)) throw new NotFoundException('Link inválido.');
+    await this.limitar(`proposta-resp:${token.slice(0, 12)}`, 10, 60);
+    const aceita = b.aceita === true;
+    const opcao = aceita ? Number(b.opcao ?? 0) : null;
+    if (aceita && (!Number.isInteger(opcao) || opcao! < 0 || opcao! > 2)) throw new BadRequestException('Escolha uma das opções.');
+    const motivo = texto(b.motivo, 'o motivo', { obrigatorio: false, max: 500 });
+    const id = await this.banco.comoSistema(async (c) => {
+      // Só responde a proposta enviada e dentro da validade, e só uma vez.
+      const p = (await c.query<{ id: string; opcoes: number }>(
+        `select id, jsonb_array_length(opcoes) opcoes from app.propostas
+          where token_hash = $1 and estado = 'enviada' and validade >= current_date`, [hashToken(token)])).rows[0];
+      if (!p) return null;
+      if (opcao !== null && opcao >= p.opcoes) throw new BadRequestException('Escolha uma das opções.');
+      await c.query(
+        `update app.propostas set estado = $2, opcao_aceita = $3, motivo_recusa = $4, respondida_em = now() where id = $1`,
+        [p.id, aceita ? 'aceita' : 'recusada', opcao, motivo]);
+      return p.id;
+    });
+    if (!id) throw new BadRequestException('Esta proposta já foi respondida ou a validade passou. Fale com o escritório.');
+    await this.banco.comoSistema(async (c) => {
+      const d = (await c.query<{ escritorio_id: string; criado_por: string; titulo: string; pessoa: string }>(
+        `select p.escritorio_id, p.criado_por, o.titulo, pe.nome pessoa from app.propostas p
+           join app.oportunidades o on o.id = p.oportunidade_id join app.pessoas pe on pe.id = o.pessoa_id where p.id = $1`, [id])).rows[0];
+      if (!d) return;
+      await this.rel.alertar(c, d.escritorio_id, [d.criado_por], {
+        tipo: aceita ? 'proposta_aceita' : 'proposta_recusada', nivel: aceita ? 'alto' : 'medio',
+        titulo: `${aceita ? 'Proposta aceita' : 'Proposta recusada'}: ${d.pessoa}`,
+        corpo: aceita ? `${d.titulo} — opção ${opcao! + 1}. Falta gerar o contrato e a cobrança.` : `${d.titulo}${motivo ? ` — ${motivo}` : ''}`,
+        chave: `proposta:${id}:resposta`,
+      });
+    });
+    return { ok: true, aceita };
+  }
+
+  // --- 315: avaliação do atendimento pelo link --------------------------------------------------
+
+  @Get('publico/avaliar/:token')
+  async verAvaliacaoAtendimento(@Param('token') token: string) {
+    if (!TOKEN.test(token)) throw new NotFoundException('Link inválido.');
+    const r = await this.banco.comoSistema(async (c) => (await c.query<{ escritorio: string; respondida: boolean }>(
+      `select e.nome escritorio, a.respondida_em is not null respondida
+         from app.avaliacoes_atendimento a join app.escritorios e on e.id = a.escritorio_id where a.token_hash = $1`,
+      [hashToken(token)])).rows[0]);
+    if (!r) throw new NotFoundException('Link inválido.');
+    return r;
+  }
+
+  @Post('publico/avaliar/:token')
+  @HttpCode(200)
+  async avaliarAtendimento(@Param('token') token: string, @Body() b: Record<string, unknown>) {
+    if (!TOKEN.test(token)) throw new NotFoundException('Link inválido.');
+    await this.limitar(`avaliar:${token.slice(0, 12)}`, 10, 60);
+    const nota = Number(b.nota);
+    if (!Number.isInteger(nota) || nota < 1 || nota > 5) throw new BadRequestException('A nota vai de 1 a 5.');
+    const ok = await this.banco.comoSistema(async (c) => (await c.query(
+      `update app.avaliacoes_atendimento set nota = $2, comentario = $3, respondida_em = now()
+        where token_hash = $1 and respondida_em is null`,
+      [hashToken(token), nota, texto(b.comentario, 'o comentário', { obrigatorio: false, max: 1000 })])).rowCount);
+    if (!ok) throw new BadRequestException('Esta avaliação já foi respondida. Obrigado!');
+    // Nota baixa vira alerta para a coordenação olhar a conversa.
+    if (nota <= 2) {
+      await this.banco.comoSistema(async (c) => {
+        const d = (await c.query<{ escritorio_id: string; pessoa: string; conversa_id: string }>(
+          `select a.escritorio_id, pe.nome pessoa, a.conversa_id from app.avaliacoes_atendimento a
+             join app.pessoas pe on pe.id = a.pessoa_id where a.token_hash = $1`, [hashToken(token)])).rows[0];
+        if (!d) return;
+        const quem = (await c.query<{ id: string }>(
+          `select id from app.usuarios where escritorio_id = $1 and ativo and papel in ('socio_admin', 'coordenador')`, [d.escritorio_id])).rows.map((x) => x.id);
+        await this.rel.alertar(c, d.escritorio_id, quem, {
+          tipo: 'avaliacao_baixa', nivel: 'alto', titulo: `Atendimento avaliado com ${nota}: ${d.pessoa}`,
+          corpo: 'Vale olhar a conversa e ligar para a pessoa.', chave: `avaliacao:${d.conversa_id}`,
+        });
+      });
+    }
+    return { ok: true };
   }
 }
 

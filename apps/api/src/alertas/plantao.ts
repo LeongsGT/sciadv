@@ -57,22 +57,29 @@ export class WhatsappService {
 
   /** Envia o modelo aprovado com dois campos: o título e o texto do alerta. */
   async enviar(cfg: { token: string; telefoneId: string; modelo: string; idioma: string }, para: string, titulo: string, corpo: string) {
+    await this.enviarModelo(cfg, para, cfg.modelo, cfg.idioma, [titulo.slice(0, 200), corpo.replace(/\s+/g, ' ').slice(0, 900)]);
+  }
+
+  /**
+   * Modelo aprovado com quantos campos ele tiver (backlog 303). Fora da janela de 24 horas desde a
+   * última mensagem da pessoa, o WhatsApp só aceita este caminho.
+   */
+  async enviarModelo(cfg: { token: string; telefoneId: string }, para: string, nome: string, idioma: string, parametros: string[]): Promise<string | null> {
     const r = await fetch(`${WHATSAPP_URL()}/${cfg.telefoneId}/messages`, {
       method: 'POST',
       headers: { authorization: `Bearer ${cfg.token}`, 'content-type': 'application/json' },
       body: JSON.stringify({
         messaging_product: 'whatsapp', to: para, type: 'template',
         template: {
-          name: cfg.modelo, language: { code: cfg.idioma },
-          components: [{ type: 'body', parameters: [{ type: 'text', text: titulo.slice(0, 200) }, { type: 'text', text: corpo.replace(/\s+/g, ' ').slice(0, 900) }] }],
+          name: nome, language: { code: idioma },
+          ...(parametros.length ? { components: [{ type: 'body', parameters: parametros.map((text) => ({ type: 'text', text })) }] } : {}),
         },
       }),
       signal: AbortSignal.timeout(20_000),
     }).catch((e: Error) => { throw new Error(`Sem conexão com o WhatsApp: ${e.message}`); });
-    if (!r.ok) {
-      const j = (await r.json().catch(() => null)) as { error?: { message?: string } } | null;
-      throw new Error(`O WhatsApp recusou: ${j?.error?.message ?? `HTTP ${r.status}`}`);
-    }
+    const j = (await r.json().catch(() => null)) as { messages?: { id: string }[]; error?: { message?: string } } | null;
+    if (!r.ok) throw new Error(`O WhatsApp recusou: ${j?.error?.message ?? `HTTP ${r.status}`}`);
+    return j?.messages?.[0]?.id ?? null;
   }
 
   /** Rotina: alertas críticos das últimas 2 horas para quem tem WhatsApp cadastrado. */

@@ -111,4 +111,26 @@ export const GUIAS: Guia[] = [
     'Assinatura na tela: no documento, "Cliente assina na tela"; o cliente assina com o dedo e o SciAdv guarda um PDF novo com a página de assinatura (assinatura eletrônica simples, Lei 14.063/2020).',
     'Sem internet: em Minha segurança › Celular sem internet, guarde o seu dia no aparelho (cifrado, vale 3 dias). Tarefas anotadas sem conexão vão quando ela voltar. Sair da conta apaga tudo.',
   ] },
+  { id: 'caixa-atendimento', titulo: 'Caixa de atendimento', resumo: 'WhatsApp, portal, e-mail e telefone numa tela só.', link: { href: '/atendimento?aba=caixa', rotulo: 'Abrir a caixa' }, passos: [
+    'Toda mensagem cai na Caixa: WhatsApp, portal e e-mail entram sozinhos; telefone e balcão você abre com "Nova conversa" e anota o que a pessoa disse.',
+    'Número que o escritório não conhece não é lixo: nasce contato e lead no funil, com a conversa já ligada a ele.',
+    'A conversa fica "esperando o escritório" até alguém responder, e "esperando a pessoa" depois. Passou da meta de primeira resposta, o responsável é avisado.',
+    'WhatsApp tem a janela de 24 horas: dentro dela a resposta vai como texto livre; fora dela, só modelo aprovado pela Meta (cadastre em "Como atendemos").',
+    'Triagem: área, urgência, comarca e "é caso nosso?". Com a IA ligada, ela preenche a primeira vez e a pessoa confere.',
+    'Resolvida a conversa, com a opção ligada, o SciAdv pede uma nota de 1 a 5. Nota 1 ou 2 avisa a coordenação.',
+  ] },
+  { id: 'proposta-honorarios', titulo: 'Proposta de honorários por link', resumo: 'Até três opções, validade e o fechamento no financeiro.', link: { href: '/captacao', rotulo: 'Abrir a captação' }, passos: [
+    'Em Captação, monte a proposta com até três opções (só êxito, entrada e parcelas, misto) e uma validade.',
+    'Enviar gera um link só daquele cliente e manda pelo WhatsApp ou pelo e-mail. Se o canal falhar, o link aparece na tela para você mandar à mão.',
+    'O cliente abre o link sem senha, lê as opções e escolhe uma, ou diz que nenhuma serve e por quê. Você é avisado na hora.',
+    '"Fechar" transforma a opção escolhida em contrato de honorários, entrada e parcelas no financeiro, e a pessoa passa a ser cliente. Isso é dinheiro: só sócio ou coordenação faz.',
+    'A cobrança da entrada e a assinatura do contrato têm botão para mandar o link direto na conversa.',
+    'Quem indicou ganha a comissão como despesa a pagar, no percentual do cadastro do parceiro.',
+  ] },
+  { id: 'publicidade-oab', titulo: 'Publicidade conferida antes de publicar', resumo: 'Provimento 205/2021 da OAB, com a decisão registrada.', link: { href: '/captacao', rotulo: 'Abrir a captação' }, passos: [
+    'Cole o texto do post, do anúncio ou do site e escolha onde vai sair.',
+    'O SciAdv aponta promessa de resultado, preço e promoção, comparação e superlativo, captação de clientela, sensacionalismo, caso concreto identificável e a falta do nome e da OAB.',
+    'A conferência é do sistema e não substitui ninguém: quem decide é o escritório, e a decisão ("vou ajustar" ou "publicar assim") fica registrada com nome e data.',
+    'Publicar assim mesmo é decisão de sócio ou da coordenação.',
+  ] },
 ];

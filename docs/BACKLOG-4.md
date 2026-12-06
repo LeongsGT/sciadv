@@ -37,26 +37,26 @@ Prioridade: **P0**, risco para o uso real; **P1**, importante nos primeiros mese
 
 ## Atendimento e captação
 
-301. **P0**: caixa de atendimento unificada: WhatsApp, e-mail, portal e telefone na mesma tela, por cliente e por lead, com quem está atendendo e o que falta responder.
-302. **P0**: WhatsApp pela API oficial da Meta (Cloud API): número do escritório, vários atendentes, histórico dentro do processo e do cliente. **[ext]**
-303. **P1**: modelos de mensagem aprovados pela Meta (templates), com variáveis do processo, para poder iniciar conversa fora da janela de 24 horas. **[ext]**
-304. **P1**: triagem do lead por IA na primeira mensagem: área do direito, urgência, comarca e se é caso do escritório, antes de ocupar um advogado.
-305. **P1**: funil com origem do lead rastreada: anúncio, campanha, indicação, site, QR Code impresso, com `utm` guardado até o contrato.
-306. **P1**: resposta fora do horário com aviso honesto do prazo de retorno e agendamento do primeiro atendimento na própria conversa.
-307. **P1**: tempo de primeira resposta medido por canal, com meta e aviso ao responsável quando passa.
-308. **P1**: contrato e procuração assinados na conversa: link de assinatura enviado no WhatsApp e confirmação de volta no atendimento.
-309. **P1**: pagamento da entrada no fechamento: link ou Pix na conversa e o lançamento já nascendo na ficha. **[ext]**
-310. **P2**: fila de distribuição de leads entre advogados, por área, carteira e disponibilidade, com rodízio justo.
-311. **P2**: motivo da perda do lead obrigatório, com relatório do que mais faz perder caso.
-312. **P2**: score do caso na captação: viabilidade, valor estimado e esforço, a partir do histórico do próprio escritório.
-313. **P2**: proposta de honorários gerada do atendimento, com três opções e validade, acompanhada até o aceite.
-314. **P2**: lembrete de retomada: lead que parou de responder volta para a fila em 2, 7 e 30 dias.
-315. **P2**: avaliação do atendimento logo depois do primeiro contato, separada da pesquisa de satisfação do caso (185).
-316. **P2**: página de captação por área com formulário, prova social e agendamento, gerada pelo próprio app. **[ext]**
-317. **P2**: chamada de vídeo com o cliente dentro do app, com registro no atendimento. **[ext]**
-318. **P2**: gravação e transcrição do atendimento por telefone e vídeo, com resumo e tarefas sugeridas (fecha o 190).
-319. **P2**: parceiros e indicações: cadastro, comissão por caso fechado e repasse acompanhado no financeiro.
-320. **P2**: conformidade com o Provimento 205/2021 da OAB na captação: textos de publicidade conferidos antes de publicar, com o que é proibido.
+301. ✅ **P0**: caixa de atendimento unificada: WhatsApp, e-mail, portal e telefone na mesma tela, por cliente e por lead, com quem está atendendo e o que falta responder. (uma conversa por pessoa e canal, com estado (esperando o escritório, esperando a pessoa, resolvida), dono, não lidas e a última mensagem; telefone e balcão entram pela tela, com a anotação do que a pessoa disse; a resolvida reabre se a pessoa voltar em até 7 dias)
+302. 🟡 **P0**: WhatsApp pela API oficial da Meta (Cloud API): número do escritório, vários atendentes, histórico dentro do processo e do cliente. **[ext]** (a Cloud API já vinha do 182; agora a mensagem recebida entra na caixa com dono e a de número desconhecido cria contato e lead; testado com um servidor que imita a Meta, falta o número e o app de verdade)
+303. 🟡 **P1**: modelos de mensagem aprovados pela Meta (templates), com variáveis do processo, para poder iniciar conversa fora da janela de 24 horas. **[ext]** (o modelo é cadastrado com o nome e o texto como estão na Meta e o que cada {{n}} recebe (cliente, processo, escritório, data, livre); a tela mostra a prévia e avisa quando a janela fechou; a aprovação do modelo é na Meta)
+304. ✅ **P1**: triagem do lead por IA na primeira mensagem: área do direito, urgência, comarca e se é caso do escritório, antes de ocupar um advogado. (opcional; a IA responde área, urgência, comarca, se é questão jurídica e um resumo, a área entra na oportunidade e quem atende confere ou troca; a triagem conferida fica marcada como de pessoa)
+305. ✅ **P1**: funil com origem do lead rastreada: anúncio, campanha, indicação, site, QR Code impresso, com `utm` guardado até o contrato. (campanha, anúncio, utm e o termo buscado ficam na oportunidade e aparecem no relatório por campanha, com quantos fecharam; o QR Code impresso ainda é gerado fora do app)
+306. ✅ **P1**: resposta fora do horário com aviso honesto do prazo de retorno e agendamento do primeiro atendimento na própria conversa. (dias e horas do escritório, no fuso dele; o texto diz se volta hoje, amanhã ou na segunda, leva a linha do escritório e o link de agendamento, e sai uma vez por conversa)
+307. ✅ **P1**: tempo de primeira resposta medido por canal, com meta e aviso ao responsável quando passa. (mediana e pior caso por canal e o atraso por pessoa, tirados das mensagens; passando da meta, o aviso vai a quem atende ou, sem dono, à coordenação e aos sócios)
+308. 🟡 **P1**: contrato e procuração assinados na conversa: link de assinatura enviado no WhatsApp e confirmação de volta no atendimento. (o link da assinatura pendente (ZapSign, item 79) vai na conversa com um clique; a assinatura concluída ainda só aparece no documento, não volta como mensagem)
+309. ✅ **P1**: pagamento da entrada no fechamento: link ou Pix na conversa e o lançamento já nascendo na ficha. **[ext]** (fechar a proposta cria a entrada e as parcelas; o link da cobrança (Asaas ou Pix, item 87) vai na conversa com um clique)
+310. ✅ **P2**: fila de distribuição de leads entre advogados, por área, carteira e disponibilidade, com rodízio justo. (quem está no rodízio é escolhido na tela; o próximo é quem tem menos conversa aberta e, empatando, segue a ordem circular; quem está de férias ou licença fica de fora sozinho; a tela mostra quem pegaria o próximo)
+311. ✅ **P2**: motivo da perda do lead obrigatório, com relatório do que mais faz perder caso. (o motivo já era obrigatório (item 31); agora o relatório soma por motivo, com o valor estimado deixado na mesa, ao lado do que cada origem trouxe)
+312. ✅ **P2**: score do caso na captação: viabilidade, valor estimado e esforço, a partir do histórico do próprio escritório. (0 a 100 com a conta aberta: êxito na área, valor contra o honorário médio e a duração média, com a confiança pelo número de casos encerrados; pouco histórico puxa para o meio)
+313. ✅ **P2**: proposta de honorários gerada do atendimento, com três opções e validade, acompanhada até o aceite. (até três opções (só êxito, entrada e parcelas, misto), link próprio para o cliente escolher ou recusar com motivo, aviso na hora a quem criou, e o fechamento virando contrato, entrada e parcelas no financeiro)
+314. ✅ **P2**: lembrete de retomada: lead que parou de responder volta para a fila em 2, 7 e 30 dias. (régua ajustável, contada do último contato; cada degrau avisa quem cuida do lead e o último diz que é a última tentativa)
+315. ✅ **P2**: avaliação do atendimento logo depois do primeiro contato, separada da pesquisa de satisfação do caso (185). (nota de 1 a 5 por link, pedida depois de resolver a conversa, inclusive a quem não virou cliente; nota 1 ou 2 avisa a coordenação)
+316. **P2**: página de captação por área com formulário, prova social e agendamento, gerada pelo próprio app. **[ext]** (não iniciado: a página do escritório existe (item 188), falta a versão por área)
+317. **P2**: chamada de vídeo com o cliente dentro do app, com registro no atendimento. **[ext]** (não iniciado: depende de um serviço de vídeo)
+318. **P2**: gravação e transcrição do atendimento por telefone e vídeo, com resumo e tarefas sugeridas (fecha o 190). (não iniciado: a gravação e a transcrição à mão já ficam no atendimento (item 190); falta um serviço que transforme áudio em texto)
+319. ✅ **P2**: parceiros e indicações: cadastro, comissão por caso fechado e repasse acompanhado no financeiro. (parceiro com percentual, indicação ligada ao lead e, ao fechar a proposta, a comissão nasce como despesa a pagar, com o acompanhamento até o pagamento)
+320. ✅ **P2**: conformidade com o Provimento 205/2021 da OAB na captação: textos de publicidade conferidos antes de publicar, com o que é proibido. (promessa de resultado, preço e promoção, comparação e superlativo, captação de clientela, sensacionalismo, caso concreto e a falta da OAB; a conferência não aprova nada: o escritório decide e a decisão fica com nome e data)
 
 ## IA que trabalha
 

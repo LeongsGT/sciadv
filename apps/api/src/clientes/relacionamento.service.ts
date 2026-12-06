@@ -7,6 +7,8 @@ import { config } from '../config.js';
 import { WhatsappService } from '../alertas/plantao.js';
 import { EmailService } from '../notificacoes/email.service.js';
 import { diasAte, marcoDoAndamento, textoAviso } from './atendimento.js';
+import { garantirConversa, registrarEntrada, registrarSaida } from '../atendimento/conversas.js';
+import { camposDoCorpo, type CampoModelo, parametrosDoModelo, previaDoModelo } from '../atendimento/atendimento.js';
 
 const WHATSAPP_URL = () => process.env.SCIADV_WHATSAPP_URL ?? 'https://graph.facebook.com/v21.0';
 export const hashToken = (t: string) => createHash('sha256').update(t).digest('hex');
@@ -77,7 +79,7 @@ export class RelacionamentoService {
    * Manda uma mensagem ao cliente pelos canais pedidos e guarda cada envio no histórico. O portal
    * sempre guarda (o cliente lê ao abrir o link). Fora conexão: lê, fecha, envia e grava.
    */
-  async enviar(escritorioId: string, o: { pessoaId: string; processoId?: string | null; autorId: string | null; texto: string; titulo: string; canais: ('portal' | 'email' | 'whatsapp')[] }) {
+  async enviar(escritorioId: string, o: { pessoaId: string; processoId?: string | null; autorId: string | null; texto: string; titulo: string; canais: ('portal' | 'email' | 'whatsapp')[]; conversaId?: string | null }) {
     const d = await this.banco.comoSistema(async (c) => (await c.query<{
       email: string | null; fone: string | null; escritorio: string; token: string | null; telefone_id: string | null; modelo: string | null; idioma: string | null;
       ultima_entrada: string | null; email_ok: boolean;
@@ -117,13 +119,55 @@ export class RelacionamentoService {
     }
     await this.banco.comoSistema(async (c) => {
       for (const r of registros) {
-        await c.query(
-          `insert into app.mensagens_cliente (escritorio_id, pessoa_id, processo_id, canal, direcao, texto, autor_id, externo_id, erro)
-           values ($1, $2, $3, $4, 'saida', $5, $6, $7, $8)`,
-          [escritorioId, o.pessoaId, o.processoId ?? null, r.canal, o.texto.slice(0, 5000), o.autorId, r.externo, r.erro]);
+        await registrarSaida(c, escritorioId, {
+          pessoaId: o.pessoaId, processoId: o.processoId ?? null, canal: r.canal as 'portal' | 'email' | 'whatsapp',
+          texto: o.texto, autorId: o.autorId, externoId: r.externo, erro: r.erro,
+          // A conversa recebida vale só quando o envio é de um canal: com vários, cada canal tem a sua.
+          conversaId: o.canais.length === 1 ? o.conversaId ?? null : null, assunto: o.titulo,
+        });
       }
     });
     return resultado;
+  }
+
+  /**
+   * Envio por modelo aprovado pela Meta (backlog 303). É o único caminho quando a pessoa não
+   * escreve há mais de 24 horas: o modelo é cadastrado em Configurações, com o que cada campo
+   * significa, e aqui os campos são preenchidos com os dados do cliente e do processo.
+   */
+  async enviarModelo(escritorioId: string, o: { pessoaId: string; modeloId: string; livres?: string[]; processoId?: string | null; autorId: string | null; conversaId?: string | null }) {
+    const d = await this.banco.comoSistema(async (c) => (await c.query<{
+      nome: string; idioma: string; corpo: string; campos: string[]; rotulo: string;
+      cliente: string; fone: string | null; escritorio: string; token: string | null; telefone_id: string | null; numero: string | null;
+    }>(
+      `select mo.nome, mo.idioma, mo.corpo, mo.campos::text[] campos, mo.rotulo,
+              pe.nome cliente, coalesce(pe.whatsapp, pe.telefone) fone, e.nome escritorio,
+              w.token_cifrado token, w.telefone_id, app.cnj_formatar(pr.numero_cnj) numero
+         from app.modelos_whatsapp mo
+         join app.escritorios e on e.id = mo.escritorio_id
+         join app.pessoas pe on pe.id = $2 and pe.escritorio_id = mo.escritorio_id
+         left join app.processos pr on pr.id = $3 and pr.escritorio_id = mo.escritorio_id
+         left join app.config_whatsapp w on w.escritorio_id = mo.escritorio_id and w.ativo
+        where mo.id = $1 and mo.escritorio_id = $4 and mo.ativo`,
+      [o.modeloId, o.pessoaId, o.processoId ?? null, escritorioId])).rows[0]);
+    if (!d) throw new Error('Modelo não encontrado ou desligado.');
+    if (!d.token || !d.telefone_id) throw new Error('O WhatsApp do escritório não está configurado.');
+    const fone = numeroWhats(d.fone);
+    if (!fone) throw new Error('A pessoa não tem WhatsApp cadastrado.');
+    if (camposDoCorpo(d.corpo) !== d.campos.length) {
+      throw new Error(`O modelo "${d.rotulo}" espera ${camposDoCorpo(d.corpo)} campo(s), mas estão cadastrados ${d.campos.length}. Corrija em Configurações.`);
+    }
+    const parametros = parametrosDoModelo(d.campos as CampoModelo[], {
+      cliente: d.cliente, escritorio: d.escritorio, processo: d.numero ?? '', data: new Date().toLocaleDateString('pt-BR'),
+      titulo: d.rotulo, livres: o.livres ?? [],
+    });
+    const externo = await this.whats.enviarModelo({ token: decifrar(d.token, 'whatsapp'), telefoneId: d.telefone_id }, fone, d.nome, d.idioma, parametros);
+    const texto = previaDoModelo(d.corpo, parametros);
+    await this.banco.comoSistema((c) => registrarSaida(c, escritorioId, {
+      pessoaId: o.pessoaId, processoId: o.processoId ?? null, canal: 'whatsapp', texto, autorId: o.autorId,
+      externoId: externo, conversaId: o.conversaId ?? null, assunto: d.rotulo,
+    }));
+    return { enviado: true, texto };
   }
 
   // --- WhatsApp: mensagens recebidas ----------------------------------------------------------------
@@ -164,19 +208,47 @@ export class RelacionamentoService {
     for (const m of msgs) {
       await this.banco.comoSistema(async (c) => {
         // O número do WhatsApp pode vir com ou sem o 9 extra: compara os 8 últimos dígitos e o DDD.
-        const pessoa = (await c.query<{ id: string; nome: string }>(
-          `select id, nome from app.pessoas where escritorio_id = $1 and ativo
+        let pessoa = (await c.query<{ id: string; nome: string; eh_cliente: boolean }>(
+          `select id, nome, eh_cliente from app.pessoas where escritorio_id = $1 and ativo
               and right(regexp_replace(coalesce(whatsapp, telefone, ''), '\\D', '', 'g'), 8) = right($2, 8)
               and substr(regexp_replace(coalesce(whatsapp, telefone, ''), '\\D', '', 'g'), 1, 2) = substr(regexp_replace($2, '^55', ''), 1, 2)
             order by eh_cliente desc limit 1`, [escritorioId, m.de])).rows[0];
-        if (!pessoa) return;
-        const r = await c.query(
-          `insert into app.mensagens_cliente (escritorio_id, pessoa_id, canal, direcao, texto, externo_id)
-           values ($1, $2, 'whatsapp', 'entrada', $3, $4) on conflict do nothing`, [escritorioId, pessoa.id, m.texto.slice(0, 5000), m.id]);
-        if (!r.rowCount) return;
+        // 301 e 305: número que ninguém conhece é gente procurando o escritório, não lixo. Nasce
+        // contato e oportunidade no funil, para a conversa ter dono e não morrer na caixa.
+        let lead: string | null = null;
+        if (!pessoa) {
+          const fone = m.de.replace(/^55/, '');
+          pessoa = (await c.query<{ id: string; nome: string; eh_cliente: boolean }>(
+            `insert into app.pessoas (escritorio_id, tipo, nome, telefone, whatsapp, eh_cliente, criado_por)
+             values ($1, 'fisica', $2, $3, $3, false,
+                     (select id from app.usuarios where escritorio_id = $1 and ativo and papel = 'socio_admin' order by criado_em limit 1))
+             returning id, nome, eh_cliente`,
+            [escritorioId, `Contato do WhatsApp ${fone.slice(0, 2)}-${fone.slice(2)}`, fone])).rows[0]!;
+          lead = (await c.query<{ id: string }>(
+            `insert into app.oportunidades (escritorio_id, pessoa_id, titulo, origem, origem_detalhe, criado_por)
+             values ($1, $2, 'Contato pelo WhatsApp', 'outro', jsonb_build_object('canal', 'whatsapp', 'numero', $3::text),
+                     (select id from app.usuarios where escritorio_id = $1 and ativo and papel = 'socio_admin' order by criado_em limit 1))
+             returning id`, [escritorioId, pessoa.id, m.de])).rows[0]?.id ?? null;
+        } else {
+          lead = (await c.query<{ id: string }>(
+            `select id from app.oportunidades where escritorio_id = $1 and pessoa_id = $2 and etapa in ('lead', 'proposta')
+              order by atualizado_em desc limit 1`, [escritorioId, pessoa.id])).rows[0]?.id ?? null;
+        }
+        const conv = await garantirConversa(c, escritorioId, {
+          pessoaId: pessoa.id, canal: 'whatsapp', oportunidadeId: lead, assunto: pessoa.eh_cliente ? null : 'Primeiro contato',
+        });
+        const r = await registrarEntrada(c, escritorioId, {
+          pessoaId: pessoa.id, canal: 'whatsapp', texto: m.texto, externoId: m.id, conversaId: conv.id,
+        });
+        if (!r.mensagemId) return;
         n++;
-        await this.alertar(c, escritorioId, await this.destinatarios(c, escritorioId, pessoa.id), {
-          tipo: 'mensagem_cliente', titulo: `WhatsApp de ${pessoa.nome}`, corpo: m.texto, chave: `mensagem:${m.id}`,
+        // Mensagem de cliente avisa quem cuida dele; de quem não é cliente, quem está no rodízio.
+        const doRodizio = pessoa.eh_cliente ? [] : (await c.query<{ id: string }>(
+          `select id from app.usuarios where escritorio_id = $1 and ativo and recebe_leads`, [escritorioId])).rows.map((x) => x.id);
+        const quem = doRodizio.length ? doRodizio : await this.destinatarios(c, escritorioId, pessoa.id);
+        await this.alertar(c, escritorioId, quem, {
+          tipo: pessoa.eh_cliente ? 'mensagem_cliente' : 'atendimento_novo',
+          titulo: `WhatsApp de ${pessoa.nome}`, corpo: m.texto, chave: `mensagem:${m.id}`,
         });
       });
     }
