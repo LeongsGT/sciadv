@@ -520,5 +520,49 @@ export class PublicoController {
     }
     return { ok: true };
   }
-}
+  // --- Canal de denúncia (backlog 398) ----------------------------------------------------------
+  // Quem denuncia não tem conta e pode ser anônimo. A escrita passa por função do banco, que devolve
+  // o protocolo — o único jeito de acompanhar depois sem se identificar.
 
+  @Get('publico/denuncia/:token')
+  async verCanalDenuncia(@Param('token') token: string) {
+    this.conferirToken(token);
+    const r = await this.banco.comoSistema(async (c) => (await c.query<{ v: unknown }>(
+      'select portal.canal_denuncia($1) v', [hashToken(token)])).rows[0]?.v);
+    if (!r) throw new NotFoundException('Canal não encontrado ou desligado.');
+    return r;
+  }
+
+  @Post('publico/denuncia/:token')
+  @HttpCode(200)
+  async denunciar(@Param('token') token: string, @Body() b: Record<string, unknown>) {
+    this.conferirToken(token);
+    await this.limitar(`denuncia:${token.slice(0, 12)}`, 10, 60);
+    const anonima = b.anonima !== false && b.anonima !== 'false';
+    const r = await this.banco.comoSistema(async (c) => (await c.query<{ v: { ok: boolean; erro?: string; protocolo?: string } }>(
+      'select portal.receber_denuncia($1, $2, $3, $4, $5, $6) v',
+      [hashToken(token), anonima,
+        texto(b.nome, 'o nome', { obrigatorio: false, max: 160 }),
+        texto(b.contato, 'o contato', { obrigatorio: false, max: 200 }),
+        typeof b.categoria === 'string' ? b.categoria : 'outro',
+        typeof b.relato === 'string' ? b.relato.slice(0, 20_000) : ''])).rows[0]!.v);
+    if (!r.ok) throw new BadRequestException(r.erro ?? 'Não deu para registrar.');
+    return {
+      protocolo: r.protocolo,
+      recado: 'Guarde este protocolo: é com ele que você acompanha a apuração, sem precisar se identificar.',
+    };
+  }
+
+  @Post('publico/denuncia/:token/acompanhar')
+  @HttpCode(200)
+  async acompanharDenuncia(@Param('token') token: string, @Body() b: Record<string, unknown>) {
+    this.conferirToken(token);
+    await this.limitar(`denuncia-ac:${token.slice(0, 12)}`, 30, 60);
+    const protocolo = typeof b.protocolo === 'string' ? b.protocolo.trim().slice(0, 20) : '';
+    if (!/^[A-Za-z0-9]{6,20}$/.test(protocolo)) throw new BadRequestException('Informe o protocolo que você recebeu.');
+    const r = await this.banco.comoSistema(async (c) => (await c.query<{ v: unknown }>(
+      'select portal.acompanhar_denuncia($1, $2) v', [hashToken(token), protocolo])).rows[0]?.v);
+    if (!r) throw new NotFoundException('Protocolo não encontrado neste canal.');
+    return r;
+  }
+}

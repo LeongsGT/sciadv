@@ -134,21 +134,21 @@ Prioridade: **P0**, risco para o uso real; **P1**, importante nos primeiros mese
 
 ## Cliente empresa e departamento jurídico
 
-386. **P1**: faturamento por diretriz do cliente: o que é faturável, limite por tipo de tarefa e recusa do que o cliente não paga.
-387. **P1**: orçamento por caso aprovado pelo cliente, com aviso quando o trabalho passa do aprovado.
-388. **P1**: fatura no formato que o cliente corporativo exige (LEDES e planilha padrão), gerada do timesheet. **[ext]**
-389. **P1**: portal do cliente empresa com a carteira toda, filtros, relatórios e os documentos, separado do portal da pessoa física.
-390. **P1**: prazo de resposta combinado com o cliente por tipo de demanda, medido e mostrado no portal.
-391. **P1**: consultivo: demanda que não é processo (parecer, contrato, dúvida) com fila, responsável, prazo e entrega.
-392. **P1**: contrato do cliente de ponta a ponta: minuta, negociação, versões, assinatura, vigência, reajuste e renovação.
-393. **P2**: diretrizes do cliente na hora da peça: o que pode e o que não pode, conferido antes de enviar.
-394. **P2**: aprovações do cliente: o que precisa de autorização antes de recorrer, de acordar ou de gastar.
-395. **P2**: relatório de contingência no padrão do cliente, pronto para o balanço dele (amplia o 264).
-396. **P2**: vários escritórios parceiros no mesmo caso, com quem faz o quê e o rateio do honorário.
-397. **P2**: departamento jurídico como cliente: o jurídico da empresa usando o SciAdv com os escritórios externos dele dentro.
-398. **P2**: compliance e política interna: denúncia, apuração e o registro, para o cliente que contrata isso.
-399. **P2**: pesquisa de satisfação do cliente empresa por caso e por período, com o resultado ao sócio responsável.
-400. **P2**: reunião periódica de carteira com o cliente: pauta, ata e os compromissos gerados como tarefa.
+386. ✅ **P1**: faturamento por diretriz do cliente: o que é faturável, limite por tipo de tarefa e recusa do que o cliente não paga. (diretrizes do cliente em três espécies, lidas na hora do trabalho: a hora do tipo que ele não paga entra como não faturável com o motivo na tela, o teto por tarefa avisa quanto vai ser glosado, e a regra do tipo vence a regra geral (dá para dizer 'pago tudo, menos reunião interna' e o contrário))
+387. ✅ **P1**: orçamento por caso aprovado pelo cliente, com aviso quando o trabalho passa do aprovado. (orçamento por caso com horas, valor ou os dois; vai ao cliente, volta aprovado com o nome de quem aprovou (sem nome é recusado), e a partir daí o aprovado é comparado com o realizado, avisando no percentual combinado e de novo ao passar de 100%)
+388. ✅ **P1**: fatura no formato que o cliente corporativo exige (LEDES e planilha padrão), gerada do timesheet. **[ext]** (LEDES 1998B com os 24 campos e a planilha, geradas da mesma lista de horas; a prévia diz o total, o que falta cadastrar (LAW_FIRM_ID, CLIENT_ID, códigos UTBMS) e quantas horas a diretriz do cliente tirou. A marca [ext] era desnecessária: LEDES é formato de texto, não serviço)
+389. ✅ **P1**: portal do cliente empresa com a carteira toda, filtros, relatórios e os documentos, separado do portal da pessoa física. (portal do cliente empresa como função à parte: prazo combinado medido, demandas consultivas, o que espera autorização dele, orçamento aprovado contra o realizado e contingência no padrão dele. O portal da pessoa física não recebe nenhum desses blocos)
+390. ✅ **P1**: prazo de resposta combinado com o cliente por tipo de demanda, medido e mostrado no portal. (prazo de resposta e de entrega por tipo de demanda, medido no relógio do expediente (ou corrido, se foi assim que combinaram), com o acerto por tipo e os casos que estouraram — e aparece no portal do cliente)
+391. ✅ **P1**: consultivo: demanda que não é processo (parecer, contrato, dúvida) com fila, responsável, prazo e entrega. (demanda consultiva com fila, tipo, solicitante do lado do cliente, responsável, prazo, entrega e hora apontada nela; a primeira resposta é marcada pelo sistema na primeira vez que alguém do escritório mexe, não por um campo que se preenche à mão)
+392. 🟡 **P1**: contrato do cliente de ponta a ponta: minuta, negociação, versões, assinatura, vigência, reajuste e renovação. (o contrato do cliente (item 378) ganhou estado da minuta à assinatura, responsável, data da assinatura e as versões com o que mudou e de quem veio. Parcial: a assinatura em si usa o fluxo que já existe (item 170) — não há envio automático do contrato do cliente para assinar)
+393. ✅ **P2**: diretrizes do cliente na hora da peça: o que pode e o que não pode, conferido antes de enviar. (a peça é conferida contra as diretrizes de redação do cliente antes de enviar: palavra proibida é apontada com o trecho, e o resto da diretriz é mostrado para quem assina ler. Não trava: a decisão é de quem assina)
+394. ✅ **P2**: aprovações do cliente: o que precisa de autorização antes de recorrer, de acordar ou de gastar. (aprovações como objeto próprio, com o que o SciAdv diz antes de criar (se alguma diretriz realmente exige); o cliente autoriza pelo portal dizendo quem é, ou responde por telefone e a resposta é registrada com o nome; a decisão vinda de fora fica na trilha de auditoria)
+395. ✅ **P2**: relatório de contingência no padrão do cliente, pronto para o balanço dele (amplia o 264). (contingência com os rótulos do cliente (provável, possível, remoto), a data de corte e a regra de provisão dele, separando o total provisionado do apenas informado em nota; sai na tela e no portal dele)
+396. ✅ **P2**: vários escritórios parceiros no mesmo caso, com quem faz o quê e o rateio do honorário. (parceiros no caso com papel (líder, apoio, correspondente, parecerista, escritório externo), o que cada um faz, percentual ou valor fixo e contato; o rateio é financeiro e a RLS esconde de quem não vê)
+397. 🟡 **P2**: departamento jurídico como cliente: o jurídico da empresa usando o SciAdv com os escritórios externos dele dentro. (modo jurídico interno ligado pela gestão: as áreas internas entram como clientes e os escritórios externos como parceiros do caso, com o que fazem e quanto custam. Parcial: o vocabulário da tela ainda é o do escritório que atende clientes — a troca de nomes não foi feita)
+398. ✅ **P2**: compliance e política interna: denúncia, apuração e o registro, para o cliente que contrata isso. (canal de denúncia com página aberta, denúncia anônima, protocolo aleatório para acompanhar sem se identificar, apuração passo a passo, conclusão com retorno ao denunciante e relatório agregado por categoria. A denúncia é lida só pelo sócio administrador e por quem apura, pela RLS)
+399. 🟡 **P2**: pesquisa de satisfação do cliente empresa por caso e por período, com o resultado ao sócio responsável. (satisfação por caso (do pior para o melhor, com o último comentário e o responsável) e por período (média e NPS por mês), tirada das pesquisas que já existem. Parcial: o envio ao sócio responsável é a tela, não um e-mail automático)
+400. ✅ **P2**: reunião periódica de carteira com o cliente: pauta, ata e os compromissos gerados como tarefa. (reunião de carteira com a pauta tirada do sistema e congelada ao marcar, ata, e os compromissos nossos virando tarefa com responsável e prazo; o do cliente fica registrado sem criar tarefa para a equipe)
 
 ## Financeiro avançado
 

@@ -83,6 +83,17 @@ export async function baixarDocumento(id: string): Promise<Response> {
   }
 }
 
+/** Fatura no formato do cliente corporativo: LEDES ou planilha (backlog 388). */
+export async function baixarFatura(consulta: string): Promise<Response> {
+  const token = (await cookies()).get(COOKIE_SESSAO)?.value;
+  if (!token) return new Response('Sessão expirada. Entre de novo no SciAdv.', { status: 401 });
+  try {
+    return await fetch(`${apiUrl()}/faturas/arquivo?${consulta}`, { headers: { authorization: `Bearer ${token}`, ...(await origem()) }, cache: 'no-store' });
+  } catch {
+    return new Response('O serviço de dados do SciAdv não respondeu.', { status: 503 });
+  }
+}
+
 /** Exportação da auditoria com os hashes (backlog 273). */
 export async function baixarAuditoria(consulta: string): Promise<Response> {
   const token = (await cookies()).get(COOKIE_SESSAO)?.value;
@@ -218,6 +229,24 @@ export const apiPublica = {
   mensagemPortal: (token: string, corpo: { texto: string; processoId?: string }) => publico<{ id: string }>('POST', `/portal/${encodeURIComponent(token)}/mensagens`, corpo),
   documentoPortal: (token: string, corpo: object) => publico<{ id: string; pedidoConcluido: boolean }>('POST', `/portal/${encodeURIComponent(token)}/documentos`, corpo),
   pedidosPortal: (token: string) => publico<{ id: string; titulo: string; prazo: string | null; numero_cnj: string | null; itens: { id: string; descricao: string; recebido: boolean }[] }[]>('GET', `/portal/${encodeURIComponent(token)}/pedidos`),
+  // Cliente empresa (backlog 389, 394 e 398): o portal da empresa e o canal de denúncia.
+  portalEmpresa: (token: string) =>
+    publico<{
+      empresa: boolean;
+      prazoCombinado?: { tipo: string; horasResposta: number; horasEntrega: number | null; demandas: number; respondidas: number; respondidasNoPrazo: number; entregues: number; entreguesNoPrazo: number }[];
+      demandas?: { id: string; tipo: string; titulo: string; estado: string; prazo: string | null; solicitante: string | null; criado_em: string; primeira_resposta_em: string | null; entregue_em: string | null; responsavel: string | null }[];
+      aprovacoes?: { id: string; tipo: string; titulo: string; justificativa: string | null; valor: number | null; prazo: string | null; estado: string; pedida_em: string; decidida_em: string | null; resposta: string | null; numero_cnj: string | null }[];
+      orcamentos?: { id: string; titulo: string; estado: string; horasPrevistas: number | null; valorPrevisto: number | null; avisoPct: number; horasFeitas: number; numero_cnj: string | null }[];
+      contingencia?: { mapa: Record<string, string>; provisiona: string[]; faixas: { risco: string; rotulo: string; provisiona: boolean; processos: number; valor: number }[] };
+    }>('GET', `/portal/${encodeURIComponent(token)}/empresa`),
+  decidirAprovacaoPortal: (token: string, id: string, corpo: object) =>
+    publico<{ ok: true; recado: string }>('POST', `/portal/${encodeURIComponent(token)}/aprovacoes/${encodeURIComponent(id)}`, corpo),
+  canalDenuncia: (token: string) =>
+    publico<{ nome: string; aceitaAnonima: boolean; texto: string | null; escritorio: string }>('GET', `/publico/denuncia/${encodeURIComponent(token)}`),
+  denunciar: (token: string, corpo: object) =>
+    publico<{ protocolo: string; recado: string }>('POST', `/publico/denuncia/${encodeURIComponent(token)}`, corpo),
+  acompanharDenuncia: (token: string, protocolo: string) =>
+    publico<{ estado: string; recebida_em: string; retorno: string | null }>('POST', `/publico/denuncia/${encodeURIComponent(token)}/acompanhar`, { protocolo }),
   especificacaoApi: () => publico<import('./integracoes3').EspecificacaoApi>('GET', '/v1/openapi.json'),
   boletim: (token: string) => publico<{ nome: string; escritorio: string; recebe: boolean }>('GET', `/publico/boletim/${encodeURIComponent(token)}`),
   sairDoBoletim: (token: string) => publico<{ ok: true }>('POST', `/publico/boletim/${encodeURIComponent(token)}/sair`, {}),

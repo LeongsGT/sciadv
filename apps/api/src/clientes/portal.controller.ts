@@ -104,4 +104,34 @@ export class PortalController {
     res.setHeader('x-content-type-options', 'nosniff');
     res.end(dados);
   }
+  // --- Portal do cliente empresa (backlog 389, 390, 394 e 395) ----------------------------------
+
+  /**
+   * Os blocos que só o cliente empresa recebe: a carteira com o prazo combinado medido, as
+   * demandas consultivas, o que espera autorização dele, o orçamento aprovado contra o realizado e
+   * a contingência no padrão do balanço dele. O portal da pessoa física não muda.
+   */
+  @Get('portal/:token/empresa')
+  async empresa(@Param('token') token: string) {
+    await this.conferir(token);
+    const v = await this.banco.semEscritorio(async (c) => (await c.query<{ v: unknown }>(
+      'select portal.empresa($1) v', [hash(token)])).rows[0]?.v);
+    if (!v) return this.recusar('Link inválido ou vencido. Peça um novo ao escritório.');
+    return v;
+  }
+
+  /** O cliente aprova ou recusa pelo portal; a decisão fica na trilha de auditoria. */
+  @Post('portal/:token/aprovacoes/:id')
+  @HttpCode(200)
+  async decidirAprovacao(@Param('token') token: string, @Param('id', ParseUUIDPipe) id: string, @Body() b: Record<string, unknown>) {
+    await this.conferir(token);
+    const aprovar = b.aprovar === true || b.aprovar === 'true';
+    const quem = typeof b.quem === 'string' ? b.quem.trim().slice(0, 160) : '';
+    if (!quem) throw new BadRequestException('Informe o seu nome: é ele que fica registrado na autorização.');
+    const r = await this.banco.semEscritorio(async (c) => (await c.query<{ v: { ok: boolean; erro?: string } }>(
+      'select portal.decidir_aprovacao($1, $2, $3, $4, $5) v',
+      [hash(token), id, aprovar, quem, typeof b.resposta === 'string' ? b.resposta.slice(0, 2000) : null])).rows[0]!.v);
+    if (!r.ok) throw new BadRequestException(r.erro ?? 'Não deu para registrar.');
+    return { ok: true, recado: aprovar ? 'Autorização registrada. O escritório já foi avisado.' : 'Recusa registrada. O escritório já foi avisado.' };
+  }
 }

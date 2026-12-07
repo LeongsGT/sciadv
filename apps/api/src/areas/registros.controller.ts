@@ -176,6 +176,12 @@ export class RegistrosController {
         if (!campo.opcoes?.includes(s)) throw new BadRequestException(`${campo.rotulo}: opção inválida.`);
         return s;
       }
+      case 'lista': {
+        // Uma por linha na tela, array de texto no banco.
+        const itens = String(bruto).split(/\r?\n/).map((x) => x.trim()).filter(Boolean).slice(0, 100);
+        if (itens.some((x) => x.length > 200)) throw new BadRequestException(`${campo.rotulo}: cada item tem no máximo 200 caracteres.`);
+        return itens;
+      }
       case 'jsonb':
         return JSON.stringify(bruto);
     }

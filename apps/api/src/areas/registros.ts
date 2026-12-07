@@ -5,7 +5,7 @@
 // listar, alterar, apagar e avisar do vencimento. O que muda são os campos. Escrito assim, cada
 // campo novo é uma linha, e a validação, a RLS e a auditoria valem para todos do mesmo jeito.
 
-export type Tipo = 'texto' | 'texto_longo' | 'numero' | 'dinheiro' | 'inteiro' | 'data' | 'booleano' | 'uuid' | 'enum' | 'jsonb';
+export type Tipo = 'texto' | 'texto_longo' | 'numero' | 'dinheiro' | 'inteiro' | 'data' | 'booleano' | 'uuid' | 'enum' | 'jsonb' | 'lista';
 
 export interface Campo {
   nome: string;
@@ -335,5 +335,88 @@ export const REGISTROS: Registro[] = [
     ],
   },
 ];
+
+// Cliente empresa e departamento jurídico (backlog 386 a 400): os cadastros que também são só
+// cadastro. O que tem comportamento próprio (demanda, orçamento, aprovação, denúncia, reunião) tem
+// controlador seu.
+REGISTROS.push(
+  {
+    chave: 'diretrizes-cliente', tabela: 'diretrizes_cliente', titulo: 'Diretrizes do cliente',
+    paraQue: 'O que o cliente empresa paga, o que a peça pode dizer e o que precisa de autorização antes. Lido na hora de apontar hora, de conferir a peça e de pedir aprovação.',
+    ordem: 'especie, titulo',
+    campos: [
+      { ...ref('pessoa_id', 'Cliente'), obrigatorio: true },
+      e('especie', 'Espécie', ['faturamento', 'peca', 'aprovacao']),
+      t('titulo', 'Título', 160, true),
+      ref('tipo_tarefa_id', 'Tipo de tarefa (faturamento; vazio = todas)'),
+      b('faturavel', 'O cliente paga (faturamento)'),
+      { nome: 'limite_minutos', tipo: 'inteiro', rotulo: 'Teto em minutos por tarefa', min: 1, max: 10000 },
+      m('limite_valor', 'Valor acima do qual precisa de autorização'),
+      e('gatilho', 'O que precisa de autorização', ['recurso', 'acordo', 'despesa', 'peca', 'outro'], false),
+      tl('texto', 'Texto da diretriz (peça)', 4000),
+      { nome: 'proibido', tipo: 'lista', rotulo: 'Palavras que a peça não pode usar (uma por linha)' },
+      b('ativo', 'Ativa'),
+    ],
+  },
+  {
+    chave: 'sla-cliente', tabela: 'sla_cliente', titulo: 'Prazo de resposta combinado',
+    paraQue: 'As horas de resposta e de entrega combinadas por tipo de demanda. É o que o portal do cliente mostra sendo cumprido ou não.',
+    ordem: 'tipo',
+    campos: [
+      { ...ref('pessoa_id', 'Cliente'), obrigatorio: true },
+      e('tipo', 'Tipo de demanda', ['parecer', 'contrato', 'duvida', 'urgente', 'outro']),
+      { nome: 'horas_resposta', tipo: 'inteiro', rotulo: 'Horas para a primeira resposta', min: 1, max: 2000, obrigatorio: true },
+      { nome: 'horas_entrega', tipo: 'inteiro', rotulo: 'Horas para a entrega', min: 1, max: 10000 },
+      b('so_expediente', 'Contar só o expediente'),
+    ],
+  },
+  {
+    chave: 'contingencia-cliente', tabela: 'contingencia_cliente', titulo: 'Contingência no padrão do cliente',
+    paraQue: 'Os rótulos de risco que o balanço do cliente usa e o que ele provisiona. O relatório de contingência sai nesses termos.',
+    ordem: 'pessoa_id',
+    campos: [
+      { ...ref('pessoa_id', 'Cliente'), obrigatorio: true },
+      { nome: 'mapa_risco', tipo: 'jsonb', rotulo: 'Mapa de risco (ex.: {"alto": "Provável"})' },
+      { nome: 'provisiona', tipo: 'lista', rotulo: 'Riscos que o cliente provisiona (um por linha)' },
+      tl('observacao', 'Observação'),
+    ],
+  },
+  {
+    chave: 'caso-parceiros', tabela: 'caso_parceiros', titulo: 'Parceiros no caso',
+    paraQue: 'Vários escritórios no mesmo caso: quem faz o quê e como o honorário é dividido. No jurídico interno, é aqui que ficam os escritórios externos.',
+    ordem: 'nome', financeiro: true,
+    campos: [
+      ref('processo_id', 'Processo'), ref('demanda_id', 'Demanda'),
+      t('nome', 'Nome', 200, true), ref('pessoa_id', 'Cadastrado como pessoa'),
+      e('papel', 'Papel', ['lider', 'apoio', 'correspondente', 'parecerista', 'escritorio_externo']),
+      tl('o_que_faz', 'O que faz'),
+      { nome: 'percentual', tipo: 'numero', rotulo: 'Percentual do honorário', min: 0, max: 100 },
+      m('valor_fixo', 'Valor fixo'), t('contato', 'Contato', 200),
+      d('desde', 'Desde'), d('ate', 'Até'),
+    ],
+  },
+  {
+    chave: 'contrato-versoes', tabela: 'contrato_versoes', titulo: 'Versões do contrato',
+    paraQue: 'A minuta e cada contraproposta, com o que mudou e de quem veio. É o histórico da negociação.',
+    ordem: 'versao desc', pai: { campo: 'contrato_id', registro: 'contratos-cliente' },
+    campos: [
+      { ...ref('contrato_id', 'Contrato'), obrigatorio: true },
+      { nome: 'versao', tipo: 'inteiro', rotulo: 'Versão', min: 1, max: 999, obrigatorio: true },
+      e('origem', 'De quem veio', ['nossa', 'contraparte']),
+      tl('texto', 'Texto', 500000), ref('documento_id', 'Arquivo'),
+      tl('o_que_mudou', 'O que mudou', 4000),
+    ],
+  },
+);
+
+// 392: o contrato do cliente passou a ter caminho até a assinatura.
+{
+  const contrato = REGISTROS.find((r) => r.chave === 'contratos-cliente');
+  contrato?.campos.push(
+    e('estado', 'Estado', ['minuta', 'negociacao', 'assinatura', 'vigente', 'encerrado'], false),
+    ref('responsavel_id', 'Responsável'),
+    d('assinado_em', 'Assinado em'),
+  );
+}
 
 export const registroDe = (chave: string): Registro | undefined => REGISTROS.find((r) => r.chave === chave);

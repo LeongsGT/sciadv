@@ -53,6 +53,11 @@ export function camposCliente(b: Record<string, unknown>, criacao: boolean): [st
     if (d && (d.length < 10 || d.length > 13)) throw new BadRequestException(`${rot[2]!.toUpperCase()}${rot.slice(3)} precisa ter DDD e número.`);
     c.push([col, d || null]);
   }
+  // Backlog 388: os códigos que o cliente corporativo exige na fatura (LEDES). São dele, não nossos.
+  for (const [k, col, rot] of [['codigoCliente', 'codigo_cliente', 'o código do cliente'],
+                               ['codigoMatter', 'codigo_matter', 'o código da pasta']] as const) {
+    if (tem(k)) c.push([col, texto(b[k], rot, { obrigatorio: false, max: 40 })]);
+  }
   if (tem('cep')) {
     const cep = digitos(b.cep);
     if (cep && cep.length !== 8) throw new BadRequestException('O CEP precisa ter 8 dígitos.');

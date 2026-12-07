@@ -4,6 +4,7 @@ import type pg from 'pg';
 import { BancoService } from '../banco/banco.service.js';
 import { Contexto, ContextoGuard, type ContextoRequisicao } from '../auth/contexto.js';
 import { planilha } from '../relatorios/xlsx.js';
+import { conferirApontamento } from '../empresa/diretrizes.js';
 import { data, texto, uuid } from '../validacao.js';
 
 const DATA = /^\d{4}-\d{2}-\d{2}$/;
@@ -136,22 +137,53 @@ export class TimesheetController {
     return r;
   }
 
-  /** Lançamento manual de horas. */
+  /**
+   * Lançamento manual de horas.
+   *
+   * Backlog 386: antes de gravar, a hora passa pelas diretrizes de faturamento do cliente. Se o
+   * cliente não paga aquele tipo de trabalho, a hora é lançada (o escritório precisa saber onde o
+   * tempo foi) mas já entra como não faturável, com o motivo guardado — e quem apontou lê isso na
+   * hora, não na hora de faturar.
+   */
   @Post()
   async lancar(@Contexto() ctx: ContextoRequisicao, @Body() b: Record<string, unknown>) {
     const dia = data(b.data, 'a data')!;
     const minutos = lerDuracao(b.tempo);
     const tarefaId = uuid(b.tarefaId, 'a tarefa', { obrigatorio: false });
     const processoInformado = uuid(b.processoId, 'o processo', { obrigatorio: false });
+    const demandaId = uuid(b.demandaId, 'a demanda', { obrigatorio: false });
     const descricao = texto(b.descricao, 'a descrição', { obrigatorio: false, max: 500 });
-    const faturavel = b.faturavel !== false && b.faturavel !== 'false';
+    const pedido = b.faturavel !== false && b.faturavel !== 'false';
     return this.banco.comEscritorio(ctx, async (c) => {
       const processoId = await processoDe(c, tarefaId, processoInformado);
+      const diretriz = await this.conferirDiretriz(c, processoId, demandaId, tarefaId, minutos);
+      const faturavel = pedido && diretriz.faturavel;
       const r = await c.query<{ id: string }>(
-        `insert into app.apontamentos (processo_id, tarefa_id, descricao, data, minutos, faturavel) values ($1, $2, $3, $4, $5, $6) returning id`,
-        [processoId, tarefaId, descricao, dia, minutos, faturavel]);
-      return r.rows[0];
+        `insert into app.apontamentos (processo_id, tarefa_id, demanda_id, descricao, data, minutos, faturavel, diretriz_id, diretriz_motivo)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9) returning id`,
+        [processoId, tarefaId, demandaId, descricao, dia, minutos, faturavel, diretriz.diretrizId, diretriz.motivo]);
+      return { ...r.rows[0], faturavel, diretriz: diretriz.motivo };
     });
+  }
+
+  /** O que a diretriz do cliente diz desta hora. Sem cliente ou sem diretriz, não diz nada. */
+  private async conferirDiretriz(c: pg.PoolClient, processoId: string | null, demandaId: string | null, tarefaId: string | null, minutos: number) {
+    const pessoa = (await c.query<{ id: string }>(
+      `select coalesce(
+                (select d.pessoa_id from app.demandas d where d.id = $2),
+                (select pp.pessoa_id from app.processo_partes pp where pp.processo_id = $1 and pp.eh_cliente limit 1)) id`,
+      [processoId, demandaId])).rows[0]?.id;
+    if (!pessoa) return { faturavel: true, diretrizId: null, motivo: null };
+    const diretrizes = (await c.query<Parameters<typeof conferirApontamento>[0][number]>(
+      `select id, especie, titulo, tipo_tarefa_id "tipoTarefaId", faturavel,
+              limite_minutos "limiteMinutos", limite_valor::float "limiteValor", gatilho, texto, proibido
+         from app.diretrizes_cliente where pessoa_id = $1 and ativo and especie = 'faturamento'`, [pessoa])).rows;
+    if (!diretrizes.length) return { faturavel: true, diretrizId: null, motivo: null };
+    const tipo = tarefaId
+      ? (await c.query<{ t: string | null }>('select tipo_tarefa_id t from app.tarefas where id = $1', [tarefaId])).rows[0]?.t ?? null
+      : null;
+    const r = conferirApontamento(diretrizes, tipo, minutos);
+    return { faturavel: r.faturavel, diretrizId: r.diretrizId, motivo: r.motivo };
   }
 
   @Patch(':id')

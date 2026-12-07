@@ -25,6 +25,7 @@ import { apiAtendimento } from './atendimento';
 import { apiIa2 } from './ia2';
 import { apiEquipe2 } from './equipe2';
 import { apiAreas } from './areas';
+import { apiEmpresa } from './empresa';
 
 export const api = {
   ...apiAcesso,
@@ -46,4 +47,5 @@ export const api = {
   ...apiIa2,
   ...apiEquipe2,
   ...apiAreas,
+  ...apiEmpresa,
 };

@@ -355,6 +355,39 @@ apenas no próprio computador.
   - **Triagem** (`casa()`) procura texto contido, sem acento e sem caixa, e **não** é expressão
     regular de propósito: quem escreve a regra é o advogado, e uma expressão errada some com
     andamento que importa. `app.andamentos.lido_em/lido_por/etiquetas` guardam o resultado.
+- **Cliente empresa e jurídico interno** (`empresa/`, backlog 386 a 400):
+  - **Uma tabela para as três diretrizes** (`app.diretrizes_cliente`, espécies `faturamento`, `peca`
+    e `aprovacao`): o cliente empresa manda as três por escrito, e elas são lidas nos três momentos
+    em que importam — apontar hora, conferir peça, pedir autorização. A regra do tipo de tarefa
+    vence a regra geral (`conferirApontamento`), para "pago tudo, menos reunião interna" funcionar.
+  - **A hora não é apagada**: quando a diretriz diz que o cliente não paga, o apontamento entra com
+    `faturavel = false` e `diretriz_motivo` preenchido. O escritório precisa saber onde o tempo foi;
+    o cliente é que não paga por ele.
+  - **O relógio do prazo combinado** (`empresa/sla.ts`): por padrão conta **só o expediente**,
+    porque é o que o cliente entende por "retorno em 4 horas" — um pedido das 17h vence na manhã
+    seguinte. `soExpediente: false` troca para relógio corrido. A apuração devolve os casos que
+    estouraram, e não só a média.
+  - **A primeira resposta é marcada pelo sistema**, no primeiro `PATCH /demandas/:id`. Um campo para
+    preencher à mão viraria o número que o escritório quer mostrar.
+  - **LEDES 1998B** (`empresa/ledes.ts`): texto separado por barra vertical, 24 campos, cada linha
+    fechada em `[]`. `limpar()` tira a barra e a quebra de linha do texto livre (e normaliza o
+    espaço), senão a descrição quebra o arquivo. O que o SciAdv não inventa: `LAW_FIRM_ID`,
+    `CLIENT_ID`, `CLIENT_MATTER_ID` e os códigos UTBMS — a conferência diz quais faltam.
+  - **O portal da empresa é função à parte** (`portal.empresa()`), e não um campo a mais em
+    `portal.dados()`: a pessoa física não deve nem receber esses blocos. A escrita de fora (o
+    cliente autorizando) passa por `portal.decidir_aprovacao()`, que só mexe no que é dele e só
+    enquanto está pendente.
+  - **Canal de denúncia**: o endereço é guardado como hash (igual ao portal); o protocolo vem de
+    `gen_random_uuid()` (e **não** de `gen_random_bytes()`, que exigiria a extensão pgcrypto); e a
+    RLS deixa a denúncia só para o sócio administrador e para quem está apurando. O relatório do
+    canal é agregado de propósito.
+  - **Armadilha dos schemas**: as funções do schema `portal` chamadas pelas páginas abertas entram
+    pelo papel do sistema (`comoSistema` → `sciadv_worker`), não pelo papel da web. Precisam de
+    `grant usage on schema portal` **e** `grant execute` para os dois papéis.
+  - **Comparar texto com array em SQL**: `f.risco = any((select arr from x))` não existe quando a
+    subconsulta devolve o array inteiro numa linha; o certo é `(select arr from x) @> array[f.risco]`.
+  - A reunião de carteira congela a pauta no `jsonb` quando é marcada, e o compromisso `nosso` vira
+    tarefa de verdade (`reuniao_compromissos.tarefa_id`).
 - **Serviços de fora**: cada um tem uma variável de ambiente que troca o endereço, usada pelos
   testes:
   - `SCIADV_DJEN_URL`, `SCIADV_DATAJUD_URL`;
