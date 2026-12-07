@@ -5,11 +5,20 @@ import type { ContextoRequisicao } from '../auth/contexto.js';
 import { BancoService } from '../banco/banco.service.js';
 import { decifrar } from '../cifra.js';
 import { CLASSES, type Classe, classificarPorRegras } from '../intimacoes/classificar.js';
+import { triarAndamentos } from './triagem.js';
 
 // Assistente de IA do escritório (backlog 42 e 51), com a chave da API da Anthropic do próprio
 // escritório (cifrada no banco). Só vão para a API textos públicos do processo: andamentos e
 // intimações do Diário. Notas internas, clientes e documentos não saem do escritório.
-const MODELO = 'claude-opus-5-5';
+//
+// Duas camadas, para o custo do escritório: "triagem" (modelo leve, ~40x mais barato) para teste da
+// chave, classificação e resumo de andamentos; "sintese" (modelo principal) só onde o erro custa caro:
+// sugestão de prazo, rascunho de peça, revisão de contrato e perguntas ao acervo.
+export type Camada = 'triagem' | 'sintese';
+const MODELOS: Record<Camada, string> = {
+  triagem: process.env.SCIADV_IA_MODELO_TRIAGEM || 'claude-haiku-5-5',
+  sintese: process.env.SCIADV_IA_MODELO_SINTESE || 'claude-opus-5-5',
+};
 
 export class ErroIa extends Error {}
 
@@ -34,7 +43,7 @@ export class IaService {
   }
 
   /** Uma pergunta, uma resposta em texto. Erros viram mensagens em português para a tela. */
-  async perguntar(escritorioId: string, system: string, conteudo: string, effort: 'low' | 'medium' | 'high', maxTokens: number, opcoes: { timeout?: number } = {}): Promise<string> {
+  async perguntar(escritorioId: string, system: string, conteudo: string, effort: 'low' | 'medium' | 'high', maxTokens: number, opcoes: { timeout?: number; camada?: Camada } = {}): Promise<string> {
     const client = await this.cliente(escritorioId);
     if (!client) throw new ErroIa('O assistente de IA não está ligado. Um sócio pode ligar em Configurações → Assistente de IA.');
     // Limite do plano (backlog 228, versão hospedada).
@@ -44,12 +53,13 @@ export class IaService {
         where l.escritorio_id = $1 and l.max_ia_mes is not null`, [escritorioId])).rows[0]);
     if (limite && limite.usado >= limite.max) throw new ErroIa(`Limite de ${limite.max} pedidos ao assistente de IA neste mês atingido. Volta no mês que vem, ou fale com o suporte para ampliar.`);
     try {
+      const camada = opcoes.camada ?? 'sintese';
       const r = await client.beta.messages.create({
-        model: MODELO,
+        model: MODELOS[camada],
         max_tokens: maxTokens,
-        // Se o modelo recusar por política, a própria API tenta de novo num modelo alternativo.
-        betas: ['server-side-fallback-2026-07-01'],
-        fallbacks: 'default',
+        // No modelo principal, se ele recusar por política, a própria API tenta de novo num modelo
+        // alternativo. O modelo leve não tem essa troca no servidor: a recusa vira mensagem na tela.
+        ...(camada === 'sintese' ? { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' as const } : {}),
         output_config: { effort },
         system,
         messages: [{ role: 'user', content: conteudo }],
@@ -78,7 +88,7 @@ export class IaService {
 
   /** Teste da chave: uma pergunta mínima. */
   async testar(escritorioId: string): Promise<string> {
-    return this.perguntar(escritorioId, 'Responda apenas com a palavra OK.', 'Teste de conexão.', 'low', 64);
+    return this.perguntar(escritorioId, 'Responda apenas com a palavra OK.', 'Teste de conexão.', 'low', 64, { camada: 'triagem' });
   }
 
   /**
@@ -93,7 +103,7 @@ export class IaService {
       + '(decisões, sentença, audiências, prazos abertos por intimação) com as datas, e (3) o que parece ser o próximo passo. '
       + 'Não invente fatos, prazos ou valores que não estejam no texto; se algo não estiver claro, diga que não está claro. '
       + 'Sem cabeçalhos nem markdown; use frases diretas.',
-      conteudo, 'medium', 2000);
+      conteudo, 'medium', 2000, { camada: 'triagem' });
     const em = await this.banco.comEscritorio(ctx, async (c) => (await c.query<{ em: string }>(
       'update app.processos set resumo_ia = $2, resumo_ia_em = now() where id = $1 returning resumo_ia_em::text em', [processoId, resumo])).rows[0]!.em);
     return { resumo, em };
@@ -111,10 +121,12 @@ export class IaService {
       `select to_char(data_disponibilizacao, 'DD/MM/YYYY') quando, tipo_comunicacao tipo, left(teor, 4000) teor from app.intimacoes
         where processo_id = $1 order by data_disponibilizacao desc limit 8`, [processoId])).rows;
     if (!andamentos.length && !intimacoes.length) throw new ErroIa('Ainda não há andamentos nem intimações para resumir neste processo.');
+    const { mantidos, omitidos } = triarAndamentos(andamentos);
     return [
       `Processo ${p.numero}${p.classe ? ` · ${p.classe}` : ''}${p.assunto ? ` · ${p.assunto}` : ''}${p.vara ? ` · ${p.vara}` : ''} · situação: ${p.status} · rito: ${p.rito}`,
       '', '<andamentos mais recentes primeiro>',
-      ...andamentos.map((a) => `${a.quando} — ${a.descricao}${a.complemento ? ` (${a.complemento})` : ''}`),
+      ...mantidos.map((a) => `${a.quando} — ${a.descricao}${a.complemento ? ` (${a.complemento})` : ''}`),
+      ...(omitidos ? [`(${omitidos} andamentos de mero expediente omitidos: juntadas, conclusões, remessas, certidões)`] : []),
       '</andamentos>', '', '<intimacoes mais recentes primeiro>',
       ...intimacoes.map((i) => `${i.quando} — ${i.tipo ?? 'intimação'}:\n${i.teor}`),
       '</intimacoes>',
@@ -149,7 +161,7 @@ export class IaService {
             + 'sentenca = sentença; acordao = acórdão; decisao = decisão interlocutória ou liminar; despacho = despacho de mero expediente; '
             + 'audiencia = designação de audiência; pauta = inclusão em pauta ou sessão de julgamento; citacao = citação; '
             + 'manifestacao = intimação para a parte se manifestar ou praticar ato em prazo; outro = nenhuma das anteriores.',
-            `${i.tipo_comunicacao ?? ''}\n${i.teor}`, 'low', 256);
+            `${i.tipo_comunicacao ?? ''}\n${i.teor}`, 'low', 256, { camada: 'triagem' });
           const palavra = resposta.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').match(/[a-z]+/)?.[0] ?? '';
           const classe: Classe = (CLASSES as readonly string[]).includes(palavra) ? (palavra as Classe) : 'outro';
           await this.banco.comoSistema((c) => c.query(
