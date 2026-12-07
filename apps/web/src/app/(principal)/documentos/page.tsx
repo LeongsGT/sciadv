@@ -23,6 +23,7 @@ export default function Documentos({ searchParams }: PageProps<"/documentos">) {
           <Link href="/modelos/gerar" className="rounded-md bg-destaque px-3 py-2 text-sm font-medium text-superficie">Gerar documento</Link>
           <Link href="/modelos" className="rounded-md border border-borda px-3 py-2 text-sm hover:bg-fundo">Modelos</Link>
           <Link href="/digitalizar" className="rounded-md border border-borda px-3 py-2 text-sm hover:bg-fundo">Digitalizar</Link>
+          <Link href="/lixeira" className="rounded-md border border-borda px-3 py-2 text-sm hover:bg-fundo">Lixeira e duplicados</Link>
         </div>
       </div>
       <Suspense fallback={<Carregando />}>

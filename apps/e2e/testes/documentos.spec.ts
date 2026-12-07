@@ -85,8 +85,11 @@ test('modelos com blocos reutilizáveis: criar, usar em modelo, avisar ao exclui
 
   await page.goto('/modelos?aba=blocos');
   await semTour(page);
-  const linha = page.locator('li', { hasText: `{{bloco.${nomeBloco}}}` });
-  await expect(linha.getByText(nomeModelo)).toBeVisible();
+  // `hasText` casa pelo texto dos descendentes, e a lista de "onde é usado" é um <li> dentro do
+  // <li> do bloco: sem o .first() o localizador acha o externo e o aninhado, e o modo estrito do
+  // Playwright recusa os dois. O .first() é o <li> do bloco, que é o que interessa aqui.
+  const linha = page.locator('li', { hasText: `{{bloco.${nomeBloco}}}` }).first();
+  await expect(linha.getByText(nomeModelo).first()).toBeVisible();
   await linha.getByText('Excluir bloco em uso').click();
   await expect(linha.getByText(/Atenção: este bloco é usado em/)).toBeVisible();
   await linha.getByRole('button', { name: 'Apagar mesmo assim' }).click();

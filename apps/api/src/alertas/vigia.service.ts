@@ -154,6 +154,7 @@ export class VigiaService implements OnApplicationBootstrap, OnModuleDestroy {
     r.disparar('compactacao', () => this.infra.compactar());
     r.disparar('lgpd', () => this.infra.lgpd());
     r.disparar('integridade', () => this.operacao.integridade());
+    r.disparar('integridade_arquivos', () => this.operacao.integridadeArquivos());
     r.disparar('relatorio_saude', () => this.operacao.relatorioMensal());
     r.disparar('limites', () => this.operacao.conferirLimites());
     r.disparar('prescricoes', () => this.banco.comoSistema((c) => avisarPrescricoes(c)));

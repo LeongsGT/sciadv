@@ -96,7 +96,7 @@ export class ClientesController {
          left join app.processo_partes pp on pp.pessoa_id = pe.id and pp.eh_cliente
          left join app.processos pr on pr.id = pp.processo_id
          left join app.prazos pz on pz.processo_id = pr.id
-        where pe.eh_cliente and (pe.ativo or $2)
+        where pe.eh_cliente and pe.excluido_em is null and (pe.ativo or $2)
           and ($1::text is null or pe.nome ilike '%' || $1 || '%'
                or (regexp_replace($1, '\\D', '', 'g') <> '' and pe.documento like regexp_replace($1, '\\D', '', 'g') || '%')
                or pe.email ilike '%' || $1 || '%')
@@ -141,7 +141,7 @@ export class ClientesController {
     return this.banco.comEscritorio(ctx, async (c) => {
       const p = await c.query(
         `select pe.*, u.nome criado_por_nome from app.pessoas pe left join app.usuarios u on u.id = pe.criado_por
-          where pe.id = $1 and pe.eh_cliente`, [id]);
+          where pe.id = $1 and pe.eh_cliente and pe.excluido_em is null`, [id]);
       if (!p.rows[0]) throw new NotFoundException('Cliente não encontrado.');
       const [processos, prazos, documentos, atendimentos] = await emSequencia([
         () => c.query(

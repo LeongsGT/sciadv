@@ -6,6 +6,7 @@ import { assinarComCertificado, converterParaPdf, enviarNovaVersao, marcarRascun
 import { AssinaturaSciadv } from "@/components/assinatura-sciadv";
 import { Carregando, ErroCarga, Secao } from "@/components/estado";
 import { FormAcao } from "@/components/formularios";
+import { LinkDocumento } from "@/components/link-documento";
 import { api, ErroApi, type FichaDocumento } from "@/lib/api";
 import { campo, rotuloCampo } from "@/lib/estilos";
 import { dataBr, dataLocal, tamanhoArquivo, tipoDocumento } from "@/lib/formato";
@@ -44,7 +45,10 @@ async function Conteudo({ params, searchParams }: { params: PageProps<"/document
   }
   const ehPdf = d.mime_type === "application/pdf";
   const ehWord = d.mime_type === DOCX || /\.docx$/i.test(d.nome_arquivo);
-  const verificacaoIcp = ehPdf ? await api.verificarIcp(id).catch(() => null) : null;
+  const [verificacaoIcp, linksDoc] = await Promise.all([
+    ehPdf ? api.verificarIcp(id).catch(() => null) : Promise.resolve(null),
+    api.linksDocumento(id).catch(() => []),
+  ]);
 
   return (
     <>
@@ -103,6 +107,10 @@ async function Conteudo({ params, searchParams }: { params: PageProps<"/document
           </dl>
         </Secao>
       )}
+
+      <Secao titulo="Link compartilhável com prazo e senha">
+        <LinkDocumento documentoId={d.id} links={linksDoc} />
+      </Secao>
 
       <Secao titulo="Pasta e etiquetas">
         <FormAcao acao={organizarDocumento} rotulo="Salvar" className="grid gap-3 px-4 py-3 sm:grid-cols-2">

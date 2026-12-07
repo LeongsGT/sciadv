@@ -5,6 +5,7 @@ import {
   NotFoundException, type OnApplicationBootstrap, Param, ParseUUIDPipe, Post, Put, Query, Res, ServiceUnavailableException, UseGuards,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
+import { conferirArquivoIntegridade } from '../arquivos.js';
 import { Contexto, ContextoGuard, type ContextoRequisicao, exigirGestor } from '../auth/contexto.js';
 import { BancoService } from '../banco/banco.service.js';
 import { EmailService } from '../notificacoes/email.service.js';
@@ -46,6 +47,7 @@ export class OperacaoService implements OnApplicationBootstrap {
   private readonly log = new Logger('Operação');
   private cache: { em: number; v: Manutencao } | null = null;
   private ultimaIntegridade = 0;
+  private ultimaIntegridadeArquivos = 0;
 
   constructor(private readonly banco: BancoService, private readonly email: EmailService) {}
 
@@ -117,6 +119,71 @@ export class OperacaoService implements OnApplicationBootstrap {
         `A verificação semanal achou: ${erros.slice(0, 3).join('; ')}. Não apague nada: faça um backup agora e fale com o suporte.`, `integridade:${r.em.slice(0, 10)}`);
     }
     return r;
+  }
+
+  // --- 427: integridade dos documentos (hash SHA-256 e autenticação AES-GCM) --------------------
+
+  /**
+   * Relê os arquivos ativos do acervo, decifra (testando a tag AES-GCM) e compara com o sha256
+   * registrado em app.documentos. Uma vez por semana ou sob demanda; se houver arquivo ausente ou
+   * corrompido, avisa os sócios com alerta crítico.
+   */
+  async integridadeArquivos(forcar = false, escritorioId?: string) {
+    if (!forcar && !escritorioId && Date.now() - this.ultimaIntegridadeArquivos < INTERVALO_INTEGRIDADE) return null;
+    if (!escritorioId) this.ultimaIntegridadeArquivos = Date.now();
+    const inicio = Date.now();
+    const docs = await this.banco.comoSistema(async (c) => (await c.query<{
+      id: string; escritorio_id: string; nome_arquivo: string; storage_key: string; sha256: string;
+    }>(
+      `select id, escritorio_id, nome_arquivo, storage_key, sha256
+         from app.documentos
+        where excluido_em is null and ($1::uuid is null or escritorio_id = $1)
+        order by criado_em desc`,
+      [escritorioId ?? null])).rows);
+
+    const problemas: { id: string; escritorio_id: string; nome: string; motivo: string; detalhe: string }[] = [];
+    for (const d of docs) {
+      const check = await conferirArquivoIntegridade(d.storage_key, d.sha256);
+      if (!check.ok) {
+        problemas.push({ id: d.id, escritorio_id: d.escritorio_id, nome: d.nome_arquivo, motivo: check.motivo, detalhe: check.detalhe });
+      }
+    }
+    const r = {
+      em: new Date().toISOString(),
+      ok: problemas.length === 0,
+      verificados: docs.length,
+      problemas: problemas.map(({ id, nome, motivo, detalhe }) => ({ id, nome, motivo, detalhe })),
+      duracaoMs: Date.now() - inicio,
+    };
+    if (!escritorioId) {
+      await this.banco.comoSistema((c) => c.query(
+        `insert into app.config_instalacao (chave, valor) values ('integridade_arquivos', $1)
+         on conflict (chave) do update set valor = excluded.valor, atualizado_em = now()`,
+        [JSON.stringify(r)]));
+    }
+    const porEscritorio = new Map<string, typeof problemas>();
+    for (const p of problemas) {
+      const lista = porEscritorio.get(p.escritorio_id) ?? [];
+      lista.push(p);
+      porEscritorio.set(p.escritorio_id, lista);
+    }
+    for (const [escId, lista] of porEscritorio) {
+      const resumo = lista.slice(0, 3).map((x) => `${x.nome} (${x.motivo})`).join('; ');
+      await this.avisarSocios(
+        'critico',
+        'integridade_arquivos',
+        `Arquivo corrompido ou ausente no acervo (${lista.length})`,
+        `A conferência de integridade encontrou ${lista.length} problema(s): ${resumo}. Restaure o arquivo a partir de uma cópia de segurança antes que seja sobrescrito.`,
+        `integridade_arquivos:${escId}:${r.em.slice(0, 10)}`,
+        escId,
+      );
+    }
+    return r;
+  }
+
+  async ultimaConferenciaArquivos() {
+    return this.banco.comoSistema(async (c) => (await c.query<{ valor: unknown }>(
+      `select valor from app.config_instalacao where chave = 'integridade_arquivos'`)).rows[0]?.valor ?? null);
   }
 
   // --- 228: limites por escritório -------------------------------------------------------------
@@ -435,6 +502,21 @@ export class OperacaoController {
   async limites(@Contexto() ctx: ContextoRequisicao) {
     exigirGestor(await this.papel(ctx));
     return this.servico.uso(ctx.escritorioId);
+  }
+
+  @Get('servidor/integridade-arquivos')
+  @UseGuards(ContextoGuard)
+  async integridadeArquivosLer(@Contexto() ctx: ContextoRequisicao) {
+    exigirGestor(await this.papel(ctx));
+    return this.servico.ultimaConferenciaArquivos();
+  }
+
+  @Post('servidor/integridade-arquivos')
+  @HttpCode(200)
+  @UseGuards(ContextoGuard)
+  async integridadeArquivosRodar(@Contexto() ctx: ContextoRequisicao) {
+    exigirGestor(await this.papel(ctx));
+    return this.servico.integridadeArquivos(true, ctx.escritorioId);
   }
 
   /** Métricas no formato Prometheus. Só com SCIADV_METRICAS_TOKEN definido, e com ele no cabeçalho. */

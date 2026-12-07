@@ -57,6 +57,8 @@ const PUBLICAS: Record<string, string> = {
   'POST /assinar/:token/recusar': 'recusa da assinatura própria do SciAdv com motivo (com limite)',
   'GET /validar/:codigo': 'validação pública pelo código XXXX-XXXX-XXXX, mostra o mínimo e nunca entrega o PDF (com limite)',
   'POST /validar/:codigo/conferir': 'conferência pública de integridade do PDF por sha-256 (com limite)',
+  'GET /doc-link/:token': 'metadados públicos de link compartilhável de documento (token em hash, com limite)',
+  'POST /doc-link/:token/abrir': 'abertura pública de documento por link com prazo e senha opcional (scrypt, com limite)',
 };
 
 describe('varredura das rotas (275)', () => {

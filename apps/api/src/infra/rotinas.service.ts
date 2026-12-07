@@ -52,6 +52,7 @@ export const ROTINAS: Record<string, string> = {
   compactacao: 'Compactação de dados antigos',
   lgpd: 'Avisos da LGPD (pedidos e guarda)',
   integridade: 'Integridade do banco de dados',
+  integridade_arquivos: 'Conferência de integridade dos documentos',
   relatorio_saude: 'Relatório mensal da saúde do servidor',
   limites: 'Limites do plano',
   prescricoes: 'Avisos de prescrição e decadência',

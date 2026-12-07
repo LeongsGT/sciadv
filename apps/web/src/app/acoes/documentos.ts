@@ -342,3 +342,79 @@ export async function conferirValidacaoPublica(
     throw erro;
   }
 }
+
+
+// --- Integridade, lixeira, duplicados e links de documento com senha (427, 428, 429 e 434) ---
+
+export async function restaurarItemLixeira(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    await api.restaurarLixeira(txt(fd, 'tipo')!, txt(fd, 'id')!);
+    refresh();
+    return { ok: 'Item restaurado com sucesso.' };
+  });
+}
+
+export async function salvarPrazoLixeira(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    const r = await api.definirPrazoLixeira(Number(txt(fd, 'dias')));
+    refresh();
+    return { ok: `Prazo de guarda da lixeira definido para ${r.prazoDias} dias.` };
+  });
+}
+
+export async function esvaziarLixeiraAcao(): Promise<Estado> {
+  return tentar(async () => {
+    const r = await api.esvaziarLixeira();
+    refresh();
+    return { ok: r.documentosEliminados ? `${r.documentosEliminados} documento(s) vencido(s) eliminado(s).` : 'Nenhum documento vencido para eliminar.' };
+  });
+}
+
+export async function mesclarDuplicadoAcao(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    const tipo = txt(fd, 'tipo') as 'pessoa' | 'processo';
+    await api.mesclarDuplicados({ tipo, principalId: txt(fd, 'principalId')!, secundarioId: txt(fd, 'secundarioId')! });
+    refresh();
+    return { ok: 'Cadastros juntados. O histórico foi preservado e a mesclagem pode ser revertida abaixo.' };
+  });
+}
+
+export async function reverterMesclagemAcao(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    const r = await api.reverterMesclagem(txt(fd, 'id')!);
+    refresh();
+    return { ok: `Mesclagem revertida (${r.revertidos} vínculo(s) devolvido(s)).` };
+  });
+}
+
+export async function conferirIntegridadeArquivosAcao(): Promise<Estado> {
+  return tentar(async () => {
+    const r = await api.conferirIntegridadeArquivos();
+    refresh();
+    return r.ok
+      ? { ok: `Conferência concluída: ${r.verificados} arquivo(s) íntegro(s).` }
+      : { erro: `Encontrados ${r.problemas.length} problema(s) em ${r.verificados} arquivo(s).` };
+  });
+}
+
+export async function criarLinkDocumentoAcao(
+  documentoId: string,
+  corpo: { destinatario?: string; validadeDias?: number; senha?: string },
+): Promise<{ token: string; expiraEm: string; exigeSenha: boolean } | { erro: string }> {
+  try {
+    const r = await api.criarLinkDocumento(documentoId, corpo);
+    refresh();
+    return { token: r.token, expiraEm: r.expiraEm, exigeSenha: r.exigeSenha };
+  } catch (erro) {
+    if (erro instanceof ErroApi) return { erro: erro.message };
+    throw erro;
+  }
+}
+
+export async function revogarLinkDocumentoAcao(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    await api.revogarLinkDocumento(txt(fd, 'id')!);
+    refresh();
+    return { ok: 'Link revogado.' };
+  });
+}

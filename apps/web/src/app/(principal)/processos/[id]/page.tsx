@@ -85,6 +85,9 @@ async function Conteudo({ params }: { params: PageProps<"/processos/[id]">["para
           <Link href={`/processos/${p.id}/alvaras`} className="text-destaque hover:underline">Alvarás</Link>
           <Link href={`/processos/${p.id}/honorarios-fase`} className="text-destaque hover:underline">Honorários por fase</Link>
           <Link href={`/processos/${p.id}/correspondencia`} className="text-destaque hover:underline">E-mail e Correios</Link>
+          {/* A exportação (433) existia só como rota: sem este link, o advogado não tinha por onde
+              pedir o processo inteiro para mandar a outro advogado ou devolver ao cliente. */}
+          <a href={`/exportacao-processo/${p.id}`} className="text-destaque hover:underline">Exportar o processo inteiro</a>
         </nav>
         {p.tags.length > 0 && (
           <div className="mt-1 flex flex-wrap gap-1">

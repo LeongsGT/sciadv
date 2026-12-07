@@ -302,7 +302,40 @@ export const apiPublica = {
     escritorio: { nome: string; cidade: string | null; uf: string | null };
     signatarios: { nome: string; assinado_em: string }[] | null;
   }>('POST', `/validar/${encodeURIComponent(codigo)}/conferir`, corpo),
+  docLinkInfo: (token: string) => publico<{
+    id: string; destinatario: string | null; exige_senha: boolean; expira_em: string; vencido: boolean; revogado: boolean;
+    escritorio: { nome: string; cidade: string | null; uf: string | null };
+    documento: { nome: string; descricao: string | null; mime_type: string; tamanho_bytes: number };
+  }>('GET', `/doc-link/${encodeURIComponent(token)}`),
 };
+
+/** Abre o arquivo de um link público de documento com prazo e senha (backlog 434). */
+export async function abrirDocLink(token: string, corpo: { senha?: string; quem?: string }): Promise<Response> {
+  try {
+    return await fetch(`${apiUrl()}/doc-link/${encodeURIComponent(token)}/abrir`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', ...(await origem()) },
+      body: JSON.stringify(corpo),
+      cache: 'no-store',
+    });
+  } catch {
+    return new Response('O serviço de dados do SciAdv não respondeu.', { status: 503 });
+  }
+}
+
+/** Exportação organizada de um processo em ZIP (backlog 433). */
+export async function baixarExportacaoProcesso(id: string): Promise<Response> {
+  const token = (await cookies()).get(COOKIE_SESSAO)?.value;
+  if (!token) return new Response('Sessão expirada. Entre de novo no SciAdv.', { status: 401 });
+  try {
+    return await fetch(`${apiUrl()}/exportacao/processos/${encodeURIComponent(id)}`, {
+      headers: { authorization: `Bearer ${token}`, ...(await origem()) },
+      cache: 'no-store',
+    });
+  } catch {
+    return new Response('O serviço de dados do SciAdv não respondeu.', { status: 503 });
+  }
+}
 
 /** Arquivo PDF da página aberta de assinatura (sem sessão; vale o token do link). */
 export async function baixarArquivoAssinatura(token: string): Promise<Response> {

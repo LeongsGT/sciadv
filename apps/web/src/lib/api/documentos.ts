@@ -67,4 +67,35 @@ export const apiDocumentos = {
   salvarModelo: (id: string, corpo: object) => chamar<{ id: string; faltando: string[] }>('POST', `/modelos/${id}/salvar`, corpo),
   buscarDocumentos: (f: { q: string; processoId?: string; pessoaId?: string }) =>
     chamar<{ resultados: ResultadoBusca[]; pendentes: number }>('GET', `/documentos/busca?${consulta(f)}`),
+  // Integridade, lixeira, duplicados e links de documento com senha (backlog 427, 428, 429 e 434).
+  lixeira: () => chamar<{
+    prazoDias: number;
+    itens: { id: string; tipo: 'documento' | 'processo' | 'pessoa' | 'lancamento'; titulo: string; detalhe: string | null; excluido_em: string; excluido_por: string | null; expira_em: string }[];
+  }>('GET', '/lixeira'),
+  definirPrazoLixeira: (dias: number) => chamar<{ prazoDias: number }>('PATCH', '/lixeira/prazo', { dias }),
+  restaurarLixeira: (tipo: string, id: string) => chamar<{ id: string; tipo: string; restaurado: true }>('POST', `/lixeira/${encodeURIComponent(tipo)}/${encodeURIComponent(id)}/restaurar`, {}),
+  esvaziarLixeira: () => chamar<{ documentosEliminados: number }>('POST', '/lixeira/esvaziar', {}),
+  duplicados: () => chamar<{
+    pessoas: { a: { id: string; rotulo: string; detalhe: string | null }; b: { id: string; rotulo: string; detalhe: string | null }; motivo: string }[];
+    processos: { a: { id: string; rotulo: string; detalhe: string | null }; b: { id: string; rotulo: string; detalhe: string | null }; motivo: string }[];
+    mesclagens: { id: string; tipo: string; principal_id: string; secundario_id: string; criado_em: string; revertida_em: string | null; criado_por: string | null }[];
+  }>('GET', '/duplicados'),
+  mesclarDuplicados: (corpo: { tipo: 'pessoa' | 'processo'; principalId: string; secundarioId: string }) =>
+    chamar<{ id: string }>('POST', '/duplicados/mesclar', corpo),
+  reverterMesclagem: (id: string) => chamar<{ ok: true; revertidos: number }>('POST', `/duplicados/mesclagens/${encodeURIComponent(id)}/reverter`, {}),
+  linksDocumento: (id: string) => chamar<{
+    id: string; destinatario: string | null; exige_senha: boolean; expira_em: string; revogado_em: string | null;
+    acessos: number; ultimo_acesso_em: string | null; criado_em: string; criado_por: string | null; valido: boolean;
+    historico: { aberto_em: string; ip: string | null; quem: string | null; sucesso: boolean }[];
+  }[]>('GET', `/documentos/${id}/links`),
+  criarLinkDocumento: (id: string, corpo: object) => chamar<{ id: string; token: string; expiraEm: string; exigeSenha: boolean }>('POST', `/documentos/${id}/links`, corpo),
+  revogarLinkDocumento: (id: string) => chamar<{ id: string; revogado: true }>('POST', `/documento-links/${id}/revogar`, {}),
+  integridadeArquivos: () => chamar<{
+    em: string; ok: boolean; verificados: number; duracaoMs: number;
+    problemas: { id: string; nome: string; motivo: string; detalhe: string }[];
+  } | null>('GET', '/servidor/integridade-arquivos'),
+  conferirIntegridadeArquivos: () => chamar<{
+    em: string; ok: boolean; verificados: number; duracaoMs: number;
+    problemas: { id: string; nome: string; motivo: string; detalhe: string }[];
+  }>('POST', '/servidor/integridade-arquivos', {}),
 };

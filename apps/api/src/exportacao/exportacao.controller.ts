@@ -11,13 +11,24 @@ import { ZipEmDisco } from './zip-em-disco.js';
 
 // Tabelas com segredo ou dado só técnico ficam fora da exportação.
 const FORA = new Set(['config_email', 'config_cobranca', 'config_assinatura', 'login_externo', 'push_inscricoes', 'agenda_feeds', 'preferencias_usuario', 'config_whatsapp', 'config_caixa_intimacoes', 'config_atendimento', 'distribuicao_leads', 'config_equipe', 'config_ia',
-  // Cliente empresa (backlog 388 e 398): o canal de denúncia guarda o hash do endereço, que é
-  // credencial — exportá-lo entregaria o canal a quem recebesse o arquivo.
+  // Cliente empresa (backlog 388 e 398). O hash do endereço do canal não "entrega o canal" — um
+  // sha-256 de token aleatório não se reverte, e a função sempre compara o hash do que foi digitado.
+  // O motivo real é outro: o arquivo exportado sai do escritório, e a lista de canais ativos com os
+  // seus identificadores não tem por que viajar junto.
   'config_faturamento', 'canais_denuncia',
   // Financeiro avançado (backlog 401, 408 e 417): a conta bancária guarda o token do Open Finance
   // cifrado e a configuração da NFS-e aponta o certificado — são credenciais. E o livro-caixa é de
   // cada sócio: nem outro sócio lê, então ele não vai no arquivo do escritório.
-  'contas_bancarias', 'config_conciliacao', 'config_nfse', 'livro_caixa_socio']);
+  'contas_bancarias', 'config_conciliacao', 'config_nfse', 'livro_caixa_socio',
+  // Links de documento com senha (backlog 434): guardam hash de token e de senha. Aqui a senha é
+  // escolhida por gente, e hash de senha humana se quebra por força bruta fora do sistema — este é
+  // o caso em que exportar seria entregar o acesso de verdade, e não só um identificador.
+  'documento_links', 'documento_link_acessos',
+  // Cofre (backlog 189) e webhooks (backlog 183): senhas dos portais dos tribunais e segredo de
+  // assinatura, cifrados com a chave do escritório. É o mesmo caso de contas_bancarias, que já
+  // estava de fora — a cifra protege quem rouba o disco, não quem recebe o arquivo exportado com a
+  // chave na mesma instalação.
+  'cofre', 'webhooks']);
 const json = (v: unknown) => Buffer.from(JSON.stringify(v, null, 2), 'utf8');
 const pastaDe = (t: string) => t.replace(/[\\/]/g, '-').replace(/\s+/g, ' ').trim().slice(0, 80) || 'sem nome';
 
@@ -156,5 +167,92 @@ export class ExportacaoController {
       [JSON.stringify({ pessoa_id: id, nome: dados.pessoa.nome })]));
     const nome = String(dados.pessoa.nome ?? 'cliente').toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
     enviarZip(res, caminho, pasta, `dados-${nome}.zip`);
+  }
+
+  /** Exportação de um processo inteiro em uma pasta organizada (backlog 433), para mandar a outro advogado ou ao cliente. */
+  @Get('exportacao/processos/:id')
+  async processo(@Contexto() ctx: ContextoRequisicao, @Param('id', ParseUUIDPipe) id: string, @Res() res: Response) {
+    const dados = await this.banco.comEscritorio(ctx, async (c: pg.PoolClient) => {
+      const pr = (await c.query(
+        `select pr.*, app.cnj_formatar(pr.numero_cnj) numero_formatado, t.sigla tribunal_sigla, t.nome tribunal_nome, u.nome responsavel_nome
+           from app.processos pr
+           left join ref.tribunais t on t.id = pr.tribunal_id
+           left join app.usuarios u on u.id = pr.responsavel_id
+          where pr.id = $1 and pr.excluido_em is null`, [id])).rows[0];
+      if (!pr) throw new NotFoundException('Processo não encontrado.');
+      const q = async (sql: string) => (await c.query(sql, [id])).rows;
+      return {
+        processo: pr,
+        partes: await q('select nome, polo, eh_cliente, documento, advogados from app.processo_partes where processo_id = $1 order by eh_cliente desc, polo, nome'),
+        andamentos: await q('select data_hora, descricao, codigo_tpu, complemento, eh_decisao from app.andamentos where processo_id = $1 order by data_hora desc'),
+        prazos: await q('select p.descricao, tp.nome tipo_prazo, p.data_vencimento, p.vencimento_calculado, p.status, p.numero_protocolo, p.protocolo_sistema, p.protocolado_em from app.prazos p left join app.tipos_prazo tp on tp.id = p.tipo_prazo_id where p.processo_id = $1 order by p.data_vencimento'),
+        tarefas: await q('select titulo, status, data_interna, concluida_em from app.tarefas where processo_id = $1 order by criado_em'),
+        audiencias: await q('select tipo, titulo, inicio, fim, modalidade, endereco, observacoes from app.eventos where processo_id = $1 and cancelado_em is null order by inicio'),
+        pecas: await q('select id, titulo, tipo_peca, versao, status, texto, atualizado_em from app.pecas where processo_id = $1 order by atualizado_em desc'),
+        financeiro: await q(`select natureza, categoria, descricao, valor, vencimento, pago_em, valor_pago from app.lancamentos
+                              where processo_id = $1 and excluido_em is null and cancelado_em is null and app.pode('financeiro') order by vencimento`),
+        docs: (await c.query<{ id: string; tipo: string; nome_arquivo: string; storage_key: string; criado_em: Date }>(
+          `select id, tipo, nome_arquivo, storage_key, criado_em from app.documentos
+            where processo_id = $1 and excluido_em is null order by criado_em`, [id])).rows,
+        hoje: (await c.query<{ hoje: string }>(`select to_char(now() at time zone 'America/Sao_Paulo', 'YYYY-MM-DD') hoje`)).rows[0]!.hoje,
+      };
+    });
+
+    const pasta = mkdtempSync(join(tmpdir(), 'sciadv-exportacao-proc-'));
+    const caminho = join(pasta, 'processo.zip');
+    const zip = new ZipEmDisco(caminho);
+    const avisos: string[] = [];
+    try {
+      const pr = dados.processo;
+      const fichaTxt = [
+        `PROCESSO ${pr.numero_formatado}`,
+        `Tribunal: ${pr.tribunal_sigla ?? '—'} · Vara/Órgão: ${pr.orgao_julgador ?? '—'} · Comarca: ${pr.comarca ?? '—'}`,
+        `Classe: ${pr.classe ?? '—'} · Assunto: ${pr.assunto ?? '—'} · Situação: ${pr.status}`,
+        `Responsável: ${pr.responsavel_nome ?? '—'} · Exportado em: ${dados.hoje}`,
+        '',
+        'PARTES:',
+        ...dados.partes.map((p: Record<string, unknown>) => `- [${p.polo}] ${p.nome}${p.eh_cliente ? ' (cliente)' : ''}`),
+        '',
+        `Resumo: ${dados.andamentos.length} andamento(s), ${dados.prazos.length} prazo(s), ${dados.pecas.length} peça(s), ${dados.docs.length} documento(s).`,
+      ].join('\r\n');
+
+      zip.adicionar('ficha.txt', Buffer.from(fichaTxt, 'utf8'));
+      zip.adicionar('ficha.json', json(pr));
+      zip.adicionar('dados/partes.json', json(dados.partes));
+      zip.adicionar('dados/andamentos.json', json(dados.andamentos));
+      zip.adicionar('dados/prazos.json', json(dados.prazos));
+      zip.adicionar('dados/tarefas.json', json(dados.tarefas));
+      zip.adicionar('dados/audiencias.json', json(dados.audiencias));
+      if (dados.financeiro.length) zip.adicionar('dados/financeiro.json', json(dados.financeiro));
+
+      for (const p of dados.pecas as { titulo: string; texto: string; atualizado_em: Date }[]) {
+        zip.adicionar(`pecas/${pastaDe(p.titulo)}.txt`, Buffer.from(p.texto ?? '', 'utf8'), new Date(p.atualizado_em));
+      }
+      for (const d of dados.docs) {
+        try {
+          zip.adicionar(`documentos/${pastaDe(d.tipo)}/${pastaDe(d.nome_arquivo)}`, await lerArquivo(d.storage_key), new Date(d.criado_em));
+        } catch {
+          avisos.push(`Documento "${d.nome_arquivo}" (${d.id}) não pôde ser lido do disco.`);
+        }
+      }
+      zip.adicionar('LEIA-ME.txt', Buffer.from([
+        `Exportação do processo ${pr.numero_formatado} — ${dados.hoje}`,
+        '',
+        'ficha.txt / ficha.json   dados gerais do processo',
+        'dados/                   partes, andamentos, prazos, tarefas, audiências e financeiro (em JSON)',
+        'pecas/                   peças redigidas no SciAdv (em texto)',
+        'documentos/              arquivos anexados ao processo, já decifrados e separados por tipo',
+        ...(avisos.length ? ['', 'Avisos:', ...avisos] : []),
+      ].join('\r\n'), 'utf8'));
+      zip.fechar();
+    } catch (erro) {
+      rmSync(pasta, { recursive: true, force: true });
+      throw erro;
+    }
+    await this.banco.comEscritorio(ctx, (c) => c.query(
+      `select audit.evento(app.tenant_atual(), app.usuario_atual(), 'exportacao_processo', $1::jsonb)`,
+      [JSON.stringify({ processo_id: id, documentos: dados.docs.length })]));
+    const slug = String(dados.processo.numero_formatado ?? id).replace(/[^0-9A-Za-z-]+/g, '_');
+    enviarZip(res, caminho, pasta, `processo-${slug}-${dados.hoje}.zip`);
   }
 }
