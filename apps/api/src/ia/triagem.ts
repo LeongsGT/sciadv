@@ -9,13 +9,16 @@ const normal = (t: string) => t.toLowerCase().normalize('NFD').replace(/\p{M}/gu
 // Sinais de que o andamento importa: vencem o ruído mesmo quando aparecem juntos ("Conclusos para sentença").
 const RELEVANTE = /\b(sentenc|acordao|decis|decid|despacho|liminar|tutela|audiencia|sessao|pauta|julgament|julgad|transit|decurso|decorrid|prazo|cita[cd]|intima[cd]|penhora|bloqueio|sisbajud|bacenjud|renajud|acordo|homolog|recurso|apelac|agravo|embargo|contrarraz|contestac|replica|distribu|redistribu|suspens|sobrest|extin|arquiv|baixa|cumprimento|execuc|alvara|pagamento|deposito|levantamento|perici|laudo|calculo|valor|desistencia|revelia|condena|improcedent|procedent|provimento|seguimento|admit|ato ordinatorio)/;
 
+// Prazo em dias ou vista dirigida a uma parte: pode abrir janela de resposta, então nunca é ruído.
+const PRAZO_OU_VISTA = /(\b\d+\s*(\([a-z ]+\)\s*)?dias\b|\bvista (a|ao|aos|as|à|às|para (o|a|os|as)) ?(parte|autor|autora|reu|re|requerente|requerid|exequente|executad|reclamante|reclamad|embargante|embargad|apelante|apelad|agravante|agravad|recorrente|recorrid|impetrante|ministerio publico|mp|defensoria|advogad|procurador))/;
+
 const RUIDO = /^(juntada|conclus|remetid|remessa|recebid|recebimento|certid|expedi|publicad|publicacao|disponibiliza|mero expediente|documento|peticao|entrega|devolu|carga|vista|ato do servidor|registro|retificad|anotad|alterad|evoluc|mudanca de classe|digitaliza|processo (importado|migrado))/;
 
 /** true se o andamento é expediente de cartório sem efeito no processo. */
 export function ehRuido(a: Pick<Andamento, 'descricao' | 'complemento'>): boolean {
   const desc = normal(a.descricao).trim();
   const tudo = `${desc} ${normal(a.complemento ?? '')}`;
-  if (RELEVANTE.test(tudo)) return false;
+  if (RELEVANTE.test(tudo) || PRAZO_OU_VISTA.test(tudo)) return false;
   return RUIDO.test(desc);
 }
 

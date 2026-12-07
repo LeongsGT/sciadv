@@ -21,6 +21,11 @@ describe('triagem de andamentos antes da IA', () => {
     ['Ato ordinatório praticado', null, false],
     ['Distribuído por sorteio', null, false],
     ['Algo que as regras não conhecem', null, false],
+    ['Vista ao autor por 5 dias', null, false],
+    ['Vista à parte ré', null, false],
+    ['Vista ao Ministério Público', null, false],
+    ['Expedição de carta', 'para cumprimento em 10 (dez) dias', false],
+    ['Vista dos autos', null, true],
   ])('%s (%s) é ruído? %s', (descricao, complemento, esperado) => {
     expect(ehRuido({ descricao, complemento })).toBe(esperado);
   });
