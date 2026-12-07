@@ -5,7 +5,7 @@ import type { ContextoRequisicao } from '../auth/contexto.js';
 import { BancoService } from '../banco/banco.service.js';
 import { decifrar } from '../cifra.js';
 import { CLASSES, type Classe, classificarPorRegras } from '../intimacoes/classificar.js';
-import { triarAndamentos } from './triagem.js';
+import { avisoTriagem, triarAndamentos } from './triagem.js';
 import { conferirTeto, custoCentavos, temFallback, ehRecurso, escolherModelo, type Recurso } from './custo.js';
 
 // Assistente de IA do escritório (backlog 42 e 51), com a chave da API da Anthropic do próprio
@@ -168,12 +168,12 @@ export class IaService {
         where processo_id = $1 order by data_disponibilizacao desc limit 8`, [processoId])).rows;
     if (!andamentos.length && !intimacoes.length) throw new ErroIa('Ainda não há andamentos nem intimações para resumir neste processo.');
     // Camada 1, sem custo: juntadas, conclusões, remessas e certidões não vão para a IA.
-    const { mantidos, omitidos } = triarAndamentos(andamentos);
+    const triagem = triarAndamentos(andamentos);
     return [
       `Processo ${p.numero}${p.classe ? ` · ${p.classe}` : ''}${p.assunto ? ` · ${p.assunto}` : ''}${p.vara ? ` · ${p.vara}` : ''} · situação: ${p.status} · rito: ${p.rito}`,
       '', '<andamentos mais recentes primeiro>',
-      ...mantidos.map((a) => `${a.quando} — ${a.descricao}${a.complemento ? ` (${a.complemento})` : ''}`),
-      ...(omitidos ? [`(${omitidos} andamentos de mero expediente omitidos: juntadas, conclusões, remessas, certidões)`] : []),
+      ...triagem.mantidos.map((a) => `${a.quando} — ${a.descricao}${a.complemento ? ` (${a.complemento})` : ''}`),
+      ...avisoTriagem(triagem),
       '</andamentos>', '', '<intimacoes mais recentes primeiro>',
       ...intimacoes.map((i) => `${i.quando} — ${i.tipo ?? 'intimação'}:\n${i.teor}`),
       '</intimacoes>',

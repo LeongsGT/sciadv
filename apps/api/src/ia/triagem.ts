@@ -23,17 +23,29 @@ export function ehRuido(a: Pick<Andamento, 'descricao' | 'complemento'>): boolea
  * Lista enxuta para o resumo (mais recentes primeiro, como vieram): os `recentes` mais novos sempre
  * ficam (mostram a situação atual), depois só os relevantes, sem repetidos, até `maximo`.
  */
-export function triarAndamentos(lista: Andamento[], o: { recentes?: number; maximo?: number } = {}): { mantidos: Andamento[]; omitidos: number } {
+export function triarAndamentos<T extends Andamento>(lista: T[], o: { recentes?: number; maximo?: number } = {}): { mantidos: T[]; ruido: number; repetidos: number; cortados: number } {
   const recentes = o.recentes ?? 5;
   const maximo = o.maximo ?? 40;
   const vistos = new Set<string>();
-  const mantidos: Andamento[] = [];
+  const mantidos: T[] = [];
+  let ruido = 0;
+  let repetidos = 0;
+  let cortados = 0;
   for (const a of lista) {
-    if (mantidos.length >= maximo) break;
+    if (mantidos.length >= maximo) { cortados++; continue; }
     const chave = `${a.quando}|${normal(a.descricao).trim()}|${normal(a.complemento ?? '').trim()}`;
-    if (vistos.has(chave)) continue;
+    if (vistos.has(chave)) { repetidos++; continue; }
     vistos.add(chave);
     if (vistos.size <= recentes || !ehRuido(a)) mantidos.push(a);
+    else ruido++;
   }
-  return { mantidos, omitidos: lista.length - mantidos.length };
+  return { mantidos, ruido, repetidos, cortados };
+}
+
+/** Linhas que dizem ao modelo, com verdade, o que ficou de fora (expediente não é o mesmo que corte). */
+export function avisoTriagem(t: { ruido: number; cortados: number }): string[] {
+  return [
+    ...(t.ruido ? [`(${t.ruido} andamentos de mero expediente omitidos: juntadas, conclusões, remessas, certidões)`] : []),
+    ...(t.cortados ? [`(mais ${t.cortados} andamentos mais antigos, inclusive relevantes, não foram enviados; não conclua nada sobre eles)`] : []),
+  ];
 }

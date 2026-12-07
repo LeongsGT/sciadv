@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ehRuido, triarAndamentos } from '../src/ia/triagem.js';
+import { avisoTriagem, ehRuido, triarAndamentos } from '../src/ia/triagem.js';
 import { temFallback } from '../src/ia/custo.js';
 
 const a = (descricao: string, complemento: string | null = null, quando = '01/01/2026') => ({ quando, descricao, complemento });
@@ -36,12 +36,17 @@ describe('triagem de andamentos antes da IA', () => {
     ];
     const r = triarAndamentos(lista, { recentes: 2 });
     expect(r.mantidos.map((x) => x.descricao)).toEqual(['Juntada de Petição', 'Recebidos os autos', 'Sentença']);
-    expect(r.omitidos).toBe(lista.length - 3);
+    expect(r).toMatchObject({ ruido: 4, repetidos: 1, cortados: 0 });
+    expect(avisoTriagem(r)).toEqual([expect.stringMatching(/^\(4 andamentos de mero expediente/)]);
   });
 
   it('respeita o máximo', () => {
     const lista = Array.from({ length: 80 }, (_, i) => a('Decisão', `n${i}`));
-    expect(triarAndamentos(lista).mantidos).toHaveLength(40);
+    const r = triarAndamentos(lista);
+    expect(r.mantidos).toHaveLength(40);
+    // O que passou do máximo não é chamado de expediente: o aviso diz que ficou de fora sem ser lido.
+    expect(r).toMatchObject({ ruido: 0, cortados: 40 });
+    expect(avisoTriagem(r)).toEqual([expect.stringMatching(/^\(mais 40 andamentos mais antigos, inclusive relevantes/)]);
   });
 });
 
