@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { BotaoImprimir } from "@/components/imprimir";
+import { RodapeTimbre, Timbre } from "@/components/timbre";
 import { api, ErroApi, type RelatorioProcessos, type ResumoCarteira } from "@/lib/api";
 import { area, dataBr, dinheiro, documentoBr } from "@/lib/formato";
 
@@ -45,8 +46,8 @@ async function Relatorio({ searchParams }: { searchParams: PageProps<"/imprimir/
         <a href={planilha} className="rounded-md border border-[#ccc] px-3 py-1.5 text-sm">Baixar em Excel</a>
         <BotaoImprimir />
       </div>
+      <Timbre onde="relatorio" />
       <header className="border-b border-[#d8d8d4] pb-4">
-        <p className="text-sm text-[#555]">{r.escritorio}</p>
         <h1 className="mt-1 text-2xl font-semibold">Relatório de processos</h1>
         <p className="text-sm">
           {r.cliente ? <>Cliente: <strong>{r.cliente.nome}</strong>{r.cliente.documento ? ` · ${documentoBr(r.cliente.documento)}` : ""} · </> : "Todos os clientes · "}
@@ -89,6 +90,7 @@ async function Relatorio({ searchParams }: { searchParams: PageProps<"/imprimir/
           </ol>
         </section>
       ))}
+      <RodapeTimbre onde="relatorio" />
     </div>
   );
 }

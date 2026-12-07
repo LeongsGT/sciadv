@@ -96,7 +96,21 @@ export class Ambiente {
   anthropic: { beta: string; chave: string; corpo: Record<string, unknown> }[] = [];
   /** Resposta da IA falsa ao pedido de sugestão de prazo (JSON, como o assistente devolve). */
   anthropicRevisao = '{"pontos": [{"ponto": "Objeto claro e delimitado", "situacao": "ok", "trecho": "prestação de serviços", "comentario": "Bem definido."}, {"ponto": "Multa por atraso ou descumprimento (percentual e limite legal)", "situacao": "atencao", "trecho": "multa de 20%", "comentario": "Acima do usual."}], "resumo": "Multa alta."}';
-  anthropicSugestao = 'Aqui está:\n{"tipo": "contestacao", "dias": 15, "unidade": "dias_uteis", "motivo": "Citação para contestar.", "trecho": "apresentar contestação no prazo de 15 dias", "tarefa": {"titulo": "Elaborar contestação", "descricao": "Reunir documentos com o cliente e redigir a defesa."}, "audiencia": null}';
+  /** O copiloto manda a pergunta e o catálogo; o servidor falso escolhe pela palavra-chave. */
+  copilotoEscolha(pergunta: string): string {
+    const p = pergunta.toLowerCase();
+    // "consulta:<nome>" força a escolha: é assim que o teste roda todas as consultas do catálogo.
+    const forcada = /consulta:([a-z_]+)/.exec(p)?.[1];
+    if (forcada) return JSON.stringify({ consulta: forcada, argumentos: { texto: 'a', dias: 30, mes: 0, pessoa: '' } });
+    if (p.includes('receber') || p.includes('inadimpl')) return '{"consulta": "a_receber", "argumentos": {}}';
+    if (p.includes('parado')) return '{"consulta": "processos_parados", "argumentos": {"dias": 60}}';
+    if (p.includes('equipe') || p.includes('carteira')) return '{"consulta": "carteira_por_pessoa", "argumentos": {}}';
+    if (p.includes('prazo')) return '{"consulta": "prazos_que_vencem", "argumentos": {"dias": 30}}';
+    return '{"consulta": null}';
+  }
+
+  anthropicTriagem ='{"area": "trabalhista", "urgencia": "alta", "comarca": "Contagem", "juridico": true, "resumo": "Demitido sem justa causa, quer saber os direitos."}';
+  anthropicSugestao ='Aqui está:\n{"tipo": "contestacao", "dias": 15, "unidade": "dias_uteis", "motivo": "Citação para contestar.", "trecho": "apresentar contestação no prazo de 15 dias", "tarefa": {"titulo": "Elaborar contestação", "descricao": "Reunir documentos com o cliente e redigir a defesa."}, "audiencia": null}';
   /** Consulta pública do eSAJ falsa: página HTML por número formatado. */
   esajPaginas = new Map<string, string>();
   esajConsultas: string[] = [];
@@ -226,6 +240,15 @@ export class Ambiente {
   asaasPedidos: string[] = [];
   private asaasServidor?: Server;
   portaAsaas = 0;
+
+  // Open Finance falso (backlog 401): devolve transações no formato da API de Dados do Open Finance
+  // Brasil. O token e o consentimento são conferidos, porque é o que o caminho real confere.
+  openFinanceToken = 'token-de-teste-open-finance';
+  openFinanceTransacoes: Record<string, { transactionId: string; transactionDate: string; transactionAmount: string; creditDebitType: string; transactionName: string }[]> = {};
+  openFinanceSaldo: number | null = null;
+  openFinancePedidos: string[] = [];
+  private openFinanceServidor?: Server;
+  portaOpenFinance = 0;
   /** S3 falso (cópia externa e anexos): objetos por "bucket/chave"; confere a assinatura V4 de cada pedido. */
   s3Chave = 'AKIATESTESCIADV00001';
   s3Segredo = 'segredo/de+teste/0123456789abcdefghijk';
@@ -276,6 +299,39 @@ export class Ambiente {
           return o ? responder(200, o, 'application/octet-stream') : erro(404, 'NoSuchKey');
         }
         return erro(400, 'NotImplemented');
+      });
+    });
+  }
+
+  private criarOpenFinance() {
+    return createServer((req, res) => {
+      req.on('data', () => { /* a API de dados não recebe corpo */ });
+      req.on('end', () => {
+        const url = new URL(req.url ?? '/', 'http://x');
+        this.openFinancePedidos.push(`${req.method} ${url.pathname}`);
+        const responder = (status: number, corpo: unknown) => {
+          res.writeHead(status, { 'content-type': 'application/json' });
+          res.end(JSON.stringify(corpo));
+        };
+        if (req.headers.authorization !== `Bearer ${this.openFinanceToken}`) {
+          return responder(401, { errors: [{ code: 'UNAUTHORISED', title: 'token inválido' }] });
+        }
+        if (!req.headers['x-fapi-interaction-id']) {
+          return responder(400, { errors: [{ code: 'PARAMETRO_INVALIDO', title: 'falta o consentimento' }] });
+        }
+        const transacoes = /^\/accounts\/v2\/accounts\/([^/]+)\/transactions$/.exec(url.pathname);
+        if (transacoes) {
+          const conta = decodeURIComponent(transacoes[1]!);
+          const de = url.searchParams.get('fromBookingDate') ?? '0000-00-00';
+          const todas = this.openFinanceTransacoes[conta] ?? [];
+          return responder(200, { data: todas.filter((t) => t.transactionDate >= de) });
+        }
+        const saldos = /^\/accounts\/v2\/accounts\/([^/]+)\/balances$/.exec(url.pathname);
+        if (saldos) {
+          if (this.openFinanceSaldo === null) return responder(404, { errors: [{ code: 'NAO_ENCONTRADO', title: 'sem saldo' }] });
+          return responder(200, { data: { availableAmount: { amount: this.openFinanceSaldo.toFixed(2), currency: 'BRL' } } });
+        }
+        return responder(404, { errors: [{ code: 'NAO_ENCONTRADO', title: 'rota desconhecida' }] });
       });
     });
   }
@@ -472,7 +528,18 @@ export class Ambiente {
           return;
         }
         const sistema = String(corpo.system ?? '');
-        const texto = sistema.includes('triar intimações') ? this.anthropicSugestao
+        const pergunta = String(corpo.messages?.[0]?.content ?? '');
+        const texto = sistema.includes('Escolha UMA consulta') ? this.copilotoEscolha(pergunta)
+          : sistema.includes('usando SOMENTE a tabela de dados') ? `Pelos dados do escritório: ${pergunta.split('\n').at(-1) ?? ''}`.slice(0, 300)
+            : sistema.includes('Reescreva o texto') ? 'Em palavras simples: o juiz decidiu o seu caso e o escritório vai explicar os próximos passos.'
+              : sistema.includes('advogado da outra parte') ? '- A tese depende de prova documental que não foi juntada.\n- [CONFERIR: entendimento do TST sobre o tema]\nO ponto mais frágil é: a falta de prova do dano.'
+                : sistema.includes('confere cálculos judiciais') ? '- A outra parte não incluiu o FGTS.\n- A diferença em reais é de R$ 1.200,00.\nA maior divergência é o índice de correção.'
+                  : sistema.includes('resume, para um advogado brasileiro, a transcrição') ? 'A audiência terminou sem acordo.\n- Juntar o laudo em 10 dias'
+                    : sistema.includes('compara duas versões') ? '- A cláusula de multa subiu de 10% para 20%, o que piora a posição do cliente.'
+                      : sistema.includes('UM documento') ? 'O prazo de pagamento é de 30 dias [bloco 1].'
+                        : sistema.includes('resumo da semana') ? 'Você baixou prazos e concluiu tarefas nesta semana. Dois prazos seguem atrasados.'
+                          : sistema.includes('atendimento de um escritório') ? this.anthropicTriagem
+          : sistema.includes('triar intimações') ? this.anthropicSugestao
           : sistema.startsWith('Classifique') ? 'decisao'
           : sistema.includes('apenas com a palavra OK') ? 'OK'
           : sistema.includes('revisa contratos') ? this.anthropicRevisao
@@ -554,7 +621,10 @@ export class Ambiente {
 
     this.portaAsaas = await portaLivre();
     this.asaasServidor = this.criarAsaas();
+    this.portaOpenFinance = await portaLivre();
+    this.openFinanceServidor = this.criarOpenFinance();
     await new Promise<void>((r) => this.asaasServidor!.listen(this.portaAsaas, '127.0.0.1', () => r()));
+    await new Promise<void>((r) => this.openFinanceServidor!.listen(this.portaOpenFinance, '127.0.0.1', () => r()));
 
     this.datajud = createServer((req, res) => {
       let corpo = '';
@@ -619,7 +689,7 @@ export class Ambiente {
       DATABASE_URL: postgres ?? `postgres://postgres:postgres@127.0.0.1:${portaDb}/postgres`,
       DB_ROLE: 'sciadv_app', PG_POOL_MAX: postgres ? '5' : '1', API_PORT: String(portaApi), AUTH_MODE: 'token',
       SCIADV_SEGREDO_SESSAO: 'segredo-de-teste', SCIADV_ARQUIVOS_DIR: join(raizApi, 'test', '.arquivos'),
-      SCIADV_DJEN_URL: `http://127.0.0.1:${portaDjen}/comunicacao`, SCIADV_VIGIA_INTERVALO_MS: '1500', SCIADV_INTEGRACOES_TESTE: 'sim', SCIADV_LGPD_INTERVALO_MS: '1000', SCIADV_CAIXA_SEM_TLS: 'sim', SCIADV_WHATSAPP_URL: `http://127.0.0.1:${this.portaWhatsapp}`, SCIADV_ESAJ_URL: `http://127.0.0.1:${this.portaEsaj}`, SCIADV_BCB_URL: `http://127.0.0.1:${this.portaBcb}`, SCIADV_FEEDBACK_URL: `http://127.0.0.1:${this.portaArquivos}/chat/feedback`, SCIADV_CONFERENCIA: 'desligada',
+      SCIADV_DJEN_URL: `http://127.0.0.1:${portaDjen}/comunicacao`, SCIADV_VIGIA_INTERVALO_MS: '1500', SCIADV_INTEGRACOES_TESTE: 'sim', SCIADV_LGPD_INTERVALO_MS: '1000', SCIADV_CAIXA_SEM_TLS: 'sim', SCIADV_WHATSAPP_URL: `http://127.0.0.1:${this.portaWhatsapp}`, SCIADV_ESAJ_URL: `http://127.0.0.1:${this.portaEsaj}`, SCIADV_BCB_URL: `http://127.0.0.1:${this.portaBcb}`, SCIADV_FEEDBACK_URL: `http://127.0.0.1:${this.portaArquivos}/chat/feedback`, SCIADV_CONFERENCIA: 'desligada', SCIADV_ATENDIMENTO_TESTE: 'sim',
       SCIADV_CAPTURA: 'desligada', NODE_ENV: 'test',
       SCIADV_DATAJUD_URL: `http://127.0.0.1:${portaDatajud}`, SCIADV_DATAJUD_PAUSA_MS: '50',
       SCIADV_ANDAMENTOS_AUTOMATICO: 'desligado', SCIADV_DJEN_PAUSA_MS: '10', SCIADV_EMAIL_FIM_DE_SEMANA: 'sim',
@@ -627,6 +697,7 @@ export class Ambiente {
       SCIADV_LOG_DIR: this.pastaLogs, SCIADV_SEGREDO_INTERNO: this.segredoInterno, SCIADV_METRICAS_TOKEN: this.tokenMetricas,
       ANTHROPIC_BASE_URL: `http://127.0.0.1:${this.portaAnthropic}`, ANTHROPIC_API_KEY: '', ANTHROPIC_AUTH_TOKEN: '',
       SCIADV_ASAAS_URL: `http://127.0.0.1:${this.portaAsaas}/v3`,
+      SCIADV_OPENFINANCE_URL: `http://127.0.0.1:${this.portaOpenFinance}`,
       SCIADV_ZAPSIGN_URL: `http://127.0.0.1:${this.portaZapsign}/api/v1`, SCIADV_INTEIRO_TEOR: 'desligado', SCIADV_INTEIRO_TEOR_LOCAL: 'sim',
       SCIADV_OIDC_GOOGLE: `${this.oidc}/google/.well-known/openid-configuration`,
       SCIADV_OIDC_MICROSOFT: `${this.oidc}/ms/{tenant}/v2.0/.well-known/openid-configuration`,
@@ -697,6 +768,7 @@ export class Ambiente {
     await new Promise<void>((r) => (this.datajud ? this.datajud.close(() => r()) : r()));
     await new Promise<void>((r) => (this.anthropicServidor ? this.anthropicServidor.close(() => r()) : r()));
     await new Promise<void>((r) => (this.asaasServidor ? this.asaasServidor.close(() => r()) : r()));
+    await new Promise<void>((r) => (this.openFinanceServidor ? this.openFinanceServidor.close(() => r()) : r()));
     await new Promise<void>((r) => (this.arquivosServidor ? this.arquivosServidor.close(() => r()) : r()));
     await new Promise<void>((r) => (this.oidcServidor ? this.oidcServidor.close(() => r()) : r()));
     await new Promise<void>((r) => (this.zapsignServidor ? this.zapsignServidor.close(() => r()) : r()));

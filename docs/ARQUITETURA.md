@@ -250,13 +250,256 @@ apenas no próprio computador.
   - **conferência da captura**: depois das 7h, consulta de novo o DJEN (por OAB) e o DataJud (amostra
     de 15 processos) do dia anterior, grava em `app.conferencias_captura`, recaptura o que faltou e
     avisa a gestão. `SCIADV_CONFERENCIA=desligada` desliga a rodada automática (testes).
+- **Atendimento e captação** (`atendimento/`, backlog 301 a 320):
+  - **Conversa** (`app.conversas`) é a unidade da caixa: uma por pessoa e canal enquanto não for
+    resolvida (índice parcial `conversas_abertas`). A escrita passa só por `atendimento/conversas.ts`
+    (funções soltas, sem serviço, para o WhatsApp, o portal, o e-mail e a tela usarem o mesmo caminho
+    sem os serviços dependerem um do outro). Conversa resolvida há menos de 7 dias reabre; mais velha
+    que isso, começa outra.
+  - **Mensagem de número desconhecido** não é descartada: `receberWhatsapp` cria a pessoa e a
+    oportunidade no funil e liga a conversa a ela.
+  - **Rotina `atendimento`** (`AtendimentoService.atenderPendentes`, uma por rodada do vigia, nesta
+    ordem): resposta fora do horário, triagem pela IA, distribuição (rodízio), aviso de demora na
+    primeira resposta, retomada do lead parado, proposta vencida e pedido de nota.
+  - **Lógica sem banco** em `atendimento/atendimento.ts` (testada em `atendimento.test.ts`): horário
+    no fuso do escritório, parâmetros do modelo da Meta, rodízio, score do caso, régua de retomada e
+    a conferência da publicidade pelo Provimento 205/2021.
+  - **Tempo de primeira resposta** sai das mensagens (primeira entrada e a primeira saída depois
+    dela), não de um contador: `primeira_em` na conversa só marca a espera em curso.
+  - **Fora da janela de 24 horas** o WhatsApp recusa texto livre: o envio vai por
+    `app.modelos_whatsapp` (nome e texto como estão na Meta) por `RelacionamentoService.enviarModelo`.
+  - **Proposta** (`app.propostas`, até 3 opções) e **nota do atendimento** (`app.avaliacoes_atendimento`)
+    são respondidas sem login, pelo token guardado em hash, como o portal: `publico.controller.ts`
+    consulta pelo papel do sistema (não por função `security definer`, que a RLS forçada bloquearia).
+    As páginas são `/proposta/[token]` e `/nota/[token]`, liberadas em `src/proxy.ts`.
+  - **Fechar a proposta** cria contrato, entrada, parcelas e a comissão do parceiro: exige
+    `app.pode('financeiro')`, conferido na rota com mensagem própria antes de o banco recusar.
+  - `SCIADV_ATENDIMENTO_TESTE=sim` encolhe as esperas (meta em segundos, nota 2 s depois de resolver),
+    só nos testes.
+- **IA que trabalha** (`ia/`, backlog 321 a 340):
+  - **Toda chamada diz para que serve** (`recurso`, lista em `ia/custo.ts`). Daí saem o modelo
+    (`app.ia_modelos`, com o padrão por tarefa), o esforço, o registro em `app.ia_chamadas` (quem,
+    quanto, quantos tokens, quanto tempo) e o corte pelo teto do mês. Sem preço cadastrado
+    (`app.ia_precos`), o custo fica em branco de propósito: o SciAdv não inventa preço.
+  - **IA no servidor do escritório**: `config_ia.base_url` + `modelo_local`. O SDK aponta para lá
+    (`baseURL`), então o servidor precisa atender a mesma API de mensagens.
+  - **Copiloto** (`ia/copiloto.ts` e `copiloto.service.ts`): a IA NÃO escreve SQL. Ela escolhe pelo
+    nome uma das consultas prontas do catálogo; o SciAdv roda essa consulta com
+    `comEscritorio(ctx)`, então a RLS decide o que a pessoa vê; depois a IA escreve a resposta só
+    com as linhas que voltaram. As linhas vão para a IA sem ids, e as fontes clicáveis saem delas.
+    O teste `e2e-ia.test.ts` roda todas as consultas do catálogo contra o banco.
+  - **Regras do escritório** (`ia/regras.ts` e `regras.service.ts`): cada gatilho tem uma consulta
+    de fatos dos últimos N dias; a mesma consulta serve ao teste contra o passado (sem executar) e
+    à rotina. `app.regras_execucoes` tem unique (regra, alvo): uma regra nunca age duas vezes no
+    mesmo fato. As ações são criar tarefa, avisar, etiquetar e trocar o responsável — nada de prazo
+    nem de dinheiro.
+  - **Resumos** (`ia/resumos.service.ts`): o do processo guarda até onde leu (`resumo_ia_ate`) e só
+    se refaz com andamento novo; o da semana nasce na segunda, a partir do que de fato andou.
+  - **Acerto da IA** (`app.ia_conferencias`): toda vez que alguém confirma ou corrige uma sugestão
+    (triagem do atendimento, polegar do copiloto), vira amostra. Abaixo de 60% em 10 amostras, a
+    coordenação é avisada. A sugestão de prazo (235) entra na mesma tela pela coluna
+    `prazos.sugestao_resultado`.
+  - **O que a IA não faz** está em `ia/limites.ts`, cada linha apontando a trava no código.
+- **Produtividade e equipe** (`equipe/`, backlog 341 a 360):
+  - **Pontos**: `app.tipos_tarefa` guarda o peso de cada tipo; `app.tarefas.pontos` é o peso
+    congelado no momento da criação, para mudar a tabela depois não reescrever o passado. Um
+    gatilho em `app.escritorios` cria a lista padrão para escritório novo
+    (`app.tipos_tarefa_padrao`), porque a migração roda antes de existir escritório.
+  - **Meta**: a comparação é sempre com o esperado **até aqui** (`situacao()` em `equipe/pontos.ts`),
+    nunca com a meta do mês inteiro.
+  - **Peso contra tempo real** (`ajustarPesos`): a sugestão iguala a "pontos por hora" do
+    escritório, e só sai com 5 ou mais tarefas cronometradas.
+  - **O dia** (`montarDia`): o inadiável (prazo de hoje ou atrasado) entra sempre, mesmo estourando
+    a capacidade, e o estouro é dito; o resto entra até encher.
+  - **Bônus** (`dividirBonus`): mistura pontos e prazos no prazo nos pesos escolhidos, e a sobra do
+    arredondamento vai para a maior parte, para a soma fechar com o total.
+  - **Delegação com aceite** (358): `tarefas.delegada_em/por` e `aceita_em`; a rotina `equipe`
+    devolve ao delegante o que ninguém aceitou dentro de `config_equipe.aceite_horas`.
+  - **Foco** (348): `app.foco` com validade; o envio de push pula quem está em foco, menos no
+    nível crítico. O sino continua recebendo tudo.
+  - **Retrabalho** (354) sai de dados que já existiam: `tarefas.devolucoes`, `tarefas.devolvida_em`
+    e `prazos.reaberto_em`.
+  - A rotina `equipe` (uma por volta do vigia) devolve delegação sem aceite, e avisa meta muito
+    fora, jornada estourada e carteira acima do teto — cada aviso uma vez por semana ou por mês.
+- **Áreas do direito** (`areas/`, backlog 361 a 385):
+  - **Os cálculos são funções puras** (`areas/previdenciario.ts`, `trabalhista.ts`, `alimentos.ts`,
+    `penal.ts`, `custas.ts`, `acordos.ts`): o banco guarda a entrada e a memória de cálculo em
+    `app.calculos` (agora com `tipo`), para o resultado ser sempre reproduzível. Todo caso de
+    referência está escrito à mão em `test/areas.test.ts`, com a lei de onde saiu.
+  - **O que o SciAdv não afirma**: tabela de custas (`app.tabela_custas`), tabela de honorários da
+    OAB (`app.tabela_honorarios`) e piso/teto do INSS dos anos futuros nascem **vazios de
+    propósito** — muda por tribunal, por seccional e por ano. Sem a tabela carregada, o cálculo
+    diz que não há base, em vez de devolver número inventado. `ref.indices_tribunal` é a exceção:
+    são regras com fonte pública (Lei 14.905/2024, ADCs 58 e 59, EC 113/2021), e vêm no sistema.
+  - **Previdenciário**: `periodosUnidos()` resolve concomitância (tempo sobreposto conta uma vez);
+    `diasNo()` conta as duas pontas, como o INSS conta; a conversão de tempo especial soma o
+    acréscimo à parte, para a memória mostrar de onde veio. `regras()` devolve todas as regras com
+    exigência, o que tem e o que falta — nenhuma é "a melhor", quem assina escolhe.
+  - **Trabalhista**: o aviso indenizado projeta o contrato (CLT, art. 487, § 1º), e os avos do 13º
+    e das férias contam até o fim da projeção. O saldo de salário é limitado ao salário do mês: a
+    divisão é sempre por 30, e um mês de 31 dias daria mais que o salário sem o limite.
+  - **Acordo** é objeto próprio (`app.acordos` + parcelas + garantias), não um lançamento no
+    financeiro: a baixa para 'quitado' é automática quando a última parcela cai, e desfazer a baixa
+    volta para 'em_curso'.
+  - **Cumprimento de sentença** reusa `PrazosCalculoService` para o prazo de 15 dias úteis do
+    art. 523; `processos.cumprimento_iniciado_em` impede abrir duas vezes.
+  - **Os cadastros das áreas** (373 a 383) têm um controlador só, dirigido pelo catálogo em
+    `areas/registros.ts`: as dez áreas pedem a mesma coisa (cadastrar, listar, alterar, apagar,
+    avisar do vencimento) e só os campos mudam. O que não está no catálogo não entra no SQL. No
+    **cadastro**, campo vazio fica de fora do insert (para o valor padrão da coluna valer); na
+    **alteração**, vazio é apagar.
+  - **Massificado**: o item do lote passa por 'gerada' antes de 'protocolada' — nada sai para o
+    tribunal sem alguém dizer que conferiu. `preencherLinha()` é substituição própria, separada da
+    do modelo de peça (`modelos/preencher.ts`), porque ali os campos são uma lista fixa do sistema
+    e aqui são as colunas que o escritório pôs na planilha.
+  - **Triagem** (`casa()`) procura texto contido, sem acento e sem caixa, e **não** é expressão
+    regular de propósito: quem escreve a regra é o advogado, e uma expressão errada some com
+    andamento que importa. `app.andamentos.lido_em/lido_por/etiquetas` guardam o resultado.
+- **Cliente empresa e jurídico interno** (`empresa/`, backlog 386 a 400):
+  - **Uma tabela para as três diretrizes** (`app.diretrizes_cliente`, espécies `faturamento`, `peca`
+    e `aprovacao`): o cliente empresa manda as três por escrito, e elas são lidas nos três momentos
+    em que importam — apontar hora, conferir peça, pedir autorização. A regra do tipo de tarefa
+    vence a regra geral (`conferirApontamento`), para "pago tudo, menos reunião interna" funcionar.
+  - **A hora não é apagada**: quando a diretriz diz que o cliente não paga, o apontamento entra com
+    `faturavel = false` e `diretriz_motivo` preenchido. O escritório precisa saber onde o tempo foi;
+    o cliente é que não paga por ele.
+  - **O relógio do prazo combinado** (`empresa/sla.ts`): por padrão conta **só o expediente**,
+    porque é o que o cliente entende por "retorno em 4 horas" — um pedido das 17h vence na manhã
+    seguinte. `soExpediente: false` troca para relógio corrido. A apuração devolve os casos que
+    estouraram, e não só a média.
+  - **A primeira resposta é marcada pelo sistema**, no primeiro `PATCH /demandas/:id`. Um campo para
+    preencher à mão viraria o número que o escritório quer mostrar.
+  - **LEDES 1998B** (`empresa/ledes.ts`): texto separado por barra vertical, 24 campos, cada linha
+    fechada em `[]`. `limpar()` tira a barra e a quebra de linha do texto livre (e normaliza o
+    espaço), senão a descrição quebra o arquivo. O que o SciAdv não inventa: `LAW_FIRM_ID`,
+    `CLIENT_ID`, `CLIENT_MATTER_ID` e os códigos UTBMS — a conferência diz quais faltam.
+  - **O portal da empresa é função à parte** (`portal.empresa()`), e não um campo a mais em
+    `portal.dados()`: a pessoa física não deve nem receber esses blocos. A escrita de fora (o
+    cliente autorizando) passa por `portal.decidir_aprovacao()`, que só mexe no que é dele e só
+    enquanto está pendente.
+  - **Canal de denúncia**: o endereço é guardado como hash (igual ao portal); o protocolo vem de
+    `gen_random_uuid()` (e **não** de `gen_random_bytes()`, que exigiria a extensão pgcrypto); e a
+    RLS deixa a denúncia só para o sócio administrador e para quem está apurando. O relatório do
+    canal é agregado de propósito.
+  - **Armadilha dos schemas**: as funções do schema `portal` chamadas pelas páginas abertas entram
+    pelo papel do sistema (`comoSistema` → `sciadv_worker`), não pelo papel da web. Precisam de
+    `grant usage on schema portal` **e** `grant execute` para os dois papéis.
+  - **Comparar texto com array em SQL**: `f.risco = any((select arr from x))` não existe quando a
+    subconsulta devolve o array inteiro numa linha; o certo é `(select arr from x) @> array[f.risco]`.
+  - A reunião de carteira congela a pauta no `jsonb` quando é marcada, e o compromisso `nosso` vira
+    tarefa de verdade (`reuniao_compromissos.tarefa_id`).
+- **Financeiro avançado** (`financeiro/`, backlog 401 a 418):
+  - **Dígito verificador de boleto** (`financeiro/boleto.ts`): módulo 10 por campo da linha
+    digitável e módulo 11 geral. A regra do módulo 11 é sobre o **resto**, e não sobre a subtração:
+    resto 0 ou 1 dá dígito 1. Escrita como `11 - soma % 11` ela devolve 11 — dois algarismos — e
+    corrompe o código em silêncio. Há um teste que varre 200 campos justamente para isso.
+  - **O fator de vencimento virou**: a contagem desde 07/10/1997 chegou a 9999 em 21/02/2025 e
+    voltou para 1000. O mesmo fator vale hoje para duas datas a 9000 dias uma da outra, então
+    `vencimentoDoFator` escolhe a candidata mais próxima da data de referência e avisa quando ainda
+    assim fica a mais de cinco anos. Sem data de referência não há resposta certa.
+  - **Conciliação automática para quando tem dúvida** (`casarComFolga`): a folga de dias e de
+    centavos é do escritório; dois lançamentos que cabem no mesmo item do extrato não são
+    desempatados — sortear um deles é pior do que perguntar. O que foi casado sozinho fica marcado
+    (`extrato_itens.conciliado_automatico`) para poder ser desfeito em bloco.
+  - **A tabela de hora exclui a linha que não serve** (`escolherValorHora`): a linha com senioridade
+    ou tipo preenchidos e **diferentes** dos pedidos sai da disputa; se ela apenas valesse menos,
+    "sócio em audiência" ganharia da linha geral quando o pedido fosse sócio no consultivo.
+  - **A previsão separa o certo do provável** (`financeiro/previsao.ts`): o lançado de um lado, o
+    êxito esperado já descontado da inadimplência histórica do outro, com o mês do aperto marcado
+    nas duas colunas. Somar os dois num número só é o que faz o sócio confiar em caixa que não tem.
+  - **Carnê-leão** (`financeiro/irpf.ts`): só a receita de pessoa física entra na base; o
+    livro-caixa abate **até o limite** dessa receita e a sobra passa para o mês seguinte, dentro do
+    mesmo ano. `irpf_faixas` é semeada com a tabela em vigor desde maio de 2025 por
+    `app.irpf_faixas_padrao()`; sem faixa para o mês o cálculo diz que não tem base, em vez de
+    devolver um número inventado.
+  - **O livro-caixa é do sócio**: `livro_caixa_socio` tem camada restritiva `so_dono`
+    (`usuario_id = app.usuario_atual()`) — nem outro sócio lê.
+  - **A assinatura da conferência** (`assinarConferencia`): sha-256 do mês, dos números com as
+    **chaves ordenadas** e de quem assinou. A ordenação não é detalhe: o `jsonb` reordena as chaves
+    do objeto guardado, então comparar `JSON.stringify` do que veio do banco com um objeto novo
+    nunca fecha. A conferência se verifica recalculando pela mesma função.
+  - **Open Finance** (`financeiro/openfinance.ts`, `SCIADV_OPENFINANCE_URL`): o consentimento e o
+    token ficam cifrados (`cifrar(token, 'openfinance')` — e `cifrar`/`decifrar` trabalham com
+    **texto**, por isso a coluna é `text` e não `bytea`). A rotina puxa a cada 30 minutos e o
+    "puxar agora" passa por cima da espera com a bandeira `agora`. A homologação no Banco Central
+    não cabe dentro do SciAdv: o arquivo OFX continua sendo o caminho que funciona hoje.
+  - **Caixa pequeno e adiantamento**: a diferença do fechamento é o dado que importa, então ela
+    exige explicação e o dia fechado não aceita lançamento (reabrir é do sócio). No adiantamento,
+    aprovar sem recibo é possível — e fica registrado quantos itens ficaram sem.
+- **Papel, protocolo e poderes** (`documentos/`, backlog 421 a 425, 431 e 432):
+  - **`with check` não protege o `delete`**: numa política de RLS quem manda no `DELETE` é o
+    `USING`; `WITH CHECK` só vale para `INSERT` e `UPDATE`. As políticas de gestão daqui nasceram
+    com `using (true)`, e por isso qualquer papel podia **apagar** o timbre, o local do arquivo e a
+    validação de documento (apagar a validação é pior do que revogá-la: o código impresso no PDF
+    deixa de fechar e não fica registro de que alguém decidiu isso). A correção é uma política
+    `as restrictive for delete` à parte — e tem de ser à parte, porque um `using` restritivo geral
+    tiraria também o `select`, e todo mundo precisa ler o timbre para imprimir e o local para achar
+    a pasta.
+  - **Filial não é tabela**: no SciAdv a filial é outro escritório do mesmo grupo na mesma
+    instalação, então a RLS já separa o arquivo de cada uma. `locais_arquivo.endereco` existe para o
+    outro caso — guarda terceirizada, depósito, sala alugada.
+  - **O código da pasta é sorteado, não sequencial**, num alfabeto sem `O/0`, `I/1`, `L` e `U`:
+    sequencial convida a adivinhar a pasta vizinha, e a "pasta 0001" desaparecida não deixa buraco
+    visível. A unicidade de verdade é o índice `unique (escritorio_id, codigo)`; o sorteio só tenta
+    de novo na colisão.
+  - **O empréstimo é histórico, não campo**: um "com quem está" em `pastas_fisicas` responderia hoje
+    e perderia quem estava com a pasta em março, que é o que a auditoria pergunta. O índice parcial
+    `pasta_emprestimo_aberto` é que garante uma pessoa por pasta.
+  - **A etiqueta leva o código, não um link**: ela fica colada numa lombada à vista de qualquer um.
+    Um QR com token de acesso transformaria a estante num chaveiro.
+  - **O carimbo de páginas** (`processos/carimbo.ts`, puro): página pulada **não consome número** —
+    pular capa e índice não pode fazer a primeira peça virar "fl. 3" — e `primeiroNumero` desloca
+    tudo para continuar de uma juntada anterior. `{total}` é **quantas folhas esta juntada numerou**
+    e `{ultimo}` é o número da última: eram o mesmo campo, e com `primeiroNumero` alto o carimbo
+    mentia — cinco páginas a partir de 100 saíam como "Página 100 de 104", que se lê como um
+    documento de 104 páginas.
+    Na integração (`protocolo.ts`) a posição horizontal é recalculada com `widthOfTextAtSize`: o
+    módulo puro não tem a fonte e aproxima, o gerador tem. As medidas são as da página **como o PDF
+    a guarda**, e não como o leitor a vê: `drawText` desenha no espaço não rotacionado, então trocar
+    largura e altura numa página com `/Rotate` jogava o carimbo para fora do papel. Numa página
+    girada o carimbo acompanha o giro do conteúdo.
+    **Sem padrão cadastrado o rodapé antigo continua**: trocar o que já foi protocolado em centenas
+    de PDFs porque agora existe cadastro seria mudança gratuita. E o padrão **tem de chegar até o
+    gerador**: `juntarPdfs` recebe o escolhido no pedido ou o preferido do escritório, lido em
+    `protocolo-pecas.controller.ts`. Sem essa ligação a tabela, a tela e o "preferido" não mudariam
+    uma linha do PDF — foi assim que o item nasceu, e só uma revisão independente pegou.
+  - **Nenhum padrão de tribunal é afirmado**: não existe catálogo oficial único, cada sistema pede de
+    um jeito, e o cadastro nasce com dois pontos de partida que a tela diz não serem regra de
+    tribunal nenhum.
+  - **A procuração vencida é calculada, não rotulada**: há o estado `vencida`, mas nenhum gatilho o
+    reescreve. Um gatilho noturno apagaria o motivo pelo qual ela saiu de vigente e tiraria do
+    advogado a chance de dizer que foi prorrogada; a cobertura usa
+    `estado = 'vigente' and (valida_ate is null or valida_ate >= current_date)`, então a vencida não
+    cobre nada, independentemente do rótulo.
+  - **Substabelecer procuração revogada é recusado**, nem como rascunho: quem não tem poderes não os
+    passa adiante, e registrar o ato daria ao escritório a impressão falsa de que alguém está
+    habilitado. Revogar **não** cascateia (o FK é `restrict`): a resposta devolve os
+    substabelecimentos ainda vigentes em vez de decidir pelo advogado.
+  - **Os poderes do art. 105 do CPC são dez**, com `base: 'lei'`, e os de praxe (`ad_judicia_et_extra`,
+    `substabelecer`) vêm marcados `base: 'praxe'` — a tela não deve dar ao uso comum a força do
+    artigo. A resposta diz `exaustiva: false`: poder fora da lista vai no texto livre.
+  - **424 já existia pela metade**: a baixa de prazo exigia comprovante, com liberação de gestor e
+    justificativa, imposta também pelo gatilho `app.validar_baixa_prazo()`. Faltavam o dado
+    conferível (número, sistema e data do protocolo) e a revisão — `GET prazos/baixas-a-conferir`,
+    porque exceção que ninguém revisa deixa de ser exceção.
+  - **O timbre não é `config_`** de propósito: a exportação do escritório tira todas as `config_*`
+    por conterem credencial, e o timbre tem de ir no arquivo exportado — é identidade, não segredo.
+    O logo mora cifrado como qualquer anexo (`storage_key`), e a medida da imagem sai do cabeçalho
+    do PNG e do JPEG à mão, porque o projeto não tem biblioteca de imagem. Quando não dá para ler,
+    devolve nulo em vez de chutar.
+  - **Blocos de modelo** (`modelos/blocos.ts`, puro): ciclo é erro nomeado, não recursão infinita, e
+    há limite de profundidade além da detecção de ciclo — ciclo e explosão são problemas diferentes.
+    Bloco faltante deixa marca visível (`[[bloco não encontrado: nome]]`) em vez de desaparecer: uma
+    peça protocolada com buraco invisível é pior do que uma com marca feia. Os blocos resolvem
+    **antes** dos campos `{{...}}`, porque um bloco pode conter `{{cliente.nome}}`.
 - **Serviços de fora**: cada um tem uma variável de ambiente que troca o endereço, usada pelos
   testes:
   - `SCIADV_DJEN_URL`, `SCIADV_DATAJUD_URL`;
   - `SCIADV_ESAJ_URL` (consulta pública; `SCIADV_CONSULTA_PUBLICA=desligada` desliga), `SCIADV_BCB_URL` (índices do Banco Central);
   - `ANTHROPIC_BASE_URL`;
   - `SCIADV_ASAAS_URL`, `SCIADV_ZAPSIGN_URL`;
-  - `SCIADV_OIDC_GOOGLE`, `SCIADV_OIDC_MICROSOFT`.
+  - `SCIADV_OIDC_GOOGLE`, `SCIADV_OIDC_MICROSOFT`;
+  - `SCIADV_OPENFINANCE_URL` (extrato por Open Finance; sem ela, só arquivo OFX).
 
 ## Web (`apps/web`)
 

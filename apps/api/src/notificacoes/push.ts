@@ -72,6 +72,9 @@ export class PushService {
                 json_agg(json_build_object('id', s.id, 'endpoint', s.endpoint, 'p256dh', s.p256dh, 'auth', s.auth)) inscricoes
            from app.alertas a join app.push_inscricoes s on s.usuario_id = a.destinatario_id
           where a.push_em is null and a.nivel in ('critico', 'alto') and a.criado_em > now() - interval '2 hours'
+            -- 348: quem está no foco não é interrompido, menos pelo crítico (prazo de hoje, plantão).
+            and (a.nivel = 'critico'
+                 or not exists (select 1 from app.foco f where f.usuario_id = a.destinatario_id and f.ate > now()))
           group by a.id order by a.criado_em limit 50`)).rows);
       if (!pendentes.length) return 0;
       const mortas = new Set<string>();

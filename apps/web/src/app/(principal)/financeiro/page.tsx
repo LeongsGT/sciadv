@@ -97,7 +97,10 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/financeiro
             <Link href={link({ mes: mudarMes(mes, 1) })} aria-label="Próximo mês" className="px-2.5 py-1.5 hover:bg-fundo">›</Link>
           </div>
         </div>
-        <FormAcao acao={atualizarCobrancas} rotulo="Consultar pagamentos no Asaas" pendente="Consultando…" variante="secundario" className="flex items-center gap-2 text-sm">{null}</FormAcao>
+        <div className="flex flex-wrap items-center gap-3">
+          <Link href="/financeiro-avancado" className="text-sm underline">Caixa, previsão e imposto</Link>
+          <FormAcao acao={atualizarCobrancas} rotulo="Consultar pagamentos no Asaas" pendente="Consultando…" variante="secundario" className="flex items-center gap-2 text-sm">{null}</FormAcao>
+        </div>
       </header>
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5">

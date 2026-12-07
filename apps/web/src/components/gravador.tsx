@@ -103,7 +103,7 @@ export function Gravador({ pessoaId, processos }: { pessoaId: string; processos:
       </div>
       <div className="flex flex-wrap items-center gap-3">
         {!gravando
-          ? <button type="button" onClick={() => void iniciar()} className="rounded-md bg-critico px-3 py-2 font-medium text-white">● Gravar</button>
+          ? <button type="button" onClick={() => void iniciar()} className="rounded-md bg-critico px-3 py-2 font-medium text-superficie">● Gravar</button>
           : <button type="button" onClick={parar} className="rounded-md border border-borda px-3 py-2 font-medium">■ Parar</button>}
         {gravando && <span role="status" className="text-critico">Gravando…</span>}
         {audio && !gravando && <audio controls src={URL.createObjectURL(audio)} className="h-9" />}

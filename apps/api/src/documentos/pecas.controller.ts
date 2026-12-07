@@ -174,7 +174,7 @@ export class PecasController {
           `<ficha>\nProcesso: ${ficha.numero_cnj ?? '(sem número)'}\nClasse: ${ficha.classe ?? '-'}\nJuízo: ${ficha.orgao_julgador ?? '-'}\n`
           + `Partes: ${ficha.partes.map((x) => `${x.nome} (${x.polo}${x.eh_cliente ? ', cliente' : ''})`).join('; ')}\n`
           + `Prazos abertos: ${ficha.prazos.map((x) => `${x.descricao} até ${x.data_vencimento}`).join('; ') || 'nenhum'}\nTipo da peça: ${ficha.tipo_peca}\n</ficha>\n`
-          + `<peca>\n${ficha.texto.slice(0, LIMITE_IA)}\n</peca>`, 'medium', 4000, { timeout: 180_000 });
+          + `<peca>\n${ficha.texto.slice(0, LIMITE_IA)}\n</peca>`, 'medium', 4000, { timeout: 180_000, recurso: 'revisao_peca', usuarioId: ctx.usuarioId });
         const json = /\{[\s\S]*\}/.exec(resposta)?.[0];
         const lidos = json ? (JSON.parse(json) as { pontos?: Partial<PontoPeca>[] }).pontos ?? [] : [];
         ia = { pontos: lidos.filter((x) => x.ponto && x.comentario).slice(0, 20).map((x) => ({

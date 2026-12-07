@@ -31,6 +31,8 @@ export class FunilController {
       const itens = (await c.query(
         `select o.id, o.titulo, o.area, o.origem, o.etapa, o.valor_estimado::text valor_estimado, o.proximo_contato::text proximo_contato,
                 o.observacoes, o.motivo_perda, o.criado_em, o.atualizado_em, o.fechado_em, o.pessoa_id, pe.nome pessoa, pe.telefone, pe.whatsapp,
+                o.score::text score, o.score_detalhe, o.origem_detalhe, o.retomadas, o.proxima_retomada::text proxima_retomada,
+                (select cv.id from app.conversas cv where cv.oportunidade_id = o.id order by cv.criado_em desc limit 1) conversa_id,
                 pe.email, pe.eh_cliente, o.responsavel_id, u.nome responsavel
            from app.oportunidades o
            join app.pessoas pe on pe.id = o.pessoa_id

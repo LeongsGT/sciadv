@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ehRuido, triarAndamentos } from '../src/ia/triagem.js';
+import { temFallback } from '../src/ia/custo.js';
 
 const a = (descricao: string, complemento: string | null = null, quando = '01/01/2026') => ({ quando, descricao, complemento });
 
@@ -41,5 +42,17 @@ describe('triagem de andamentos antes da IA', () => {
   it('respeita o máximo', () => {
     const lista = Array.from({ length: 80 }, (_, i) => a('Decisão', `n${i}`));
     expect(triarAndamentos(lista).mantidos).toHaveLength(40);
+  });
+});
+
+describe('troca de modelo no servidor só onde existe', () => {
+  it.each([
+    ['claude-opus-5-5', false, true],
+    ['claude-sonnet-5-5', false, true],
+    ['claude-haiku-5-5', false, false],
+    ['claude-opus-5-5', true, false],
+    ['llama-local', true, false],
+  ])('%s (local %s) → %s', (modelo, local, esperado) => {
+    expect(temFallback(modelo, local)).toBe(esperado);
   });
 });

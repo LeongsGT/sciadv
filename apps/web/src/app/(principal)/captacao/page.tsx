@@ -7,6 +7,7 @@ import { FormAcao } from "@/components/formularios";
 import { campo, rotuloCampo } from "@/lib/estilos";
 import { api, ErroApi, type Funil, type Oportunidade } from "@/lib/api";
 import { area, AREAS, dataBr, dinheiro, hojeLocal, linkWhatsapp, telefoneBr } from "@/lib/formato";
+import { Parceiros, Propostas, Publicidade, RelatorioCaptacao, ScoreEOrigem } from "./_blocos";
 
 export const metadata: Metadata = { title: "Captação" };
 
@@ -28,6 +29,18 @@ export default function Captacao() {
       </div>
       <Suspense fallback={<Carregando />}>
         <Quadro />
+      </Suspense>
+      <Suspense fallback={<Carregando />}>
+        <Propostas />
+      </Suspense>
+      <Suspense fallback={<Carregando />}>
+        <Parceiros />
+      </Suspense>
+      <Suspense fallback={<Carregando />}>
+        <Publicidade />
+      </Suspense>
+      <Suspense fallback={<Carregando />}>
+        <RelatorioCaptacao />
       </Suspense>
     </div>
   );
@@ -118,7 +131,7 @@ function Cartao({ o, hoje }: { o: Oportunidade; hoje: string }) {
       <p className="font-medium leading-snug">{o.titulo}</p>
       <p className="text-xs">
         {o.eh_cliente ? <Link href={`/clientes/${o.pessoa_id}`} className="text-destaque hover:underline">{o.pessoa}</Link> : o.pessoa}
-        {contato && <> · <a href={linkWhatsapp(contato)} target="_blank" rel="noreferrer" className="text-destaque hover:underline">{telefoneBr(contato)}</a></>}
+        {contato && <> · <a href={linkWhatsapp(contato)} target="_blank" rel="noreferrer" className="text-destaque underline">{telefoneBr(contato)}</a></>}
       </p>
       <p className="mt-1 text-[11px] text-texto-suave">
         {[o.area ? area(o.area) : null, o.origem ? ORIGENS[o.origem] : null, o.valor_estimado ? dinheiro(o.valor_estimado) : null, o.responsavel].filter(Boolean).join(" · ")}
@@ -128,6 +141,17 @@ function Cartao({ o, hoje }: { o: Oportunidade; hoje: string }) {
       )}
       {o.motivo_perda && <p className="text-[11px] text-texto-suave">Motivo: {o.motivo_perda}</p>}
       {o.observacoes && <p className="mt-1 line-clamp-2 text-[11px] text-texto-suave">{o.observacoes}</p>}
+      {(o.etapa === "lead" || o.etapa === "proposta") && (
+        <ScoreEOrigem id={o.id} score={o.score} detalhe={o.score_detalhe} origem={o.origem_detalhe} />
+      )}
+      {o.retomadas > 0 && (
+        <p className="text-[11px] text-texto-suave">
+          {o.retomadas}ª retomada{o.proxima_retomada ? ` · próxima em ${dataBr(o.proxima_retomada)}` : " · última da régua"}
+        </p>
+      )}
+      {o.conversa_id && (
+        <Link href={`/atendimento?aba=caixa&conversa=${o.conversa_id}`} className="text-[11px] text-destaque hover:underline">Abrir a conversa</Link>
+      )}
       <div className="mt-2 flex flex-wrap items-center gap-1.5">
         {o.etapa === "lead" && mover("proposta", "Enviei proposta")}
         {(o.etapa === "lead" || o.etapa === "proposta") && mover("fechado", "Fechou")}

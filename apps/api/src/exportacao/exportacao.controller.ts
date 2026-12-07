@@ -10,7 +10,14 @@ import { Contexto, ContextoGuard, type ContextoRequisicao, exigirGestor } from '
 import { ZipEmDisco } from './zip-em-disco.js';
 
 // Tabelas com segredo ou dado só técnico ficam fora da exportação.
-const FORA = new Set(['config_email', 'config_ia', 'config_cobranca', 'config_assinatura', 'login_externo', 'push_inscricoes', 'agenda_feeds', 'preferencias_usuario', 'config_whatsapp', 'config_caixa_intimacoes']);
+const FORA = new Set(['config_email', 'config_cobranca', 'config_assinatura', 'login_externo', 'push_inscricoes', 'agenda_feeds', 'preferencias_usuario', 'config_whatsapp', 'config_caixa_intimacoes', 'config_atendimento', 'distribuicao_leads', 'config_equipe', 'config_ia',
+  // Cliente empresa (backlog 388 e 398): o canal de denúncia guarda o hash do endereço, que é
+  // credencial — exportá-lo entregaria o canal a quem recebesse o arquivo.
+  'config_faturamento', 'canais_denuncia',
+  // Financeiro avançado (backlog 401, 408 e 417): a conta bancária guarda o token do Open Finance
+  // cifrado e a configuração da NFS-e aponta o certificado — são credenciais. E o livro-caixa é de
+  // cada sócio: nem outro sócio lê, então ele não vai no arquivo do escritório.
+  'contas_bancarias', 'config_conciliacao', 'config_nfse', 'livro_caixa_socio']);
 const json = (v: unknown) => Buffer.from(JSON.stringify(v, null, 2), 'utf8');
 const pastaDe = (t: string) => t.replace(/[\\/]/g, '-').replace(/\s+/g, ' ').trim().slice(0, 80) || 'sem nome';
 

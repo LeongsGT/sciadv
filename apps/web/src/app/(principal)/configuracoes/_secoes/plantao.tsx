@@ -136,6 +136,31 @@ export async function Plantoes({ gestor }: { gestor: boolean }) {
           Fora do expediente ({p.expediente.inicio} às {p.expediente.fim}, de segunda a sexta), cada alerta crítico também vai para quem
           está de plantão naquela hora, inclusive pelo celular e pelo WhatsApp.
         </p>
+        {p.prisoes.length > 0 && (
+          <div className="rounded-md border border-critico/50 bg-critico-fundo p-3">
+            <div className="font-medium">O que corre em horas agora ({p.prisoes.length})</div>
+            <p className="text-xs text-texto-suave">
+              Prisões abertas: estes prazos não esperam o expediente. A lista inteira fica em Áreas do direito › Prisões e custódia.
+            </p>
+            <ul className="mt-2 flex flex-col gap-1">
+              {p.prisoes.map((r) => (
+                <li key={r.id}>
+                  <span className="font-medium">{r.nome}</span> <span className="text-xs text-texto-suave">({r.tipo})</span>
+                  <ul className="ml-4 flex flex-col gap-0.5 text-xs">
+                    {r.prazos.map((z) => (
+                      <li key={z.o_que} className={z.vencido ? "text-critico" : ""}>
+                        {z.o_que}: {z.vencido
+                          ? `vencido há ${Math.abs(z.horasRestantes ?? 0).toFixed(1).replace(".", ",")} hora(s)`
+                          : `faltam ${(z.horasRestantes ?? 0).toFixed(1).replace(".", ",")} hora(s)`}
+                        {" — "}{z.fundamento}
+                      </li>
+                    ))}
+                  </ul>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
         {p.plantoes.length > 0 && (
           <ul className="divide-y divide-borda rounded-md border border-borda">
             {p.plantoes.map((x) => (

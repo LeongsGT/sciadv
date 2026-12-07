@@ -93,6 +93,42 @@ describe('prazos', () => {
     expect(prazo).toMatchObject({ status: 'cumprido', comprovante: 'recibo.pdf', baixado_por: 'Luísa Martins' });
     expect((await amb.req('POST', `/prazos/${prazoId}/baixa`, { modo: 'comprovante', arquivoNome: 'r.pdf', arquivoBase64: 'eA==' }, luisa)).status).toBe(400);
   });
+
+  // Os dados do protocolo (424) são o que torna o comprovante conferível depois. Um corpo ruim aqui
+  // precisa voltar em português: a baixa é a operação mais sensível a prazo vencendo de toda a tela.
+  it('a baixa recusa data de protocolo inválida, data no futuro e sistema de uma letra, sem erro cru', async () => {
+    // Prazo novo: o do teste anterior já foi baixado, e prazo baixado recusa baixa por outro motivo.
+    const tipos = (await amb.req('GET', '/tipos-prazo', undefined, helena)).corpo as { id: string; codigo: string }[];
+    const novo = await amb.req('POST', '/prazos', {
+      processoId: DEMO.procHorizonte, tipoPrazoId: tipos.find((t) => t.codigo === 'contestacao')!.id,
+      descricao: 'Prazo para conferir os dados do protocolo', quantidade: 15, unidade: 'dias_uteis',
+      dataDisponibilizacao: '2026-11-30', responsavelId: DEMO.luisa,
+    }, helena);
+    expect(novo.status).toBe(201);
+    const prazoId2 = novo.corpo.id as string;
+
+    const corpo = (extra: Record<string, unknown>) => ({
+      modo: 'comprovante', arquivoNome: 'recibo.pdf', mime: 'application/pdf',
+      arquivoBase64: Buffer.from('%PDF-1.4 recibo').toString('base64'), ...extra,
+    });
+    const amanha = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+
+    for (const [oQue, extra] of [
+      ['data que não é data', { protocoladoEm: 'ontem' }],
+      ['data no futuro', { protocoladoEm: amanha }],
+      ['sistema de uma letra', { sistema: 'P' }],
+    ] as const) {
+      const r = await amb.req('POST', `/prazos/${prazoId2}/baixa`, corpo(extra), helena);
+      expect(r.status, oQue).toBe(400);
+      // Erro de pedido, e não 500 com texto do Postgres na cara do advogado.
+      expect(String(r.corpo?.message ?? ''), oQue).toMatch(/[a-záéíóúâêôãõç]/i);
+    }
+
+    // E o caminho bom continua guardando o que foi informado.
+    const ok = await amb.req('POST', `/prazos/${prazoId2}/baixa`,
+      corpo({ protocoladoEm: '2026-11-20', sistema: 'PJe', numeroProtocolo: '2026.0001234-5' }), helena);
+    expect(ok.status).toBe(201);
+  });
 });
 
 describe('tarefas e alertas', () => {
@@ -109,10 +145,13 @@ describe('tarefas e alertas', () => {
   });
 
   it('ninguém é avisado da própria ação nem dá ciência em alerta alheio', async () => {
-    const antes = (await alertasDe(luisa)).length;
+    // Conta só os alertas desta tarefa: as rotinas do vigia rodam a cada volta e podem somar
+    // avisos de meta e de carteira no meio do teste — o que se afirma aqui é outra coisa.
     await amb.req('POST', '/tarefas', { titulo: 'Minha própria' }, luisa);
-    expect((await alertasDe(luisa)).length).toBe(antes);
+    const daTarefa = (await alertasDe(luisa)).filter((a) => a.titulo.includes('Minha própria'));
+    expect(daTarefa).toEqual([]);
     const alheio = (await alertasDe(luisa))[0]!;
+    expect(alheio, 'a Luísa precisa de pelo menos um alerta para a conferência da ciência').toBeTruthy();
     expect((await amb.req('POST', `/alertas/${alheio.id}/ciente`, {}, helena)).status).toBe(404);
     expect((await amb.req('POST', `/alertas/${alheio.id}/ciente`, {}, luisa)).status).toBe(200);
   });

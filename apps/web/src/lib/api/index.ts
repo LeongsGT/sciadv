@@ -4,6 +4,10 @@ export * from './nucleo';
 export * from './tipos';
 export type { Alvara, ItemBiblioteca, PontoPeca, TipoPeca } from './producao';
 export type { Contingencias } from './indicadores';
+export type { ConversaResumo, MensagemConversa, OpcaoProposta, Triagem } from './atendimento';
+export type { FonteCopiloto } from './ia2';
+export type { EtiquetaPasta, LocalArquivo, PastaFisica } from './arquivo-fisico';
+export type { Poder, Procuracao } from './procuracoes';
 import { apiAcesso } from './acesso';
 import { apiProcessos } from './processos';
 import { apiIntimacoes } from './intimacoes';
@@ -19,6 +23,15 @@ import { apiIndicadores } from './indicadores';
 import { apiSeguranca3 } from './seguranca3';
 import { apiIntegracoes3 } from './integracoes3';
 import { apiCelular } from './celular';
+import { apiAtendimento } from './atendimento';
+import { apiIa2 } from './ia2';
+import { apiEquipe2 } from './equipe2';
+import { apiAreas } from './areas';
+import { apiEmpresa } from './empresa';
+import { apiFinanceiro4 } from './financeiro4';
+import { apiTimbre } from './timbre';
+import { apiArquivoFisico } from './arquivo-fisico';
+import { apiProcuracoes } from './procuracoes';
 
 export const api = {
   ...apiAcesso,
@@ -36,4 +49,13 @@ export const api = {
   ...apiSeguranca3,
   ...apiIntegracoes3,
   ...apiCelular,
+  ...apiAtendimento,
+  ...apiIa2,
+  ...apiEquipe2,
+  ...apiAreas,
+  ...apiEmpresa,
+  ...apiFinanceiro4,
+  ...apiTimbre,
+  ...apiArquivoFisico,
+  ...apiProcuracoes,
 };

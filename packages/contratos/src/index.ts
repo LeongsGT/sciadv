@@ -232,6 +232,13 @@ export interface Oportunidade {
   proximo_contato: string | null; observacoes: string | null; motivo_perda: string | null; criado_em: string; atualizado_em: string; fechado_em: string | null;
   pessoa_id: string; pessoa: string; telefone: string | null; whatsapp: string | null; email: string | null; eh_cliente: boolean;
   responsavel_id: string | null; responsavel: string | null;
+  // Captação (backlog 305, 312, 314): de onde veio, quanto vale, quantas retomadas e a conversa.
+  score: string | null;
+  score_detalhe: { confianca: string; pontos: { rotulo: string; valor: string }[] } | null;
+  origem_detalhe: Record<string, string> | null;
+  retomadas: number;
+  proxima_retomada: string | null;
+  conversa_id: string | null;
 }
 export interface Funil { janela: number; itens: Oportunidade[]; fechados: number; perdidos: number; valor_fechado: string; porOrigem: { origem: string; total: number; fechados: number }[] }
 
@@ -412,6 +419,8 @@ export interface ConfigEmail {
 export interface TarefaQuadro extends TarefaResumo {
   descricao: string | null; responsavel_id: string | null; revisor_id: string | null; processo_id: string | null;
   numero_cnj: string | null; prazo: string | null; data_vencimento: string | null;
+  // Backlog 341 e 358: o peso da tarefa e o aceite de quem recebeu a delegação.
+  pontos: number | null; delegada_em: string | null; aceita_em: string | null; delegada_por: string | null;
 }
 
 export interface IntimacaoResumo {
@@ -550,7 +559,12 @@ export interface ResultadoBusca {
   id: string; nome_arquivo: string; tipo: string; descricao: string | null; mime_type: string; criado_em: string; processo_id: string | null;
   pessoa_id: string | null; texto_status: string | null; numero_cnj: string | null; pessoa: string | null; trecho: string | null;
 }
-export interface ConfigIa { ligada: boolean; configurada: boolean; ativo: boolean; classificarComIa: boolean; enviarDocumentos?: boolean; chaveFinal: string | null; atualizadoEm: string | null }
+export interface ConfigIa {
+  ligada: boolean; configurada: boolean; ativo: boolean; classificarComIa: boolean; enviarDocumentos?: boolean;
+  chaveFinal: string | null; atualizadoEm: string | null;
+  // Backlog 321, 322, 323 e 328: copiloto, resumos em dia, teto de gasto e servidor de IA do escritório.
+  copiloto: boolean; resumoAutomatico: boolean; baseUrl: string | null; modeloLocal: string | null; tetoMesCentavos: number | null;
+}
 export interface Sala { id: string; nome: string; capacidade: number | null; ativa: boolean }
 export interface Disponibilidade {
   duracao: number;

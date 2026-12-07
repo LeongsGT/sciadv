@@ -1,7 +1,7 @@
 'use client';
 
 import { usePathname } from 'next/navigation';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { concluirTour, refazerTour } from '@/app/acoes';
 import { AJUDA } from '@/lib/ajuda-conteudo';
@@ -33,16 +33,47 @@ function ajudaDa(caminho: string) {
     ?? AJUDA[AJUDA.length - 1]!;
 }
 
+// "Pulei o tour" é guardado também aqui, nesta aba, porque a gravação no servidor é disparada sem
+// esperar: quem pulava e recarregava na mesma hora via o tour voltar. Se a gravação falhar de vez,
+// o tour volta na próxima sessão — que é o combinado.
+//
+// É lido por useSyncExternalStore, e não no estado inicial: o servidor não vê a aba, então ler no
+// primeiro desenho faria o HTML do servidor e o do navegador divergirem. Esta é a API que o React
+// tem para exatamente isso, com um valor próprio para o lado do servidor.
+const TOUR_PULADO = 'sciadv-tour-pulado';
+const ouvintesPulado = new Set<() => void>();
+const assinarPulado = (ouvinte: () => void) => {
+  ouvintesPulado.add(ouvinte);
+  return () => { ouvintesPulado.delete(ouvinte); };
+};
+const lerPulado = () => {
+  try {
+    return window.sessionStorage.getItem(TOUR_PULADO) === 'sim';
+  } catch {
+    return false;   // navegador sem sessionStorage (modo restrito): o servidor decide
+  }
+};
+const puladoNoServidor = () => false;
+const marcarPulado = (pulado: boolean) => {
+  try {
+    if (pulado) window.sessionStorage.setItem(TOUR_PULADO, 'sim');
+    else window.sessionStorage.removeItem(TOUR_PULADO);
+  } catch { /* sem sessionStorage: só o servidor guarda */ }
+  for (const ouvinte of ouvintesPulado) ouvinte();
+};
+
 /** Tour na primeira entrada e ajuda da tela (F1). Montado uma vez no layout principal. */
 export function Ajuda({ mostrarTour }: { mostrarTour: boolean }) {
   const caminho = usePathname();
   const [passo, setPasso] = useState<number | null>(mostrarTour ? 0 : null);
+  const puladoNestaAba = useSyncExternalStore(assinarPulado, lerPulado, puladoNoServidor);
   const [ajudaAberta, setAjudaAberta] = useState(false);
   const [caixa, setCaixa] = useState<DOMRect | null>(null);
   const dialogo = useRef<HTMLDialogElement>(null);
 
   const terminar = useCallback(() => {
     setPasso(null);
+    marcarPulado(true);
     void concluirTour();
   }, []);
 
@@ -79,7 +110,8 @@ export function Ajuda({ mostrarTour }: { mostrarTour: boolean }) {
     return () => window.removeEventListener('resize', atualizar);
   }, [passo]);
 
-  const atual = passo !== null ? PASSOS[passo] : null;
+  // Já pulado nesta aba, o tour não volta nem se o servidor ainda disser que deve aparecer.
+  const atual = passo !== null && !puladoNestaAba ? PASSOS[passo] : null;
   const [, titulo, itens] = ajudaDa(caminho);
   const largo = typeof window !== 'undefined' && window.innerWidth >= 768;
   const posCartao: React.CSSProperties = caixa
@@ -131,7 +163,7 @@ export function Ajuda({ mostrarTour }: { mostrarTour: boolean }) {
           {itens.map((t) => <li key={t}>{t}</li>)}
         </ul>
         <footer className="flex flex-wrap items-center gap-3 border-t border-borda px-5 py-3 text-sm">
-          <button type="button" onClick={() => { setAjudaAberta(false); setPasso(0); void refazerTour(); }} className="rounded-md border border-borda px-3 py-1.5 hover:bg-fundo">Refazer o tour</button>
+          <button type="button" onClick={() => { setAjudaAberta(false); marcarPulado(false); setPasso(0); void refazerTour(); }} className="rounded-md border border-borda px-3 py-1.5 hover:bg-fundo">Refazer o tour</button>
           <Link href="/ajuda" onClick={() => setAjudaAberta(false)} className="text-destaque hover:underline">Central de ajuda</Link>
           <Link href="/sugestao?tipo=ajuda" onClick={() => setAjudaAberta(false)} className="text-destaque hover:underline">Pedir ajuda</Link>
           <span className="text-xs text-texto-suave">F1 abre esta ajuda em qualquer tela · Ctrl K busca</span>

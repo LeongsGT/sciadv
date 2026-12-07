@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { BotaoImprimir } from "@/components/imprimir";
+import { RodapeTimbre, Timbre } from "@/components/timbre";
 import { api, ErroApi, type PautaSemana } from "@/lib/api";
 import { dataBr } from "@/lib/formato";
 
@@ -48,6 +49,7 @@ async function Pauta({ searchParams }: { searchParams: PageProps<"/imprimir/paut
         <a href={`?pessoa=${p.pessoa.id}&inicio=${proxima.toISOString().slice(0, 10)}`} className="underline">próxima semana ›</a>
         <BotaoImprimir />
       </form>
+      <Timbre onde="impressao" subtitulo={`Pauta de ${dataBr(p.inicio)} a ${dataBr(fim)}`} />
       <h1 className="text-xl font-semibold">Pauta de {p.pessoa.nome}</h1>
       <p className="text-sm text-gray-600">Semana de {dataBr(p.inicio)} a {dataBr(fim)}</p>
       {p.dias.map((d) => {
@@ -72,6 +74,7 @@ async function Pauta({ searchParams }: { searchParams: PageProps<"/imprimir/paut
           </section>
         );
       })}
+      <RodapeTimbre onde="impressao" />
     </div>
   );
 }

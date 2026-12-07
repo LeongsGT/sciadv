@@ -1,6 +1,7 @@
 import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Injectable, Logger, NotFoundException, Param, ParseUUIDPipe, Post, Put, UseGuards } from '@nestjs/common';
 import { Contexto, ContextoGuard, type ContextoRequisicao, exigirGestor } from '../auth/contexto.js';
 import { BancoService } from '../banco/banco.service.js';
+import { prazosDaPrisao } from '../areas/penal.js';
 import { cifrar, decifrar } from '../cifra.js';
 import { texto, uuid } from '../validacao.js';
 
@@ -57,22 +58,29 @@ export class WhatsappService {
 
   /** Envia o modelo aprovado com dois campos: o título e o texto do alerta. */
   async enviar(cfg: { token: string; telefoneId: string; modelo: string; idioma: string }, para: string, titulo: string, corpo: string) {
+    await this.enviarModelo(cfg, para, cfg.modelo, cfg.idioma, [titulo.slice(0, 200), corpo.replace(/\s+/g, ' ').slice(0, 900)]);
+  }
+
+  /**
+   * Modelo aprovado com quantos campos ele tiver (backlog 303). Fora da janela de 24 horas desde a
+   * última mensagem da pessoa, o WhatsApp só aceita este caminho.
+   */
+  async enviarModelo(cfg: { token: string; telefoneId: string }, para: string, nome: string, idioma: string, parametros: string[]): Promise<string | null> {
     const r = await fetch(`${WHATSAPP_URL()}/${cfg.telefoneId}/messages`, {
       method: 'POST',
       headers: { authorization: `Bearer ${cfg.token}`, 'content-type': 'application/json' },
       body: JSON.stringify({
         messaging_product: 'whatsapp', to: para, type: 'template',
         template: {
-          name: cfg.modelo, language: { code: cfg.idioma },
-          components: [{ type: 'body', parameters: [{ type: 'text', text: titulo.slice(0, 200) }, { type: 'text', text: corpo.replace(/\s+/g, ' ').slice(0, 900) }] }],
+          name: nome, language: { code: idioma },
+          ...(parametros.length ? { components: [{ type: 'body', parameters: parametros.map((text) => ({ type: 'text', text })) }] } : {}),
         },
       }),
       signal: AbortSignal.timeout(20_000),
     }).catch((e: Error) => { throw new Error(`Sem conexão com o WhatsApp: ${e.message}`); });
-    if (!r.ok) {
-      const j = (await r.json().catch(() => null)) as { error?: { message?: string } } | null;
-      throw new Error(`O WhatsApp recusou: ${j?.error?.message ?? `HTTP ${r.status}`}`);
-    }
+    const j = (await r.json().catch(() => null)) as { messages?: { id: string }[]; error?: { message?: string } } | null;
+    if (!r.ok) throw new Error(`O WhatsApp recusou: ${j?.error?.message ?? `HTTP ${r.status}`}`);
+    return j?.messages?.[0]?.id ?? null;
   }
 
   /** Rotina: alertas críticos das últimas 2 horas para quem tem WhatsApp cadastrado. */
@@ -117,6 +125,18 @@ export class PlantaoController {
         `select p.id, p.usuario_id, u.nome, p.inicio, p.fim, now() >= p.inicio and now() < p.fim agora
            from app.plantoes p join app.usuarios u on u.id = p.usuario_id
           where p.fim > now() - interval '7 days' order by p.inicio limit 100`)).rows,
+      // Backlog 370: o que corre em horas e não espera o expediente — quem está de plantão precisa
+      // ver a custódia de 24 horas no sábado, não na segunda.
+      prisoes: (await c.query<{ id: string; nome: string; tipo: 'flagrante' | 'preventiva' | 'temporaria' | 'definitiva'; preso_em: string; custodia_em: string | null; prazo_ate: string | null; hediondo: boolean }>(
+        `select r.id, r.nome, r.tipo, r.preso_em, r.custodia_em, to_char(r.prazo_ate, 'YYYY-MM-DD') prazo_ate,
+                coalesce(x.hediondo, false) hediondo
+           from app.prisoes r left join app.execucoes_penais x on x.processo_id = r.processo_id
+          where r.relaxada_em is null order by r.preso_em desc limit 50`)).rows
+        .map((r) => ({
+          id: r.id, nome: r.nome, tipo: r.tipo,
+          prazos: prazosDaPrisao({ tipo: r.tipo, presoEm: new Date(r.preso_em).toISOString(), custodiaEm: r.custodia_em, hediondo: r.hediondo, prazoAte: r.prazo_ate }, new Date()),
+        }))
+        .filter((r) => r.prazos.length),
     }));
   }
 

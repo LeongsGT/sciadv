@@ -8,7 +8,12 @@ export const apiIntimacoes = {
   configurarCaixaIntimacoes: (dados: object) => chamar<{ ok: true }>('PUT', '/caixa-intimacoes', dados),
   lerCaixaIntimacoes: () => chamar<{ importadas: number }>('POST', '/caixa-intimacoes/ler', {}),
   removerCaixaIntimacoes: () => chamar<{ ok: true }>('DELETE', '/caixa-intimacoes'),
-  plantoes: () => chamar<{ expediente: { inicio: string; fim: string }; plantoes: Plantao[] }>('GET', '/plantoes'),
+  plantoes: () => chamar<{
+    expediente: { inicio: string; fim: string };
+    plantoes: Plantao[];
+    // Backlog 370: prisões abertas com os prazos que correm em horas.
+    prisoes: { id: string; nome: string; tipo: string; prazos: { o_que: string; vence: string; fundamento: string; vencido: boolean; horasRestantes: number | null }[] }[];
+  }>('GET', '/plantoes'),
   criarPlantao: (dados: object) => chamar<{ id: string }>('POST', '/plantoes', dados),
   removerPlantao: (id: string) => chamar<{ ok: true }>('DELETE', `/plantoes/${id}`),
   definirExpediente: (dados: object) => chamar<{ inicio: string; fim: string }>('PUT', '/plantoes/expediente', dados),

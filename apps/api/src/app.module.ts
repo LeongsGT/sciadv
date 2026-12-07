@@ -14,6 +14,9 @@ import { DiagnosticoController } from './diagnostico.controller.js';
 import { IaService } from './ia/ia.service.js';
 import { IaDocumentosService } from './ia/ia-documentos.service.js';
 import { AcervoController } from './documentos/acervo.controller.js';
+import { ArquivoFisicoController } from './documentos/arquivo-fisico.controller.js';
+import { ProcuracoesController, ProcuracoesService } from './documentos/procuracoes.controller.js';
+import { TimbreController } from './documentos/timbre.controller.js';
 import { ConciliacaoController } from './financeiro/conciliacao.controller.js';
 import { ReceitasController } from './financeiro/receitas.controller.js';
 import { ResultadosController } from './financeiro/resultados.controller.js';
@@ -101,6 +104,29 @@ import { IndicadoresService } from './relatorios/indicadores.service.js';
 import { ProtocoloPecasController } from './processos/protocolo-pecas.controller.js';
 import { AlvarasController } from './processos/alvaras.controller.js';
 import { PedidosDocumentosController } from './clientes/pedidos-documentos.controller.js';
+import { AtendimentoController } from './atendimento/atendimento.controller.js';
+import { CaptacaoController } from './atendimento/captacao.controller.js';
+import { AtendimentoService } from './atendimento/atendimento.service.js';
+import { CopilotoController } from './ia/copiloto.controller.js';
+import { CopilotoService } from './ia/copiloto.service.js';
+import { RegrasService } from './ia/regras.service.js';
+import { ResumosService } from './ia/resumos.service.js';
+import { IaGestaoController } from './ia/ia-gestao.controller.js';
+import { IaTextosController } from './ia/ia-textos.controller.js';
+import { PontosController } from './equipe/pontos.controller.js';
+import { Equipe2Controller } from './equipe/equipe2.controller.js';
+import { EquipeService } from './equipe/equipe.service.js';
+import { AreasController } from './areas/areas.controller.js';
+import { AcordosController } from './areas/acordos.controller.js';
+import { MassificadoController, TriagemController } from './areas/massificado.controller.js';
+import { RegistrosController } from './areas/registros.controller.js';
+import { EmpresaController } from './empresa/empresa.controller.js';
+import { DemandasController } from './empresa/demandas.controller.js';
+import { FaturaController } from './empresa/fatura.controller.js';
+import { DenunciasController } from './empresa/denuncias.controller.js';
+import { Financeiro4Controller } from './financeiro/financeiro4.controller.js';
+import { ContasController, OpenFinanceService } from './financeiro/contas.controller.js';
+import { CaixaController } from './financeiro/caixa.controller.js';
 
 @Module({
   imports: [BancoModule],
@@ -108,9 +134,11 @@ import { PedidosDocumentosController } from './clientes/pedidos-documentos.contr
     SaudeController, AuthController, UsuariosController, CockpitController,
     ProcessosController, ProcessoDetalhesController, PrazosController, TarefasController, IntimacoesController, AgendaController, AlertasController, OabsController,
     ClientesController, DocumentosController, BackupsController, OnboardingController, FinanceiroController, CobrancasController, RepassesController, DiariosController, AgendasExternasController, LoginExternoController, OfflineController, InteiroTeorController, AssinaturasController, PortalController, PushController, CalendarioController, EsteirasController, NomesController, FiltrosController, NotificacoesController, SegurancaController, RelatoriosController, SalasController, IcalController, TimesheetController, ModelosController, ContatosController, ImportarClientesController, FunilController, IaController, ExportacaoController, DiagnosticoController, ServidorController, ContaController, LgpdController, PlantaoController, CaixaEmailController, ProcessoVisoesController, CalculosController, AcervoController, ConciliacaoController, ResultadosController, ReceitasController, RelacionamentoController, PublicoController, EquipeController, ImportarOutrosController, ApiPublicaController, SugestoesController, ConferenciaController, ImplantacaoController, OperacaoController, PrescricoesController, PortalIntimacoesController, PautaController,
-    PecasController, ProtocoloPecasController, AlvarasController, PedidosDocumentosController, FinanceiroGestaoController, IndicadoresController, Seguranca3Controller, Integracoes3Controller, OpenApiController, CelularController,
+    PecasController, ProtocoloPecasController, AlvarasController, PedidosDocumentosController, FinanceiroGestaoController, IndicadoresController, Seguranca3Controller, Integracoes3Controller, OpenApiController, CelularController, AtendimentoController, CaptacaoController, CopilotoController, IaGestaoController, IaTextosController, PontosController, Equipe2Controller, AreasController, AcordosController, MassificadoController, TriagemController, RegistrosController, EmpresaController, DemandasController, FaturaController, DenunciasController, Financeiro4Controller, ContasController, CaixaController,
+    ArquivoFisicoController, ProcuracoesController, TimbreController,
   ],
-  providers: [{ provide: APP_GUARD, useClass: ManutencaoGuard }, FinanceiroGestaoService, IndicadoresService, Integracoes3Service, OperacaoService, LembretesAudienciaService, CalendarioService, PrazosCalculoService, FeriadosService, PlantaoService, WhatsappService, CaixaEmailService, IndicesService, VigiaService, CapturaService, AndamentosService, EmailService, DocumentosService, IaService, IaDocumentosService, FinanceiroRotinasService, RelacionamentoService, ChatService, ChaveApiGuard, SugestoesService, ConferenciaService, CobrancasService, DiariosService, AgendasExternasService, InteiroTeorService, AssinaturasService, PushService,
-    EstadoService, RotinasService, InfraService, AnexosNuvemService, CopiaExternaService, EliminacaoService],
+  providers: [{ provide: APP_GUARD, useClass: ManutencaoGuard }, OpenFinanceService, FinanceiroGestaoService, IndicadoresService, Integracoes3Service, OperacaoService, LembretesAudienciaService, CalendarioService, PrazosCalculoService, FeriadosService, PlantaoService, WhatsappService, CaixaEmailService, IndicesService, VigiaService, CapturaService, AndamentosService, EmailService, DocumentosService, IaService, IaDocumentosService, FinanceiroRotinasService, RelacionamentoService, AtendimentoService, CopilotoService, RegrasService, ResumosService, EquipeService, ChatService, ChaveApiGuard, SugestoesService, ConferenciaService, CobrancasService, DiariosService, AgendasExternasService, InteiroTeorService, AssinaturasService, PushService,
+    EstadoService, RotinasService, InfraService, AnexosNuvemService, CopiaExternaService, EliminacaoService,
+    ProcuracoesService],
 })
 export class AppModule {}

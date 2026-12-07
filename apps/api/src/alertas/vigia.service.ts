@@ -1,6 +1,7 @@
 import { Injectable, Logger, type OnApplicationBootstrap, type OnModuleDestroy } from '@nestjs/common';
 import { AndamentosService } from '../andamentos/andamentos.service.js';
 import { BancoService } from '../banco/banco.service.js';
+import { ProcuracoesService } from '../documentos/procuracoes.controller.js';
 import { EmailService } from '../notificacoes/email.service.js';
 import { CapturaService } from '../captura/captura.service.js';
 import { DocumentosService } from '../documentos/documentos.service.js';
@@ -21,11 +22,16 @@ import { PlantaoService, WhatsappService } from './plantao.js';
 import { CaixaEmailService } from '../captura/caixa-email.js';
 import { FeriadosService } from '../calendario/catalogo.js';
 import { FinanceiroRotinasService } from '../financeiro/financeiro-rotinas.service.js';
+import { OpenFinanceService } from '../financeiro/contas.controller.js';
 import { FinanceiroGestaoService } from '../financeiro/gestao.service.js';
 import { IndicadoresService } from '../relatorios/indicadores.service.js';
 import { Integracoes3Service } from '../integracoes/integracoes3.service.js';
 import { avisarValidadesCofre } from '../seguranca/seguranca3.controller.js';
 import { RelacionamentoService } from '../clientes/relacionamento.service.js';
+import { AtendimentoService } from '../atendimento/atendimento.service.js';
+import { RegrasService } from '../ia/regras.service.js';
+import { ResumosService } from '../ia/resumos.service.js';
+import { EquipeService } from '../equipe/equipe.service.js';
 import { ChatService } from '../equipe/chat.service.js';
 import { SugestoesService } from '../infra/sugestoes.js';
 import { ConferenciaService } from '../infra/conferencia.js';
@@ -54,7 +60,9 @@ export class VigiaService implements OnApplicationBootstrap, OnModuleDestroy {
 
   constructor(
     private readonly banco: BancoService,
+    private readonly procuracoes: ProcuracoesService,
     private readonly financeiroGestao: FinanceiroGestaoService,
+    private readonly openFinance: OpenFinanceService,
     private readonly indicadores: IndicadoresService,
     private readonly integracoes3: Integracoes3Service,
     private readonly captura: CapturaService,
@@ -81,6 +89,10 @@ export class VigiaService implements OnApplicationBootstrap, OnModuleDestroy {
     private readonly operacao: OperacaoService,
     private readonly lembretes: LembretesAudienciaService,
     private readonly conferencia: ConferenciaService,
+    private readonly atendimento: AtendimentoService,
+    private readonly regras: RegrasService,
+    private readonly resumosIa: ResumosService,
+    private readonly equipe: EquipeService,
   ) {}
 
   /**
@@ -107,6 +119,13 @@ export class VigiaService implements OnApplicationBootstrap, OnModuleDestroy {
     // Mensalidades novas primeiro, para a consulta das cobranças já pegar as do mês.
     r.disparar('cobrancas', async () => { await r.executar('assinaturas_asaas', () => this.financeiro.assinaturas()); return this.cobrancas.atualizarPendentes(); });
     r.disparar('regua_cobranca', () => this.financeiro.regua());
+    // 401: as contas com consentimento de Open Finance puxam o extrato sozinhas. Repetir não
+    // duplica nada: o item do extrato tem chave única por conta e identificador da transação.
+    r.disparar('open_finance', () => this.openFinance.puxar());
+    // 410: o reajuste anual do contrato mensal é proposto no mês combinado, nunca aplicado sozinho.
+    r.disparar('reajustes', () => this.financeiro.reajustes());
+    // 415: a política de inadimplência avisa o que já pode ser aplicado; aplicar é da gestão.
+    r.disparar('inadimplencia', () => this.financeiroGestao.avisarInadimplencia());
     r.disparar('contas_pagar', () => this.financeiroGestao.avisarContasPagar());
     r.disparar('relatorio_financeiro', () => this.financeiroGestao.relatorioMensal());
     r.disparar('relatorios_clientes', () => this.indicadores.relatoriosClientes());
@@ -114,8 +133,14 @@ export class VigiaService implements OnApplicationBootstrap, OnModuleDestroy {
     r.disparar('relatorios_salvos', () => this.indicadores.relatoriosSalvos());
     r.disparar('exportacao_bi', () => this.indicadores.exportarBi());
     r.disparar('cofre_validade', () => this.banco.comoSistema((c) => avisarValidadesCofre(c)));
+    // Procuração e documento com validade (432): avisa antes de vencer, como o cofre já fazia.
+    r.disparar('validades_documento', () => this.procuracoes.avisarVencimentos());
     r.disparar('webhooks', async () => { await this.integracoes3.emitirPrazosVencendo(); return this.integracoes3.entregarWebhooks(); });
     r.disparar('correios', () => this.integracoes3.rastrear());
+    r.disparar('atendimento', () => this.atendimento.atenderPendentes());
+    r.disparar('regras', () => this.regras.aplicarPendentes());
+    r.disparar('resumos_ia', () => this.resumosIa.rodar());
+    r.disparar('equipe', () => this.equipe.rodar());
     r.disparar('avisos_cliente', () => this.relacionamento.prepararAvisos());
     r.disparar('datas_clientes', () => this.relacionamento.lembrarDatas());
     r.disparar('chat', () => this.chat.enviarPendentes());

@@ -26,6 +26,67 @@ export class FinanceiroRotinasService {
 
   constructor(private readonly banco: BancoService, private readonly email: EmailService, private readonly whats: WhatsappService) {}
 
+  /**
+   * Reajuste anual dos contratos de valor mensal (backlog 410).
+   *
+   * Só avisa e propõe: o reajuste é conversa com o cliente, e aplicar sozinho um aumento no boleto
+   * de alguém seria a pior surpresa que um sistema pode dar. A rotina chega no mês combinado, mostra
+   * o índice acumulado e deixa o aumento a um clique — com o valor novo escrito antes.
+   */
+  async reajustes(): Promise<number> {
+    const contratos = await this.banco.comoSistema(async (c) => (await c.query<{
+      id: string; escritorio_id: string; descricao: string; valor: string; cliente: string;
+      indice: string; percentual: string | null; mes: number; reajustado_em: string | null; hoje: string;
+    }>(
+      `select k.id, k.escritorio_id, k.descricao, k.valor::text valor, pe.nome cliente,
+              k.reajuste_indice indice, k.reajuste_percentual::text percentual, k.reajuste_mes mes,
+              k.reajustado_em::text reajustado_em,
+              (now() at time zone e.fuso_horario)::date::text hoje
+         from app.contratos_honorarios k
+         join app.escritorios e on e.id = k.escritorio_id
+         join app.pessoas pe on pe.id = k.pessoa_id
+        where k.status = 'ativo' and k.valor is not null
+          and k.reajuste_indice is not null and k.reajuste_mes is not null
+          and extract(month from (now() at time zone e.fuso_horario)) = k.reajuste_mes
+          and (k.reajustado_em is null
+               or extract(year from k.reajustado_em) < extract(year from (now() at time zone e.fuso_horario)))
+        limit 200`)).rows);
+
+    let avisados = 0;
+    for (const k of contratos) {
+      // O índice acumulado dos 12 meses anteriores ao mês do reajuste; "fixo" usa o percentual combinado.
+      let percentual: number | null = k.indice === 'fixo' ? Number(k.percentual ?? 0) : null;
+      if (percentual === null) {
+        const doze = await this.banco.comoSistema(async (c) => (await c.query<{ fator: string | null }>(
+          `select exp(sum(ln(1 + valor / 100)))::text fator from ref.indices
+            where serie = $1 and mes >= date_trunc('month', $2::date) - interval '12 months'
+              and mes < date_trunc('month', $2::date)`, [k.indice, k.hoje])).rows[0]?.fator);
+        if (!doze) {
+          this.log.warn(`Contrato ${k.id}: sem os 12 meses do índice ${k.indice} para calcular o reajuste.`);
+          continue;
+        }
+        percentual = Math.round((Number(doze) - 1) * 10000) / 100;
+      }
+      const atual = Number(k.valor);
+      const novo = Math.round(atual * (1 + percentual / 100) * 100) / 100;
+      const dinheiro = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+      const r = await this.banco.comoSistema((c) => c.query(
+        `insert into app.alertas (escritorio_id, destinatario_id, nivel, tipo, titulo, corpo, chave_dedup)
+         select $1, u.id, 'medio', 'reajuste_contrato',
+                'Reajuste do contrato de ' || $2,
+                'O contrato "' || $3 || '" tem reajuste neste mês pelo ' || upper($4) || ': ' || $5 ||
+                  '. De ' || $6 || ' para ' || $7 || '. Fale com o cliente antes de aplicar — o sistema não muda o valor sozinho.',
+                'reajuste:' || $8 || ':' || extract(year from current_date)
+           from app.usuarios u
+          where u.escritorio_id = $1 and u.ativo and u.papel in ('socio_admin', 'coordenador')
+         on conflict (escritorio_id, destinatario_id, chave_dedup) do nothing`,
+        [k.escritorio_id, k.cliente, k.descricao, k.indice,
+          `${String(percentual).replace('.', ',')}%`, dinheiro(atual), dinheiro(novo), k.id]));
+      avisados += r.rowCount ?? 0;
+    }
+    return avisados;
+  }
+
   /** Rotina do vigia: só em horário comercial (8h às 20h no fuso do escritório). */
   async regua(opcoes: { escritorioId?: string; qualquerHora?: boolean } = {}): Promise<number> {
     type Linha = {
@@ -60,17 +121,41 @@ export class FinanceiroRotinasService {
       const pix = l.pix_cobranca ?? (l.pix_chave && l.pix_nome && l.pix_cidade
         ? brCodePix({ chave: l.pix_chave, nome: l.pix_nome, cidade: l.pix_cidade, valor: Number(l.valor), txid: l.id.replace(/-/g, '').slice(0, 25) })
         : null);
-      const msg = textoLembrete({
+      const padrao = textoLembrete({
         escritorio: l.escritorio, cliente: l.cliente, descricao: l.descricao, valor: Number(l.valor), vencimento: l.vencimento, dia,
         link: l.link, pix, linhaDigitavel: l.linha,
       });
+      // 404: o texto do escritório, quando houver, substitui o do SciAdv naquele passo e canal.
+      const meus = await this.banco.comoSistema(async (c) => (await c.query<{ canal: 'email' | 'whatsapp'; assunto: string | null; texto: string }>(
+        `select canal, assunto, texto from app.textos_regua
+          where escritorio_id = $1 and dia = $2 and ativo`, [l.escritorio_id, dia])).rows);
+      const trocar = (canal: 'email' | 'whatsapp') => {
+        const meu = meus.find((x) => x.canal === canal);
+        if (!meu) return padrao;
+        const campos: Record<string, string> = {
+          '{cliente}': l.cliente,
+          '{valor}': Number(l.valor).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }),
+          '{vencimento}': l.vencimento.split('-').reverse().join('/'),
+          '{descricao}': l.descricao,
+          '{escritorio}': l.escritorio,
+          '{link}': l.link ?? pix ?? l.linha ?? '',
+        };
+        const preencher = (t: string) => Object.entries(campos).reduce((x, [k, v]) => x.split(k).join(v), t);
+        return {
+          assunto: meu.assunto ? preencher(meu.assunto) : padrao.assunto,
+          titulo: padrao.titulo,
+          texto: preencher(meu.texto),
+        };
+      };
       const canais: { canal: 'email' | 'whatsapp'; enviar: () => Promise<void> }[] = [];
       if (regua.email && l.email) {
+        const msg = trocar('email');
         canais.push({ canal: 'email', enviar: () => this.email.enviar(l.escritorio_id, l.email!, msg.assunto, msg.texto,
           `<p>${escapar(msg.texto).replace(/\n/g, '<br>').replace(/(https:\/\/[^\s<]+)/g, '<a href="$1">$1</a>')}</p>`) });
       }
       const fone = whatsapp(l.telefone);
       if (regua.whatsapp && fone && l.whats_token) {
+        const msg = trocar('whatsapp');
         canais.push({ canal: 'whatsapp', enviar: () => this.whats.enviar(
           { token: decifrar(l.whats_token!, 'whatsapp'), telefoneId: l.telefone_id!, modelo: l.modelo!, idioma: l.idioma! }, fone, msg.titulo, msg.texto) });
       }

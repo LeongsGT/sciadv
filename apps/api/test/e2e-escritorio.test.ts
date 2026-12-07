@@ -417,8 +417,9 @@ describe('processos e prazos: ritos, horas, casos, classificação e IA', () => 
     expect((await amb.req('POST', '/ia/testar', {}, helena)).status).toBe(200);
     const pedido = amb.anthropic.at(-1)!;
     expect(pedido.chave).toBe(chave);
-    // Teste da chave vai pela camada de triagem (modelo leve, sem troca de modelo no servidor).
+    // O teste da chave usa o modelo rápido e barato (backlog 324: modelo por tarefa).
     expect(pedido.corpo).toMatchObject({ model: 'claude-haiku-5-5', output_config: { effort: 'low' } });
+    // Haiku não tem troca de modelo no servidor: nada de fallbacks nesse pedido.
     expect(pedido.corpo.fallbacks).toBeUndefined();
     expect(pedido.beta).not.toContain('server-side-fallback');
 
@@ -426,7 +427,6 @@ describe('processos e prazos: ritos, horas, casos, classificação e IA', () => 
     expect(r.status).toBe(200);
     expect(r.corpo.resumo).toMatch(/^Resumo de teste: Processo /);
     expect(String(amb.anthropic.at(-1)!.corpo.messages)).not.toContain('Nota interna');
-    expect(amb.anthropic.at(-1)!.corpo.model).toBe('claude-haiku-5-5');
     expect((await amb.req('GET', `/processos/${DEMO.procHorizonte}`, undefined, luisa)).corpo).toMatchObject({ resumo_ia: r.corpo.resumo, ia_ligada: true });
 
     amb.anthropicModo = 'recusa';

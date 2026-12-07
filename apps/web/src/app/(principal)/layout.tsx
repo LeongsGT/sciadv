@@ -24,9 +24,22 @@ const navegacao = [
   { href: "/agenda", rotulo: "Agenda" },
   { href: "/documentos", rotulo: "Documentos" },
   { href: "/biblioteca", rotulo: "Biblioteca" },
+  { href: "/copiloto", rotulo: "Copiloto" },
+  { href: "/areas", rotulo: "Áreas do direito" },
+  { href: "/arquivo-fisico", rotulo: "Arquivo físico" },
+  { href: "/procuracoes", rotulo: "Procurações" },
+  { href: "/timbre", rotulo: "Timbre e carimbo" },
+  { href: "/empresa", rotulo: "Cliente empresa" },
+  { href: "/consultivo", rotulo: "Consultivo" },
+  { href: "/faturamento", rotulo: "Faturamento" },
+  { href: "/compliance", rotulo: "Compliance" },
+  { href: "/acordos", rotulo: "Acordos" },
+  { href: "/lotes", rotulo: "Ação em lote" },
   { href: "/timesheet", rotulo: "Horas" },
+  { href: "/pontos", rotulo: "Produtividade" },
   { href: "/relatorios", rotulo: "Relatórios" },
   { href: "/equipe", rotulo: "Equipe" },
+  { href: "/regras", rotulo: "Regras" },
   { href: "/configuracoes", rotulo: "Configurações" },
   { href: "/sugestao", rotulo: "Enviar sugestão" },
 ];
@@ -89,6 +102,7 @@ async function LinksPorPermissao() {
   return (
     <>
       {eu.permissoes.includes("financeiro") && <NavLink href="/financeiro">Financeiro</NavLink>}
+      {eu.permissoes.includes("financeiro") && <NavLink href="/financeiro-avancado">Caixa e imposto</NavLink>}
       {eu.permissoes.includes("auditoria") && <NavLink href="/auditoria">Auditoria</NavLink>}
     </>
   );
@@ -151,8 +165,11 @@ async function Sino() {
       <svg aria-hidden width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
         <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" /><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
       </svg>
+      {/* text-superficie, e não text-white: no tema escuro o destaque e o crítico são claros, e
+          branco sobre eles não tem contraste. "superficie" é branco no claro e quase preto no
+          escuro, que é o par certo nos dois. */}
       {n > 0 && (
-        <span className={`absolute -right-1 -top-1 min-w-[18px] rounded-full px-1 text-center text-[10px] font-semibold text-white ${r.criticos ? "bg-critico" : "bg-destaque"}`}>
+        <span className={`absolute -right-1 -top-1 min-w-[18px] rounded-full px-1 text-center text-[10px] font-semibold text-superficie ${r.criticos ? "bg-critico" : "bg-destaque"}`}>
           {n > 99 ? "99+" : n}
         </span>
       )}

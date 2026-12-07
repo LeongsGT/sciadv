@@ -11,7 +11,8 @@ export function proxy(req: NextRequest) {
     || req.nextUrl.pathname.startsWith('/entrar/externo/') // volta do Google/Microsoft e código de verificação
     || req.nextUrl.pathname.startsWith('/portal/') // portal do cliente: vale o link
     // Pré-cadastro, avaliação, página do escritório e avisos do WhatsApp (backlog 181 a 188): valem o link ou o endereço.
-    || ['/cadastro/', '/avaliar/', '/e/', '/publico/', '/api/v1/'].some((p) => req.nextUrl.pathname.startsWith(p))
+    // Proposta de honorários (313) e nota do atendimento (315) também chegam por link, sem conta.
+    || ['/cadastro/', '/avaliar/', '/nota/', '/proposta/', '/denuncia/', '/e/', '/publico/', '/api/v1/'].some((p) => req.nextUrl.pathname.startsWith(p))
     || ['/manifest.webmanifest', '/sw.js', '/offline.html'].includes(req.nextUrl.pathname) || req.nextUrl.pathname.startsWith('/icones/');
   if (!temSessao && !publica) return NextResponse.redirect(new URL('/entrar', req.url));
   const aviso = ['expirou', 'fora', 'erroExterno'].some((p) => req.nextUrl.searchParams.has(p));

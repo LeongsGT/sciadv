@@ -5,7 +5,8 @@ import { Contexto, ContextoGuard, type ContextoRequisicao } from '../auth/contex
 import { BancoService } from '../banco/banco.service.js';
 import { TIPOS_PECA } from '../documentos/pecas.controller.js';
 import { wordParaPdf } from '../documentos/word-pdf.js';
-import { texto, umDe } from '../validacao.js';
+import type { PadraoCarimbo } from './carimbo.js';
+import { texto, umDe, uuid } from '../validacao.js';
 import { dividirPdf, imagemParaPdf, juntarPdfs, PERFIS_PADRAO } from './protocolo.js';
 
 // Protocolo, terceira rodada: juntar os documentos num PDF só com índice e páginas numeradas (242),
@@ -69,7 +70,30 @@ export class ProtocoloPecasController {
       } else avisos.push(`${d.nome_arquivo}: não incluído (${d.mime_type}).`);
     }
     if (pdfa) avisos.push('O índice e a numeração são acrescentados depois da conversão: confira no validador do tribunal se ele exige PDF/A no arquivo final.');
-    const { pdf, indice } = await juntarPdfs(itens, `${titulo}${numero ? ` · processo ${numero}` : ''}`);
+    // O carimbo cadastrado (431) precisa chegar até aqui: por `carimbo` no corpo, ou o preferido do
+    // escritório. Sem isto a tabela, a tela e o "preferido" não teriam efeito nenhum no PDF.
+    const padrao = await this.banco.comEscritorio(ctx, async (c) => {
+      const escolhido = uuid(b.carimbo, 'o padrão de carimbo', { obrigatorio: false });
+      const r = await c.query<{
+        formato: string; canto: string; margem: string; tamanho_fonte: string;
+        primeiro_numero: number; pular_paginas: number[]; prefixo: string | null;
+      }>(
+        `select formato, canto, margem, tamanho_fonte, primeiro_numero, pular_paginas, prefixo
+           from app.padroes_carimbo
+          where ${escolhido ? 'id = $1' : 'padrao'} limit 1`, escolhido ? [escolhido] : []);
+      const l = r.rows[0];
+      if (!l) {
+        if (escolhido) throw new NotFoundException('Padrão de carimbo não encontrado.');
+        return undefined;
+      }
+      return {
+        formato: l.formato, canto: l.canto as PadraoCarimbo['canto'],
+        margem: Number(l.margem), tamanhoFonte: Number(l.tamanho_fonte),
+        primeiroNumero: l.primeiro_numero, pularPaginas: l.pular_paginas, prefixo: l.prefixo,
+      } satisfies PadraoCarimbo;
+    });
+    if (padrao) avisos.push(`Numeração pelo padrão de carimbo do escritório: "${padrao.formato}".`);
+    const { pdf, indice } = await juntarPdfs(itens, `${titulo}${numero ? ` · processo ${numero}` : ''}`, padrao);
     const partes = await dividirPdf(pdf, limiteMb * 1024 * 1024);
     if (partes.length > 1) avisos.push(`Passou de ${limiteMb} MB (limite do ${sistema}): guardado em ${partes.length} partes.`);
     const base = titulo.replace(/[\\/:*?"<>|]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120);
