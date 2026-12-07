@@ -21,6 +21,7 @@ import { PlantaoService, WhatsappService } from './plantao.js';
 import { CaixaEmailService } from '../captura/caixa-email.js';
 import { FeriadosService } from '../calendario/catalogo.js';
 import { FinanceiroRotinasService } from '../financeiro/financeiro-rotinas.service.js';
+import { OpenFinanceService } from '../financeiro/contas.controller.js';
 import { FinanceiroGestaoService } from '../financeiro/gestao.service.js';
 import { IndicadoresService } from '../relatorios/indicadores.service.js';
 import { Integracoes3Service } from '../integracoes/integracoes3.service.js';
@@ -59,6 +60,7 @@ export class VigiaService implements OnApplicationBootstrap, OnModuleDestroy {
   constructor(
     private readonly banco: BancoService,
     private readonly financeiroGestao: FinanceiroGestaoService,
+    private readonly openFinance: OpenFinanceService,
     private readonly indicadores: IndicadoresService,
     private readonly integracoes3: Integracoes3Service,
     private readonly captura: CapturaService,
@@ -115,6 +117,13 @@ export class VigiaService implements OnApplicationBootstrap, OnModuleDestroy {
     // Mensalidades novas primeiro, para a consulta das cobranças já pegar as do mês.
     r.disparar('cobrancas', async () => { await r.executar('assinaturas_asaas', () => this.financeiro.assinaturas()); return this.cobrancas.atualizarPendentes(); });
     r.disparar('regua_cobranca', () => this.financeiro.regua());
+    // 401: as contas com consentimento de Open Finance puxam o extrato sozinhas. Repetir não
+    // duplica nada: o item do extrato tem chave única por conta e identificador da transação.
+    r.disparar('open_finance', () => this.openFinance.puxar());
+    // 410: o reajuste anual do contrato mensal é proposto no mês combinado, nunca aplicado sozinho.
+    r.disparar('reajustes', () => this.financeiro.reajustes());
+    // 415: a política de inadimplência avisa o que já pode ser aplicado; aplicar é da gestão.
+    r.disparar('inadimplencia', () => this.financeiroGestao.avisarInadimplencia());
     r.disparar('contas_pagar', () => this.financeiroGestao.avisarContasPagar());
     r.disparar('relatorio_financeiro', () => this.financeiroGestao.relatorioMensal());
     r.disparar('relatorios_clientes', () => this.indicadores.relatoriosClientes());

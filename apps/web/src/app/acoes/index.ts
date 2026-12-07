@@ -29,3 +29,4 @@ export * from './ia2';
 export * from './equipe2';
 export * from './areas';
 export * from './empresa';
+export * from './financeiro4';

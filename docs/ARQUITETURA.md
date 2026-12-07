@@ -388,13 +388,52 @@ apenas no próprio computador.
     subconsulta devolve o array inteiro numa linha; o certo é `(select arr from x) @> array[f.risco]`.
   - A reunião de carteira congela a pauta no `jsonb` quando é marcada, e o compromisso `nosso` vira
     tarefa de verdade (`reuniao_compromissos.tarefa_id`).
+- **Financeiro avançado** (`financeiro/`, backlog 401 a 418):
+  - **Dígito verificador de boleto** (`financeiro/boleto.ts`): módulo 10 por campo da linha
+    digitável e módulo 11 geral. A regra do módulo 11 é sobre o **resto**, e não sobre a subtração:
+    resto 0 ou 1 dá dígito 1. Escrita como `11 - soma % 11` ela devolve 11 — dois algarismos — e
+    corrompe o código em silêncio. Há um teste que varre 200 campos justamente para isso.
+  - **O fator de vencimento virou**: a contagem desde 07/10/1997 chegou a 9999 em 21/02/2025 e
+    voltou para 1000. O mesmo fator vale hoje para duas datas a 9000 dias uma da outra, então
+    `vencimentoDoFator` escolhe a candidata mais próxima da data de referência e avisa quando ainda
+    assim fica a mais de cinco anos. Sem data de referência não há resposta certa.
+  - **Conciliação automática para quando tem dúvida** (`casarComFolga`): a folga de dias e de
+    centavos é do escritório; dois lançamentos que cabem no mesmo item do extrato não são
+    desempatados — sortear um deles é pior do que perguntar. O que foi casado sozinho fica marcado
+    (`extrato_itens.conciliado_automatico`) para poder ser desfeito em bloco.
+  - **A tabela de hora exclui a linha que não serve** (`escolherValorHora`): a linha com senioridade
+    ou tipo preenchidos e **diferentes** dos pedidos sai da disputa; se ela apenas valesse menos,
+    "sócio em audiência" ganharia da linha geral quando o pedido fosse sócio no consultivo.
+  - **A previsão separa o certo do provável** (`financeiro/previsao.ts`): o lançado de um lado, o
+    êxito esperado já descontado da inadimplência histórica do outro, com o mês do aperto marcado
+    nas duas colunas. Somar os dois num número só é o que faz o sócio confiar em caixa que não tem.
+  - **Carnê-leão** (`financeiro/irpf.ts`): só a receita de pessoa física entra na base; o
+    livro-caixa abate **até o limite** dessa receita e a sobra passa para o mês seguinte, dentro do
+    mesmo ano. `irpf_faixas` é semeada com a tabela em vigor desde maio de 2025 por
+    `app.irpf_faixas_padrao()`; sem faixa para o mês o cálculo diz que não tem base, em vez de
+    devolver um número inventado.
+  - **O livro-caixa é do sócio**: `livro_caixa_socio` tem camada restritiva `so_dono`
+    (`usuario_id = app.usuario_atual()`) — nem outro sócio lê.
+  - **A assinatura da conferência** (`assinarConferencia`): sha-256 do mês, dos números com as
+    **chaves ordenadas** e de quem assinou. A ordenação não é detalhe: o `jsonb` reordena as chaves
+    do objeto guardado, então comparar `JSON.stringify` do que veio do banco com um objeto novo
+    nunca fecha. A conferência se verifica recalculando pela mesma função.
+  - **Open Finance** (`financeiro/openfinance.ts`, `SCIADV_OPENFINANCE_URL`): o consentimento e o
+    token ficam cifrados (`cifrar(token, 'openfinance')` — e `cifrar`/`decifrar` trabalham com
+    **texto**, por isso a coluna é `text` e não `bytea`). A rotina puxa a cada 30 minutos e o
+    "puxar agora" passa por cima da espera com a bandeira `agora`. A homologação no Banco Central
+    não cabe dentro do SciAdv: o arquivo OFX continua sendo o caminho que funciona hoje.
+  - **Caixa pequeno e adiantamento**: a diferença do fechamento é o dado que importa, então ela
+    exige explicação e o dia fechado não aceita lançamento (reabrir é do sócio). No adiantamento,
+    aprovar sem recibo é possível — e fica registrado quantos itens ficaram sem.
 - **Serviços de fora**: cada um tem uma variável de ambiente que troca o endereço, usada pelos
   testes:
   - `SCIADV_DJEN_URL`, `SCIADV_DATAJUD_URL`;
   - `SCIADV_ESAJ_URL` (consulta pública; `SCIADV_CONSULTA_PUBLICA=desligada` desliga), `SCIADV_BCB_URL` (índices do Banco Central);
   - `ANTHROPIC_BASE_URL`;
   - `SCIADV_ASAAS_URL`, `SCIADV_ZAPSIGN_URL`;
-  - `SCIADV_OIDC_GOOGLE`, `SCIADV_OIDC_MICROSOFT`.
+  - `SCIADV_OIDC_GOOGLE`, `SCIADV_OIDC_MICROSOFT`;
+  - `SCIADV_OPENFINANCE_URL` (extrato por Open Finance; sem ela, só arquivo OFX).
 
 ## Web (`apps/web`)
 

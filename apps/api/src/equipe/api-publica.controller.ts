@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { BancoService } from '../banco/banco.service.js';
+import { csvContabil, type LancamentoContabil, PLANO_PADRAO } from '../financeiro/analise.js';
 import { Contexto, type ContextoRequisicao } from '../auth/contexto.js';
 import { camposCliente } from '../clientes/clientes.controller.js';
 import { CONJUNTOS_BI, conjuntoBi } from '../relatorios/indicadores.service.js';
@@ -30,8 +31,8 @@ export class ChaveApiGuard implements CanActivate {
     const m = CHAVE.exec((req.header('authorization') ?? '').replace(/^Bearer\s+/i, ''));
     if (!m) throw new UnauthorizedException('Envie a chave da API no cabeçalho Authorization: Bearer sciadv_...');
     const [, prefixo, segredo] = m as unknown as [string, string, string];
-    const k = await this.banco.comoSistema(async (c) => (await c.query<{ id: string; escritorio_id: string; criado_por: string; hash: string; escrita: boolean; ativo: boolean }>(
-      `select k.id, k.escritorio_id, k.criado_por, k.hash, k.escrita, u.ativo and not u.somente_leitura ativo
+    const k = await this.banco.comoSistema(async (c) => (await c.query<{ id: string; escritorio_id: string; criado_por: string; hash: string; escrita: boolean; escopo: string; ativo: boolean }>(
+      `select k.id, k.escritorio_id, k.criado_por, k.hash, k.escrita, k.escopo, u.ativo and not u.somente_leitura ativo
          from app.chaves_api k join app.usuarios u on u.id = k.criado_por where k.prefixo = $1 and k.revogada_em is null`, [prefixo])).rows[0]);
     const esperado = Buffer.from(k?.hash ?? '0'.repeat(64));
     const recebido = Buffer.from(hashChave(segredo));
@@ -43,6 +44,11 @@ export class ChaveApiGuard implements CanActivate {
     uso.set(k.id, { minuto, n });
     if (n > LIMITE_POR_MINUTO) throw new HttpException(`Limite de ${LIMITE_POR_MINUTO} pedidos por minuto.`, HttpStatus.TOO_MANY_REQUESTS);
     if (req.method !== 'GET' && !k.escrita) throw new ForbiddenException('Esta chave é só de leitura.');
+    // 416: a chave do contador alcança só o que é contábil. Dar a ele a API inteira seria entregar
+    // a carteira de clientes de quem só precisa dos lançamentos.
+    if (k.escopo === 'contabil' && !/^\/v1\/contabil(\/|$)/.test(req.path ?? '')) {
+      throw new ForbiddenException('Esta chave é do contador: ela alcança apenas /v1/contabil.');
+    }
     if (n === 1 || n % 20 === 0) {
       await this.banco.comoSistema((c) => c.query('update app.chaves_api set ultimo_uso = now(), usos = usos + $2 where id = $1', [k.id, n === 1 ? 1 : 20])).catch(() => undefined);
     }
@@ -210,6 +216,34 @@ export class ApiPublicaController {
          on conflict (escritorio_id, id_externo) where id_externo is not null do nothing returning id`,
         [pessoas[0]!.id, inicio, resumo, atendente ?? null, duracao, idExterno]);
       return { atendimentoId: r.rows[0]?.id ?? null, cliente: pessoas[0]!.nome, repetida: !r.rowCount, ambiguo: pessoas.length > 1 };
+    });
+  }
+  /**
+   * Lançamentos pagos para o contador (backlog 416). Só o que é contábil: data, contas de débito e
+   * crédito pelo plano do escritório, valor, histórico e participante. Nada de carteira de
+   * clientes, nada de processo. A chave do contador alcança apenas estas rotas.
+   */
+  @Get('contabil/lancamentos')
+  async contabilLancamentos(@Contexto() ctx: ContextoRequisicao, @Query() q: Record<string, string | undefined>) {
+    const de = data(q.de, 'a data inicial', { obrigatorio: false });
+    const ate = data(q.ate, 'a data final', { obrigatorio: false });
+    return this.banco.comEscritorio(ctx, async (c) => {
+      const plano = (await c.query<{ plano_contas: Record<string, string> | null }>(
+        'select plano_contas from app.escritorios where id = app.tenant_atual()')).rows[0]?.plano_contas ?? {};
+      const linhas = (await c.query<LancamentoContabil>(
+        `select l.id, l.pago_em::text pago_em, l.natureza::text natureza, l.categoria,
+                coalesce(l.valor_pago, l.valor)::float valor_pago, l.descricao,
+                pe.nome pessoa, pe.documento
+           from app.lancamentos l left join app.pessoas pe on pe.id = l.pessoa_id
+          where l.pago_em is not null and l.cancelado_em is null
+            and ($1::date is null or l.pago_em >= $1) and ($2::date is null or l.pago_em <= $2)
+          order by l.pago_em limit 10000`, [de, ate])).rows;
+      return {
+        de, ate, total: linhas.length,
+        plano: { ...PLANO_PADRAO, ...plano },
+        lancamentos: linhas,
+        csv: csvContabil(linhas, plano),
+      };
     });
   }
 }

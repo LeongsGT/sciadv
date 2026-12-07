@@ -109,6 +109,9 @@ export const NOVIDADES: Novidade[] = [
         'PDF único para protocolo com índice e páginas numeradas, lista de conferência por tipo de peça, alvarás até o repasse e pedido de documentos ao cliente pelo portal.',
       ] },
       { area: 'Financeiro', itens: [
+        'Caixa, previsão e imposto: previsão de caixa com o certo e o provável separados, caixa pequeno com fechamento contado à mão, adiantamento da equipe com recibo item por item e prestação aprovada pelo sócio.',
+        'Extrato pelo Open Finance quando o banco dá consentimento, conciliação automática só do que não tem dúvida, e boleto ou Pix lido da linha digitável com o dígito verificador conferido.',
+        'Tabela de hora por cliente, senioridade e tipo de trabalho; êxito pelo proveito real do cliente; rentabilidade com o custo das horas; conferência mensal assinada; e carnê-leão do sócio com livro-caixa só dele.',
         'Contas a pagar com aprovação do sócio e boleto, provisão de impostos, fechamento do mês e relatório mensal aos sócios por e-mail.',
         'Orçamento por centro de custo, risco de inadimplência por cliente, honorários por fase, distribuição de lucros e conciliação do cartão de crédito.',
         'Conciliação OFX, DRE, fluxo projetado, régua de cobrança, horas, centros de custo, metas e adiantamentos.',

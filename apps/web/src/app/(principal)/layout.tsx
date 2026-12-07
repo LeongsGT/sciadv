@@ -99,6 +99,7 @@ async function LinksPorPermissao() {
   return (
     <>
       {eu.permissoes.includes("financeiro") && <NavLink href="/financeiro">Financeiro</NavLink>}
+      {eu.permissoes.includes("financeiro") && <NavLink href="/financeiro-avancado">Caixa e imposto</NavLink>}
       {eu.permissoes.includes("auditoria") && <NavLink href="/auditoria">Auditoria</NavLink>}
     </>
   );

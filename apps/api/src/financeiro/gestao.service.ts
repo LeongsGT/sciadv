@@ -64,6 +64,60 @@ export class FinanceiroGestaoService {
   constructor(private readonly banco: BancoService, private readonly email: EmailService) {}
 
   /** 251: alerta, a quem cuida do financeiro, das contas a pagar que vencem em 3 dias e hoje (uma vez cada). */
+  /**
+   * Inadimplência: avisa a gestão do que o combinado com o cliente já permite fazer (backlog 415).
+   *
+   * Só avisa. Suspender atendimento ou protestar é ato, e ato tem gente por trás: a rotina não
+   * corta serviço de ninguém às três da manhã — ela põe na mesa do sócio com o que foi combinado.
+   */
+  async avisarInadimplencia(): Promise<number> {
+    return this.banco.comoSistema(async (c) => {
+      const linhas = (await c.query<{
+        escritorio_id: string; pessoa_id: string; nome: string; dias: number; valor: string;
+        politica_id: string; dias_atraso: number; o_que: string;
+      }>(
+        `select l.escritorio_id, pe.id pessoa_id, pe.nome, max(current_date - l.vencimento)::int dias,
+                sum(l.valor)::text valor, pol.id politica_id, pol.dias_atraso, pol.o_que_acontece o_que
+           from app.lancamentos l
+           join app.pessoas pe on pe.id = l.pessoa_id
+           join app.politicas_inadimplencia pol
+             on pol.escritorio_id = l.escritorio_id and pol.ativa
+            and (pol.pessoa_id is null or pol.pessoa_id = pe.id)
+          where l.natureza = 'receita' and l.pago_em is null and l.cancelado_em is null
+            and l.vencimento < current_date
+            and not exists (select 1 from app.inadimplencia_aplicada ia
+                             where ia.pessoa_id = pe.id and ia.politica_id = pol.id and ia.desfeita_em is null)
+          group by l.escritorio_id, pe.id, pe.nome, pol.id, pol.dias_atraso, pol.o_que_acontece
+         having max(current_date - l.vencimento) >= pol.dias_atraso
+          limit 200`)).rows;
+
+      // Um aviso por cliente, no passo mais grave que o atraso já alcançou.
+      const porCliente = new Map<string, typeof linhas[number]>();
+      for (const l of linhas) {
+        const atual = porCliente.get(`${l.escritorio_id}:${l.pessoa_id}`);
+        if (!atual || l.dias_atraso > atual.dias_atraso) porCliente.set(`${l.escritorio_id}:${l.pessoa_id}`, l);
+      }
+
+      let n = 0;
+      for (const l of porCliente.values()) {
+        const valor = Number(l.valor).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+        const r = await c.query(
+          `insert into app.alertas (escritorio_id, destinatario_id, nivel, tipo, titulo, corpo, chave_dedup)
+           select $1, u.id, 'medio', 'inadimplencia',
+                  $2 || ' está ' || $3 || ' dia(s) em atraso',
+                  'Atraso de ' || $4 || '. O combinado a partir de ' || $5 || ' dia(s) é: ' || $6 ||
+                    '. Aplicar é decisão sua, em Financeiro → Inadimplência.',
+                  'inadimplencia:' || $7 || ':' || $8
+             from app.usuarios u
+            where u.escritorio_id = $1 and u.ativo and u.papel in ('socio_admin', 'coordenador')
+           on conflict (escritorio_id, destinatario_id, chave_dedup) do nothing`,
+          [l.escritorio_id, l.nome, l.dias, valor, l.dias_atraso, l.o_que.replace(/_/g, ' '), l.pessoa_id, l.politica_id]);
+        n += r.rowCount ?? 0;
+      }
+      return n;
+    });
+  }
+
   async avisarContasPagar(): Promise<number> {
     return this.banco.comoSistema(async (c) => {
       const contas = (await c.query<{ id: string; escritorio_id: string; descricao: string; valor: string; vencimento: string; tipo: '3dias' | 'hoje'; aprovacao: string | null }>(

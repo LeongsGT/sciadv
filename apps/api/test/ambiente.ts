@@ -240,6 +240,15 @@ export class Ambiente {
   asaasPedidos: string[] = [];
   private asaasServidor?: Server;
   portaAsaas = 0;
+
+  // Open Finance falso (backlog 401): devolve transações no formato da API de Dados do Open Finance
+  // Brasil. O token e o consentimento são conferidos, porque é o que o caminho real confere.
+  openFinanceToken = 'token-de-teste-open-finance';
+  openFinanceTransacoes: Record<string, { transactionId: string; transactionDate: string; transactionAmount: string; creditDebitType: string; transactionName: string }[]> = {};
+  openFinanceSaldo: number | null = null;
+  openFinancePedidos: string[] = [];
+  private openFinanceServidor?: Server;
+  portaOpenFinance = 0;
   /** S3 falso (cópia externa e anexos): objetos por "bucket/chave"; confere a assinatura V4 de cada pedido. */
   s3Chave = 'AKIATESTESCIADV00001';
   s3Segredo = 'segredo/de+teste/0123456789abcdefghijk';
@@ -290,6 +299,39 @@ export class Ambiente {
           return o ? responder(200, o, 'application/octet-stream') : erro(404, 'NoSuchKey');
         }
         return erro(400, 'NotImplemented');
+      });
+    });
+  }
+
+  private criarOpenFinance() {
+    return createServer((req, res) => {
+      req.on('data', () => { /* a API de dados não recebe corpo */ });
+      req.on('end', () => {
+        const url = new URL(req.url ?? '/', 'http://x');
+        this.openFinancePedidos.push(`${req.method} ${url.pathname}`);
+        const responder = (status: number, corpo: unknown) => {
+          res.writeHead(status, { 'content-type': 'application/json' });
+          res.end(JSON.stringify(corpo));
+        };
+        if (req.headers.authorization !== `Bearer ${this.openFinanceToken}`) {
+          return responder(401, { errors: [{ code: 'UNAUTHORISED', title: 'token inválido' }] });
+        }
+        if (!req.headers['x-fapi-interaction-id']) {
+          return responder(400, { errors: [{ code: 'PARAMETRO_INVALIDO', title: 'falta o consentimento' }] });
+        }
+        const transacoes = /^\/accounts\/v2\/accounts\/([^/]+)\/transactions$/.exec(url.pathname);
+        if (transacoes) {
+          const conta = decodeURIComponent(transacoes[1]!);
+          const de = url.searchParams.get('fromBookingDate') ?? '0000-00-00';
+          const todas = this.openFinanceTransacoes[conta] ?? [];
+          return responder(200, { data: todas.filter((t) => t.transactionDate >= de) });
+        }
+        const saldos = /^\/accounts\/v2\/accounts\/([^/]+)\/balances$/.exec(url.pathname);
+        if (saldos) {
+          if (this.openFinanceSaldo === null) return responder(404, { errors: [{ code: 'NAO_ENCONTRADO', title: 'sem saldo' }] });
+          return responder(200, { data: { availableAmount: { amount: this.openFinanceSaldo.toFixed(2), currency: 'BRL' } } });
+        }
+        return responder(404, { errors: [{ code: 'NAO_ENCONTRADO', title: 'rota desconhecida' }] });
       });
     });
   }
@@ -579,7 +621,10 @@ export class Ambiente {
 
     this.portaAsaas = await portaLivre();
     this.asaasServidor = this.criarAsaas();
+    this.portaOpenFinance = await portaLivre();
+    this.openFinanceServidor = this.criarOpenFinance();
     await new Promise<void>((r) => this.asaasServidor!.listen(this.portaAsaas, '127.0.0.1', () => r()));
+    await new Promise<void>((r) => this.openFinanceServidor!.listen(this.portaOpenFinance, '127.0.0.1', () => r()));
 
     this.datajud = createServer((req, res) => {
       let corpo = '';
@@ -652,6 +697,7 @@ export class Ambiente {
       SCIADV_LOG_DIR: this.pastaLogs, SCIADV_SEGREDO_INTERNO: this.segredoInterno, SCIADV_METRICAS_TOKEN: this.tokenMetricas,
       ANTHROPIC_BASE_URL: `http://127.0.0.1:${this.portaAnthropic}`, ANTHROPIC_API_KEY: '', ANTHROPIC_AUTH_TOKEN: '',
       SCIADV_ASAAS_URL: `http://127.0.0.1:${this.portaAsaas}/v3`,
+      SCIADV_OPENFINANCE_URL: `http://127.0.0.1:${this.portaOpenFinance}`,
       SCIADV_ZAPSIGN_URL: `http://127.0.0.1:${this.portaZapsign}/api/v1`, SCIADV_INTEIRO_TEOR: 'desligado', SCIADV_INTEIRO_TEOR_LOCAL: 'sim',
       SCIADV_OIDC_GOOGLE: `${this.oidc}/google/.well-known/openid-configuration`,
       SCIADV_OIDC_MICROSOFT: `${this.oidc}/ms/{tenant}/v2.0/.well-known/openid-configuration`,
@@ -722,6 +768,7 @@ export class Ambiente {
     await new Promise<void>((r) => (this.datajud ? this.datajud.close(() => r()) : r()));
     await new Promise<void>((r) => (this.anthropicServidor ? this.anthropicServidor.close(() => r()) : r()));
     await new Promise<void>((r) => (this.asaasServidor ? this.asaasServidor.close(() => r()) : r()));
+    await new Promise<void>((r) => (this.openFinanceServidor ? this.openFinanceServidor.close(() => r()) : r()));
     await new Promise<void>((r) => (this.arquivosServidor ? this.arquivosServidor.close(() => r()) : r()));
     await new Promise<void>((r) => (this.oidcServidor ? this.oidcServidor.close(() => r()) : r()));
     await new Promise<void>((r) => (this.zapsignServidor ? this.zapsignServidor.close(() => r()) : r()));

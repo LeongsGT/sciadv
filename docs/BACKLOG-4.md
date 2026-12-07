@@ -152,24 +152,24 @@ Prioridade: **P0**, risco para o uso real; **P1**, importante nos primeiros mese
 
 ## Financeiro avançado
 
-401. **P1**: extrato do banco puxado sozinho por Open Finance, sem importar arquivo todo mês. **[ext]**
-402. **P1**: conciliação automática do que casa sem dúvida, deixando para a pessoa só o que precisa de decisão.
-403. **P1**: boleto e Pix lidos por foto: o código de barras e o valor entram na conta a pagar sem digitar.
-404. **P1**: régua de cobrança completa, com a mensagem por canal e a parada automática quando paga (fecha o 174).
-405. **P1**: repasse ao correspondente e ao parceiro calculado e acompanhado até o pagamento, com o comprovante.
-406. **P1**: adiantamento de despesa com prestação de contas por foto do recibo, aprovada pelo sócio.
-407. **P1**: caixa pequeno do escritório com saldo, entrada, saída e fechamento do dia.
-408. **P1**: nota fiscal emitida de verdade no município do escritório, com a baixa do recebimento. **[ext]**
-409. **P1**: previsão de caixa com o que é provável, não só com o que está lançado: êxito esperado, acordo em curso e inadimplência histórica.
-410. **P2**: assinatura recorrente do cliente (consultivo mensal) com cobrança automática e reajuste anual. **[ext]**
-411. **P2**: múltiplas tabelas de hora por cliente, por senioridade e por tipo de trabalho.
-412. **P2**: honorário de êxito com cálculo pelo proveito real do cliente, não pelo valor da causa.
-413. **P2**: conta de cada processo: tudo que entrou e saiu daquele caso, com o resultado dele ao final.
-414. **P2**: rentabilidade por cliente, por área e por sócio, juntando honorário recebido e custo de produção em pontos (343).
-415. **P2**: inadimplência com corte de serviço combinado: o que acontece quando o cliente não paga, escrito e aplicado.
-416. **P2**: integração com o contador por arquivo padrão e por acesso só de leitura (fecha o 178).
-417. **P2**: imposto do sócio: carnê-leão e livro-caixa do profissional, além do regime do escritório (252).
-418. **P2**: conferência mensal fechada com assinatura do sócio, guardada como prova do que foi aprovado.
+401. 🟡 **P1**: extrato do banco puxado sozinho por Open Finance, sem importar arquivo todo mês. **[ext]** (o extrato é puxado por conta, com consentimento e token cifrado, saldo e transações, rotina a cada 30 minutos e "puxar agora"; testado contra um servidor que imita a API de contas do Open Finance. A homologação no Banco Central exige a instituição ser participante registrada, o que o SciAdv não pode fazer por dentro — sem isso o caminho que funciona de verdade continua sendo o arquivo OFX)
+402. ✅ **P1**: conciliação automática do que casa sem dúvida, deixando para a pessoa só o que precisa de decisão. (folga de dias e de centavos combinada pelo escritório; casa sozinho só quando um lançamento cabe, e dois candidatos iguais param de propósito e esperam quem confere; o que foi casado sozinho se desfaz em bloco)
+403. ✅ **P1**: boleto e Pix lidos por foto: o código de barras e o valor entram na conta a pagar sem digitar. (linha digitável, código de barras, boleto de arrecadação e Pix (BR Code) lidos com os dígitos verificadores conferidos — módulo 10 por campo e módulo 11 geral; o fator de vencimento virou em 22/02/2025, então a data é escolhida pela mais próxima de hoje e avisa quando ainda fica longe)
+404. ✅ **P1**: régua de cobrança completa, com a mensagem por canal e a parada automática quando paga (fecha o 174). (texto próprio por passo e por canal, com os campos do cliente e do lançamento; sem texto próprio, vale o do SciAdv, e a régua já parava quando o lançamento é pago)
+405. ✅ **P1**: repasse ao correspondente e ao parceiro calculado e acompanhado até o pagamento, com o comprovante. (o comprovante do pagamento anexado ao repasse, com a lista do que foi pago e ainda está sem comprovante)
+406. ✅ **P1**: adiantamento de despesa com prestação de contas por foto do recibo, aprovada pelo sócio. (adiantamento entregue a alguém da equipe, prestação item por item com o recibo anexado, e a decisão do sócio; o que sobra volta, o que passou é reembolsado, e aprovar sem recibo é possível mas fica registrado quantos itens ficaram sem)
+407. ✅ **P1**: caixa pequeno do escritório com saldo, entrada, saída e fechamento do dia. (saldo anterior, entradas, saídas e fechamento do dia contando o dinheiro da gaveta; qualquer diferença pede explicação, o dia fechado não aceita lançamento e reabrir é do sócio)
+408. 🟡 **P1**: nota fiscal emitida de verdade no município do escritório, com a baixa do recebimento. **[ext]** (município, inscrição, código do serviço, alíquota do ISS e regime cadastrados, e a tela diz o que falta; a emissão de verdade depende do padrão da prefeitura — cada município tem um webservice diferente, e o adaptador do município do escritório precisa ser escrito com os dados dele em mão. A nota feita na prefeitura continua sendo registrada à mão, com código de verificação e ISS retido)
+409. ✅ **P1**: previsão de caixa com o que é provável, não só com o que está lançado: êxito esperado, acordo em curso e inadimplência histórica. (o certo e o provável em colunas separadas: o lançado de um lado, o êxito esperado com o desconto da inadimplência histórica do outro, com o mês do aperto marcado nos dois e a memória de cálculo aberta)
+410. ✅ **P2**: assinatura recorrente do cliente (consultivo mensal) com cobrança automática e reajuste anual. **[ext]** (a mensalidade recorrente no Asaas já vinha do 179; agora o reajuste anual pelo índice combinado (IPCA, IGP-M ou percentual fixo) é calculado no mês do contrato e avisa o sócio com o valor novo — aplicar sozinho um aumento no boleto do cliente seria mudar o contrato sem conversa)
+411. ✅ **P2**: múltiplas tabelas de hora por cliente, por senioridade e por tipo de trabalho. (tabela por cliente ou do escritório, com linha por senioridade e tipo de trabalho; a do cliente vence a do escritório, e a linha mais específica vence dentro dela — "sócio em audiência" não vale para o sócio no consultivo)
+412. ✅ **P2**: honorário de êxito com cálculo pelo proveito real do cliente, não pelo valor da causa. (o contrato escolhe a base: valor da causa, proveito real do cliente ou valor fixo de êxito; pelo proveito, o cálculo espera o que o cliente recebeu ou deixou de pagar em vez de chutar, e avisa quando o proveito apurado fica longe do valor da causa)
+413. ✅ **P2**: conta de cada processo: tudo que entrou e saiu daquele caso, com o resultado dele ao final. (a conta do processo com o recebido, o a receber, o gasto próprio separado do reembolsável, o custo das horas apontadas e o resultado, com a memória de cálculo)
+414. ✅ **P2**: rentabilidade por cliente, por área e por sócio, juntando honorário recebido e custo de produção em pontos (343). (por cliente, área ou sócio: o recebido menos a despesa direta e menos o custo das horas pelo valor do ponto (343), com a margem)
+415. ✅ **P2**: inadimplência com corte de serviço combinado: o que acontece quando o cliente não paga, escrito e aplicado. (a política escrita por cliente ou geral, do aviso ao encerramento; o sistema mostra só o passo mais grave que o atraso já alcançou e aplicar é ato de gente, registrado com nome e hora, e desfazível)
+416. ✅ **P2**: integração com o contador por arquivo padrão e por acesso só de leitura (fecha o 178). (o arquivo padrão para o contador já vinha do 178; agora a chave de API tem escopo, então o contador recebe acesso só de leitura ao financeiro em vez da chave inteira)
+417. ✅ **P2**: imposto do sócio: carnê-leão e livro-caixa do profissional, além do regime do escritório (252). (carnê-leão mês a mês: só a receita de pessoa física entra, o livro-caixa abate até o limite dela e a sobra passa para o mês seguinte, com a tabela do IRPF em vigor e a data do DARF; o livro-caixa é do sócio e nem outro sócio lê)
+418. ✅ **P2**: conferência mensal fechada com assinatura do sócio, guardada como prova do que foi aprovado. (o sócio assina um retrato dos números do mês com os itens que conferiu; a assinatura é sha-256 do mês, dos números e de quem assinou, então mexer num lançamento daquele mês depois faz ela deixar de fechar — que é o que a conferência deve provar)
 
 ## Documentos, arquivo e protocolo
 

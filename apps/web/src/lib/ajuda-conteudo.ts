@@ -27,6 +27,18 @@ export const AJUDA: [string, string, string[]][] = [
   ['/documentos', 'Documentos', ['Busque por qualquer trecho de dentro dos PDFs e documentos do Word, sem se preocupar com acentos.', 'PDF digitalizado (só imagem) não tem texto pesquisável.']],
   ['/timesheet', 'Horas', ['Lance horas à mão (1:30, 45min, 2) ou use o cronômetro.', 'Totais por advogado, cliente e processo; baixe a planilha do período.']],
   ['/relatorios', 'Relatórios', ['Processos por cliente: imprimir em PDF ou baixar em Excel.', 'Relatórios salvos: guarde um filtro da carteira e receba a planilha por e-mail toda semana ou todo mês.', 'Indicadores (gestão): por área, tempo em cada fase, processos parados e tempo até a sentença por vara.', 'Painel da gestão e indicadores de êxito: para quem tem a permissão de relatórios.']],
+  ['/financeiro-avancado', 'Caixa, previsão e imposto', [
+    'Previsão de caixa: o certo (o que está lançado) e o provável (êxito esperado, com o desconto da inadimplência) em colunas separadas, para o sócio não confiar num número que não existe.',
+    'Contas e extrato: cada conta do escritório. Com consentimento de Open Finance o extrato chega sozinho; sem ele, por arquivo OFX. A conciliação automática casa só o que não tem dúvida — dois candidatos iguais param e esperam você.',
+    'Caixa pequeno: o dinheiro da gaveta, dia a dia. Ao fechar, você conta o dinheiro e qualquer diferença pede explicação; reabrir o dia é do sócio.',
+    'Adiantamentos da equipe: dinheiro na mão para custas e diligência, que volta como recibo item por item e passa pelo sócio. O que sobra volta, o que passou é reembolsado.',
+    'Pagar por foto: cole a linha digitável do boleto ou o código do Pix e o valor e o vencimento saem dele; o dígito verificador recusa o que foi lido errado.',
+    'Tabelas de hora: valor por cliente, senioridade e tipo de trabalho. A tabela do cliente vence a do escritório, e a linha mais específica vence dentro dela.',
+    'Rentabilidade: o recebido menos a despesa direta e menos o custo das horas em pontos, por cliente, área ou sócio.',
+    'Inadimplência: o sistema mostra o que o combinado já permite; aplicar é ato de gente e fica registrado com nome e hora.',
+    'Conferência do mês: você assina um retrato dos números. Se alguém mexer num lançamento daquele mês depois, a assinatura deixa de fechar.',
+    'Imposto do sócio: carnê-leão com o livro-caixa (só a receita de pessoa física entra). É estimativa — a guia que vale é a do programa da Receita. O seu livro-caixa nem outro sócio lê.',
+  ]],
   ['/financeiro', 'Financeiro', [
     'Lançamentos, contratos de honorários, recibos e prestação de contas por cliente.',
     'Em cada receita: "Cobrar" emite boleto e PIX pelo Asaas ou gera o PIX copia e cola com a chave do escritório; "Nota fiscal" emite a NFS-e ou registra a nota feita na prefeitura.',

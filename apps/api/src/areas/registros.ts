@@ -409,6 +409,20 @@ REGISTROS.push(
   },
 );
 
+// Financeiro avançado (backlog 415): a política de inadimplência é cadastro, e é do sócio.
+REGISTROS.push({
+  chave: 'politicas-inadimplencia', tabela: 'politicas_inadimplencia', titulo: 'Política de inadimplência',
+  paraQue: 'O que acontece quando o cliente não paga, escrito antes de acontecer. O sistema avisa o que o combinado já permite; aplicar é decisão do sócio.',
+  ordem: 'pessoa_id nulls first, dias_atraso', financeiro: true,
+  campos: [
+    ref('pessoa_id', 'Cliente (vazio = política geral)'),
+    { nome: 'dias_atraso', tipo: 'inteiro', rotulo: 'A partir de quantos dias de atraso', min: 1, max: 365, obrigatorio: true },
+    e('o_que_acontece', 'O que acontece', ['avisar', 'avisar_socio', 'suspender_novos', 'suspender_tudo', 'protestar', 'encerrar']),
+    tl('texto', 'O que o cliente combinou e lê'),
+    b('ativa', 'Ativa'),
+  ],
+});
+
 // 392: o contrato do cliente passou a ter caminho até a assinatura.
 {
   const contrato = REGISTROS.find((r) => r.chave === 'contratos-cliente');
