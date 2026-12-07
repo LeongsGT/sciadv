@@ -1,16 +1,17 @@
 'use client';
 
+import Link from 'next/link';
 import { useRef, useState, useTransition } from 'react';
 import { excluirModelo, previaModeloTexto, salvarModelo } from '@/app/acoes';
 import { BotaoEnviar, campo, FormAcao, Mensagem, rotuloCampo, useEnvio } from '@/components/formularios';
-import type { GrupoCampos, Modelo } from '@/lib/api';
+import type { BlocoModelo, GrupoCampos, Modelo } from '@/lib/api';
 import { CATEGORIAS_MODELO } from '@/lib/formato';
 
 /** Editor do modelo: o texto, a marcação simples e os campos para inserir com um clique. */
 type Previa = { texto: string; faltando: string[]; desconhecidos: string[]; erros: string[] } | { erro: string };
 
-export function EditorModelo({ modelo, campos, condicoes = [], exemplos = [] }: {
-  modelo: Modelo | null; campos: GrupoCampos[]; condicoes?: [string, string][]; exemplos?: { id: string; rotulo: string }[];
+export function EditorModelo({ modelo, campos, condicoes = [], exemplos = [], blocos = [] }: {
+  modelo: Modelo | null; campos: GrupoCampos[]; condicoes?: [string, string][]; exemplos?: { id: string; rotulo: string }[]; blocos?: BlocoModelo[];
 }) {
   const [previa, setPrevia] = useState<Previa | null>(null);
   const [exemplo, setExemplo] = useState('');
@@ -121,6 +122,26 @@ export function EditorModelo({ modelo, campos, condicoes = [], exemplos = [] }: 
               </ul>
             </div>
           ))}
+        </div>
+        <div className="rounded-lg border border-borda bg-superficie p-3">
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <p className="text-sm font-medium">Blocos reutilizáveis</p>
+            <Link href="/modelos?aba=blocos" className="text-xs text-destaque hover:underline">Gerenciar</Link>
+          </div>
+          {blocos.length === 0 ? (
+            <p className="text-xs text-texto-suave">Nenhum bloco cadastrado. Crie em &quot;Gerenciar&quot; para reutilizar endereço, rodapé ou fecho em vários modelos.</p>
+          ) : (
+            <ul>
+              {blocos.map((b) => (
+                <li key={b.id}>
+                  <button type="button" onClick={() => inserir(`bloco.${b.nome}`)} title={b.descricao ?? b.conteudo.slice(0, 120)}
+                          className="w-full truncate rounded px-1 py-0.5 text-left font-mono text-[11px] text-destaque hover:bg-fundo">
+                    {`{{bloco.${b.nome}}}`}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
         {condicoes.length > 0 && (
           <div className="rounded-lg border border-borda bg-superficie p-3">

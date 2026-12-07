@@ -5,7 +5,7 @@ import { Contexto, ContextoGuard, type ContextoRequisicao } from '../auth/contex
 import { BancoService } from '../banco/banco.service.js';
 import { ErroIa, IaService } from '../ia/ia.service.js';
 import { gerarDocx } from '../modelos/docx.js';
-import { preencher, valoresDosCampos } from '../modelos/preencher.js';
+import { carregarBlocos, preencher, valoresDosCampos } from '../modelos/preencher.js';
 import { texto, umDe, uuid } from '../validacao.js';
 import { conferirPeca, type PontoPeca } from './conferir-peca.js';
 
@@ -42,7 +42,7 @@ export class PecasController {
       if (modeloId) {
         const m = (await c.query<{ conteudo: string }>('select conteudo from app.modelos where id = $1 and ativo', [modeloId])).rows[0];
         if (!m) throw new NotFoundException('Modelo não encontrado.');
-        const r = preencher(m.conteudo, await valoresDosCampos(c, { processoId: id, pessoaId: null, contratoId: null }));
+        const r = preencher(m.conteudo, await valoresDosCampos(c, { processoId: id, pessoaId: null, contratoId: null }), await carregarBlocos(c));
         corpo = r.texto;
         faltando = r.faltando;
       }

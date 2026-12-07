@@ -487,11 +487,14 @@ apenas no próprio computador.
     O logo mora cifrado como qualquer anexo (`storage_key`), e a medida da imagem sai do cabeçalho
     do PNG e do JPEG à mão, porque o projeto não tem biblioteca de imagem. Quando não dá para ler,
     devolve nulo em vez de chutar.
-  - **Blocos de modelo** (`modelos/blocos.ts`, puro): ciclo é erro nomeado, não recursão infinita, e
+  - **Blocos de modelo** (`modelos/blocos.ts`, puro, e `app.modelo_blocos`, backlog 430): ciclo é erro nomeado, não recursão infinita, e
     há limite de profundidade além da detecção de ciclo — ciclo e explosão são problemas diferentes.
     Bloco faltante deixa marca visível (`[[bloco não encontrado: nome]]`) em vez de desaparecer: uma
     peça protocolada com buraco invisível é pior do que uma com marca feia. Os blocos resolvem
-    **antes** dos campos `{{...}}`, porque um bloco pode conter `{{cliente.nome}}`.
+    **antes** das condições e dos campos `{{...}}` em `preencher.ts` (chamado por modelos, peças e
+    rascunho de IA), porque um bloco pode conter `{{cliente.nome}}` ou `{{escritorio.endereco}}`.
+    Apagar um bloco ainda citado por algum modelo devolve 409 com a lista de onde ele é usado —
+    exige confirmação explícita (`?forcar=sim`) para não quebrar modelos sem querer.
 - **Serviços de fora**: cada um tem uma variável de ambiente que troca o endereço, usada pelos
   testes:
   - `SCIADV_DJEN_URL`, `SCIADV_DATAJUD_URL`;

@@ -1,6 +1,6 @@
 // Chamadas da API: Documentos, modelos, acervo, assinaturas e IA.
 import { chamar, consulta } from './nucleo';
-import type { Assinatura, CertificadoIcp, Comparacao, ConfigAssinatura, ConfigIa, DocumentoOrganizado, FichaDocumento, GrupoCampos, Modelo, ModeloGerado, ModeloResumo, PontoRevisado, RespostaAcervo, ResultadoBusca } from './tipos';
+import type { Assinatura, BlocoModelo, CertificadoIcp, Comparacao, ConfigAssinatura, ConfigIa, DocumentoOrganizado, FichaDocumento, GrupoCampos, Modelo, ModeloGerado, ModeloResumo, PontoRevisado, RespostaAcervo, ResultadoBusca } from './tipos';
 
 export const apiDocumentos = {
   compartilharDocumento: (id: string, compartilhar: boolean) => chamar<{ id: string }>('PATCH', `/documentos/${id}/compartilhar`, { compartilhar }),
@@ -43,6 +43,10 @@ export const apiDocumentos = {
   modelos: () => chamar<ModeloResumo[]>('GET', '/modelos'),
   modelo: (id: string) => chamar<Modelo>('GET', `/modelos/${id}`),
   camposModelo: () => chamar<GrupoCampos[]>('GET', '/modelos/campos'),
+  blocosModelo: () => chamar<BlocoModelo[]>('GET', '/modelos/blocos'),
+  criarBlocoModelo: (corpo: object) => chamar<{ id: string }>('POST', '/modelos/blocos', corpo),
+  editarBlocoModelo: (id: string, corpo: object) => chamar<{ id: string }>('PATCH', `/modelos/blocos/${id}`, corpo),
+  excluirBlocoModelo: (id: string, forcar?: boolean) => chamar<{ id: string }>('DELETE', `/modelos/blocos/${id}${forcar ? '?forcar=sim' : ''}`),
   criarModelo: (corpo: object) => chamar<{ id: string }>('POST', '/modelos', corpo),
   editarModelo: (id: string, corpo: object) => chamar<{ id: string }>('PATCH', `/modelos/${id}`, corpo),
   duplicarModelo: (id: string) => chamar<{ id: string }>('POST', `/modelos/${id}/duplicar`, {}),

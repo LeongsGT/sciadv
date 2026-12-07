@@ -60,3 +60,35 @@ test('digitalização: duas fotos viram um PDF no processo', async ({ page }) =>
   await expect(page.getByRole('heading', { name: 'RG pelo navegador.pdf' })).toBeVisible();
   await expect(page.getByText(/Fotos guardadas em PDF/)).toBeVisible();
 });
+
+test('modelos com blocos reutilizáveis: criar, usar em modelo, avisar ao excluir e apagar', async ({ page }) => {
+  await entrar(page, DEMO.helena);
+  const sufixo = String(Date.now()).slice(-6);
+  const nomeBloco = `rodape_${sufixo}`;
+  const nomeModelo = `Modelo com bloco ${sufixo}`;
+
+  await page.goto('/modelos?aba=blocos');
+  await semTour(page);
+  await page.locator('#novo-bloco-nome').fill(nomeBloco);
+  await page.locator('#novo-bloco-desc').fill('Endereço do escritório');
+  await page.locator('#novo-bloco-conteudo').fill('Rua das Flores, 100 — Belo Horizonte/MG');
+  await page.getByRole('button', { name: 'Criar bloco' }).click();
+  await expect(page.getByText(`{{bloco.${nomeBloco}}}`)).toBeVisible();
+  expect(await semViolacoes(page)).toEqual([]);
+
+  await page.goto('/modelos/novo');
+  await semTour(page);
+  await page.locator('#m-nome').fill(nomeModelo);
+  await page.locator('#m-texto').fill(`Prezado {{cliente.nome}}.\n{{bloco.${nomeBloco}}}`);
+  await page.getByRole('button', { name: 'Salvar modelo' }).click();
+  await expect(page.getByRole('heading', { name: nomeModelo })).toBeVisible();
+
+  await page.goto('/modelos?aba=blocos');
+  await semTour(page);
+  const linha = page.locator('li', { hasText: `{{bloco.${nomeBloco}}}` });
+  await expect(linha.getByText(nomeModelo)).toBeVisible();
+  await linha.getByText('Excluir bloco em uso').click();
+  await expect(linha.getByText(/Atenção: este bloco é usado em/)).toBeVisible();
+  await linha.getByRole('button', { name: 'Apagar mesmo assim' }).click();
+  await expect(page.getByText(`{{bloco.${nomeBloco}}}`)).toHaveCount(0);
+});

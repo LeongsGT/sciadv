@@ -70,7 +70,7 @@ export class ExportacaoController {
         conteudo[t] = (await c.query(`select * from app.${t.replace(/[^a-z_]/g, '')} where escritorio_id = $1`, [ctx.escritorioId])).rows
           .map((r: Record<string, unknown>) => (t === 'documentos' ? { ...r, busca: undefined } : r));
       }
-      const escritorio = (await c.query('select id, nome, cnpj, cidade, uf, fuso_horario, criado_em from app.escritorios where id = $1', [ctx.escritorioId])).rows[0];
+      const escritorio = (await c.query('select id, nome, cnpj, cidade, uf, endereco, fuso_horario, criado_em from app.escritorios where id = $1', [ctx.escritorioId])).rows[0];
       const docs = (await c.query<Doc>(
         `select d.id, d.nome_arquivo, d.storage_key, d.criado_em, app.cnj_formatar(pr.numero_cnj) numero, pe.nome pessoa
            from app.documentos d left join app.processos pr on pr.id = d.processo_id left join app.pessoas pe on pe.id = d.pessoa_id

@@ -4,7 +4,7 @@ import type { ContextoRequisicao } from '../auth/contexto.js';
 import { BancoService } from '../banco/banco.service.js';
 import { extrairTexto } from '../documentos/texto.js';
 import { lerArquivo } from '../arquivos.js';
-import { preencher, valoresDosCampos } from '../modelos/preencher.js';
+import { carregarBlocos, preencher, valoresDosCampos } from '../modelos/preencher.js';
 import { ErroIa, IaService } from './ia.service.js';
 import { citacoes, lerRevisao, limparRascunho, palavrasDaPergunta, type PontoRevisado } from './respostas.js';
 
@@ -144,7 +144,7 @@ export class IaDocumentosService {
       if (o.modeloId) {
         const m = (await c.query<{ nome: string; conteudo: string }>('select nome, conteudo from app.modelos where id = $1 and ativo', [o.modeloId])).rows[0];
         if (!m) throw new ErroIa('Modelo não encontrado.');
-        modelo = { nome: m.nome, texto: preencher(m.conteudo, await valoresDosCampos(c, { processoId: i.processo_id })).texto };
+        modelo = { nome: m.nome, texto: preencher(m.conteudo, await valoresDosCampos(c, { processoId: i.processo_id }), await carregarBlocos(c)).texto };
       }
       const p = (await c.query<{ numero: string; classe: string | null; assunto: string | null; vara: string | null; rito: string }>(
         'select app.cnj_formatar(numero_cnj) numero, classe, assunto, orgao_julgador vara, rito::text rito from app.processos where id = $1', [i.processo_id])).rows[0]!;

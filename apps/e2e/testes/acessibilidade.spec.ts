@@ -10,7 +10,7 @@ const TELAS = ['/', '/intimacoes', '/prazos', '/processos', `/processos/${DEMO.p
   '/lgpd', '/lgpd/ripd', `/clientes/${DEMO.clienteMarcos}/titular`, '/prazos?aba=painel&dias=60', '/prazos?aba=conferencia',
   '/prazos?aba=calendario&uf=MG&municipio=Belo%20Horizonte', '/processos/novo', '/processos?vinculo=todos', '/calculos',
   `/processos/${DEMO.procMarcos}/linha-do-tempo`, `/processos/${DEMO.procMarcos}/jurisprudencia`, `/processos/${DEMO.procMarcos}/protocolo`,
-  '/imprimir/processos?status=em_andamento&de=2026-01-01&ate=2026-12-31', '/modelos/novo',
+  '/imprimir/processos?status=em_andamento&de=2026-01-01&ate=2026-12-31', '/modelos', '/modelos?aba=blocos', '/modelos/novo',
   '/financeiro?aba=conciliacao', '/financeiro?aba=previstos', '/financeiro?aba=horas', '/financeiro?aba=adiantamentos', '/financeiro?aba=resultados', '/financeiro?aba=cobranca',
   '/atendimento', '/atendimento?aba=avisos', '/atendimento?aba=precadastros', '/atendimento?aba=datas', '/atendimento?aba=satisfacao', '/atendimento?aba=pagina', `/clientes/${DEMO.clienteMarcos}`,
   '/equipe', '/equipe?aba=produtividade', '/equipe?aba=treinamento', '/equipe?aba=integracoes', '/equipe?aba=filiais', '/equipe?aba=importar', '/apresentacao', '/sugestao', '/implantacao', '/ajuda', '/novidades', '/termos', '/prazos?aba=prescricao', '/imprimir/pauta',

@@ -1,13 +1,14 @@
 import { createHash } from 'node:crypto';
-import { BadRequestException, Body, Controller, Delete, Get, HttpCode, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Query, Res, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, ConflictException, Controller, Delete, Get, HttpCode, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Query, Res, UseGuards } from '@nestjs/common';
 import type { Response } from 'express';
 import type pg from 'pg';
 import { BancoService } from '../banco/banco.service.js';
 import { Contexto, ContextoGuard, type ContextoRequisicao } from '../auth/contexto.js';
 import { gravarArquivo, novaChaveArquivo } from '../arquivos.js';
 import { texto, umDe, uuid } from '../validacao.js';
+import { conferirBloco, ondeUsado } from './blocos.js';
 import { gerarDocx } from './docx.js';
-import { CAMPOS, CONDICOES, type Origem, preencher, valoresDosCampos } from './preencher.js';
+import { CAMPOS, CONDICOES, type Origem, carregarBlocos, preencher, valoresDosCampos } from './preencher.js';
 
 const CATEGORIAS = ['procuracao', 'contrato', 'peticao', 'declaracao', 'notificacao', 'outro'] as const;
 const TIPO_DOC: Record<string, string> = { procuracao: 'procuracao', contrato: 'contrato', peticao: 'peca', declaracao: 'documento_cliente', notificacao: 'peca', outro: 'outro' };
@@ -47,14 +48,88 @@ export class ModelosController {
 
   /**
    * Prévia do texto ainda não salvo, com os dados de um cliente ou processo de exemplo (ou sem
-   * dados: aí os campos aparecem como [preencher: ...]). Mostra também erros nos blocos {{#se}}.
+   * dados: aí os campos aparecem como [preencher: ...]). Mostra também erros nos blocos {{#se}} e {{bloco.*}}.
    */
   @Post('previa')
   @HttpCode(200)
   async previaTexto(@Contexto() ctx: ContextoRequisicao, @Body() b: Record<string, unknown>) {
     const conteudo = texto(b.conteudo, 'o texto do modelo', { max: 200_000 })!;
     const o = origem(b);
-    return this.banco.comEscritorio(ctx, async (c) => preencher(conteudo, await valoresDosCampos(c, o)));
+    return this.banco.comEscritorio(ctx, async (c) => preencher(conteudo, await valoresDosCampos(c, o), await carregarBlocos(c)));
+  }
+
+  /** Blocos reutilizáveis do escritório (backlog 430), já indicando em quais modelos cada um é usado. */
+  @Get('blocos')
+  async listarBlocos(@Contexto() ctx: ContextoRequisicao) {
+    return this.banco.comEscritorio(ctx, async (c) => {
+      const blocos = (await c.query<{ id: string; nome: string; descricao: string | null; conteudo: string; atualizado_em: string }>(
+        'select id, nome, descricao, conteudo, atualizado_em from app.modelo_blocos order by nome')).rows;
+      const modelos = (await c.query<{ id: string; nome: string; conteudo: string }>(
+        'select id, nome, conteudo from app.modelos where ativo order by nome')).rows;
+      const uso = ondeUsado(blocos, modelos);
+      return blocos.map((b) => ({ ...b, usado_em: uso.get(b.nome) ?? [] }));
+    });
+  }
+
+  private lerBloco(b: Record<string, unknown>) {
+    const nome = typeof b.nome === 'string' ? b.nome.trim() : '';
+    const conteudo = typeof b.conteudo === 'string' ? b.conteudo : '';
+    const descricao = texto(b.descricao, 'a descrição', { obrigatorio: false, max: 300 });
+    const erros = conferirBloco(nome, conteudo);
+    if (nome.length > 80) erros.unshift('O nome do bloco deve ter no máximo 80 caracteres.');
+    if (erros.length) throw new BadRequestException(erros[0]);
+    return { nome, descricao, conteudo };
+  }
+
+  private async gravarBloco<T>(fn: () => Promise<T>): Promise<T> {
+    try {
+      return await fn();
+    } catch (erro) {
+      if ((erro as { code?: string }).code === '23505') throw new BadRequestException('Já existe um bloco com esse nome.');
+      throw erro;
+    }
+  }
+
+  @Post('blocos')
+  async criarBloco(@Contexto() ctx: ContextoRequisicao, @Body() b: Record<string, unknown>) {
+    const bl = this.lerBloco(b);
+    return this.banco.comEscritorio(ctx, (c) => this.gravarBloco(async () => (await c.query<{ id: string }>(
+      `insert into app.modelo_blocos (nome, descricao, conteudo) values ($1, $2, $3) returning id`,
+      [bl.nome, bl.descricao, bl.conteudo])).rows[0]));
+  }
+
+  @Patch('blocos/:id')
+  async editarBloco(@Contexto() ctx: ContextoRequisicao, @Param('id', ParseUUIDPipe) id: string, @Body() b: Record<string, unknown>) {
+    const bl = this.lerBloco(b);
+    return this.banco.comEscritorio(ctx, (c) => this.gravarBloco(async () => {
+      const r = await c.query(
+        'update app.modelo_blocos set nome = $2, descricao = $3, conteudo = $4 where id = $1 returning id',
+        [id, bl.nome, bl.descricao, bl.conteudo]);
+      if (!r.rows[0]) throw new NotFoundException('Bloco não encontrado.');
+      return { id };
+    }));
+  }
+
+  @Delete('blocos/:id')
+  async excluirBloco(@Contexto() ctx: ContextoRequisicao, @Param('id', ParseUUIDPipe) id: string, @Query('forcar') forcar?: string) {
+    return this.banco.comEscritorio(ctx, async (c) => {
+      const alvo = (await c.query<{ id: string; nome: string }>('select id, nome from app.modelo_blocos where id = $1', [id])).rows[0];
+      if (!alvo) throw new NotFoundException('Bloco não encontrado.');
+      if (forcar !== 'sim') {
+        const blocos = await carregarBlocos(c);
+        const modelos = (await c.query<{ id: string; nome: string; conteudo: string }>(
+          'select id, nome, conteudo from app.modelos where ativo order by nome')).rows;
+        const usadoEm = ondeUsado(blocos, modelos).get(alvo.nome) ?? [];
+        if (usadoEm.length > 0) {
+          const lista = usadoEm.map((m) => m.nome).join(', ');
+          throw new ConflictException(
+            `Este bloco é usado em ${usadoEm.length === 1 ? 'um modelo' : `${usadoEm.length} modelos`}: ${lista}. Confirme a exclusão ou troque a citação antes de apagar.`,
+          );
+        }
+      }
+      await c.query('delete from app.modelo_blocos where id = $1', [id]);
+      return { id };
+    });
   }
 
   @Get(':id')
@@ -136,7 +211,7 @@ export class ModelosController {
     const m = (await c.query<{ nome: string; categoria: string; conteudo: string }>(
       'select nome, categoria, conteudo from app.modelos where id = $1 and ativo', [id])).rows[0];
     if (!m) throw new NotFoundException('Modelo não encontrado.');
-    const r = preencher(m.conteudo, await valoresDosCampos(c, o));
+    const r = preencher(m.conteudo, await valoresDosCampos(c, o), await carregarBlocos(c));
     const cliente = o.pessoaId
       ? (await c.query<{ nome: string }>('select nome from app.pessoas where id = $1', [o.pessoaId])).rows[0]?.nome
       : o.processoId ? (await c.query<{ nome: string }>(

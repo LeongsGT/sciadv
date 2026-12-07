@@ -1,6 +1,7 @@
 import { NotFoundException } from '@nestjs/common';
 import type pg from 'pg';
 import { valorPorExtenso } from '../financeiro/extenso.js';
+import { type Bloco, resolverBlocos } from './blocos.js';
 
 /** Campos que os modelos aceitam, com a explicação que aparece no editor (backlog 76). */
 export const CAMPOS: { grupo: string; campos: [string, string][] }[] = [
@@ -25,7 +26,8 @@ export const CAMPOS: { grupo: string; campos: [string, string][] }[] = [
   ] },
   { grupo: 'Escritório e advogado', campos: [
     ['escritorio.nome', 'Nome do escritório'], ['escritorio.cnpj', 'CNPJ'], ['escritorio.cnpj_texto', '", inscrito no CNPJ sob o nº ..." (ou nada)'],
-    ['escritorio.cidade', 'Cidade/UF do escritório'], ['advogado.nome', 'Seu nome'], ['advogado.oab', 'Sua OAB (ex.: OAB/MG nº 123.456)'],
+    ['escritorio.endereco', 'Endereço do escritório'], ['escritorio.cidade', 'Cidade/UF do escritório'],
+    ['advogado.nome', 'Seu nome'], ['advogado.oab', 'Sua OAB (ex.: OAB/MG nº 123.456)'],
   ] },
   { grupo: 'Data', campos: [['data.hoje', 'Hoje por extenso (29 de novembro de 2026)'], ['local_data', 'Cidade/UF e data, para o fecho']] },
 ];
@@ -61,8 +63,8 @@ export interface Origem { pessoaId?: string | null; processoId?: string | null; 
 /** Monta o valor de cada campo a partir do banco (com RLS: só o que a pessoa pode ver). */
 export async function valoresDosCampos(c: pg.PoolClient, o: Origem): Promise<Map<string, string | null>> {
   const v = new Map<string, string | null>();
-  const esc = (await c.query<{ nome: string; cnpj: string | null; cidade: string | null; uf: string | null; hoje: string }>(
-    `select nome, cnpj, cidade, uf::text uf, (now() at time zone fuso_horario)::date::text hoje from app.escritorios where id = app.tenant_atual()`)).rows[0]!;
+  const esc = (await c.query<{ nome: string; cnpj: string | null; endereco: string | null; cidade: string | null; uf: string | null; hoje: string }>(
+    `select nome, cnpj, endereco, cidade, uf::text uf, (now() at time zone fuso_horario)::date::text hoje from app.escritorios where id = app.tenant_atual()`)).rows[0]!;
   const eu = (await c.query<{ nome: string }>('select nome from app.usuarios where id = app.usuario_atual()')).rows[0]!;
   const oabs = (await c.query<{ numero: string; uf: string }>(
     `select numero, uf::text uf from app.oabs where usuario_id = app.usuario_atual() order by criado_em`)).rows;
@@ -70,6 +72,7 @@ export async function valoresDosCampos(c: pg.PoolClient, o: Origem): Promise<Map
   v.set('escritorio.nome', esc.nome);
   v.set('escritorio.cnpj', documento(esc.cnpj));
   v.set('escritorio.cnpj_texto', esc.cnpj ? `, inscrito no CNPJ sob o nº ${documento(esc.cnpj)}` : '');
+  v.set('escritorio.endereco', esc.endereco);
   v.set('escritorio.cidade', cidade);
   v.set('advogado.nome', eu.nome);
   v.set('advogado.oab', oabs.length ? oabs.map((x) => oab(x.numero, x.uf)).join(' e ') : null);
@@ -169,10 +172,16 @@ export function resolverCondicoes(modelo: string, valores: Map<string, string | 
   return { texto, desconhecidos: [...desconhecidos], erros };
 }
 
-/** Substitui os {{campos}}; o que faltar vira [preencher: ...] e entra na lista "faltando". */
-export function preencher(modelo: string, valores: Map<string, string | null>): { texto: string; faltando: string[]; desconhecidos: string[]; erros: string[] } {
-  const faltando = new Set<string>();
-  const cond = resolverCondicoes(modelo, valores);
+/** Carrega os blocos reutilizáveis do escritório atual (com RLS). */
+export async function carregarBlocos(c: pg.PoolClient): Promise<Bloco[]> {
+  return (await c.query<Bloco>('select nome, conteudo from app.modelo_blocos order by nome')).rows;
+}
+
+/** Substitui os {{bloco.nome}}, as condições {{#se}} e os {{campos}}; o que faltar entra em "faltando". */
+export function preencher(modelo: string, valores: Map<string, string | null>, blocos: Bloco[] = []): { texto: string; faltando: string[]; desconhecidos: string[]; erros: string[] } {
+  const resBlocos = resolverBlocos(modelo, blocos);
+  const faltando = new Set<string>(resBlocos.faltando.map((b) => `bloco.${b}`));
+  const cond = resolverCondicoes(resBlocos.texto, valores);
   const desconhecidos = new Set<string>(cond.desconhecidos);
   const texto = cond.texto.replace(/\{\{\s*([a-z_]+(?:\.[a-z_]+)?)\s*\}\}/g, (_, campo: string) => {
     if (!CONHECIDOS.has(campo)) { desconhecidos.add(campo); return `[campo desconhecido: ${campo}]`; }
@@ -180,5 +189,5 @@ export function preencher(modelo: string, valores: Map<string, string | null>): 
     if (valor === null || valor === undefined) { faltando.add(campo); return `[preencher: ${ROTULO.get(campo)?.toLowerCase() ?? campo}]`; }
     return valor;
   });
-  return { texto, faltando: [...faltando], desconhecidos: [...desconhecidos], erros: cond.erros };
+  return { texto, faltando: [...faltando], desconhecidos: [...desconhecidos], erros: [...resBlocos.erros, ...cond.erros] };
 }

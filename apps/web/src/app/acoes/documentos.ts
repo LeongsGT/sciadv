@@ -120,6 +120,29 @@ export async function duplicarModelo(_: Estado, fd: FormData): Promise<Estado> {
   return r;
 }
 
+export async function salvarBlocoModelo(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    const id = txt(fd, 'id');
+    const corpo = {
+      nome: txt(fd, 'nome') ?? '',
+      descricao: txt(fd, 'descricao'),
+      conteudo: (fd.get('conteudo') as string) ?? '',
+    };
+    if (id) await api.editarBlocoModelo(id, corpo);
+    else await api.criarBlocoModelo(corpo);
+    refresh();
+    return { ok: id ? 'Bloco atualizado. A mudança já vale em todos os modelos que o citam.' : 'Bloco criado.' };
+  });
+}
+
+export async function excluirBlocoModelo(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    await api.excluirBlocoModelo(txt(fd, 'id')!, txt(fd, 'forcar') === 'sim');
+    refresh();
+    return { ok: 'Bloco excluído.' };
+  });
+}
+
 export async function excluirModelo(_: Estado, fd: FormData): Promise<Estado> {
   const r = await tentar(async () => { await api.excluirModelo(txt(fd, 'id')!); });
   if (r?.erro) return r;
