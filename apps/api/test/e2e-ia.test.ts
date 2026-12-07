@@ -7,6 +7,18 @@ import { alertasDe, amb, helena, luisa, prepararAmbiente, rafael } from './apoio
 // resumos que se mantêm sozinhos, o acerto medido e o que a IA não pode fazer.
 prepararAmbiente('ia');
 
+const RESPOSTA_DO_COPILOTO = 'usando SOMENTE a tabela de dados enviada';
+
+/**
+ * A volta do copiloto que responde a pergunta. Procurar pela última chamada não serve: as rotinas do
+ * vigia também falam com a IA falsa, e uma delas pode cair no meio.
+ */
+const chamadaDoCopiloto = () => {
+  const c = amb.anthropic.filter((x) => String(x.corpo.system ?? '').includes(RESPOSTA_DO_COPILOTO)).at(-1);
+  expect(c, 'a chamada do copiloto precisa estar na fila da IA falsa').toBeTruthy();
+  return c!.corpo;
+};
+
 const CHAVE = 'sk-ant-api03-chave-de-teste-e2e-1234567890ABCD';
 
 async function esperar(condicao: () => Promise<boolean>, oQue: string, limiteMs = 30_000) {
@@ -130,7 +142,7 @@ describe('custo, modelo e IA de casa (322, 323 e 324)', () => {
     expect((await amb.req('PUT', '/ia/modelos', { recurso: 'inventado', modelo: 'x' }, helena)).status).toBe(400);
     expect((await amb.req('PUT', '/ia/modelos', { recurso: 'copiloto', modelo: 'modelo-escolhido', esforco: 'high' }, helena)).status).toBe(200);
     await amb.req('POST', '/copiloto/perguntar', { pergunta: 'quais prazos vencem?' }, helena);
-    expect(amb.anthropic.at(-1)!.corpo).toMatchObject({ model: 'modelo-escolhido', output_config: { effort: 'high' } });
+    expect(chamadaDoCopiloto()).toMatchObject({ model: 'modelo-escolhido', output_config: { effort: 'high' } });
     // Voltar ao padrão é apagar a escolha.
     expect((await amb.req('PUT', '/ia/modelos', { recurso: 'copiloto' }, helena)).corpo).toEqual({ recurso: 'copiloto', padrao: true });
   });
@@ -139,7 +151,7 @@ describe('custo, modelo e IA de casa (322, 323 e 324)', () => {
     await config({ baseUrl: `http://127.0.0.1:${amb.portaAnthropic}`, modeloLocal: 'modelo-da-casa' });
     expect((await amb.req('PUT', '/ia/config', { chave: CHAVE, ativo: true, baseUrl: 'http://127.0.0.1:1' }, helena)).status).toBe(400);
     await amb.req('POST', '/copiloto/perguntar', { pergunta: 'quais prazos vencem?' }, helena);
-    expect(amb.anthropic.at(-1)!.corpo).toMatchObject({ model: 'modelo-da-casa' });
+    expect(chamadaDoCopiloto()).toMatchObject({ model: 'modelo-da-casa' });
     const chamada = (await amb.req('GET', '/ia/chamadas', undefined, helena)).corpo.itens[0];
     expect(chamada).toMatchObject({ modelo: 'modelo-da-casa', local: true });
     await config({ baseUrl: '', modeloLocal: '' });

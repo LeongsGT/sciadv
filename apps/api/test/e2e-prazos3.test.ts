@@ -98,7 +98,14 @@ describe('conferência dupla e taxa de acerto (234 e 235)', () => {
     }
     const r = (await amb.req('GET', '/intimacoes/acerto/estatisticas', undefined, helena)).corpo;
     expect(r.regras).toMatchObject({ prazos: 2, seguidas: 1, acerto: 50 });
-    expect(r.porTipo[0]).toMatchObject({ origem: 'regras', seguidas: 1, corrigidas: 1, quantidade_trocada: 1, tipo_trocado: 0 });
+    // A estatística agrupa por origem e por classificação da intimação, e a classificação é posta
+    // por uma rotina: as duas intimações podem cair em grupos diferentes. O que se afirma aqui é o
+    // acerto das regras, então a conta é a soma dos grupos delas.
+    const regras = (r.porTipo as { origem: string; seguidas: number; corrigidas: number; quantidade_trocada: number; tipo_trocado: number }[])
+      .filter((x) => x.origem === 'regras');
+    const soma = (campo: 'seguidas' | 'corrigidas' | 'quantidade_trocada' | 'tipo_trocado') => regras.reduce((t, x) => t + x[campo], 0);
+    expect({ seguidas: soma('seguidas'), corrigidas: soma('corrigidas'), quantidade_trocada: soma('quantidade_trocada'), tipo_trocado: soma('tipo_trocado') })
+      .toEqual({ seguidas: 1, corrigidas: 1, quantidade_trocada: 1, tipo_trocado: 0 });
   });
 });
 
