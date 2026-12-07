@@ -161,8 +161,11 @@ async function Sino() {
       <svg aria-hidden width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
         <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" /><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
       </svg>
+      {/* text-superficie, e não text-white: no tema escuro o destaque e o crítico são claros, e
+          branco sobre eles não tem contraste. "superficie" é branco no claro e quase preto no
+          escuro, que é o par certo nos dois. */}
       {n > 0 && (
-        <span className={`absolute -right-1 -top-1 min-w-[18px] rounded-full px-1 text-center text-[10px] font-semibold text-white ${r.criticos ? "bg-critico" : "bg-destaque"}`}>
+        <span className={`absolute -right-1 -top-1 min-w-[18px] rounded-full px-1 text-center text-[10px] font-semibold text-superficie ${r.criticos ? "bg-critico" : "bg-destaque"}`}>
           {n > 99 ? "99+" : n}
         </span>
       )}

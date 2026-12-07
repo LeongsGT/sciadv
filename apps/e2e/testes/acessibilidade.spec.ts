@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
-import { DEMO, entrar, semTour } from './apoio.ts';
+import { DEMO, entrar, refazerTour, semTour } from './apoio.ts';
 
 // Acessibilidade (backlog 115): leitor de tela, contraste e teclado nas telas principais, pelas regras
 // automáticas do axe (WCAG 2 A e AA). Falha com violação grave ou crítica, nos temas claro e escuro.
@@ -40,6 +40,15 @@ for (const tema of ['dark', 'light'] as const) {
 
     test('tela de entrada', async ({ page }) => {
       await page.goto('/entrar');
+      expect(await analisar(page)).toEqual([]);
+    });
+
+    // O tour é a primeira coisa que a pessoa vê, e era a única tela que a varredura nunca conferia:
+    // todos os testes o fechavam antes de olhar. É reaberto pela ajuda, e não pela primeira entrada,
+    // porque "já vi o tour" é um dado do usuário no servidor: valeria uma vez só por banco.
+    test('tour de primeiro uso', async ({ page }) => {
+      await entrar(page, DEMO.helena);
+      await refazerTour(page);
       expect(await analisar(page)).toEqual([]);
     });
 
