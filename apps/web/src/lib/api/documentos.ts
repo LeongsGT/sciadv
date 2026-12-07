@@ -22,6 +22,18 @@ export const apiDocumentos = {
   documentoParaPdf: (id: string) => chamar<{ id: string; fiel: boolean }>('POST', `/documento/${id}/pdf`, {}),
   assinarIcp: (id: string, corpo: { certificadoBase64: string; senha: string; motivo?: string }) =>
     chamar<{ id: string; certificado: CertificadoIcp }>('POST', `/documento/${id}/assinar-icp`, corpo),
+  verificarIcp: (id: string) => chamar<{
+    assinado: boolean; integra: boolean; observacao: string;
+    assinaturas: {
+      titular: string; documento: string | null; emissor: string; validoDe: string; validoAte: string;
+      icpBrasil: boolean; assinadoEm: string | null; integridadeOk: boolean; assinaturaOk: boolean;
+      cobreTodoArquivo: boolean; possuiCarimboTempo: boolean; problemas: string[];
+    }[];
+  }>('GET', `/documento/${id}/verificar-icp`),
+  criarAssinaturaSciadv: (documentoId: string, corpo: object) => chamar<{
+    id: string; mostrarSignatarios: boolean;
+    signatarios: { id: string; nome: string; ordem: number; token: string; expiraEm: string }[];
+  }>('POST', `/documentos/${documentoId}/assinatura/sciadv`, corpo),
   resumirDocumento: (id: string) => chamar<{ resumo: string; em: string }>('POST', `/documento/${id}/resumo-ia`, {}),
   revisarContrato: (id: string) => chamar<{ pontos: PontoRevisado[]; resumo: string | null; em: string }>('POST', `/documento/${id}/revisao-ia`, {}),
   marcarRevisado: (id: string) => chamar<{ id: string }>('POST', `/documento/${id}/revisado`, {}),

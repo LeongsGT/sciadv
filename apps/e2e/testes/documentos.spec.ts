@@ -92,3 +92,34 @@ test('modelos com blocos reutilizáveis: criar, usar em modelo, avisar ao exclui
   await linha.getByRole('button', { name: 'Apagar mesmo assim' }).click();
   await expect(page.getByText(`{{bloco.${nomeBloco}}}`)).toHaveCount(0);
 });
+
+test('assinatura própria do SciAdv e validação pública no navegador (backlog 420)', async ({ page }) => {
+  await entrar(page, DEMO.helena);
+  await page.goto(`/digitalizar?processoId=${DEMO.procMarcos}`);
+  await semTour(page);
+  const nome = `contrato-link-${Date.now()}`;
+  await page.getByLabel('Nome do documento').fill(nome);
+  await page.locator('input[name=galeria]').setInputFiles([{ name: 'p1.png', mimeType: 'image/png', buffer: png }]);
+  await page.getByRole('button', { name: /Guardar 1 página/ }).click();
+  await expect(page.getByRole('heading', { name: `${nome}.pdf` })).toBeVisible();
+
+  await page.locator('#sciadv-ass-nome').fill('Marcos Pereira');
+  await page.getByRole('button', { name: 'Gerar link de assinatura' }).click();
+  const codigoLink = page.locator('code', { hasText: /^\/assinar\// });
+  await expect(codigoLink).toBeVisible();
+  const caminhoAssinar = (await codigoLink.textContent())!.trim();
+
+  await page.goto(caminhoAssinar);
+  await expect(page.getByRole('heading', { name: 'Assinatura de documento' })).toBeVisible();
+  expect(await semViolacoes(page)).toEqual([]);
+
+  await page.getByRole('checkbox').check();
+  await page.getByRole('button', { name: 'Assinar documento' }).click();
+  const linkValidar = page.locator('a[href^="/validar/"]');
+  await expect(linkValidar).toBeVisible();
+
+  await linkValidar.click();
+  await expect(page.getByRole('heading', { name: 'Validação de documento assinado' })).toBeVisible();
+  await expect(page.getByText('Registro encontrado e ativo')).toBeVisible();
+  expect(await semViolacoes(page)).toEqual([]);
+});

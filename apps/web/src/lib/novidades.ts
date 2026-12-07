@@ -22,7 +22,7 @@ export const NOVIDADES: Novidade[] = [
       ] },
       { area: 'Processos, documentos e IA', itens: [
         'Consulta pública dos tribunais, linha do tempo, jurisprudência ligada ao processo e protocolo assistido.',
-        'Versões e pastas de documentos, modelos condicionais, blocos reutilizáveis ({{bloco.nome}}) com aviso antes de apagar bloco em uso, campo {{escritorio.endereco}}, Word para PDF, assinatura com certificado A1 e digitalização.',
+        'Versões e pastas de documentos, modelos condicionais, blocos reutilizáveis ({{bloco.nome}}) com aviso antes de apagar bloco em uso, campo {{escritorio.endereco}}, Word para PDF, assinatura com certificado A1 (com verificação criptográfica de PDFs assinados e carimbo do tempo RFC 3161 opcional), assinatura por link do próprio SciAdv com validação pública e digitalização.',
       ] },
       { area: 'Integrações', itens: [
         'E-mail encaminhado para o endereço do processo vai para os documentos dele, com os anexos.',

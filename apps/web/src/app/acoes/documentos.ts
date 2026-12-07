@@ -2,7 +2,7 @@
 
 import { refresh } from 'next/cache';
 import { redirect } from 'next/navigation';
-import { api, ErroApi } from '@/lib/api';
+import { api, apiPublica, ErroApi } from '@/lib/api';
 import { tentar, txt, type Estado } from './_apoio';
 
 // --- Documentos ----------------------------------------------------------------
@@ -286,5 +286,59 @@ export async function previaModeloTexto(conteudo: string, origem: { processoId?:
     return await api.previaModeloTexto({ conteudo, ...origem });
   } catch (erro) {
     return { erro: erro instanceof ErroApi ? erro.message : 'Não foi possível montar a prévia.' };
+  }
+}
+
+
+// --- Assinatura própria do SciAdv e validação pública (backlog 420) -------------------------
+
+export async function criarAssinaturaSciadvAcao(
+  documentoId: string,
+  corpo: { signatarios: { nome: string; email?: string; telefone?: string; documento?: string }[]; validadeDias?: number; mostrarSignatarios?: boolean },
+): Promise<{ links: { nome: string; token: string; expiraEm: string }[] } | { erro: string }> {
+  try {
+    const r = await api.criarAssinaturaSciadv(documentoId, corpo);
+    refresh();
+    return { links: r.signatarios.map((s) => ({ nome: s.nome, token: s.token, expiraEm: s.expiraEm })) };
+  } catch (erro) {
+    if (erro instanceof ErroApi) return { erro: erro.message };
+    throw erro;
+  }
+}
+
+export async function aceitarAssinaturaPublica(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    const token = txt(fd, 'token')!;
+    const r = await apiPublica.aceitarAssinatura(token, {
+      documento: txt(fd, 'documento') ?? undefined,
+      rubrica: txt(fd, 'rubrica') ?? undefined,
+    });
+    refresh();
+    return {
+      ok: r.concluida && r.codigoValidacao
+        ? `Assinatura registrada. Todos assinaram — código de validação: ${r.codigoValidacao}.`
+        : 'Assinatura registrada com sucesso.',
+    };
+  });
+}
+
+export async function recusarAssinaturaPublica(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    await apiPublica.recusarAssinatura(txt(fd, 'token')!, { motivo: txt(fd, 'motivo') ?? '' });
+    refresh();
+    return { ok: 'Recusa registrada.' };
+  });
+}
+
+export async function conferirValidacaoPublica(
+  codigo: string,
+  sha256: string,
+): Promise<{ integro: boolean | null; revogado: boolean; erro?: string }> {
+  try {
+    const r = await apiPublica.conferirValidacaoDocumento(codigo, { sha256 });
+    return { integro: r.integro, revogado: !!r.revogado_em };
+  } catch (erro) {
+    if (erro instanceof ErroApi) return { integro: null, revogado: false, erro: erro.message };
+    throw erro;
   }
 }

@@ -273,7 +273,45 @@ export const apiPublica = {
   loginExternoRetorno: (corpo: object) => publico<{ token?: string; precisaCodigo?: boolean; passe?: string }>('POST', '/auth/externo/retorno', corpo),
   loginExternoCodigo: (corpo: object) => publico<{ token: string }>('POST', '/auth/externo/codigo', corpo),
   loginExternoChave: (corpo: object) => publico<object>('POST', '/auth/externo/chave', corpo),
+  // Assinatura própria do SciAdv e validação pública (backlog 420).
+  abrirAssinatura: (token: string) => publico<{
+    escritorio: { nome: string; cidade: string | null; uf: string | null };
+    documento: { id: string; nome: string; descricao: string | null; sha256: string };
+    assinatura: { id: string; status: string; assinado_em: string | null; criado_em: string; codigo_validacao: string | null };
+    signatario: {
+      id: string; nome: string; ordem: number; estado: string; exige_documento: boolean;
+      expira_em: string; vencido: boolean; assinado_em: string | null; recusado_em: string | null; recusa_motivo: string | null;
+    };
+    signatarios: { nome: string; ordem: number; estado: string; assinado_em: string | null }[];
+  }>('GET', `/assinar/${encodeURIComponent(token)}`),
+  aceitarAssinatura: (token: string, corpo: { documento?: string; rubrica?: string }) =>
+    publico<{ ok: true; concluida: boolean; codigoValidacao: string | null }>('POST', `/assinar/${encodeURIComponent(token)}/aceitar`, corpo),
+  recusarAssinatura: (token: string, corpo: { motivo: string }) =>
+    publico<{ ok: true }>('POST', `/assinar/${encodeURIComponent(token)}/recusar`, corpo),
+  validarDocumento: (codigo: string) => publico<{
+    codigo: string; emitido_em: string; sha256: string; conferencias: number;
+    revogado_em: string | null; revogado_motivo: string | null; integro: boolean | null;
+    mostrar_signatarios: boolean;
+    escritorio: { nome: string; cidade: string | null; uf: string | null };
+    signatarios: { nome: string; assinado_em: string }[] | null;
+  }>('GET', `/validar/${encodeURIComponent(codigo)}`),
+  conferirValidacaoDocumento: (codigo: string, corpo: { sha256?: string; arquivoBase64?: string }) => publico<{
+    codigo: string; emitido_em: string; sha256: string; conferencias: number;
+    revogado_em: string | null; revogado_motivo: string | null; integro: boolean | null;
+    mostrar_signatarios: boolean;
+    escritorio: { nome: string; cidade: string | null; uf: string | null };
+    signatarios: { nome: string; assinado_em: string }[] | null;
+  }>('POST', `/validar/${encodeURIComponent(codigo)}/conferir`, corpo),
 };
+
+/** Arquivo PDF da página aberta de assinatura (sem sessão; vale o token do link). */
+export async function baixarArquivoAssinatura(token: string): Promise<Response> {
+  try {
+    return await fetch(`${apiUrl()}/assinar/${encodeURIComponent(token)}/arquivo`, { headers: await origem(), cache: 'no-store' });
+  } catch {
+    return new Response('O serviço de dados do SciAdv não respondeu.', { status: 503 });
+  }
+}
 
 /** Login: não usa sessão. Devolve o token ou lança ErroApi com a mensagem para a tela. */
 export async function entrarNaApi(email: string, senha: string, codigo?: string, extra: { assercao?: unknown; origem?: string } = {}): Promise<{ token?: string; precisaCodigo?: boolean; codigo?: boolean; passkey?: object | null }> {

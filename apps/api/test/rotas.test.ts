@@ -51,6 +51,12 @@ const PUBLICAS: Record<string, string> = {
   'GET /metricas': 'confere o token das métricas dentro da rota',
   'POST /servidor/manutencao/atualizacao': 'confere o segredo interno do app de desktop dentro da rota',
   'PUT /plataforma/escritorios/:id/limites': 'confere o segredo interno da plataforma dentro da rota',
+  'GET /assinar/:token': 'assinatura própria do SciAdv pelo link único do signatário (token em hash, com limite)',
+  'GET /assinar/:token/arquivo': 'PDF da assinatura própria do SciAdv para o portador do link (token em hash, com limite)',
+  'POST /assinar/:token/aceitar': 'aceite da assinatura própria do SciAdv com IP, agente e sha-256 (com limite)',
+  'POST /assinar/:token/recusar': 'recusa da assinatura própria do SciAdv com motivo (com limite)',
+  'GET /validar/:codigo': 'validação pública pelo código XXXX-XXXX-XXXX, mostra o mínimo e nunca entrega o PDF (com limite)',
+  'POST /validar/:codigo/conferir': 'conferência pública de integridade do PDF por sha-256 (com limite)',
 };
 
 describe('varredura das rotas (275)', () => {

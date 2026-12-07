@@ -495,6 +495,20 @@ apenas no próprio computador.
     rascunho de IA), porque um bloco pode conter `{{cliente.nome}}` ou `{{escritorio.endereco}}`.
     Apagar um bloco ainda citado por algum modelo devolve 409 com a lista de onde ele é usado —
     exige confirmação explícita (`?forcar=sim`) para não quebrar modelos sem querer.
+  - **Assinatura própria do SciAdv e validação pública** (`documentos/assinatura-propria.ts`,
+    `assinatura-propria.controller.ts`, `0071_assinatura_portal.sql`, backlog 420): cada signatário
+    recebe um token único devolvido uma única vez (só o `sha256` vai para o banco), acessado via
+    funções `security definer` no schema `portal` (com `EstadoService` contra força bruta). Ao
+    assinar, o servidor relê o PDF real em disco e grava o `sha256` daquele momento junto de IP e
+    navegador. Quando todos assinam, anexa uma página de Termo de Assinatura Eletrônica ao PDF e
+    cria o código público `XXXX-XXXX-XXXX` em `app.validacoes_documento`; `/validar/[codigo]` mostra
+    o mínimo (nunca entrega o PDF) e confere o `sha256` do arquivo no navegador.
+  - **Verificação e carimbo ICP-Brasil** (`documentos/icp.ts`, backlog 419): `verificarPdfAssinado`
+    confere localmente o `ByteRange`, o `messageDigest` e a assinatura criptográfica contra a chave
+    pública do certificado embutido, e diz honestamente que a cadeia raiz e a revogação (LCR/OCSP)
+    devem ser conferidas no verificador do ITI. O carimbo do tempo RFC 3161 é opcional via
+    `SCIADV_TSA_URL`. Certificado A3 (token/smartcard na máquina do advogado) permanece fora do
+    escopo do servidor.
 - **Serviços de fora**: cada um tem uma variável de ambiente que troca o endereço, usada pelos
   testes:
   - `SCIADV_DJEN_URL`, `SCIADV_DATAJUD_URL`;
