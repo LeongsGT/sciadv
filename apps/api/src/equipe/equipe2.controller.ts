@@ -188,13 +188,13 @@ export class Equipe2Controller {
       const pessoas = (await c.query(
         `select u.id, u.nome, u.papel::text papel,
                 (select coalesce(sum(t.pontos), 0)::int from app.tarefas t
-                  where t.responsavel_id = u.id and t.concluida_em::date between $1 and $2) pontos,
+                  where t.responsavel_id = u.id and app.dia_local(t.concluida_em) between $1 and $2) pontos,
                 (select count(*)::int from app.tarefas t
-                  where t.responsavel_id = u.id and t.concluida_em::date between $1 and $2) tarefas,
+                  where t.responsavel_id = u.id and app.dia_local(t.concluida_em) between $1 and $2) tarefas,
                 (select count(*)::int from app.prazos p
-                  where p.responsavel_id = u.id and p.baixado_em::date between $1 and $2) prazos,
+                  where p.responsavel_id = u.id and app.dia_local(p.baixado_em) between $1 and $2) prazos,
                 (select count(*)::int from app.prazos p
-                  where p.responsavel_id = u.id and p.baixado_em::date between $1 and $2 and p.baixado_em::date <= p.data_vencimento) prazos_no_prazo,
+                  where p.responsavel_id = u.id and app.dia_local(p.baixado_em) between $1 and $2 and app.dia_local(p.baixado_em) <= p.data_vencimento) prazos_no_prazo,
                 -- Retrabalho (354): tarefa devolvida pela revisão, tarefa reaberta e prazo reaberto.
                 (select coalesce(sum(t.devolucoes), 0)::int from app.tarefas t
                   where t.responsavel_id = u.id and t.atualizado_em::date between $1 and $2) devolucoes,
@@ -227,10 +227,10 @@ export class Equipe2Controller {
     return this.banco.comEscritorio(ctx, async (c) => {
       exigirGestor(await papel(c));
       const numeros = (await c.query(
-        `select (select coalesce(sum(t.pontos), 0)::int from app.tarefas t where t.responsavel_id = $1 and t.concluida_em::date between $2 and $3) pontos,
-                (select count(*)::int from app.tarefas t where t.responsavel_id = $1 and t.concluida_em::date between $2 and $3) tarefas,
-                (select count(*)::int from app.prazos p where p.responsavel_id = $1 and p.baixado_em::date between $2 and $3) prazos,
-                (select count(*)::int from app.prazos p where p.responsavel_id = $1 and p.baixado_em::date between $2 and $3 and p.baixado_em::date <= p.data_vencimento) prazos_no_prazo,
+        `select (select coalesce(sum(t.pontos), 0)::int from app.tarefas t where t.responsavel_id = $1 and app.dia_local(t.concluida_em) between $2 and $3) pontos,
+                (select count(*)::int from app.tarefas t where t.responsavel_id = $1 and app.dia_local(t.concluida_em) between $2 and $3) tarefas,
+                (select count(*)::int from app.prazos p where p.responsavel_id = $1 and app.dia_local(p.baixado_em) between $2 and $3) prazos,
+                (select count(*)::int from app.prazos p where p.responsavel_id = $1 and app.dia_local(p.baixado_em) between $2 and $3 and app.dia_local(p.baixado_em) <= p.data_vencimento) prazos_no_prazo,
                 (select coalesce(sum(t.devolucoes), 0)::int from app.tarefas t where t.responsavel_id = $1 and t.atualizado_em::date between $2 and $3) devolucoes`,
         [usuarioId, inicio, fim])).rows[0]!;
       const r = await c.query<{ id: string }>(

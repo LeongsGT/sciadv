@@ -27,3 +27,4 @@ export * from './celular';
 export * from './atendimento';
 export * from './ia2';
 export * from './equipe2';
+export * from './areas';

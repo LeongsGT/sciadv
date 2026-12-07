@@ -321,6 +321,40 @@ apenas no próprio computador.
     e `prazos.reaberto_em`.
   - A rotina `equipe` (uma por volta do vigia) devolve delegação sem aceite, e avisa meta muito
     fora, jornada estourada e carteira acima do teto — cada aviso uma vez por semana ou por mês.
+- **Áreas do direito** (`areas/`, backlog 361 a 385):
+  - **Os cálculos são funções puras** (`areas/previdenciario.ts`, `trabalhista.ts`, `alimentos.ts`,
+    `penal.ts`, `custas.ts`, `acordos.ts`): o banco guarda a entrada e a memória de cálculo em
+    `app.calculos` (agora com `tipo`), para o resultado ser sempre reproduzível. Todo caso de
+    referência está escrito à mão em `test/areas.test.ts`, com a lei de onde saiu.
+  - **O que o SciAdv não afirma**: tabela de custas (`app.tabela_custas`), tabela de honorários da
+    OAB (`app.tabela_honorarios`) e piso/teto do INSS dos anos futuros nascem **vazios de
+    propósito** — muda por tribunal, por seccional e por ano. Sem a tabela carregada, o cálculo
+    diz que não há base, em vez de devolver número inventado. `ref.indices_tribunal` é a exceção:
+    são regras com fonte pública (Lei 14.905/2024, ADCs 58 e 59, EC 113/2021), e vêm no sistema.
+  - **Previdenciário**: `periodosUnidos()` resolve concomitância (tempo sobreposto conta uma vez);
+    `diasNo()` conta as duas pontas, como o INSS conta; a conversão de tempo especial soma o
+    acréscimo à parte, para a memória mostrar de onde veio. `regras()` devolve todas as regras com
+    exigência, o que tem e o que falta — nenhuma é "a melhor", quem assina escolhe.
+  - **Trabalhista**: o aviso indenizado projeta o contrato (CLT, art. 487, § 1º), e os avos do 13º
+    e das férias contam até o fim da projeção. O saldo de salário é limitado ao salário do mês: a
+    divisão é sempre por 30, e um mês de 31 dias daria mais que o salário sem o limite.
+  - **Acordo** é objeto próprio (`app.acordos` + parcelas + garantias), não um lançamento no
+    financeiro: a baixa para 'quitado' é automática quando a última parcela cai, e desfazer a baixa
+    volta para 'em_curso'.
+  - **Cumprimento de sentença** reusa `PrazosCalculoService` para o prazo de 15 dias úteis do
+    art. 523; `processos.cumprimento_iniciado_em` impede abrir duas vezes.
+  - **Os cadastros das áreas** (373 a 383) têm um controlador só, dirigido pelo catálogo em
+    `areas/registros.ts`: as dez áreas pedem a mesma coisa (cadastrar, listar, alterar, apagar,
+    avisar do vencimento) e só os campos mudam. O que não está no catálogo não entra no SQL. No
+    **cadastro**, campo vazio fica de fora do insert (para o valor padrão da coluna valer); na
+    **alteração**, vazio é apagar.
+  - **Massificado**: o item do lote passa por 'gerada' antes de 'protocolada' — nada sai para o
+    tribunal sem alguém dizer que conferiu. `preencherLinha()` é substituição própria, separada da
+    do modelo de peça (`modelos/preencher.ts`), porque ali os campos são uma lista fixa do sistema
+    e aqui são as colunas que o escritório pôs na planilha.
+  - **Triagem** (`casa()`) procura texto contido, sem acento e sem caixa, e **não** é expressão
+    regular de propósito: quem escreve a regra é o advogado, e uma expressão errada some com
+    andamento que importa. `app.andamentos.lido_em/lido_por/etiquetas` guardam o resultado.
 - **Serviços de fora**: cada um tem uma variável de ambiente que troca o endereço, usada pelos
   testes:
   - `SCIADV_DJEN_URL`, `SCIADV_DATAJUD_URL`;

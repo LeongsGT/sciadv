@@ -143,12 +143,12 @@ export class EquipeController {
       const gestao = ['socio_admin', 'coordenador'].includes(await this.papel(c));
       const pessoas = (await c.query(
         `select u.id, u.nome, u.papel::text papel,
-                (select count(*)::int from app.prazos pz where pz.responsavel_id = u.id and pz.baixado_em::date between $1 and $2) prazos_cumpridos,
-                (select count(*)::int from app.prazos pz where pz.responsavel_id = u.id and pz.baixado_em::date between $1 and $2 and pz.baixado_em::date <= pz.data_vencimento) prazos_no_prazo,
+                (select count(*)::int from app.prazos pz where pz.responsavel_id = u.id and app.dia_local(pz.baixado_em) between $1 and $2) prazos_cumpridos,
+                (select count(*)::int from app.prazos pz where pz.responsavel_id = u.id and app.dia_local(pz.baixado_em) between $1 and $2 and app.dia_local(pz.baixado_em) <= pz.data_vencimento) prazos_no_prazo,
                 (select count(*)::int from app.prazos pz where pz.responsavel_id = u.id and pz.status = 'perdido' and pz.data_vencimento between $1 and $2) prazos_perdidos,
                 (select count(*)::int from app.prazos pz where pz.responsavel_id = u.id and pz.status = 'aberto' and pz.data_vencimento < $3) prazos_atrasados,
-                (select count(*)::int from app.tarefas t where t.responsavel_id = u.id and t.concluida_em::date between $1 and $2) tarefas_concluidas,
-                (select coalesce(sum(t.devolucoes), 0)::int from app.tarefas t where t.responsavel_id = u.id and t.concluida_em::date between $1 and $2) devolucoes,
+                (select count(*)::int from app.tarefas t where t.responsavel_id = u.id and app.dia_local(t.concluida_em) between $1 and $2) tarefas_concluidas,
+                (select coalesce(sum(t.devolucoes), 0)::int from app.tarefas t where t.responsavel_id = u.id and app.dia_local(t.concluida_em) between $1 and $2) devolucoes,
                 (select coalesce(sum(a.minutos), 0)::int from app.apontamentos a where a.usuario_id = u.id and a.data between $1 and $2 and a.minutos is not null) minutos,
                 (select count(*)::int from app.prazos pz where pz.responsavel_id = u.id and pz.status = 'aberto' and pz.data_vencimento between $3 and $3::date + 7) carga_prazos_semana,
                 (select count(*)::int from app.tarefas t where t.responsavel_id = u.id and t.status not in ('concluida', 'cancelada')) carga_tarefas,
@@ -381,7 +381,7 @@ export class EquipeController {
         `select count(*) filter (where status = 'aberto' and data_vencimento between $1::date and $1::date + 7)::int semana,
                 count(*) filter (where status = 'aberto' and data_vencimento < $1::date)::int vencidos,
                 count(*) filter (where baixado_em >= date_trunc('month', $1::date))::int cumpridos_mes,
-                count(*) filter (where baixado_em >= date_trunc('month', $1::date) and baixado_em::date <= data_vencimento)::int no_prazo_mes
+                count(*) filter (where baixado_em >= date_trunc('month', $1::date) and app.dia_local(baixado_em) <= data_vencimento)::int no_prazo_mes
            from app.prazos`, [hoje.d]);
       const pode = (await c.query<{ ok: boolean }>(`select app.pode('financeiro') ok`)).rows[0]!.ok;
       const financeiro = pode ? await um<{ recebido_mes: string; a_receber: string; vencido: string; despesas_mes: string }>(

@@ -109,10 +109,13 @@ describe('tarefas e alertas', () => {
   });
 
   it('ninguém é avisado da própria ação nem dá ciência em alerta alheio', async () => {
-    const antes = (await alertasDe(luisa)).length;
+    // Conta só os alertas desta tarefa: as rotinas do vigia rodam a cada volta e podem somar
+    // avisos de meta e de carteira no meio do teste — o que se afirma aqui é outra coisa.
     await amb.req('POST', '/tarefas', { titulo: 'Minha própria' }, luisa);
-    expect((await alertasDe(luisa)).length).toBe(antes);
+    const daTarefa = (await alertasDe(luisa)).filter((a) => a.titulo.includes('Minha própria'));
+    expect(daTarefa).toEqual([]);
     const alheio = (await alertasDe(luisa))[0]!;
+    expect(alheio, 'a Luísa precisa de pelo menos um alerta para a conferência da ciência').toBeTruthy();
     expect((await amb.req('POST', `/alertas/${alheio.id}/ciente`, {}, helena)).status).toBe(404);
     expect((await amb.req('POST', `/alertas/${alheio.id}/ciente`, {}, luisa)).status).toBe(200);
   });

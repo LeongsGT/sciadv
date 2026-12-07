@@ -81,16 +81,16 @@ export class PontosController {
       const pessoas = (await c.query<{ id: string; nome: string; papel: string; pontos: number; tarefas: number; minutos: number; meta: number | null; prazos_no_prazo: number }>(
         `select u.id, u.nome, u.papel::text papel,
                 (select coalesce(sum(t.pontos), 0)::int from app.tarefas t
-                  where t.responsavel_id = u.id and t.concluida_em::date between $1 and $2) pontos,
+                  where t.responsavel_id = u.id and app.dia_local(t.concluida_em) between $1 and $2) pontos,
                 (select count(*)::int from app.tarefas t
-                  where t.responsavel_id = u.id and t.concluida_em::date between $1 and $2 and t.pontos is not null) tarefas,
+                  where t.responsavel_id = u.id and app.dia_local(t.concluida_em) between $1 and $2 and t.pontos is not null) tarefas,
                 (select coalesce(sum(a.minutos), 0)::int from app.apontamentos a
                   where a.usuario_id = u.id and a.data between $1 and $2 and a.minutos is not null) minutos,
                 (select m.pontos from app.metas_pontos m
                   where m.usuario_id = u.id and m.mes = date_trunc('month', $1::date)::date) meta,
                 (select count(*)::int from app.prazos pz
-                  where pz.responsavel_id = u.id and pz.baixado_em::date between $1 and $2
-                    and pz.baixado_em::date <= pz.data_vencimento) prazos_no_prazo
+                  where pz.responsavel_id = u.id and app.dia_local(pz.baixado_em) between $1 and $2
+                    and app.dia_local(pz.baixado_em) <= pz.data_vencimento) prazos_no_prazo
            from app.usuarios u
           where u.ativo and not coalesce(u.externo, false) and ($3 or u.id = app.usuario_atual())
           order by 4 desc, u.nome`, [inicio, fim, todos])).rows;
@@ -230,10 +230,10 @@ export class PontosController {
       const partes = (await c.query<{ usuario_id: string; nome: string; pontos: number; prazos: number }>(
         `select u.id usuario_id, u.nome,
                 (select coalesce(sum(t.pontos), 0)::int from app.tarefas t
-                  where t.responsavel_id = u.id and t.concluida_em::date between $1 and $2) pontos,
+                  where t.responsavel_id = u.id and app.dia_local(t.concluida_em) between $1 and $2) pontos,
                 (select count(*)::int from app.prazos pz
-                  where pz.responsavel_id = u.id and pz.baixado_em::date between $1 and $2
-                    and pz.baixado_em::date <= pz.data_vencimento) prazos
+                  where pz.responsavel_id = u.id and app.dia_local(pz.baixado_em) between $1 and $2
+                    and app.dia_local(pz.baixado_em) <= pz.data_vencimento) prazos
            from app.usuarios u where u.ativo and not coalesce(u.externo, false)`, [inicio, fim])).rows;
       const divisao = dividirBonus(
         partes.map((p) => ({ usuarioId: p.usuario_id, nome: p.nome, pontos: p.pontos, prazosNoPrazo: p.prazos })),

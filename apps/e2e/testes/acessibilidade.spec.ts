@@ -21,7 +21,10 @@ const TELAS = ['/', '/intimacoes', '/prazos', '/processos', `/processos/${DEMO.p
   '/integracoes/api', '/boletim', `/processos/${DEMO.procMarcos}/correspondencia`, '/audiencia',
   '/atendimento?aba=caixa', '/atendimento?aba=resposta', '/atendimento?aba=como', '/captacao', '/copiloto', '/regras',
   '/pontos', '/pontos?aba=pesos', '/pontos?aba=custo', '/pontos?aba=combinado',
-  '/equipe?aba=desempenho', '/equipe?aba=escala', '/equipe?aba=conhecimento', '/equipe?aba=saida'];
+  '/equipe?aba=desempenho', '/equipe?aba=escala', '/equipe?aba=conhecimento', '/equipe?aba=saida',
+  '/areas', '/areas?registro=certidoes', '/areas?registro=pericias', '/areas?registro=custas',
+  '/previdenciario', '/trabalhista', '/trabalhista?aba=horas', '/trabalhista?aba=adicional', '/trabalhista?aba=liquidacao',
+  '/acordos', '/lotes', '/lotes?aba=triagem'];
 
 async function analisar(page: import('@playwright/test').Page) {
   const r = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
