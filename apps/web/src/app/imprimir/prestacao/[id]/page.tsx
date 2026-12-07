@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { BotaoImprimir } from "@/components/imprimir";
+import { RodapeTimbre, Timbre } from "@/components/timbre";
 import { api, ErroApi } from "@/lib/api";
 import { categoriaFinanceira, dataBr, dinheiro, documentoBr, hojeLocal, situacaoLancamento } from "@/lib/formato";
 
@@ -38,8 +39,8 @@ async function Prestacao({ params, searchParams }: { params: PageProps<"/imprimi
         </div>
         <BotaoImprimir />
       </form>
+      <Timbre onde="relatorio" />
       <header className="border-b border-[#d8d8d4] pb-4">
-        <p className="text-sm text-[#555]">{p.pessoa.escritorio}{p.pessoa.escritorio_cnpj ? ` · CNPJ ${documentoBr(p.pessoa.escritorio_cnpj)}` : ""}</p>
         <h1 className="mt-1 text-2xl font-semibold">Prestação de contas</h1>
         <p className="text-sm">
           Cliente: <strong>{p.pessoa.nome}</strong>{p.pessoa.documento ? ` · ${documentoBr(p.pessoa.documento)}` : ""}
@@ -75,6 +76,7 @@ async function Prestacao({ params, searchParams }: { params: PageProps<"/imprimi
         <dt>Pago pelo cliente</dt><dd className="text-right font-mono">{dinheiro(p.totais.pagoCliente)}</dd>
         <dt className="font-semibold">Saldo em aberto</dt><dd className="text-right font-mono font-semibold">{dinheiro(p.totais.emAberto)}</dd>
       </dl>
+      <RodapeTimbre onde="relatorio" />
     </div>
   );
 }

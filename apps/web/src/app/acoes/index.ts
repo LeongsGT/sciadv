@@ -30,3 +30,6 @@ export * from './equipe2';
 export * from './areas';
 export * from './empresa';
 export * from './financeiro4';
+export * from './arquivo-fisico';
+export * from './procuracoes';
+export * from './timbre';

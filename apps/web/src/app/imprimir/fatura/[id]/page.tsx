@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { BotaoImprimir } from "@/components/imprimir";
+import { RodapeTimbre, Timbre } from "@/components/timbre";
 import { api, ErroApi, type FaturaHoras } from "@/lib/api";
 import { dataBr, dinheiro, documentoBr } from "@/lib/formato";
 
@@ -31,8 +32,8 @@ async function Fatura({ params }: { params: PageProps<"/imprimir/fatura/[id]">["
   return (
     <div className="mx-auto max-w-3xl">
       <div className="mb-6 flex justify-end print:hidden"><BotaoImprimir /></div>
+      <Timbre onde="impressao" subtitulo={`Fatura · vencimento ${dataBr(f.vencimento)}`} />
       <header className="border-b border-[#d8d8d4] pb-4">
-        <p className="text-sm text-[#555]">{f.escritorio}{f.escritorio_cnpj ? ` · CNPJ ${documentoBr(f.escritorio_cnpj)}` : ""}</p>
         <h1 className="mt-1 text-2xl font-semibold">Fatura de honorários por hora</h1>
         <p className="text-sm">
           Cliente: <strong>{f.cliente}</strong>{f.documento ? ` · ${documentoBr(f.documento)}` : ""} · {f.descricao} · vencimento {dataBr(f.vencimento)}
@@ -60,6 +61,7 @@ async function Fatura({ params }: { params: PageProps<"/imprimir/fatura/[id]">["
           <tr className="font-semibold"><td colSpan={3} className="py-2">Total</td><td className="py-2 text-right font-mono">{horas(minutos)}</td><td /><td className="py-2 text-right font-mono">{dinheiro(f.valor)}</td></tr>
         </tfoot>
       </table>
+      <RodapeTimbre onde="impressao" />
     </div>
   );
 }

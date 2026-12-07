@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { BotaoImprimir } from "@/components/imprimir";
+import { RodapeTimbre, Timbre } from "@/components/timbre";
 import { api, type Contingencias, ErroApi } from "@/lib/api";
 import { dataBr, dinheiro, documentoBr } from "@/lib/formato";
 
@@ -46,6 +47,7 @@ async function Relatorio({ searchParams }: { searchParams: PageProps<"/imprimir/
   return (
     <main className="mx-auto max-w-4xl">
       <div className="mb-4 flex items-start justify-between gap-4 print:hidden"><p className="text-sm text-[#555]">Confira os valores antes de enviar ao contador do cliente.</p><BotaoImprimir /></div>
+      <Timbre onde="relatorio" />
       <h1 className="text-xl font-semibold">Contingências judiciais de {c.cliente.nome}</h1>
       <p className="text-sm text-[#555]">{c.cliente.documento ? `${c.cliente.tipo === "juridica" ? "CNPJ" : "CPF"} ${documentoBr(c.cliente.documento)} · ` : ""}posição em {dataBr(c.hoje)}</p>
       <Quadro titulo="Passivo contingente (a empresa é ré)" s={c.passivo} linhas={[
@@ -71,6 +73,7 @@ async function Relatorio({ searchParams }: { searchParams: PageProps<"/imprimir/
         </tbody>
       </table>
       <p className="mt-3 text-xs text-[#555]">* Sem provisão informada pelo advogado: usado o valor da causa, como estimativa. Classificação pelo CPC 25 (NBC TG 25), feita pelo advogado responsável em cada processo.</p>
+      <RodapeTimbre onde="relatorio" />
     </main>
   );
 }

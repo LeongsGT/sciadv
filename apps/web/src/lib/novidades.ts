@@ -103,6 +103,14 @@ export const NOVIDADES: Novidade[] = [
         'Contingências para o balanço do cliente empresa, relatório periódico ao cliente, resumo semanal de cada advogado e relatórios salvos com envio agendado.',
         'Dados em CSV para Power BI e Excel, e fase e próximo passo de cada processo no portal do cliente.',
       ] },
+      { area: 'Papel, protocolo e poderes', itens: [
+        'Arquivo físico: onde está a pasta de papel, quem pegou e quando devolve, com etiqueta e QR Code para imprimir e colar na lombada.',
+        'Malote e protocolo físico: o que saiu, com quem, para onde, e o item que volta protocolado com número ou recusado com motivo.',
+        'Procurações e substabelecimentos com os poderes do art. 105 do CPC, e o painel que diz em quais processos falta procuração.',
+        'Papel timbrado: logo, cabeçalho, rodapé e cor da marca em tudo que sai impresso, e o carimbo de páginas por padrão que o escritório cadastra.',
+        'A baixa do prazo passa a guardar o número do protocolo, e as baixas liberadas sem comprovante ganham uma lista para conferir.',
+        'Certidão, procuração e contrato avisam antes de vencer.',
+      ] },
       { area: 'Produção jurídica', itens: [
         'Peças redigidas no app a partir dos modelos, com versões, revisão antes de protocolar (com ou sem IA) e Word gerado no processo.',
         'Biblioteca do escritório com teses, trechos e julgados, inserida no texto da peça.',

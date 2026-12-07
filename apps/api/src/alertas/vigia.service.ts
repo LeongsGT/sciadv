@@ -1,6 +1,7 @@
 import { Injectable, Logger, type OnApplicationBootstrap, type OnModuleDestroy } from '@nestjs/common';
 import { AndamentosService } from '../andamentos/andamentos.service.js';
 import { BancoService } from '../banco/banco.service.js';
+import { ProcuracoesService } from '../documentos/procuracoes.controller.js';
 import { EmailService } from '../notificacoes/email.service.js';
 import { CapturaService } from '../captura/captura.service.js';
 import { DocumentosService } from '../documentos/documentos.service.js';
@@ -59,6 +60,7 @@ export class VigiaService implements OnApplicationBootstrap, OnModuleDestroy {
 
   constructor(
     private readonly banco: BancoService,
+    private readonly procuracoes: ProcuracoesService,
     private readonly financeiroGestao: FinanceiroGestaoService,
     private readonly openFinance: OpenFinanceService,
     private readonly indicadores: IndicadoresService,
@@ -131,6 +133,8 @@ export class VigiaService implements OnApplicationBootstrap, OnModuleDestroy {
     r.disparar('relatorios_salvos', () => this.indicadores.relatoriosSalvos());
     r.disparar('exportacao_bi', () => this.indicadores.exportarBi());
     r.disparar('cofre_validade', () => this.banco.comoSistema((c) => avisarValidadesCofre(c)));
+    // Procuração e documento com validade (432): avisa antes de vencer, como o cofre já fazia.
+    r.disparar('validades_documento', () => this.procuracoes.avisarVencimentos());
     r.disparar('webhooks', async () => { await this.integracoes3.emitirPrazosVencendo(); return this.integracoes3.entregarWebhooks(); });
     r.disparar('correios', () => this.integracoes3.rastrear());
     r.disparar('atendimento', () => this.atendimento.atenderPendentes());

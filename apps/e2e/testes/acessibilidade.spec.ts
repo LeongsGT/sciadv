@@ -29,7 +29,10 @@ const TELAS = ['/', '/intimacoes', '/prazos', '/processos', `/processos/${DEMO.p
   '/areas?registro=diretrizes-cliente', '/areas?registro=sla-cliente', '/areas?registro=caso-parceiros',
   '/financeiro-avancado', '/financeiro-avancado?aba=contas', '/financeiro-avancado?aba=caixa', '/financeiro-avancado?aba=adiantamentos',
   '/financeiro-avancado?aba=codigo', '/financeiro-avancado?aba=horas', '/financeiro-avancado?aba=rentabilidade',
-  '/financeiro-avancado?aba=inadimplencia', '/financeiro-avancado?aba=conferencia', '/financeiro-avancado?aba=imposto', '/financeiro-avancado?aba=exito', '/financeiro-avancado?aba=regua'];
+  '/financeiro-avancado?aba=inadimplencia', '/financeiro-avancado?aba=conferencia', '/financeiro-avancado?aba=imposto', '/financeiro-avancado?aba=exito', '/financeiro-avancado?aba=regua',
+  '/arquivo-fisico', '/arquivo-fisico?aba=pastas', '/arquivo-fisico?aba=devolver', '/arquivo-fisico?aba=locais', '/arquivo-fisico?aba=malotes',
+  '/procuracoes', '/procuracoes?aba=falta', '/procuracoes?aba=procuracoes', '/procuracoes?aba=poderes', '/procuracoes?aba=documentos',
+  '/timbre', '/timbre?aba=carimbo'];
 
 async function analisar(page: import('@playwright/test').Page) {
   const r = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
@@ -56,7 +59,7 @@ for (const tema of ['dark', 'light'] as const) {
     });
 
     test('telas do dia a dia', async ({ page }) => {
-      test.setTimeout(300_000); // muitas telas, cada uma analisada pelo axe
+      test.setTimeout(360_000); // muitas telas, cada uma analisada pelo axe
       await entrar(page, DEMO.helena);
       const problemas: string[] = [];
       for (const tela of TELAS) {

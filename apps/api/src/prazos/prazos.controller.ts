@@ -353,12 +353,34 @@ export class PrazosController {
       await exigirPermissao(c, 'dar_baixa', 'Você não tem permissão para dar baixa em prazo.');
 
       if (modo === 'comprovante') {
+        const numeroProtocolo = texto(b.numeroProtocolo, 'o número do protocolo', { obrigatorio: false, max: 80 });
+        // "P" não é nome de sistema, e o banco exige de 2 a 40 caracteres: dizer isso aqui evita o
+        // erro cru justamente na baixa, que é a operação mais sensível da tela.
+        const sistema = texto(b.sistema, 'o sistema do protocolo', { obrigatorio: false, max: 40 });
+        if (sistema && sistema.length < 2) {
+          throw new BadRequestException('Escreva o sistema do protocolo com ao menos 2 caracteres (PJe, eproc, Projudi, balcão).');
+        }
+        // A data do protocolo é o que alguém confere depois — e protocolo com data no futuro não se
+        // confere. Antes ela ia crua para o banco, e "ontem" virava erro de conversão na tela.
+        const protocoladoEm = data(b.protocoladoEm, 'a data do protocolo', { obrigatorio: false });
+        if (protocoladoEm && protocoladoEm > new Date().toISOString().slice(0, 10)) {
+          throw new BadRequestException('A data do protocolo não pode ser no futuro: registre a baixa com a data em que o protocolo foi feito.');
+        }
         const arq = guardarArquivo(ctx.escritorioId, b, 'o comprovante de protocolo');
         const doc = await c.query<{ id: string }>(
           `insert into app.documentos (processo_id, tipo, nome_arquivo, storage_key, mime_type, tamanho_bytes, sha256, enviado_por)
            values ($1, 'comprovante_protocolo', $2, $3, $4, $5, $6, app.usuario_atual()) returning id`,
           [p.rows[0].processo_id, arq.nome, arq.chave, arq.mime, arq.tamanho, arq.sha256]);
-        await c.query(`update app.prazos set status = 'cumprido', comprovante_id = $2 where id = $1`, [id, doc.rows[0]!.id]);
+        // 424: o comprovante sozinho é um PDF que ninguém cruza com nada. O número que o sistema do
+        // tribunal devolveu é o dado conferível — pedido aqui, não obrigatório, porque há protocolo
+        // (balcão, malote) que não devolve número na hora.
+        await c.query(
+          `update app.prazos set status = 'cumprido', comprovante_id = $2, numero_protocolo = $3,
+                  protocolo_sistema = $4, protocolado_em = coalesce($5::timestamptz, now()),
+                  malote_item_id = $6
+             where id = $1`,
+          [id, doc.rows[0]!.id, numeroProtocolo, sistema, protocoladoEm,
+           uuid(b.maloteItemId, 'o item do malote', { obrigatorio: false })]);
       } else {
         const papel = (await c.query<{ papel: string }>('select app.papel_atual() papel')).rows[0]?.papel;
         exigirGestor(papel);
@@ -372,6 +394,43 @@ export class PrazosController {
         `update app.tarefas set status = 'concluida', concluida_em = now()
           where prazo_id = $1 and status not in ('concluida', 'cancelada')`, [id]);
       return { id };
+    });
+  }
+
+  /**
+   * As baixas sem comprovante e as cumpridas sem o número do protocolo (424).
+   *
+   * A regra de exigir comprovante já existia, com a liberação do gestor registrada. O que faltava
+   * era isto: alguém ver a lista. Uma exceção que ninguém revisa deixa de ser exceção.
+   */
+  @Get('baixas-a-conferir')
+  async baixasAConferir(@Contexto() ctx: ContextoRequisicao, @Query('dias') dias?: string) {
+    const janela = Math.min(Math.max(Number(dias) || 180, 1), 1095);
+    return this.banco.comEscritorio(ctx, async (c) => {
+      const liberadas = (await c.query(
+        `select p.id, p.descricao, p.data_vencimento "dataVencimento", p.justificativa_baixa "justificativa",
+                app.cnj_formatar(pr.numero_cnj) processo, u.nome responsavel
+           from app.prazos p
+           join app.processos pr on pr.escritorio_id = p.escritorio_id and pr.id = p.processo_id
+           left join app.usuarios u on u.id = p.responsavel_id
+          where p.status = 'cumprido_sem_comprovante'
+            and p.data_vencimento >= current_date - make_interval(days => $1)
+          order by p.data_vencimento desc limit 200`, [janela])).rows;
+      const semNumero = (await c.query(
+        `select p.id, p.descricao, p.data_vencimento "dataVencimento",
+                app.cnj_formatar(pr.numero_cnj) processo, u.nome responsavel
+           from app.prazos p
+           join app.processos pr on pr.escritorio_id = p.escritorio_id and pr.id = p.processo_id
+           left join app.usuarios u on u.id = p.responsavel_id
+          where p.status = 'cumprido' and p.numero_protocolo is null
+            and p.data_vencimento >= current_date - make_interval(days => $1)
+          order by p.data_vencimento desc limit 200`, [janela])).rows;
+      return {
+        dias: janela, liberadas, semNumero,
+        aviso: liberadas.length
+          ? `${liberadas.length} prazo(s) foram baixados sem comprovante, com liberação de gestor. Vale conferir se o comprovante apareceu depois.`
+          : null,
+      };
     });
   }
 

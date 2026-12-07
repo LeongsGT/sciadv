@@ -1,6 +1,8 @@
-// Protocolo eletrônico assistido (backlog 160): limites por sistema e preparo dos PDFs. Sem banco.
+// Protocolo eletrônico assistido (backlog 160) e carimbo de páginas por padrão cadastrado (431):
+// limites por sistema e preparo dos PDFs. Sem banco.
 import { BadRequestException } from '@nestjs/common';
 import { PDFDocument } from 'pdf-lib';
+import { carimbosDe, conferirPadrao, type PadraoCarimbo } from './carimbo.js';
 
 /** Limites por sistema de peticionamento (o escritório ajusta ao que o seu tribunal aceita). */
 export const PERFIS_PADRAO: Record<string, { nome: string; limiteMb: number }> = {
@@ -76,7 +78,12 @@ const sanear = (t: string) => t.normalize('NFC').replace(/[^\x20-\x7e -ÿ]/g, '
  * Junta vários PDFs num só para protocolo (backlog 242): primeira página com o índice (cada documento
  * e as páginas onde está) e todas as páginas numeradas no rodapé ("Página N de M").
  */
-export async function juntarPdfs(itens: { nome: string; pdf: Buffer }[], titulo: string): Promise<{ pdf: Buffer; indice: { nome: string; de: number; ate: number }[] }> {
+export async function juntarPdfs(
+  itens: { nome: string; pdf: Buffer }[],
+  titulo: string,
+  /** Padrão de carimbo do escritório (431). Sem ele, vale o rodapé "Página N de M" de sempre. */
+  padrao?: PadraoCarimbo,
+): Promise<{ pdf: Buffer; indice: { nome: string; de: number; ate: number }[] }> {
   if (!itens.length) throw new BadRequestException('Escolha pelo menos um documento.');
   const { StandardFonts, rgb } = await import('pdf-lib');
   const doc = await PDFDocument.create();
@@ -119,12 +126,45 @@ export async function juntarPdfs(itens: { nome: string; pdf: Buffer }[], titulo:
       y -= 22;
     }
   }
-  // Numeração no rodapé, à direita, em todas as páginas.
-  const total = doc.getPageCount();
-  for (const [i, pg] of doc.getPages().entries()) {
-    const { width } = pg.getSize();
-    const rotulo = `Página ${i + 1} de ${total}`;
-    pg.drawText(rotulo, { x: width - 36 - fonte.widthOfTextAtSize(rotulo, 8), y: 16, size: 8, font: fonte, color: rgb(0.25, 0.25, 0.25) });
+  // Numeração e carimbo (431). Sem padrão cadastrado, continua o rodapé de sempre: mudar o que já
+  // está protocolado em centenas de PDFs porque agora existe cadastro seria troca gratuita.
+  if (!padrao) {
+    const total = doc.getPageCount();
+    for (const [i, pg] of doc.getPages().entries()) {
+      const { width } = pg.getSize();
+      const rotulo = `Página ${i + 1} de ${total}`;
+      pg.drawText(rotulo, { x: width - 36 - fonte.widthOfTextAtSize(rotulo, 8), y: 16, size: 8, font: fonte, color: rgb(0.25, 0.25, 0.25) });
+    }
+    return { pdf: Buffer.from(await doc.save()), indice };
+  }
+
+  const problemas = conferirPadrao(padrao);
+  if (problemas.length) throw new BadRequestException(`O padrão de carimbo tem problema: ${problemas.join(' ')}`);
+
+  // As medidas são as da página como o PDF a guarda, e não como o leitor a vê: `drawText` desenha no
+  // espaço não rotacionado, então usar a largura e a altura trocadas jogaria o carimbo para fora do
+  // papel. Numa página com /Rotate o carimbo acompanha o giro do conteúdo — fica no canto certo do
+  // papel, ainda que não seja o canto que o leitor esperaria na tela.
+  const medidas = doc.getPages().map((pg) => {
+    const { width, height } = pg.getSize();
+    return { largura: width, altura: height };
+  });
+
+  for (const c of carimbosDe(medidas, padrao)) {
+    const pg = doc.getPages()[c.pagina - 1];
+    if (!pg) continue;
+    const m = medidas[c.pagina - 1]!;
+    // O módulo puro decide o texto e qual folha recebe qual número — a parte que erra feio se
+    // errar. A posição horizontal é recalculada aqui porque aqui existe a fonte de verdade:
+    // `larguraAproximada` serve para quem não a tem, e este não é o caso.
+    const largura = fonte.widthOfTextAtSize(c.texto, c.tamanhoFonte);
+    const x = padrao.canto.endsWith('_esquerdo') ? padrao.margem
+      : padrao.canto.endsWith('_centro') ? (m.largura - largura) / 2
+      : m.largura - padrao.margem - largura;
+    pg.drawText(c.texto, {
+      x: Math.min(Math.max(x, 0), Math.max(m.largura - largura, 0)),
+      y: c.y, size: c.tamanhoFonte, font: fonte, color: rgb(0.25, 0.25, 0.25),
+    });
   }
   return { pdf: Buffer.from(await doc.save()), indice };
 }

@@ -27,6 +27,27 @@ export const AJUDA: [string, string, string[]][] = [
   ['/documentos', 'Documentos', ['Busque por qualquer trecho de dentro dos PDFs e documentos do Word, sem se preocupar com acentos.', 'PDF digitalizado (só imagem) não tem texto pesquisável.']],
   ['/timesheet', 'Horas', ['Lance horas à mão (1:30, 45min, 2) ou use o cronômetro.', 'Totais por advogado, cliente e processo; baixe a planilha do período.']],
   ['/relatorios', 'Relatórios', ['Processos por cliente: imprimir em PDF ou baixar em Excel.', 'Relatórios salvos: guarde um filtro da carteira e receba a planilha por e-mail toda semana ou todo mês.', 'Indicadores (gestão): por área, tempo em cada fase, processos parados e tempo até a sentença por vara.', 'Painel da gestão e indicadores de êxito: para quem tem a permissão de relatórios.']],
+  ['/arquivo-fisico', 'Arquivo físico e malote', [
+    'Onde está a pasta de papel: cadastre o local em níveis (sala, armário, prateleira) e a pasta ganha um código próprio.',
+    '"Etiqueta" abre a folha para imprimir e colar na lombada. O QR Code leva o código da pasta, e não um link de acesso — a etiqueta fica à vista de qualquer um.',
+    'Emprestar registra quem pegou e até quando devolve; a aba "A devolver" cobra o que passou. Uma pasta não pode estar com duas pessoas.',
+    'Malote: o que saiu, com quem, para onde e o que voltou. Cada item aponta a peça e o prazo que ela cumpre, e vira protocolado com número e data, ou recusado com motivo.',
+    'Só sócio ou coordenação altera a estrutura do arquivo (os locais); a pasta e o malote são da equipe toda.',
+  ]],
+  ['/procuracoes', 'Procurações e poderes', [
+    '"O que falta" é a lista que importa: processos da carteira sem procuração que os cubra, e as que estão vencendo.',
+    'A procuração geral cobre todos os processos daquele cliente; a restrita cobre só os que você vincular.',
+    'Procuração vencida não cobre nada, mesmo que o estado ainda diga "vigente" — a conta é pela data.',
+    'Os poderes especiais do art. 105 do CPC ficam separados dos gerais: é a falta do poder especial que invalida o ato. A lista não é exaustiva; o que não estiver nela vai no texto livre.',
+    'Substabelecer uma procuração revogada é recusado. Revogar não revoga sozinho os substabelecimentos: a tela mostra quais seguem vigentes para você resolver.',
+  ]],
+  ['/timbre', 'Timbre e carimbo', [
+    'O logo, o cabeçalho, o rodapé e a cor da marca aparecem em tudo que o escritório imprime. Dá para desligar o timbre nos relatórios internos e manter nas impressões para o cliente.',
+    'Sem timbre cadastrado, o que sai impresso leva o nome e o CNPJ do escritório.',
+    'Carimbo de páginas: formato, canto, margem, fonte, primeiro número e as páginas a pular (capa, índice) — página pulada não consome número.',
+    'Os padrões de partida não são a regra de nenhum tribunal: confira no sistema do seu antes de protocolar em lote.',
+    'Só sócio ou coordenação altera o timbre e os padrões de carimbo.',
+  ]],
   ['/financeiro-avancado', 'Caixa, previsão e imposto', [
     'Previsão de caixa: o certo (o que está lançado) e o provável (êxito esperado, com o desconto da inadimplência) em colunas separadas, para o sócio não confiar num número que não existe.',
     'Contas e extrato: cada conta do escritório. Com consentimento de Open Finance o extrato chega sozinho; sem ele, por arquivo OFX. A conciliação automática casa só o que não tem dúvida — dois candidatos iguais param e esperam você.',

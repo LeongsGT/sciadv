@@ -33,6 +33,7 @@ export const ROTINAS: Record<string, string> = {
   relatorios_salvos: 'Envio dos relatórios salvos',
   exportacao_bi: 'Arquivos para BI',
   cofre_validade: 'Validade dos certificados do cofre',
+  validades_documento: 'Validade de procuração, certidão e contrato',
   webhooks: 'Entrega dos webhooks',
   correios: 'Rastreio dos Correios',
   atendimento: 'Caixa de atendimento (triagem, demora, retomada, avaliação)',

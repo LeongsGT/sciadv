@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import QRCode from "qrcode";
 import { Suspense } from "react";
 import { BotaoCopiar, BotaoImprimir } from "@/components/imprimir";
+import { RodapeTimbre, Timbre } from "@/components/timbre";
 import { api, ErroApi } from "@/lib/api";
 import { dataBr, dinheiro, documentoBr } from "@/lib/formato";
 
@@ -54,13 +55,10 @@ async function Cobranca({ params, searchParams }: {
 
   return (
     <div className="mx-auto max-w-2xl">
-      <div className="mb-6 flex justify-end"><BotaoImprimir /></div>
+      <div className="mb-6 flex justify-end print:hidden"><BotaoImprimir /></div>
       <article className="rounded-lg border border-[#d8d8d4] p-10 print:border-0 print:p-0">
-        <header className="flex items-start justify-between gap-6 border-b border-[#d8d8d4] pb-5">
-          <div>
-            <p className="text-lg font-semibold">{dados.escritorio}</p>
-            {dados.escritorio_cnpj && <p className="text-sm text-[#555]">CNPJ {documentoBr(dados.escritorio_cnpj)}</p>}
-          </div>
+        <Timbre onde="impressao" />
+        <header className="flex items-start justify-end gap-6 border-b border-[#d8d8d4] pb-5">
           <div className="text-right">
             <p className="text-2xl font-bold tracking-wide">COBRANÇA</p>
             <p className="font-mono text-lg">{dinheiro(cb?.valor ?? dados.valor)}</p>
@@ -95,6 +93,7 @@ async function Cobranca({ params, searchParams }: {
             <a href={cb.link} target="_blank" rel="noreferrer" className="break-all text-[#2f5bd3] underline">{cb.link}</a>
           </p>
         )}
+        <RodapeTimbre onde="impressao" />
       </article>
     </div>
   );

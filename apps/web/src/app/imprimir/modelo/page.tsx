@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { BotaoImprimir } from "@/components/imprimir";
+import { RodapeTimbre, Timbre } from "@/components/timbre";
 import { TextoModelo } from "@/components/texto-modelo";
 import { api, ErroApi, type ModeloGerado } from "@/lib/api";
 
@@ -31,7 +32,9 @@ async function Documento({ searchParams }: { searchParams: PageProps<"/imprimir/
   return (
       <div className="mx-auto max-w-[21cm]">
         <div className="mb-6 flex justify-end print:hidden"><BotaoImprimir /></div>
+        <Timbre onde="impressao" />
         <TextoModelo texto={g.texto} className="print:[&_mark]:bg-transparent" />
+        <RodapeTimbre onde="impressao" />
       </div>
   );
 }

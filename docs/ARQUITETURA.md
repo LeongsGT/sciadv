@@ -426,6 +426,72 @@ apenas no próprio computador.
   - **Caixa pequeno e adiantamento**: a diferença do fechamento é o dado que importa, então ela
     exige explicação e o dia fechado não aceita lançamento (reabrir é do sócio). No adiantamento,
     aprovar sem recibo é possível — e fica registrado quantos itens ficaram sem.
+- **Papel, protocolo e poderes** (`documentos/`, backlog 421 a 425, 431 e 432):
+  - **`with check` não protege o `delete`**: numa política de RLS quem manda no `DELETE` é o
+    `USING`; `WITH CHECK` só vale para `INSERT` e `UPDATE`. As políticas de gestão daqui nasceram
+    com `using (true)`, e por isso qualquer papel podia **apagar** o timbre, o local do arquivo e a
+    validação de documento (apagar a validação é pior do que revogá-la: o código impresso no PDF
+    deixa de fechar e não fica registro de que alguém decidiu isso). A correção é uma política
+    `as restrictive for delete` à parte — e tem de ser à parte, porque um `using` restritivo geral
+    tiraria também o `select`, e todo mundo precisa ler o timbre para imprimir e o local para achar
+    a pasta.
+  - **Filial não é tabela**: no SciAdv a filial é outro escritório do mesmo grupo na mesma
+    instalação, então a RLS já separa o arquivo de cada uma. `locais_arquivo.endereco` existe para o
+    outro caso — guarda terceirizada, depósito, sala alugada.
+  - **O código da pasta é sorteado, não sequencial**, num alfabeto sem `O/0`, `I/1`, `L` e `U`:
+    sequencial convida a adivinhar a pasta vizinha, e a "pasta 0001" desaparecida não deixa buraco
+    visível. A unicidade de verdade é o índice `unique (escritorio_id, codigo)`; o sorteio só tenta
+    de novo na colisão.
+  - **O empréstimo é histórico, não campo**: um "com quem está" em `pastas_fisicas` responderia hoje
+    e perderia quem estava com a pasta em março, que é o que a auditoria pergunta. O índice parcial
+    `pasta_emprestimo_aberto` é que garante uma pessoa por pasta.
+  - **A etiqueta leva o código, não um link**: ela fica colada numa lombada à vista de qualquer um.
+    Um QR com token de acesso transformaria a estante num chaveiro.
+  - **O carimbo de páginas** (`processos/carimbo.ts`, puro): página pulada **não consome número** —
+    pular capa e índice não pode fazer a primeira peça virar "fl. 3" — e `primeiroNumero` desloca
+    tudo para continuar de uma juntada anterior. `{total}` é **quantas folhas esta juntada numerou**
+    e `{ultimo}` é o número da última: eram o mesmo campo, e com `primeiroNumero` alto o carimbo
+    mentia — cinco páginas a partir de 100 saíam como "Página 100 de 104", que se lê como um
+    documento de 104 páginas.
+    Na integração (`protocolo.ts`) a posição horizontal é recalculada com `widthOfTextAtSize`: o
+    módulo puro não tem a fonte e aproxima, o gerador tem. As medidas são as da página **como o PDF
+    a guarda**, e não como o leitor a vê: `drawText` desenha no espaço não rotacionado, então trocar
+    largura e altura numa página com `/Rotate` jogava o carimbo para fora do papel. Numa página
+    girada o carimbo acompanha o giro do conteúdo.
+    **Sem padrão cadastrado o rodapé antigo continua**: trocar o que já foi protocolado em centenas
+    de PDFs porque agora existe cadastro seria mudança gratuita. E o padrão **tem de chegar até o
+    gerador**: `juntarPdfs` recebe o escolhido no pedido ou o preferido do escritório, lido em
+    `protocolo-pecas.controller.ts`. Sem essa ligação a tabela, a tela e o "preferido" não mudariam
+    uma linha do PDF — foi assim que o item nasceu, e só uma revisão independente pegou.
+  - **Nenhum padrão de tribunal é afirmado**: não existe catálogo oficial único, cada sistema pede de
+    um jeito, e o cadastro nasce com dois pontos de partida que a tela diz não serem regra de
+    tribunal nenhum.
+  - **A procuração vencida é calculada, não rotulada**: há o estado `vencida`, mas nenhum gatilho o
+    reescreve. Um gatilho noturno apagaria o motivo pelo qual ela saiu de vigente e tiraria do
+    advogado a chance de dizer que foi prorrogada; a cobertura usa
+    `estado = 'vigente' and (valida_ate is null or valida_ate >= current_date)`, então a vencida não
+    cobre nada, independentemente do rótulo.
+  - **Substabelecer procuração revogada é recusado**, nem como rascunho: quem não tem poderes não os
+    passa adiante, e registrar o ato daria ao escritório a impressão falsa de que alguém está
+    habilitado. Revogar **não** cascateia (o FK é `restrict`): a resposta devolve os
+    substabelecimentos ainda vigentes em vez de decidir pelo advogado.
+  - **Os poderes do art. 105 do CPC são dez**, com `base: 'lei'`, e os de praxe (`ad_judicia_et_extra`,
+    `substabelecer`) vêm marcados `base: 'praxe'` — a tela não deve dar ao uso comum a força do
+    artigo. A resposta diz `exaustiva: false`: poder fora da lista vai no texto livre.
+  - **424 já existia pela metade**: a baixa de prazo exigia comprovante, com liberação de gestor e
+    justificativa, imposta também pelo gatilho `app.validar_baixa_prazo()`. Faltavam o dado
+    conferível (número, sistema e data do protocolo) e a revisão — `GET prazos/baixas-a-conferir`,
+    porque exceção que ninguém revisa deixa de ser exceção.
+  - **O timbre não é `config_`** de propósito: a exportação do escritório tira todas as `config_*`
+    por conterem credencial, e o timbre tem de ir no arquivo exportado — é identidade, não segredo.
+    O logo mora cifrado como qualquer anexo (`storage_key`), e a medida da imagem sai do cabeçalho
+    do PNG e do JPEG à mão, porque o projeto não tem biblioteca de imagem. Quando não dá para ler,
+    devolve nulo em vez de chutar.
+  - **Blocos de modelo** (`modelos/blocos.ts`, puro): ciclo é erro nomeado, não recursão infinita, e
+    há limite de profundidade além da detecção de ciclo — ciclo e explosão são problemas diferentes.
+    Bloco faltante deixa marca visível (`[[bloco não encontrado: nome]]`) em vez de desaparecer: uma
+    peça protocolada com buraco invisível é pior do que uma com marca feia. Os blocos resolvem
+    **antes** dos campos `{{...}}`, porque um bloco pode conter `{{cliente.nome}}`.
 - **Serviços de fora**: cada um tem uma variável de ambiente que troca o endereço, usada pelos
   testes:
   - `SCIADV_DJEN_URL`, `SCIADV_DATAJUD_URL`;
