@@ -94,14 +94,17 @@ export class IaService {
          on conflict (escritorio_id, mes) do update set chamadas = app.ia_uso.chamadas + 1,
            tokens_entrada = app.ia_uso.tokens_entrada + excluded.tokens_entrada, tokens_saida = app.ia_uso.tokens_saida + excluded.tokens_saida`,
         [escritorioId, r.usage?.input_tokens ?? 0, r.usage?.output_tokens ?? 0])).catch(() => undefined);
+      const texto = r.content.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join('').trim();
+      const falha = r.stop_reason === 'refusal' ? 'O assistente não respondeu a este pedido.'
+        : !texto ? 'O assistente respondeu vazio. Tente de novo.' : undefined;
+      // Uma linha por chamada, com os tokens cobrados; recusa e resposta vazia ficam como falha.
       await this.registrar(escritorioId, {
         // Com fallback no servidor, quem respondeu pode ser outro modelo: o custo vai para ele.
         recurso, usuarioId: opcoes.usuarioId ?? null, modelo: r.model || escolha.modelo, local: escolha.local,
         entrada: r.usage?.input_tokens ?? 0, saida: r.usage?.output_tokens ?? 0, ms: Date.now() - comecou, precos: a.precos,
+        ...(falha ? { erro: falha } : {}),
       });
-      if (r.stop_reason === 'refusal') throw new ErroIa('O assistente não respondeu a este pedido.');
-      const texto = r.content.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join('').trim();
-      if (!texto) throw new ErroIa('O assistente respondeu vazio. Tente de novo.');
+      if (falha) throw new ErroIa(falha);
       return texto;
     } catch (erro) {
       // ErroIa daqui de dentro (recusa, resposta vazia) já foi registrado acima com os tokens.

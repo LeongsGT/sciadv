@@ -7,7 +7,7 @@ export interface Andamento { quando: string; descricao: string; complemento: str
 const normal = (t: string) => t.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
 
 // Sinais de que o andamento importa: vencem o ruído mesmo quando aparecem juntos ("Conclusos para sentença").
-const RELEVANTE = /\b(sentenc|acordao|decis|decid|despacho|liminar|tutela|audiencia|sessao|pauta|julgament|julgad|transit|decurso|decorrid|prazo|cita[cd]|intima[cd]|penhora|bloqueio|sisbajud|bacenjud|renajud|acordo|homolog|recurso|apelac|agravo|embargo|contrarraz|contestac|replica|distribu|redistribu|suspens|sobrest|extin|arquiv|baixa|cumprimento|execuc|alvara|pagamento|deposito|levantamento|perici|laudo|calculo|valor|desistencia|revelia|condena|improcedent|procedent|provimento|seguimento|admit|ato ordinatorio)/;
+const RELEVANTE = /\b(sentenc|acordao|decis|decid|despacho|liminar|tutela|audiencia|sessao|pauta|julgament|julgad|transit|decurso|decorrid|prazo|cita[cd]|intima[cd]|penhora|bloqueio|sisbajud|bacenjud|renajud|acordo|homolog|recurso|apelac|agravo|embargo|contrarraz|contestac|replica|distribu|redistribu|suspens|sobrest|extin|arquiv|baixa|cumprimento|execuc|alvara|pagamento|deposito|levantamento|perici|laudo|calculo|valor|desistencia|revelia|condena|improcedent|procedent|provimento|seguimento|admit|ato ordinatorio|tribunal|\bst[fj]\b|\btst\b|\btr[ft]\b|turma recursal|instancia|outro juizo|outra vara|outra comarca|declin|competencia)/;
 
 // Prazo em dias ou vista a alguém: pode abrir janela de resposta, então nunca é ruído. "Vista" nem
 // está na lista de ruído (pode ser à Fazenda, União, INSS...); esta regra cobre o complemento.

@@ -27,6 +27,9 @@ describe('triagem de andamentos antes da IA', () => {
     ['Expedição de carta', 'para cumprimento em 10 (dez) dias', false],
     ['Vista à Fazenda Pública', null, false],
     ['Vista ao INSS', null, false],
+    ['Remetidos os autos ao Tribunal', null, false],
+    ['Remetidos os Autos (outros motivos) para o TRF', null, false],
+    ['Remetidos os Autos para Contadoria', null, true],
   ])('%s (%s) é ruído? %s', (descricao, complemento, esperado) => {
     expect(ehRuido({ descricao, complemento })).toBe(esperado);
   });
