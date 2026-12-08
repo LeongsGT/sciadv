@@ -143,6 +143,10 @@ async function Conteudo() {
                 <label className={rotuloCampo} htmlFor="uf">UF</label>
                 <input id="uf" name="uf" maxLength={2} defaultValue={escritorio.uf ?? ""} placeholder="MG" className={`${campo} uppercase`} />
               </div>
+              <div className="sm:col-span-4">
+                <label className={rotuloCampo} htmlFor="endereco">Endereço (para os documentos e blocos)</label>
+                <input id="endereco" name="endereco" maxLength={300} defaultValue={escritorio.endereco ?? ""} placeholder="Av. Afonso Pena, 1500, sala 801 — Centro, Belo Horizonte/MG" className={campo} />
+              </div>
               <p className="text-sm text-texto-suave sm:col-span-4">
                 Marcos internos criados para todo prazo fatal, em dias úteis antes do vencimento:
               </p>

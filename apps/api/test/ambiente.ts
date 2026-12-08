@@ -81,6 +81,13 @@ export class Ambiente {
   pastaBackups = mkdtempSync(join(tmpdir(), 'sciadv-e2e-backups-'));
   /** Registro da API (backlog 221), segredo interno (226 e 228) e token das métricas (227). */
   pastaLogs = mkdtempSync(join(tmpdir(), 'sciadv-e2e-logs-'));
+  /**
+   * Pasta dos anexos cifrados, a mesma que a API usa (SCIADV_ARQUIVOS_DIR). Exposta só porque a
+   * conferência de integridade (427) precisa provar que detecta arquivo corrompido, e corromper um
+   * byte não tem como ser feito por HTTP. Não use para espiar dado: o resto dos testes fala com a
+   * API, e é assim que deve continuar.
+   */
+  pastaArquivos = join(raizApi, 'test', '.arquivos');
   segredoInterno = 'segredo-interno-dos-testes';
   tokenMetricas = 'token-das-metricas-dos-testes';
   private logs: string[] = [];

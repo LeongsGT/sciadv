@@ -170,7 +170,8 @@ export class ProcessosController {
            from app.processos pr
            left join ref.tribunais t on t.id = pr.tribunal_id
            left join app.usuarios u on u.id = pr.responsavel_id
-          where ($1::text is null
+          where pr.excluido_em is null
+            and ($1::text is null
                  or ($2 <> '' and pr.numero_cnj like '%' || $2 || '%')
                  or pr.classe ilike '%' || $1 || '%'
                  or exists (select 1 from app.processo_partes pp
@@ -198,7 +199,7 @@ export class ProcessosController {
     const numero = numeroCnj(n);
     const sigla = await this.banco.comEscritorio(ctx, async (c) => (await c.query<{ sigla: string }>(
       'select sigla from ref.tribunais where segmento_j = $1 and codigo_tr = $2', [numero.slice(13, 14), numero.slice(14, 16)])).rows[0]?.sigla ?? null);
-    const ja = await this.banco.comEscritorio(ctx, async (c) => (await c.query<{ id: string }>('select id from app.processos where numero_cnj = $1', [numero])).rows[0]?.id ?? null);
+    const ja = await this.banco.comEscritorio(ctx, async (c) => (await c.query<{ id: string }>('select id from app.processos where numero_cnj = $1 and excluido_em is null', [numero])).rows[0]?.id ?? null);
     return { numero, tribunal: sigla, jaCadastrado: ja, ...(await this.andamentos.previa(numero, sigla)) };
   }
 
@@ -292,7 +293,7 @@ export class ProcessosController {
            from app.processos pr
            left join ref.tribunais t on t.id = pr.tribunal_id
            left join app.usuarios u on u.id = pr.responsavel_id
-          where pr.id = $1`,
+          where pr.id = $1 and pr.excluido_em is null`,
         [id],
       );
       if (!proc.rows[0]) throw new NotFoundException('Processo não encontrado.');

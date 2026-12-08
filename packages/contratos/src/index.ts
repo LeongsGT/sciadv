@@ -451,7 +451,7 @@ export interface PessoaEquipe {
   tem_senha: boolean; convite_expira_em: string | null; somente_leitura?: boolean; acesso_ate?: string | null;
   areas?: string[] | null; so_atribuidos?: boolean; externo?: boolean;
 }
-export interface Escritorio { id: string; nome: string; cnpj: string | null; cidade: string | null; uf: string | null; plano: string; fuso_horario: string; marcos_padrao: { tipo: string; dias_antes: number; hora_limite?: string }[]; escalonar_minutos: number }
+export interface Escritorio { id: string; nome: string; cnpj: string | null; cidade: string | null; uf: string | null; endereco: string | null; plano: string; fuso_horario: string; marcos_padrao: { tipo: string; dias_antes: number; hora_limite?: string }[]; escalonar_minutos: number }
 export interface EventoAgenda {
   id: string; tipo: string; titulo: string; inicio: string; fim: string; modalidade: string | null; endereco: string | null;
   link_sala: string | null; observacoes: string | null; processo_id: string | null; numero_cnj: string | null;
@@ -462,7 +462,8 @@ export interface EventoAgenda {
 export interface ModeloResumo { id: string; nome: string; categoria: string; descricao: string | null; padrao: boolean; atualizado_em: string }
 export interface Modelo extends ModeloResumo { conteudo: string }
 export interface GrupoCampos { grupo: string; campos: [string, string][] }
-export interface ModeloGerado { texto: string; faltando: string[]; desconhecidos: string[]; modelo: string; categoria: string; arquivo: string }
+export interface ModeloGerado { texto: string; faltando: string[]; desconhecidos: string[]; erros: string[]; modelo: string; categoria: string; arquivo: string }
+export interface BlocoModelo { id: string; nome: string; descricao: string | null; conteudo: string; atualizado_em: string; usado_em: { id: string; nome: string }[] }
 export interface PontoRevisado { ponto: string; situacao: 'ok' | 'atencao' | 'ausente'; trecho: string | null; comentario: string }
 export interface CertificadoIcp { titular: string; documento: string | null; emissor: string; validoDe: string; validoAte: string; icpBrasil: boolean }
 export interface FichaDocumento {

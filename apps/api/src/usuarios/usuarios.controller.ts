@@ -186,7 +186,7 @@ export class UsuariosController {
   @Get('escritorio')
   async escritorio(@Contexto() ctx: ContextoRequisicao) {
     return this.banco.comEscritorio(ctx, async (c) =>
-      (await c.query(`select id, nome, cnpj, plano, fuso_horario, marcos_padrao, cidade, uf::text uf,
+      (await c.query(`select id, nome, cnpj, plano, fuso_horario, marcos_padrao, cidade, uf::text uf, endereco,
                              (extract(epoch from escalonar_critico_apos) / 60)::int escalonar_minutos
                         from app.escritorios where id = app.tenant_atual()`)).rows[0]);
   }
@@ -197,6 +197,10 @@ export class UsuariosController {
     const nome = texto(b.nome, 'o nome do escritório', { obrigatorio: false, max: 200 });
     const cidade = texto(b.cidade, 'a cidade', { obrigatorio: false, max: 80 });
     const uf = typeof b.uf === 'string' && /^[A-Za-z]{2}$/.test(b.uf) ? b.uf.toUpperCase() : null;
+    const endereco = texto(b.endereco, 'o endereço', { obrigatorio: false, max: 300 });
+    if (endereco && endereco.length < 3) {
+      throw new BadRequestException('Informe um endereço com pelo menos 3 caracteres.');
+    }
     const minuta = inteiro(b.minuta, 'Os dias da minuta', { min: 0, max: 30 });
     const revisao = inteiro(b.revisao, 'Os dias da revisão', { min: 0, max: 30 });
     const protocolo = inteiro(b.protocolo, 'Os dias do protocolo', { min: 0, max: 30 });
@@ -218,6 +222,7 @@ export class UsuariosController {
         () => (escalonarMin ? c.query(`update app.escritorios set escalonar_critico_apos = make_interval(mins => $1) where id = app.tenant_atual()`, [escalonarMin]) : Promise.resolve(null)),
         () => (nome ? c.query('update app.escritorios set nome = $1 where id = app.tenant_atual()', [nome]) : Promise.resolve(null)),
         () => ('cidade' in b ? c.query('update app.escritorios set cidade = $1, uf = $2::app.uf where id = app.tenant_atual()', [cidade, uf]) : Promise.resolve(null)),
+        () => ('endereco' in b ? c.query('update app.escritorios set endereco = $1 where id = app.tenant_atual()', [endereco]) : Promise.resolve(null)),
       ]);
       return { ok: true };
     });

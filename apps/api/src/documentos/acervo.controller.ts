@@ -11,7 +11,7 @@ import { gerarDocx } from '../modelos/docx.js';
 import { texto, uuid } from '../validacao.js';
 import { compararTextos, resumirIguais } from './comparar.js';
 import { DocumentosService } from './documentos.service.js';
-import { assinarPdf, ErroCertificado } from './icp.js';
+import { assinarPdf, ErroCertificado, solicitarCarimboTempo, verificarPdfAssinado } from './icp.js';
 import { extrairTexto } from './texto.js';
 import { imagensParaPdf } from '../processos/protocolo.js';
 import { wordParaPdf } from './word-pdf.js';
@@ -233,13 +233,33 @@ export class AcervoController {
       if (erro instanceof ErroCertificado) throw new BadRequestException(erro.message);
       throw new BadRequestException(`Não foi possível assinar: ${(erro as Error).message}`);
     }
+    let carimbo: Awaited<ReturnType<typeof solicitarCarimboTempo>> | null = null;
+    const tsaUrl = process.env.SCIADV_TSA_URL?.trim();
+    if (tsaUrl) {
+      try {
+        carimbo = await solicitarCarimboTempo(r.pdf, tsaUrl);
+      } catch (erro) {
+        if (erro instanceof ErroCertificado) throw new BadRequestException(erro.message);
+        throw new BadRequestException(`Não foi possível obter o carimbo do tempo: ${(erro as Error).message}`);
+      }
+    }
     const nome = `${nomeSeguro(d.nome_arquivo.replace(/\.pdf$/i, ''))} (assinado).pdf`;
-    const assinatura = { ...r.certificado, motivo, assinado_em: new Date().toISOString() };
+    const assinatura = { ...r.certificado, motivo, assinado_em: new Date().toISOString(), ...(carimbo ? { carimbo_tempo: carimbo } : {}) };
     const novo = await this.gravarNovo(ctx, { ...d, descricao: `Assinado com certificado digital por ${r.certificado.titular}` }, nome, r.pdf, { assinatura });
     await this.banco.comEscritorio(ctx, (c) => c.query('select audit.evento(app.tenant_atual(), app.usuario_atual(), $1, $2)',
-      ['documento_assinado_icp', { documento_id: novo, original_id: id, titular: r.certificado.titular, icp_brasil: r.certificado.icpBrasil }]));
+      ['documento_assinado_icp', { documento_id: novo, original_id: id, titular: r.certificado.titular, icp_brasil: r.certificado.icpBrasil, carimbo_tempo: !!carimbo }]));
     this.extrairDepois();
-    return { id: novo, certificado: r.certificado };
+    return { id: novo, certificado: r.certificado, carimboTempo: carimbo };
+  }
+
+  /** Verifica criptograficamente as assinaturas digitais (PAdES / PKCS#7) embutidas num PDF (backlog 419). */
+  @Get('documento/:id/verificar-icp')
+  async verificarIcp(@Contexto() ctx: ContextoRequisicao, @Param('id', ParseUUIDPipe) id: string) {
+    const d = await this.banco.comEscritorio(ctx, (c) => this.doc(c, id));
+    if (d.mime_type !== 'application/pdf') {
+      return { assinado: false, integra: false, assinaturas: [], observacao: 'Somente arquivos PDF suportam assinatura digital embutida (PAdES).' };
+    }
+    return verificarPdfAssinado(await lerArquivo(d.storage_key));
   }
 
   // --- 169: digitalização pelo celular ------------------------------------------------------------------

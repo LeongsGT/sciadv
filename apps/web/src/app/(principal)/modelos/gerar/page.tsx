@@ -50,9 +50,10 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/modelos/ge
   const rotulo = new Map(campos.flatMap((g) => g.campos));
   const consulta = new URLSearchParams(Object.entries({ pessoaId, processoId }).filter((x): x is [string, string] => !!x[1])).toString();
   const ondeCorrigir = (c: string) =>
-    c.startsWith("cliente.") && pessoaId ? `/clientes/${pessoaId}`
-      : c.startsWith("processo.") && processoId ? `/processos/${processoId}`
-        : c.startsWith("escritorio.") || c.startsWith("advogado.") ? "/configuracoes" : null;
+    c.startsWith("bloco.") ? "/modelos?aba=blocos"
+      : c.startsWith("cliente.") && pessoaId ? `/clientes/${pessoaId}`
+        : c.startsWith("processo.") && processoId ? `/processos/${processoId}`
+          : c.startsWith("escritorio.") || c.startsWith("advogado.") ? "/configuracoes" : null;
 
   return (
     <>
@@ -87,13 +88,22 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/modelos/ge
       {erro && <p role="alert" className="text-sm text-critico">{erro}</p>}
       {gerado && modeloId && (
         <>
+          {gerado.erros && gerado.erros.length > 0 && (
+            <div role="alert" className="rounded-lg border border-critico bg-critico-fundo px-4 py-3 text-sm text-critico">
+              <p className="font-medium">Há problemas no modelo que precisam ser revisados antes de usar este documento:</p>
+              <ul className="mt-1 list-disc pl-5">
+                {gerado.erros.map((e) => <li key={e}>{e}</li>)}
+              </ul>
+            </div>
+          )}
           {(gerado.faltando.length > 0 || gerado.desconhecidos.length > 0) && (
             <div className="rounded-lg border border-atencao bg-atencao-fundo px-4 py-3 text-sm text-atencao">
               <p className="font-medium">Faltam dados no cadastro (destacados no texto). Complete o cadastro e preencha de novo, ou ajuste no Word:</p>
               <ul className="mt-1 list-disc pl-5">
                 {gerado.faltando.map((c) => {
                   const href = ondeCorrigir(c);
-                  return <li key={c}>{rotulo.get(c) ?? c}{href && <> · <Link href={href} className="underline">corrigir</Link></>}</li>;
+                  const nome = c.startsWith("bloco.") ? `Bloco "${c.slice(6)}" não cadastrado` : (rotulo.get(c) ?? c);
+                  return <li key={c}>{nome}{href && <> · <Link href={href} className="underline">corrigir</Link></>}</li>;
                 })}
                 {gerado.desconhecidos.map((c) => <li key={c}>Campo que não existe no modelo: {`{{${c}}}`}</li>)}
               </ul>

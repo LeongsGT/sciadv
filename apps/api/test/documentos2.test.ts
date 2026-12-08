@@ -45,6 +45,24 @@ describe('modelos: blocos condicionais', () => {
     expect(r.erros).toEqual(['Há um {{#se ...}} sem o {{/se}} que o fecha.']);
     expect(r.texto).not.toMatch(/\{\{/);
   });
+
+  it('resolve blocos reutilizáveis antes das condições e dos campos (backlog 430)', () => {
+    const v = new Map<string, string | null>([
+      ['cliente.nome', 'ACME Ltda'], ['cliente.pessoa_juridica', 'sim'],
+      ['escritorio.endereco', 'Av. Afonso Pena, 1500'],
+    ]);
+    const blocos = [{ nome: 'rodape', conteudo: '{{#se cliente.pessoa_juridica}}PJ: {{/se}}{{cliente.nome}} — {{escritorio.endereco}}' }];
+    const ok = preencher('Petição.\n{{bloco.rodape}}', v, blocos);
+    expect(ok).toEqual({ texto: 'Petição.\nPJ: ACME Ltda — Av. Afonso Pena, 1500', faltando: [], desconhecidos: [], erros: [] });
+
+    const falta = preencher('{{bloco.nao_cadastrado}}', v, blocos);
+    expect(falta.texto).toBe('[[bloco não encontrado: nao_cadastrado]]');
+    expect(falta.faltando).toEqual(['bloco.nao_cadastrado']);
+    expect(falta.desconhecidos).toEqual([]);
+
+    const ciclo = preencher('{{bloco.a}}', v, [{ nome: 'a', conteudo: '{{bloco.b}}' }, { nome: 'b', conteudo: '{{bloco.a}}' }]);
+    expect(ciclo.erros[0]).toContain('Ciclo entre blocos');
+  });
 });
 
 describe('Word para PDF (conversão própria)', () => {

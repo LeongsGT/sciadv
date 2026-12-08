@@ -11,6 +11,9 @@ export const LIMITE_ARQUIVO = 50 * 1024 * 1024;
 
 export interface ArquivoGuardado { nome: string; chave: string; mime: string; tamanho: number; sha256: string }
 
+/** Diferencia falha de autenticação AES-GCM (arquivo corrompido ou chave errada) de arquivo ausente. */
+export class ErroArquivoCorrompido extends BadRequestException {}
+
 // Anexos cifrados em disco (backlog 12): AES-256-GCM, com a chave do arquivo "chave-anexos" da pasta
 // de dados (o app de desktop passa em SCIADV_CHAVE_ARQUIVOS). Quem copiar só a pasta de arquivos, ou um
 // backup, não lê os documentos. Formato: "SCIAENC1" + iv (12) + tag (16) + conteúdo cifrado.
@@ -44,7 +47,9 @@ function decifrarArquivo(dados: Buffer): Buffer {
   try {
     return Buffer.concat([d.update(dados.subarray(36)), d.final()]);
   } catch {
-    throw new BadRequestException('Não foi possível abrir este arquivo: a chave dos anexos deste computador é outra. Importe a chave de recuperação em Sobre o SciAdv.');
+    throw new ErroArquivoCorrompido(
+      'Não foi possível abrir este arquivo: o arquivo está corrompido ou a chave dos anexos deste computador é outra. Se trocou de computador, importe a chave de recuperação em Sobre o SciAdv.',
+    );
   }
 }
 
@@ -128,4 +133,27 @@ export function cifrarArquivoExistente(chave: string): boolean {
   writeFileSync(tmp, cifrarArquivo(dados));
   renameSync(tmp, caminho);
   return true;
+}
+
+/** Confere se o arquivo existe, decifra sem corrupção AES-GCM e bate com o SHA-256 registrado (backlog 427). */
+export async function conferirArquivoIntegridade(
+  chave: string,
+  sha256Esperado: string,
+): Promise<{ ok: true } | { ok: false; motivo: 'ausente' | 'corrompido' | 'hash_diferente'; detalhe: string }> {
+  try {
+    const conteudo = await lerArquivo(chave);
+    const calculado = createHash('sha256').update(conteudo).digest('hex');
+    if (calculado.toLowerCase() !== sha256Esperado.toLowerCase()) {
+      return { ok: false, motivo: 'hash_diferente', detalhe: 'O SHA-256 do arquivo em disco não confere com o registrado no banco.' };
+    }
+    return { ok: true };
+  } catch (erro) {
+    if (erro instanceof ErroArquivoCorrompido) {
+      return { ok: false, motivo: 'corrompido', detalhe: 'Falha na autenticação AES-GCM: arquivo corrompido em disco ou chave dos anexos divergente.' };
+    }
+    if ((erro as NodeJS.ErrnoException).code === 'ENOENT' || erro instanceof NotFoundException) {
+      return { ok: false, motivo: 'ausente', detalhe: 'Arquivo não encontrado na pasta de anexos nem no S3.' };
+    }
+    return { ok: false, motivo: 'corrompido', detalhe: (erro as Error).message || 'Erro ao ler o arquivo.' };
+  }
 }

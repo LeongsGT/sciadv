@@ -2,7 +2,7 @@
 
 import { refresh } from 'next/cache';
 import { redirect } from 'next/navigation';
-import { api, ErroApi } from '@/lib/api';
+import { api, apiPublica, ErroApi } from '@/lib/api';
 import { tentar, txt, type Estado } from './_apoio';
 
 // --- Documentos ----------------------------------------------------------------
@@ -118,6 +118,29 @@ export async function duplicarModelo(_: Estado, fd: FormData): Promise<Estado> {
   const r = await tentar(async () => { novo = (await api.duplicarModelo(txt(fd, 'id')!)).id; });
   if (novo) redirect(`/modelos/${novo}`);
   return r;
+}
+
+export async function salvarBlocoModelo(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    const id = txt(fd, 'id');
+    const corpo = {
+      nome: txt(fd, 'nome') ?? '',
+      descricao: txt(fd, 'descricao'),
+      conteudo: (fd.get('conteudo') as string) ?? '',
+    };
+    if (id) await api.editarBlocoModelo(id, corpo);
+    else await api.criarBlocoModelo(corpo);
+    refresh();
+    return { ok: id ? 'Bloco atualizado. A mudança já vale em todos os modelos que o citam.' : 'Bloco criado.' };
+  });
+}
+
+export async function excluirBlocoModelo(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    await api.excluirBlocoModelo(txt(fd, 'id')!, txt(fd, 'forcar') === 'sim');
+    refresh();
+    return { ok: 'Bloco excluído.' };
+  });
 }
 
 export async function excluirModelo(_: Estado, fd: FormData): Promise<Estado> {
@@ -264,4 +287,134 @@ export async function previaModeloTexto(conteudo: string, origem: { processoId?:
   } catch (erro) {
     return { erro: erro instanceof ErroApi ? erro.message : 'Não foi possível montar a prévia.' };
   }
+}
+
+
+// --- Assinatura própria do SciAdv e validação pública (backlog 420) -------------------------
+
+export async function criarAssinaturaSciadvAcao(
+  documentoId: string,
+  corpo: { signatarios: { nome: string; email?: string; telefone?: string; documento?: string }[]; validadeDias?: number; mostrarSignatarios?: boolean },
+): Promise<{ links: { nome: string; token: string; expiraEm: string }[] } | { erro: string }> {
+  try {
+    const r = await api.criarAssinaturaSciadv(documentoId, corpo);
+    refresh();
+    return { links: r.signatarios.map((s) => ({ nome: s.nome, token: s.token, expiraEm: s.expiraEm })) };
+  } catch (erro) {
+    if (erro instanceof ErroApi) return { erro: erro.message };
+    throw erro;
+  }
+}
+
+export async function aceitarAssinaturaPublica(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    const token = txt(fd, 'token')!;
+    const r = await apiPublica.aceitarAssinatura(token, {
+      documento: txt(fd, 'documento') ?? undefined,
+      rubrica: txt(fd, 'rubrica') ?? undefined,
+    });
+    refresh();
+    return {
+      ok: r.concluida && r.codigoValidacao
+        ? `Assinatura registrada. Todos assinaram — código de validação: ${r.codigoValidacao}.`
+        : 'Assinatura registrada com sucesso.',
+    };
+  });
+}
+
+export async function recusarAssinaturaPublica(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    await apiPublica.recusarAssinatura(txt(fd, 'token')!, { motivo: txt(fd, 'motivo') ?? '' });
+    refresh();
+    return { ok: 'Recusa registrada.' };
+  });
+}
+
+export async function conferirValidacaoPublica(
+  codigo: string,
+  sha256: string,
+): Promise<{ integro: boolean | null; revogado: boolean; erro?: string }> {
+  try {
+    const r = await apiPublica.conferirValidacaoDocumento(codigo, { sha256 });
+    return { integro: r.integro, revogado: !!r.revogado_em };
+  } catch (erro) {
+    if (erro instanceof ErroApi) return { integro: null, revogado: false, erro: erro.message };
+    throw erro;
+  }
+}
+
+
+// --- Integridade, lixeira, duplicados e links de documento com senha (427, 428, 429 e 434) ---
+
+export async function restaurarItemLixeira(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    await api.restaurarLixeira(txt(fd, 'tipo')!, txt(fd, 'id')!);
+    refresh();
+    return { ok: 'Item restaurado com sucesso.' };
+  });
+}
+
+export async function salvarPrazoLixeira(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    const r = await api.definirPrazoLixeira(Number(txt(fd, 'dias')));
+    refresh();
+    return { ok: `Prazo de guarda da lixeira definido para ${r.prazoDias} dias.` };
+  });
+}
+
+export async function esvaziarLixeiraAcao(): Promise<Estado> {
+  return tentar(async () => {
+    const r = await api.esvaziarLixeira();
+    refresh();
+    return { ok: r.documentosEliminados ? `${r.documentosEliminados} documento(s) vencido(s) eliminado(s).` : 'Nenhum documento vencido para eliminar.' };
+  });
+}
+
+export async function mesclarDuplicadoAcao(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    const tipo = txt(fd, 'tipo') as 'pessoa' | 'processo';
+    await api.mesclarDuplicados({ tipo, principalId: txt(fd, 'principalId')!, secundarioId: txt(fd, 'secundarioId')! });
+    refresh();
+    return { ok: 'Cadastros juntados. O histórico foi preservado e a mesclagem pode ser revertida abaixo.' };
+  });
+}
+
+export async function reverterMesclagemAcao(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    const r = await api.reverterMesclagem(txt(fd, 'id')!);
+    refresh();
+    return { ok: `Mesclagem revertida (${r.revertidos} vínculo(s) devolvido(s)).` };
+  });
+}
+
+export async function conferirIntegridadeArquivosAcao(): Promise<Estado> {
+  return tentar(async () => {
+    const r = await api.conferirIntegridadeArquivos();
+    refresh();
+    return r.ok
+      ? { ok: `Conferência concluída: ${r.verificados} arquivo(s) íntegro(s).` }
+      : { erro: `Encontrados ${r.problemas.length} problema(s) em ${r.verificados} arquivo(s).` };
+  });
+}
+
+export async function criarLinkDocumentoAcao(
+  documentoId: string,
+  corpo: { destinatario?: string; validadeDias?: number; senha?: string },
+): Promise<{ token: string; expiraEm: string; exigeSenha: boolean } | { erro: string }> {
+  try {
+    const r = await api.criarLinkDocumento(documentoId, corpo);
+    refresh();
+    return { token: r.token, expiraEm: r.expiraEm, exigeSenha: r.exigeSenha };
+  } catch (erro) {
+    if (erro instanceof ErroApi) return { erro: erro.message };
+    throw erro;
+  }
+}
+
+export async function revogarLinkDocumentoAcao(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    await api.revogarLinkDocumento(txt(fd, 'id')!);
+    refresh();
+    return { ok: 'Link revogado.' };
+  });
 }

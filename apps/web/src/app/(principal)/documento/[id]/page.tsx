@@ -3,8 +3,10 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { assinarComCertificado, converterParaPdf, enviarNovaVersao, marcarRascunhoRevisado, organizarDocumento, resumirComIa, revisarContratoComIa } from "@/app/acoes";
+import { AssinaturaSciadv } from "@/components/assinatura-sciadv";
 import { Carregando, ErroCarga, Secao } from "@/components/estado";
 import { FormAcao } from "@/components/formularios";
+import { LinkDocumento } from "@/components/link-documento";
 import { api, ErroApi, type FichaDocumento } from "@/lib/api";
 import { campo, rotuloCampo } from "@/lib/estilos";
 import { dataBr, dataLocal, tamanhoArquivo, tipoDocumento } from "@/lib/formato";
@@ -43,6 +45,10 @@ async function Conteudo({ params, searchParams }: { params: PageProps<"/document
   }
   const ehPdf = d.mime_type === "application/pdf";
   const ehWord = d.mime_type === DOCX || /\.docx$/i.test(d.nome_arquivo);
+  const [verificacaoIcp, linksDoc] = await Promise.all([
+    ehPdf ? api.verificarIcp(id).catch(() => null) : Promise.resolve(null),
+    api.linksDocumento(id).catch(() => []),
+  ]);
 
   return (
     <>
@@ -102,6 +108,10 @@ async function Conteudo({ params, searchParams }: { params: PageProps<"/document
         </Secao>
       )}
 
+      <Secao titulo="Link compartilhável com prazo e senha">
+        <LinkDocumento documentoId={d.id} links={linksDoc} />
+      </Secao>
+
       <Secao titulo="Pasta e etiquetas">
         <FormAcao acao={organizarDocumento} rotulo="Salvar" className="grid gap-3 px-4 py-3 sm:grid-cols-2">
           <input type="hidden" name="id" value={d.id} />
@@ -158,6 +168,43 @@ async function Conteudo({ params, searchParams }: { params: PageProps<"/document
           )}
         </div>
       </Secao>
+
+      {verificacaoIcp?.assinado && (
+        <Secao titulo="Verificação da assinatura digital (PDF)">
+          <div className="flex flex-col gap-2 px-4 py-3 text-sm">
+            <p className={verificacaoIcp.integra ? "font-medium text-ok" : "font-medium text-critico"}>
+              {verificacaoIcp.integra
+                ? "Assinatura criptográfica íntegra: o PDF não foi alterado após a assinatura."
+                : "Atenção: foram encontrados problemas na assinatura ou na integridade deste PDF."}
+            </p>
+            <ul className="divide-y divide-borda rounded-md border border-borda">
+              {verificacaoIcp.assinaturas.map((a, idx) => (
+                <li key={`${a.titular}-${idx}`} className="flex flex-col gap-1 px-3 py-2 text-xs">
+                  <p className="text-sm font-medium">
+                    {a.titular}{a.documento ? ` · ${a.documento}` : ""}{" "}
+                    <span className="font-normal text-texto-suave">({a.icpBrasil ? "ICP-Brasil" : "fora da ICP-Brasil"})</span>
+                  </p>
+                  <p className="text-texto-suave">
+                    Emissor: {a.emissor}
+                    {a.assinadoEm ? ` · assinado em ${dataBr(dataLocal(a.assinadoEm))}` : ""}
+                    {a.possuiCarimboTempo ? " · com carimbo do tempo" : ""}
+                  </p>
+                  {a.problemas.length > 0 && (
+                    <p className="text-critico">{a.problemas.join(" ")}</p>
+                  )}
+                </li>
+              ))}
+            </ul>
+            <p className="text-xs text-texto-suave">{verificacaoIcp.observacao}</p>
+          </div>
+        </Secao>
+      )}
+
+      {ehPdf && (
+        <Secao titulo="Assinatura por link do SciAdv">
+          <AssinaturaSciadv documentoId={d.id} nomeSugerido={d.pessoa ?? ""} />
+        </Secao>
+      )}
 
       {ehPdf && !d.assinatura_icp && (
         <Secao titulo="Assinar com certificado digital (A1)">

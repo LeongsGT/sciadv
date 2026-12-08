@@ -63,7 +63,7 @@ export class RelatoriosController {
                     and (t.concluida_em at time zone ${fuso})::date between $1::date and $2::date) tarefas_concluidas,
                 (select count(*)::int from app.tarefas t where t.responsavel_id = u.id and t.status not in ('concluida', 'cancelada')
                     and t.data_interna is not null and (t.data_interna at time zone ${fuso})::date < $3::date) tarefas_atrasadas,
-                (select count(*)::int from app.processos pr where pr.responsavel_id = u.id and pr.status = 'ativo' and pr.vinculo = 'carteira') processos
+                (select count(*)::int from app.processos pr where pr.excluido_em is null and pr.responsavel_id = u.id and pr.status = 'ativo' and pr.vinculo = 'carteira') processos
            from app.usuarios u
           where u.ativo
           order by u.nome`, [p.de, p.ate, p.hoje])).rows;
@@ -74,10 +74,10 @@ export class RelatoriosController {
                 coalesce(sum(valor_provisionado) filter (where status <> 'arquivado'), 0)::text provisionado,
                 count(*) filter (where (criado_em at time zone ${fuso})::date between $1::date and $2::date)::int novos,
                 count(*) filter (where encerrado_em between $1::date and $2::date)::int encerrados
-           from app.processos where vinculo = 'carteira' group by 1 order by 2 desc, 1`, [p.de, p.ate])).rows;
+           from app.processos where vinculo = 'carteira' and excluido_em is null group by 1 order by 2 desc, 1`, [p.de, p.ate])).rows;
       const risco = (await c.query(
         `select coalesce(risco, 'nao_avaliado') risco, count(*)::int processos, coalesce(sum(valor_provisionado), 0)::text provisionado
-           from app.processos where status <> 'arquivado' and vinculo = 'carteira' group by 1 order by 1`)).rows;
+           from app.processos where status <> 'arquivado' and vinculo = 'carteira' and excluido_em is null group by 1 order by 1`)).rows;
       const intimacoes = (await c.query<{ n: number }>(
         `select count(*)::int n from app.intimacoes where (criado_em at time zone ${fuso})::date between $1::date and $2::date`, [p.de, p.ate])).rows[0]!.n;
       return { ...p, pessoas, areas, risco, intimacoes };

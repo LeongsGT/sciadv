@@ -63,7 +63,7 @@ export async function editarEscritorio(_: Estado, fd: FormData): Promise<Estado>
     await api.editarEscritorio({
       nome: txt(fd, 'nome'), minuta: txt(fd, 'minuta'), revisao: txt(fd, 'revisao'),
       protocolo: txt(fd, 'protocolo'), horaProtocolo: txt(fd, 'horaProtocolo'), escalonarMinutos: txt(fd, 'escalonarMinutos'),
-      cidade: txt(fd, 'cidade') ?? '', uf: txt(fd, 'uf') ?? '',
+      cidade: txt(fd, 'cidade') ?? '', uf: txt(fd, 'uf') ?? '', endereco: txt(fd, 'endereco') ?? '',
     });
     refresh();
     return { ok: 'Configurações salvas. Valem para os próximos prazos criados.' };

@@ -95,24 +95,24 @@ export class FinanceiroController {
                   coalesce(sum(valor) filter (where vencimento between $1 and $2), 0) previsto,
                   coalesce(sum(valor_pago) filter (where pago_em between $1 and $2), 0) realizado,
                   coalesce(sum(valor) filter (where vencimento between $1 and $2 and pago_em is null), 0) pendente
-             from app.lancamentos where cancelado_em is null group by natureza`, [p.de, p.ate]),
+             from app.lancamentos where cancelado_em is null and excluido_em is null group by natureza`, [p.de, p.ate]),
         () => c.query(
           `select natureza, coalesce(sum(valor), 0) total, count(*)::int quantidade
-             from app.lancamentos where cancelado_em is null and pago_em is null and vencimento < $1 group by natureza`, [p.hoje]),
+             from app.lancamentos where cancelado_em is null and excluido_em is null and pago_em is null and vencimento < $1 group by natureza`, [p.hoje]),
         () => c.query(
           `select natureza, categoria,
                   coalesce(sum(valor) filter (where vencimento between $1 and $2), 0) previsto,
                   coalesce(sum(valor_pago) filter (where pago_em between $1 and $2), 0) realizado
-             from app.lancamentos where cancelado_em is null
+             from app.lancamentos where cancelado_em is null and excluido_em is null
               and (vencimento between $1 and $2 or pago_em between $1 and $2)
             group by natureza, categoria order by natureza, realizado desc, previsto desc`, [p.de, p.ate]),
         () => c.query(
           `select l.pessoa_id, pe.nome, sum(l.valor) total, count(*)::int quantidade, min(l.vencimento)::text mais_antigo
              from app.lancamentos l join app.pessoas pe on pe.id = l.pessoa_id
-            where l.natureza = 'receita' and l.cancelado_em is null and l.pago_em is null and l.vencimento < $1
+            where l.natureza = 'receita' and l.cancelado_em is null and l.excluido_em is null and l.pago_em is null and l.vencimento < $1
             group by l.pessoa_id, pe.nome order by total desc limit 10`, [p.hoje]),
         () => c.query(`${SELECT_LANCAMENTO}
-            where l.cancelado_em is null and l.pago_em is null and l.vencimento between h.hoje and h.hoje + 15
+            where l.cancelado_em is null and l.excluido_em is null and l.pago_em is null and l.vencimento between h.hoje and h.hoje + 15
             order by l.vencimento, l.natureza limit 30`),
       ]);
       const de = (n: string) => totais.rows.find((r) => r.natureza === n) ?? { previsto: 0, realizado: 0, pendente: 0 };

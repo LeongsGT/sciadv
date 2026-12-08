@@ -487,11 +487,69 @@ apenas no próprio computador.
     O logo mora cifrado como qualquer anexo (`storage_key`), e a medida da imagem sai do cabeçalho
     do PNG e do JPEG à mão, porque o projeto não tem biblioteca de imagem. Quando não dá para ler,
     devolve nulo em vez de chutar.
-  - **Blocos de modelo** (`modelos/blocos.ts`, puro): ciclo é erro nomeado, não recursão infinita, e
+  - **Blocos de modelo** (`modelos/blocos.ts`, puro, e `app.modelo_blocos`, backlog 430): ciclo é erro nomeado, não recursão infinita, e
     há limite de profundidade além da detecção de ciclo — ciclo e explosão são problemas diferentes.
     Bloco faltante deixa marca visível (`[[bloco não encontrado: nome]]`) em vez de desaparecer: uma
     peça protocolada com buraco invisível é pior do que uma com marca feia. Os blocos resolvem
-    **antes** dos campos `{{...}}`, porque um bloco pode conter `{{cliente.nome}}`.
+    **antes** das condições e dos campos `{{...}}` em `preencher.ts` (chamado por modelos, peças e
+    rascunho de IA), porque um bloco pode conter `{{cliente.nome}}` ou `{{escritorio.endereco}}`.
+    Apagar um bloco ainda citado por algum modelo devolve 409 com a lista de onde ele é usado —
+    exige confirmação explícita (`?forcar=sim`) para não quebrar modelos sem querer.
+  - **Assinatura própria do SciAdv e validação pública** (`documentos/assinatura-propria.ts`,
+    `assinatura-propria.controller.ts`, `0071_assinatura_portal.sql`, backlog 420): cada signatário
+    recebe um token único devolvido uma única vez (só o `sha256` vai para o banco), acessado via
+    funções `security definer` no schema `portal` (com `EstadoService` contra força bruta). Ao
+    assinar, o servidor relê o PDF real em disco e grava o `sha256` daquele momento junto de IP e
+    navegador. Quando todos assinam, anexa uma página de Termo de Assinatura Eletrônica ao PDF e
+    cria o código público `XXXX-XXXX-XXXX` em `app.validacoes_documento`; `/validar/[codigo]` mostra
+    o mínimo (nunca entrega o PDF) e confere o `sha256` do arquivo no navegador.
+  - **Verificação e carimbo ICP-Brasil** (`documentos/icp.ts`, backlog 419): `verificarPdfAssinado`
+    confere localmente o `ByteRange`, o `messageDigest` e a assinatura criptográfica contra a chave
+    pública do certificado embutido, e diz honestamente que a cadeia raiz e a revogação (LCR/OCSP)
+    devem ser conferidas no verificador do ITI. O carimbo do tempo RFC 3161 é opcional via
+    `SCIADV_TSA_URL`. Certificado A3 (token/smartcard na máquina do advogado) permanece fora do
+    escopo do servidor.
+  - **Integridade, lixeira, duplicados, exportação de processo e link com senha** (`0072_integridade_lixeira_links.sql`,
+    `lixeira-duplicados.controller.ts`, `link-documento.controller.ts`, `operacao.ts`, `exportacao.controller.ts`,
+    backlog 427–429, 433–434):
+    - **Lixeira por coluna** (`excluido_em`/`excluido_por` em documentos, processos, pessoas e lançamentos)
+      em vez de tabela com `jsonb`, para preservar todas as chaves estrangeiras e a RLS.
+    - **Mesclagem de duplicados** descobre todas as FKs que apontam para `app.pessoas` ou `app.processos`
+      diretamente do catálogo `pg_constraint`, evitando lista fixa que quebraria em migrações futuras,
+      usa `SAVEPOINT` por linha para tratar colisões de unicidade sem abortar a transação e guarda os IDs
+      movidos em `app.mesclagens` para permitir reversão.
+    - **Integridade de arquivos** (`arquivos.ts` + rotina `integridade_arquivos`) distingue falha de tag
+      AES-GCM (`ErroArquivoCorrompido`) de arquivo ausente (`ENOENT`) e de divergência de `sha256`.
+    - **Link com prazo e senha** guarda só `sha256` do token e `scrypt` da senha, fora da exportação (`FORA`).
+- **Lixeira, duplicados e links de documento** (backlog 427 a 429, 433 e 434):
+  - **A lixeira é por coluna** (`excluido_em`/`excluido_por` em `documentos`, `processos`, `pessoas`
+    e `lancamentos`), e não por tabela com a linha em `jsonb`: coluna mantém as chaves estrangeiras
+    e a RLS, e o `excluido_em is null` já é o filtro que o projeto usa em tudo.
+  - **O que a exclusão esconde, e o que não**: listas, fichas e a busca filtram. Os relatórios
+    **operacionais** (indicadores, fases, processos parados, jurimetria) passaram a filtrar também —
+    processo na lixeira não é processo parado, e contá-lo estragava a média de tempo por fase. O
+    **financeiro segue contando** lançamento de processo apagado, de propósito: dinheiro que entrou
+    não deixa de ter entrado porque alguém apagou um cadastro. Quem acrescentar relatório novo tem
+    de escolher conscientemente de que lado está.
+  - **Normalização para comparar texto usa `NFKD`, não `NFD`**: o ordinal `ª` não tem decomposição
+    canônica, então com `NFD` a "1ª Vara Cível" virava `1 vara civel` e a "1a Vara Civel" virava
+    `1a vara civel` — textos diferentes, e o detector de duplicados deixava passar o caso mais comum
+    de todos, que é a mesma vara digitada de dois jeitos.
+  - **`timestamptz` chega como `Date`, não como texto.** O tipo declarado na consulta diz `string`,
+    mas em tempo de execução vem um objeto: um `.localeCompare()` nele estoura e a resposta vira
+    "erro inesperado" (500). Normalize com `toISOString()` antes de ordenar ou comparar.
+  - **Credencial não vai na exportação do escritório**: além das `config_*`, ficam de fora o cofre
+    de senhas dos tribunais e o segredo dos webhooks — cifrados, mas a cifra protege quem rouba o
+    disco, não quem recebe o arquivo exportado com a chave na mesma instalação. Já o hash de um
+    token aleatório de 32 bytes **não** é credencial nesse sentido (não se reverte); o que é
+    credencial de verdade é hash de **senha escolhida por gente**, quebrável por força bruta fora do
+    sistema — por isso os links de documento com senha ficam de fora.
+  - **`locator('li', { hasText })` casa pelos descendentes**: quando a lista tem `<li>` dentro de
+    `<li>` (um bloco e, dentro dele, onde ele é usado), o localizador acha os dois e o modo estrito
+    do Playwright recusa. Use `.first()` no elemento que interessa.
+  - **SQL de endpoint novo tem de ser rodado contra o banco antes de entrar.** Três consultas da
+    exportação de processo pediam colunas que não existem (`processo_partes.tipo`,
+    `andamentos.origem`, `prazos.titulo`): o TypeScript não vê isso, e o teste e2e só pega se existir.
 - **Serviços de fora**: cada um tem uma variável de ambiente que troca o endereço, usada pelos
   testes:
   - `SCIADV_DJEN_URL`, `SCIADV_DATAJUD_URL`;

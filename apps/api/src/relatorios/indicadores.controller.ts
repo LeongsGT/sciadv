@@ -44,7 +44,8 @@ export class IndicadoresController {
         `with base as (
            select pr.*, coalesce(pr.area::text, 'sem_area') a, (pr.criado_em at time zone e.fuso_horario)::date entrada,
                   coalesce((select pp.polo::text from app.processo_partes pp where pp.processo_id = pr.id and pp.eh_cliente order by pp.polo limit 1), 'ativo') polo
-             from app.processos pr join app.escritorios e on e.id = pr.escritorio_id where pr.vinculo = 'carteira'),
+             from app.processos pr join app.escritorios e on e.id = pr.escritorio_id
+              where pr.vinculo = 'carteira' and pr.excluido_em is null),
          cls as (
            select *, case when resultado = 'parcialmente_procedente' then 'parcial'
                           when resultado = 'procedente' then case when polo = 'passivo' then 'desfavoravel' else 'favoravel' end
@@ -81,13 +82,13 @@ export class IndicadoresController {
         `select (array_agg(f.fase order by f.inicio desc))[1] fase, count(*)::int passagens, count(*) filter (where f.fim is null)::int agora,
                 round(avg(extract(epoch from coalesce(f.fim, now()) - f.inicio) / 86400))::int media_dias,
                 round(percentile_cont(0.5) within group (order by extract(epoch from coalesce(f.fim, now()) - f.inicio) / 86400))::int mediana_dias
-           from app.processo_fases f join app.processos pr on pr.id = f.processo_id
-          where pr.vinculo = 'carteira' group by lower(f.fase) order by agora desc, passagens desc limit 40`)).rows;
+           from app.processo_fases f join app.processos pr on pr.id = f.processo_id and pr.excluido_em is null
+          where pr.vinculo = 'carteira' and pr.excluido_em is null group by lower(f.fase) order by agora desc, passagens desc limit 40`)).rows;
       const parados = (await c.query(
         `select pr.id, app.cnj_formatar(pr.numero_cnj) numero, pr.fase, pr.area::text area, u.nome responsavel,
                 (current_date - coalesce(pr.ultima_movimentacao_em, pr.criado_em)::date)::int dias
            from app.processos pr left join app.usuarios u on u.id = pr.responsavel_id
-          where pr.vinculo = 'carteira' and pr.status = 'ativo' and coalesce(pr.ultima_movimentacao_em, pr.criado_em) < now() - make_interval(days => $1)
+          where pr.vinculo = 'carteira' and pr.excluido_em is null and pr.status = 'ativo' and coalesce(pr.ultima_movimentacao_em, pr.criado_em) < now() - make_interval(days => $1)
           order by dias desc limit 100`, [dias])).rows as { fase: string | null }[];
       const porFase = new Map<string, number>();
       for (const x of parados) porFase.set(x.fase ?? 'Sem fase', (porFase.get(x.fase ?? 'Sem fase') ?? 0) + 1);
@@ -105,7 +106,8 @@ export class IndicadoresController {
            select coalesce(nullif(trim(pr.orgao_julgador), ''), 'Não informada') vara, t.sigla tribunal,
                   (select min(a.data_hora) from app.andamentos a where a.processo_id = pr.id) inicio,
                   (select min(a.data_hora) from app.andamentos a where a.processo_id = pr.id and ${SENTENCA}) sentenca
-             from app.processos pr left join ref.tribunais t on t.id = pr.tribunal_id)
+             from app.processos pr left join ref.tribunais t on t.id = pr.tribunal_id
+               where pr.excluido_em is null)
          select vara, tribunal, count(*)::int processos, count(sentenca)::int com_sentenca,
                 round(avg(extract(epoch from sentenca - inicio) / 86400) filter (where sentenca is not null))::int media_dias,
                 round(percentile_cont(0.5) within group (order by extract(epoch from sentenca - inicio) / 86400) filter (where sentenca is not null))::int mediana_dias,
@@ -131,7 +133,8 @@ export class IndicadoresController {
                 pr.classe, pr.orgao_julgador vara,
                 (select string_agg(x.nome, '; ') from app.processo_partes x where x.processo_id = pr.id and not x.eh_cliente and x.polo <> 'terceiro') parte_contraria
            from app.processos pr join app.processo_partes pp on pp.processo_id = pr.id and pp.eh_cliente and pp.pessoa_id = $1
-          where pr.status <> 'arquivado' and pr.vinculo = 'carteira' order by pr.valor_provisionado desc nulls last, pr.valor_causa desc nulls last`, [id])).rows;
+          where pr.status <> 'arquivado' and pr.vinculo = 'carteira' and pr.excluido_em is null
+          order by pr.valor_provisionado desc nulls last, pr.valor_causa desc nulls last`, [id])).rows;
       return { cliente, hoje, ...classificarContingencias(ps) };
     });
   }

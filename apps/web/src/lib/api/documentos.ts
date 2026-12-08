@@ -1,6 +1,6 @@
 // Chamadas da API: Documentos, modelos, acervo, assinaturas e IA.
 import { chamar, consulta } from './nucleo';
-import type { Assinatura, CertificadoIcp, Comparacao, ConfigAssinatura, ConfigIa, DocumentoOrganizado, FichaDocumento, GrupoCampos, Modelo, ModeloGerado, ModeloResumo, PontoRevisado, RespostaAcervo, ResultadoBusca } from './tipos';
+import type { Assinatura, BlocoModelo, CertificadoIcp, Comparacao, ConfigAssinatura, ConfigIa, DocumentoOrganizado, FichaDocumento, GrupoCampos, Modelo, ModeloGerado, ModeloResumo, PontoRevisado, RespostaAcervo, ResultadoBusca } from './tipos';
 
 export const apiDocumentos = {
   compartilharDocumento: (id: string, compartilhar: boolean) => chamar<{ id: string }>('PATCH', `/documentos/${id}/compartilhar`, { compartilhar }),
@@ -22,6 +22,18 @@ export const apiDocumentos = {
   documentoParaPdf: (id: string) => chamar<{ id: string; fiel: boolean }>('POST', `/documento/${id}/pdf`, {}),
   assinarIcp: (id: string, corpo: { certificadoBase64: string; senha: string; motivo?: string }) =>
     chamar<{ id: string; certificado: CertificadoIcp }>('POST', `/documento/${id}/assinar-icp`, corpo),
+  verificarIcp: (id: string) => chamar<{
+    assinado: boolean; integra: boolean; observacao: string;
+    assinaturas: {
+      titular: string; documento: string | null; emissor: string; validoDe: string; validoAte: string;
+      icpBrasil: boolean; assinadoEm: string | null; integridadeOk: boolean; assinaturaOk: boolean;
+      cobreTodoArquivo: boolean; possuiCarimboTempo: boolean; problemas: string[];
+    }[];
+  }>('GET', `/documento/${id}/verificar-icp`),
+  criarAssinaturaSciadv: (documentoId: string, corpo: object) => chamar<{
+    id: string; mostrarSignatarios: boolean;
+    signatarios: { id: string; nome: string; ordem: number; token: string; expiraEm: string }[];
+  }>('POST', `/documentos/${documentoId}/assinatura/sciadv`, corpo),
   resumirDocumento: (id: string) => chamar<{ resumo: string; em: string }>('POST', `/documento/${id}/resumo-ia`, {}),
   revisarContrato: (id: string) => chamar<{ pontos: PontoRevisado[]; resumo: string | null; em: string }>('POST', `/documento/${id}/revisao-ia`, {}),
   marcarRevisado: (id: string) => chamar<{ id: string }>('POST', `/documento/${id}/revisado`, {}),
@@ -43,6 +55,10 @@ export const apiDocumentos = {
   modelos: () => chamar<ModeloResumo[]>('GET', '/modelos'),
   modelo: (id: string) => chamar<Modelo>('GET', `/modelos/${id}`),
   camposModelo: () => chamar<GrupoCampos[]>('GET', '/modelos/campos'),
+  blocosModelo: () => chamar<BlocoModelo[]>('GET', '/modelos/blocos'),
+  criarBlocoModelo: (corpo: object) => chamar<{ id: string }>('POST', '/modelos/blocos', corpo),
+  editarBlocoModelo: (id: string, corpo: object) => chamar<{ id: string }>('PATCH', `/modelos/blocos/${id}`, corpo),
+  excluirBlocoModelo: (id: string, forcar?: boolean) => chamar<{ id: string }>('DELETE', `/modelos/blocos/${id}${forcar ? '?forcar=sim' : ''}`),
   criarModelo: (corpo: object) => chamar<{ id: string }>('POST', '/modelos', corpo),
   editarModelo: (id: string, corpo: object) => chamar<{ id: string }>('PATCH', `/modelos/${id}`, corpo),
   duplicarModelo: (id: string) => chamar<{ id: string }>('POST', `/modelos/${id}/duplicar`, {}),
@@ -51,4 +67,35 @@ export const apiDocumentos = {
   salvarModelo: (id: string, corpo: object) => chamar<{ id: string; faltando: string[] }>('POST', `/modelos/${id}/salvar`, corpo),
   buscarDocumentos: (f: { q: string; processoId?: string; pessoaId?: string }) =>
     chamar<{ resultados: ResultadoBusca[]; pendentes: number }>('GET', `/documentos/busca?${consulta(f)}`),
+  // Integridade, lixeira, duplicados e links de documento com senha (backlog 427, 428, 429 e 434).
+  lixeira: () => chamar<{
+    prazoDias: number;
+    itens: { id: string; tipo: 'documento' | 'processo' | 'pessoa' | 'lancamento'; titulo: string; detalhe: string | null; excluido_em: string; excluido_por: string | null; expira_em: string }[];
+  }>('GET', '/lixeira'),
+  definirPrazoLixeira: (dias: number) => chamar<{ prazoDias: number }>('PATCH', '/lixeira/prazo', { dias }),
+  restaurarLixeira: (tipo: string, id: string) => chamar<{ id: string; tipo: string; restaurado: true }>('POST', `/lixeira/${encodeURIComponent(tipo)}/${encodeURIComponent(id)}/restaurar`, {}),
+  esvaziarLixeira: () => chamar<{ documentosEliminados: number }>('POST', '/lixeira/esvaziar', {}),
+  duplicados: () => chamar<{
+    pessoas: { a: { id: string; rotulo: string; detalhe: string | null }; b: { id: string; rotulo: string; detalhe: string | null }; motivo: string }[];
+    processos: { a: { id: string; rotulo: string; detalhe: string | null }; b: { id: string; rotulo: string; detalhe: string | null }; motivo: string }[];
+    mesclagens: { id: string; tipo: string; principal_id: string; secundario_id: string; criado_em: string; revertida_em: string | null; criado_por: string | null }[];
+  }>('GET', '/duplicados'),
+  mesclarDuplicados: (corpo: { tipo: 'pessoa' | 'processo'; principalId: string; secundarioId: string }) =>
+    chamar<{ id: string }>('POST', '/duplicados/mesclar', corpo),
+  reverterMesclagem: (id: string) => chamar<{ ok: true; revertidos: number }>('POST', `/duplicados/mesclagens/${encodeURIComponent(id)}/reverter`, {}),
+  linksDocumento: (id: string) => chamar<{
+    id: string; destinatario: string | null; exige_senha: boolean; expira_em: string; revogado_em: string | null;
+    acessos: number; ultimo_acesso_em: string | null; criado_em: string; criado_por: string | null; valido: boolean;
+    historico: { aberto_em: string; ip: string | null; quem: string | null; sucesso: boolean }[];
+  }[]>('GET', `/documentos/${id}/links`),
+  criarLinkDocumento: (id: string, corpo: object) => chamar<{ id: string; token: string; expiraEm: string; exigeSenha: boolean }>('POST', `/documentos/${id}/links`, corpo),
+  revogarLinkDocumento: (id: string) => chamar<{ id: string; revogado: true }>('POST', `/documento-links/${id}/revogar`, {}),
+  integridadeArquivos: () => chamar<{
+    em: string; ok: boolean; verificados: number; duracaoMs: number;
+    problemas: { id: string; nome: string; motivo: string; detalhe: string }[];
+  } | null>('GET', '/servidor/integridade-arquivos'),
+  conferirIntegridadeArquivos: () => chamar<{
+    em: string; ok: boolean; verificados: number; duracaoMs: number;
+    problemas: { id: string; nome: string; motivo: string; detalhe: string }[];
+  }>('POST', '/servidor/integridade-arquivos', {}),
 };

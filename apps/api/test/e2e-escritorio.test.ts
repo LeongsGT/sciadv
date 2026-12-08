@@ -207,6 +207,77 @@ describe('documentos: modelos, Word e busca no texto', () => {
     expect(baixar.headers.get('content-disposition')).toMatch(/Declara%C3%A7%C3%A3o/);
   });
 
+  it('blocos reutilizáveis: mudar o endereço num bloco vale em todos os modelos e apagar em uso avisa (backlog 430)', async () => {
+    // Campo escritorio.endereco disponível em /modelos/campos e salvo em PATCH /escritorio.
+    const campos = (await amb.req('GET', '/modelos/campos', undefined, helena)).corpo.flatMap((g: { campos: string[][] }) => g.campos.map((c) => c[0]));
+    expect(campos).toContain('escritorio.endereco');
+    const escAtual = (await amb.req('GET', '/escritorio', undefined, helena)).corpo;
+    const salvarEsc = await amb.req('PATCH', '/escritorio', {
+      nome: escAtual.nome, cidade: escAtual.cidade ?? 'Belo Horizonte', uf: escAtual.uf ?? 'MG',
+      endereco: 'Av. Afonso Pena, 1500, sala 801',
+      minuta: 4, revisao: 2, protocolo: 1, horaProtocolo: '16:00',
+    }, helena);
+    expect(salvarEsc.status).toBe(200);
+    expect((await amb.req('GET', '/escritorio', undefined, helena)).corpo.endereco).toBe('Av. Afonso Pena, 1500, sala 801');
+
+    // Validação do nome do bloco (inválido, reservado, duplicado).
+    expect((await amb.req('POST', '/modelos/blocos', { nome: 'Rodapé', conteudo: 'x' }, luisa)).status).toBe(400);
+    expect((await amb.req('POST', '/modelos/blocos', { nome: 'escritorio', conteudo: 'x' }, luisa)).status).toBe(400);
+    const bloco = await amb.req('POST', '/modelos/blocos', {
+      nome: 'rodape_escritorio', descricao: 'Endereço para o fecho',
+      conteudo: '{{escritorio.nome}} — {{escritorio.endereco}}',
+    }, luisa);
+    expect(bloco.status).toBe(201);
+    expect((await amb.req('POST', '/modelos/blocos', { nome: 'rodape_escritorio', conteudo: 'outro' }, luisa)).status).toBe(400);
+
+    // Dois modelos citando o mesmo bloco.
+    const m1 = await amb.req('POST', '/modelos', { nome: 'Petição com bloco 1', categoria: 'peticao', conteudo: 'Peça 1 para {{cliente.nome}}.\n{{bloco.rodape_escritorio}}' }, luisa);
+    const m2 = await amb.req('POST', '/modelos', { nome: 'Petição com bloco 2', categoria: 'peticao', conteudo: 'Peça 2.\n{{bloco.rodape_escritorio}}' }, luisa);
+    expect(m1.status).toBe(201);
+    expect(m2.status).toBe(201);
+
+    const g1Antes = (await amb.req('POST', `/modelos/${m1.corpo.id}/gerar`, { processoId: DEMO.procHorizonte }, luisa)).corpo;
+    const g2Antes = (await amb.req('POST', `/modelos/${m2.corpo.id}/gerar`, { processoId: DEMO.procHorizonte }, luisa)).corpo;
+    expect(g1Antes.texto).toContain('Av. Afonso Pena, 1500, sala 801');
+    expect(g2Antes.texto).toContain('Av. Afonso Pena, 1500, sala 801');
+
+    // Prévia de texto avulso e criação de peça a partir do modelo também expandem o bloco.
+    const prev = (await amb.req('POST', '/modelos/previa', { conteudo: 'Topo\n{{bloco.rodape_escritorio}}' }, luisa)).corpo;
+    expect(prev.texto).toContain('Av. Afonso Pena, 1500, sala 801');
+    const peca = await amb.req('POST', `/processos/${DEMO.procHorizonte}/pecas`, {
+      titulo: 'Peça gerada com bloco', tipoPeca: 'manifestacao', modeloId: m1.corpo.id,
+    }, luisa);
+    expect(peca.status).toBe(201);
+    const pecaLida = (await amb.req('GET', `/pecas/${peca.corpo.id}`, undefined, luisa)).corpo;
+    expect(pecaLida.texto).toContain('Av. Afonso Pena, 1500, sala 801');
+
+    // Trocar o conteúdo do bloco muda os dois modelos na hora.
+    expect((await amb.req('PATCH', `/modelos/blocos/${bloco.corpo.id}`, {
+      nome: 'rodape_escritorio', descricao: 'Novo endereço',
+      conteudo: 'Rua da Bahia, 2000 — Belo Horizonte/MG',
+    }, luisa)).status).toBe(200);
+    expect((await amb.req('POST', `/modelos/${m1.corpo.id}/gerar`, { processoId: DEMO.procHorizonte }, luisa)).corpo.texto).toContain('Rua da Bahia, 2000');
+    expect((await amb.req('POST', `/modelos/${m2.corpo.id}/gerar`, { processoId: DEMO.procHorizonte }, luisa)).corpo.texto).toContain('Rua da Bahia, 2000');
+
+    // Listagem aponta onde o bloco é usado, e apagar sem confirmar é recusado com 409.
+    const listaBlocos = (await amb.req('GET', '/modelos/blocos', undefined, luisa)).corpo as { id: string; nome: string; usado_em: { id: string; nome: string }[] }[];
+    const item = listaBlocos.find((b) => b.id === bloco.corpo.id)!;
+    expect(item.usado_em.map((m) => m.nome)).toEqual(['Petição com bloco 1', 'Petição com bloco 2']);
+    const recusa = await amb.req('DELETE', `/modelos/blocos/${bloco.corpo.id}`, undefined, luisa);
+    expect(recusa.status).toBe(409);
+    expect(recusa.corpo.message).toContain('Petição com bloco 1');
+
+    // Com confirmação explícita apaga, e o modelo passa a mostrar a marca visível de bloco faltando.
+    expect((await amb.req('DELETE', `/modelos/blocos/${bloco.corpo.id}?forcar=sim`, undefined, luisa)).status).toBe(200);
+    const depois = (await amb.req('POST', `/modelos/${m1.corpo.id}/gerar`, { processoId: DEMO.procHorizonte }, luisa)).corpo;
+    expect(depois.texto).toContain('[[bloco não encontrado: rodape_escritorio]]');
+    expect(depois.faltando).toContain('bloco.rodape_escritorio');
+
+    // Limpeza dos modelos criados no teste.
+    await amb.req('DELETE', `/modelos/${m1.corpo.id}`, undefined, luisa);
+    await amb.req('DELETE', `/modelos/${m2.corpo.id}`, undefined, luisa);
+  });
+
   it('busca acha o texto de dentro do PDF e do Word, sem acento, e respeita o sigilo', async () => {
     const pdf = pdfComTexto('Contestacao trabalhista sobre horas extras do reclamante Zebedeu');
     const env = await amb.req('POST', '/documentos', {

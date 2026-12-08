@@ -60,3 +60,69 @@ test('digitalização: duas fotos viram um PDF no processo', async ({ page }) =>
   await expect(page.getByRole('heading', { name: 'RG pelo navegador.pdf' })).toBeVisible();
   await expect(page.getByText(/Fotos guardadas em PDF/)).toBeVisible();
 });
+
+test('modelos com blocos reutilizáveis: criar, usar em modelo, avisar ao excluir e apagar', async ({ page }) => {
+  await entrar(page, DEMO.helena);
+  const sufixo = String(Date.now()).slice(-6);
+  const nomeBloco = `rodape_${sufixo}`;
+  const nomeModelo = `Modelo com bloco ${sufixo}`;
+
+  await page.goto('/modelos?aba=blocos');
+  await semTour(page);
+  await page.locator('#novo-bloco-nome').fill(nomeBloco);
+  await page.locator('#novo-bloco-desc').fill('Endereço do escritório');
+  await page.locator('#novo-bloco-conteudo').fill('Rua das Flores, 100 — Belo Horizonte/MG');
+  await page.getByRole('button', { name: 'Criar bloco' }).click();
+  await expect(page.getByText(`{{bloco.${nomeBloco}}}`)).toBeVisible();
+  expect(await semViolacoes(page)).toEqual([]);
+
+  await page.goto('/modelos/novo');
+  await semTour(page);
+  await page.locator('#m-nome').fill(nomeModelo);
+  await page.locator('#m-texto').fill(`Prezado {{cliente.nome}}.\n{{bloco.${nomeBloco}}}`);
+  await page.getByRole('button', { name: 'Salvar modelo' }).click();
+  await expect(page.getByRole('heading', { name: nomeModelo })).toBeVisible();
+
+  await page.goto('/modelos?aba=blocos');
+  await semTour(page);
+  // `hasText` casa pelo texto dos descendentes, e a lista de "onde é usado" é um <li> dentro do
+  // <li> do bloco: sem o .first() o localizador acha o externo e o aninhado, e o modo estrito do
+  // Playwright recusa os dois. O .first() é o <li> do bloco, que é o que interessa aqui.
+  const linha = page.locator('li', { hasText: `{{bloco.${nomeBloco}}}` }).first();
+  await expect(linha.getByText(nomeModelo).first()).toBeVisible();
+  await linha.getByText('Excluir bloco em uso').click();
+  await expect(linha.getByText(/Atenção: este bloco é usado em/)).toBeVisible();
+  await linha.getByRole('button', { name: 'Apagar mesmo assim' }).click();
+  await expect(page.getByText(`{{bloco.${nomeBloco}}}`)).toHaveCount(0);
+});
+
+test('assinatura própria do SciAdv e validação pública no navegador (backlog 420)', async ({ page }) => {
+  await entrar(page, DEMO.helena);
+  await page.goto(`/digitalizar?processoId=${DEMO.procMarcos}`);
+  await semTour(page);
+  const nome = `contrato-link-${Date.now()}`;
+  await page.getByLabel('Nome do documento').fill(nome);
+  await page.locator('input[name=galeria]').setInputFiles([{ name: 'p1.png', mimeType: 'image/png', buffer: png }]);
+  await page.getByRole('button', { name: /Guardar 1 página/ }).click();
+  await expect(page.getByRole('heading', { name: `${nome}.pdf` })).toBeVisible();
+
+  await page.locator('#sciadv-ass-nome').fill('Marcos Pereira');
+  await page.getByRole('button', { name: 'Gerar link de assinatura' }).click();
+  const codigoLink = page.locator('code', { hasText: /^\/assinar\// });
+  await expect(codigoLink).toBeVisible();
+  const caminhoAssinar = (await codigoLink.textContent())!.trim();
+
+  await page.goto(caminhoAssinar);
+  await expect(page.getByRole('heading', { name: 'Assinatura de documento' })).toBeVisible();
+  expect(await semViolacoes(page)).toEqual([]);
+
+  await page.getByRole('checkbox').check();
+  await page.getByRole('button', { name: 'Assinar documento' }).click();
+  const linkValidar = page.locator('a[href^="/validar/"]');
+  await expect(linkValidar).toBeVisible();
+
+  await linkValidar.click();
+  await expect(page.getByRole('heading', { name: 'Validação de documento assinado' })).toBeVisible();
+  await expect(page.getByText('Registro encontrado e ativo')).toBeVisible();
+  expect(await semViolacoes(page)).toEqual([]);
+});
