@@ -95,7 +95,8 @@ export class IaService {
            tokens_entrada = app.ia_uso.tokens_entrada + excluded.tokens_entrada, tokens_saida = app.ia_uso.tokens_saida + excluded.tokens_saida`,
         [escritorioId, r.usage?.input_tokens ?? 0, r.usage?.output_tokens ?? 0])).catch(() => undefined);
       await this.registrar(escritorioId, {
-        recurso, usuarioId: opcoes.usuarioId ?? null, modelo: escolha.modelo, local: escolha.local,
+        // Com fallback no servidor, quem respondeu pode ser outro modelo: o custo vai para ele.
+        recurso, usuarioId: opcoes.usuarioId ?? null, modelo: r.model || escolha.modelo, local: escolha.local,
         entrada: r.usage?.input_tokens ?? 0, saida: r.usage?.output_tokens ?? 0, ms: Date.now() - comecou, precos: a.precos,
       });
       if (r.stop_reason === 'refusal') throw new ErroIa('O assistente não respondeu a este pedido.');
@@ -103,7 +104,8 @@ export class IaService {
       if (!texto) throw new ErroIa('O assistente respondeu vazio. Tente de novo.');
       return texto;
     } catch (erro) {
-      await this.registrar(escritorioId, {
+      // ErroIa daqui de dentro (recusa, resposta vazia) já foi registrado acima com os tokens.
+      if (!(erro instanceof ErroIa)) await this.registrar(escritorioId, {
         recurso, usuarioId: opcoes.usuarioId ?? null, modelo: escolha.modelo, local: escolha.local,
         entrada: 0, saida: 0, ms: Date.now() - comecou, precos: a.precos, erro: (erro as Error).message,
       });
