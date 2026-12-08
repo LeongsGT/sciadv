@@ -140,6 +140,20 @@
       "gravidade": "high",
       "motivo": "Só usado na instalação do canvas (dependência do unpdf) para baixar o binário pronto; não abre arquivos do escritório.",
       "revisarAte": "2027-03-01"
+    },
+    {
+      "id": "GHSA-5qxq-cgm8-6j7r",
+      "pacote": "tar",
+      "gravidade": "high",
+      "motivo": "Só usado na instalação do canvas (dependência do unpdf) para baixar o binário pronto; não abre arquivos do escritório.",
+      "revisarAte": "2027-03-01"
+    },
+    {
+      "id": "GHSA-343g-5v7x-x325",
+      "pacote": "tar",
+      "gravidade": "high",
+      "motivo": "Só usado na instalação do canvas (dependência do unpdf) para baixar o binário pronto; não abre arquivos do escritório.",
+      "revisarAte": "2027-03-01"
     }
   ]
 }
