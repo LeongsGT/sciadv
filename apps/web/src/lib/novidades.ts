@@ -20,6 +20,10 @@ export const NOVIDADES: Novidade[] = [
         'Conferência diária da captura: o DJEN e o DataJud são consultados de novo e o que faltar é recapturado.',
         'Prazos em horas, ritos (Juizado, trabalhista, penal), portarias de suspensão e conferência de prazos.',
       ] },
+      { area: 'Interface e produtividade', itens: [
+        'Busca única (Ctrl+K) ampliada: encontra processo, cliente, prazo, documento (inclusive por conteúdo), pessoa/contato, tarefa e tela pelo mesmo campo, numa única consulta rápida.',
+        'Atalhos de teclado globais com lista na tela: aperte "?" fora de campos para ver todos, "G" + letra para navegar e "N" + letra para criar processo, cliente ou tarefa.',
+      ] },
       { area: 'Jurimetria e gestão', itens: [
         'Painel do sócio em uma tela só (/jurimetria): os seis números que importam (carteira, prazos no prazo, caixa, resultado, custo por ponto e inadimplência) com o motivo de cada variação.',
         'Tempo esperado por vara, classe e fase (gravando a data de distribuição real do DataJud e com consulta opcional à amostra externa do CNJ) e perfil do juízo com o que costuma pedir antes de decidir.',

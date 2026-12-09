@@ -209,8 +209,8 @@ Prioridade: **P0**, risco para o uso real; **P1**, importante nos primeiros mese
 
 ## Interface e uso diário
 
-449. **P0**: busca única com um atalho: processo, cliente, prazo, documento, pessoa e tela, achados pelo mesmo campo.
-450. **P0**: atalhos de teclado para o que se faz dez vezes por dia, com a lista na tela e sem precisar do mouse.
+449. ✅ **P0**: busca única com um atalho: processo, cliente, prazo, documento, pessoa e tela, achados pelo mesmo campo. (endpoint unificado `GET /busca?q=...` no servidor respeitando RLS e lixeira — cobrindo processo, cliente, pessoa/contato, prazo, documento por nome/descrição/`tsvector` e tarefa em uma única requisição em vez de filtrar no cliente — integrado à paleta `Ctrl+K` em `comando.tsx` com etiqueta por tipo e telas do sistema)
+450. ✅ **P0**: atalhos de teclado para o que se faz dez vezes por dia, com a lista na tela e sem precisar do mouse. (atalhos globais em `comando.tsx` e `lib/atalhos.ts`: `Ctrl+K` busca única, `?` abre a lista completa na tela, `G` + letra navega pelas telas principais, `N` + letra cria processo/cliente/tarefa, além dos atalhos da Agenda; sempre desativados quando o cursor está em campo de texto)
 451. **P1**: tela inicial que a pessoa monta, com os blocos que ela usa e na ordem dela.
 452. **P1**: filtros salvos e favoritos em toda lista, com o último filtro lembrado por pessoa.
 453. **P1**: desfazer a última ação em lista e formulário, com aviso curto e tempo para voltar atrás.

@@ -529,6 +529,12 @@ apenas no próprio computador.
       nunca se apresenta a amostra interna como se fosse base externa.
     - Chance de êxito usa intervalo de confiança de Wilson (95%) e **recusa** devolver número com menos
       de `AMOSTRA_MINIMA` (5) casos julgados — evitando decisões tomadas sobre amostras mínimas.
+  - **Busca única e atalhos de teclado** (`cockpit/busca.controller.ts`, `apps/web/src/components/comando.tsx`,
+    `apps/web/src/lib/atalhos.ts`, backlog 449 e 450):
+    - `GET /busca?q=...` substitui o antigo `Promise.all` que baixava todas as tarefas no cliente; busca
+      os 6 tipos no servidor com `limit` por tipo, `tsvector` nos documentos e respeito à RLS/lixeira.
+    - Atalhos globais (`?` lista na tela, `G`+letra para navegar, `N`+letra para criar) verificam
+      `editandoTexto(e.target)` para nunca interferir em formulários.
 - **Lixeira, duplicados e links de documento** (backlog 427 a 429, 433 e 434):
   - **A lixeira é por coluna** (`excluido_em`/`excluido_por` em `documentos`, `processos`, `pessoas`
     e `lancamentos`), e não por tabela com a linha em `jsonb`: coluna mantém as chaves estrangeiras
