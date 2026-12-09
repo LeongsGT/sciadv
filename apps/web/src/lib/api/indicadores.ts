@@ -1,5 +1,5 @@
 // Chamadas da API: indicadores e relatórios, terceira rodada (backlog 261 a 270).
-import { chamar } from './nucleo';
+import { chamar, consulta } from './nucleo';
 
 type Soma = { processos: number; valor: number };
 export type Contingencias = {
@@ -24,4 +24,34 @@ export const apiIndicadores = {
   salvarRelatorio: (dados: object) => chamar<{ id: string }>('POST', '/relatorios/salvos', dados),
   apagarRelatorioSalvo: (id: string) => chamar<{ id: string }>('DELETE', `/relatorios/salvos/${id}`),
   enviarRelatorioSalvo: (id: string) => chamar<{ enviados: number }>('POST', `/relatorios/salvos/${id}/enviar`, {}),
+  // Jurimetria e painel do sócio (backlog 435 a 439 e 446).
+  jurimetriaTempo: (f: { vara?: string; classe?: string; tribunal?: string; consultarDatajud?: string }) => chamar<{
+    amostraMinima: number; observacao: string;
+    escritorio: {
+      porVaraClasse: { vara: string; classe: string; tribunal: string | null; processos: number; n: number; temBase: boolean; mediaDias: number | null; medianaDias: number | null; p25Dias: number | null; p75Dias: number | null; menorDias: number | null; maiorDias: number | null }[];
+      porFase: { vara: string; classe: string; fase: string; n: number; temBase: boolean; medianaDias: number | null; mediaDias: number | null }[];
+    };
+    datajud: { tribunal: string; processosConsultados: number; comSentenca: number; temBase: boolean; medianaDias: number | null; mediaDias: number | null; menorDias: number | null; maiorDias: number | null; aviso: string | null } | null;
+  }>('GET', `/jurimetria/tempo-esperado?${consulta(f)}`),
+  jurimetriaJuizo: (f: { vara?: string; juiz?: string }) => chamar<{
+    amostraMinima: number;
+    juizos: {
+      vara: string; juiz: string | null; tribunal: string | null; processos: number; julgados: number;
+      favoraveis: number; parciais: number; desfavoraveis: number; acordos: number;
+      tempo: { n: number; temBase: boolean; medianaDias: number | null; mediaDias: number | null };
+      pedidosFrequentes: { pedido: string; processos: number }[];
+    }[];
+  }>('GET', `/jurimetria/perfil-juizo?${consulta(f)}`),
+  jurimetriaEstimativa: (f: { area?: string; classe?: string; vara?: string; proveito?: string; pontos?: string; custo?: string }) => chamar<{
+    custoPorPonto: number | null;
+    exito: { temBase: boolean; casos: number; nivel: string; estimativaPct: number | null; intervaloMinPct: number | null; intervaloMaxPct: number | null; favoraveis: number; parciais: number; desfavoraveis: number; aviso: string };
+    valorEsperado: { temBase: boolean; proveitoProvavel: number; custoProducao: number; valorEsperado: number | null; faixaMin: number | null; faixaMax: number | null; margemEsperada: number | null; faixaMargemMin: number | null; faixaMargemMax: number | null; sinal: string; aviso: string };
+  }>('GET', `/jurimetria/estimativa?${consulta(f)}`),
+  jurimetriaPerdas: (dias?: string) => chamar<{
+    dias: number; temBase: boolean; custoPorPonto: number | null; casosAnalisados: number; totalPrejuizo: number; aviso: string;
+    deficitarios: { processoId: string; numeroCnj: string; cliente: string | null; area: string | null; pontos: number; custoEstimado: number; honorariosRecebidos: number; saldo: number }[];
+  }>('GET', `/jurimetria/perdas${dias ? `?dias=${encodeURIComponent(dias)}` : ''}`),
+  jurimetriaPainelSocio: () => chamar<{
+    numeros: { id: string; titulo: string; unidade: 'numero' | 'percentual' | 'moeda'; atual: number | null; anterior: number | null; diferenca: number | null; motivo: string }[];
+  }>('GET', '/jurimetria/painel-socio'),
 };

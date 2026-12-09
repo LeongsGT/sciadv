@@ -192,18 +192,18 @@ Prioridade: **P0**, risco para o uso real; **P1**, importante nos primeiros mese
 
 ## Jurimetria e inteligência de dados
 
-435. **P1**: tempo esperado do caso pela vara, pelo tipo de ação e pela fase, com o que o próprio escritório viveu e o que o DataJud mostra.
-436. **P1**: perfil do juízo: o que decide, em quanto tempo e o que costuma pedir antes de decidir.
-437. **P1**: chance de êxito estimada no cadastro do caso, com o intervalo e a quantidade de casos que sustenta o número.
-438. **P1**: valor esperado do caso: proveito provável vezes a chance, contra o custo de produção, para decidir se vale pegar.
-439. **P1**: onde o escritório perde dinheiro: casos que custaram mais em pontos do que o honorário recebido.
+435. ✅ **P1**: tempo esperado do caso pela vara, pelo tipo de ação e pela fase, com o que o próprio escritório viveu e o que o DataJud mostra. (`data_ajuizamento` do DataJud agora gravada em `app.processos` em vez de descartada; `GET /jurimetria/tempo-esperado` cruza vara × classe e vara × classe × fase sobre a carteira do escritório com critério de amostra mínima (`n >= 5`), e consulta sob demanda amostra externa do DataJud em `buscarAmostraDatajud`, exibida separadamente sem misturar base própria com base externa)
+436. ✅ **P1**: perfil do juízo: o que decide, em quanto tempo e o que costuma pedir antes de decidir. (`GET /jurimetria/perfil-juizo` e aba "Perfil do juízo" em `/jurimetria`: distribuição de favoráveis/parciais/desfavoráveis/acordos, mediana até a sentença com aviso de amostra pequena e exigências mais frequentes antes da sentença extraídas dos andamentos)
+437. ✅ **P1**: chance de êxito estimada no cadastro do caso, com o intervalo e a quantidade de casos que sustenta o número. (`estimarChanceExito` em `jurimetria.ts` com intervalo de confiança de Wilson 95%, recuo explícito de vara+classe → área+classe → área → carteira, e recusa honesta de estimar quando `n < 5`)
+438. ✅ **P1**: valor esperado do caso: proveito provável vezes a chance, contra o custo de produção, para decidir se vale pegar. (`calcularValorEsperado` em `jurimetria.ts` e `GET /jurimetria/estimativa`: calcula valor esperado central e faixa pelo intervalo de Wilson contra o custo estimado em pontos ou direto, recusando devolver número quando sem base)
+439. ✅ **P1**: onde o escritório perde dinheiro: casos que custaram mais em pontos do que o honorário recebido. (`analisarPerdaPorCaso` e `GET /jurimetria/perdas`: cruza pontos concluídos × custo real por ponto do período contra honorários pagos no processo, ordenando os casos deficitários pelo maior prejuízo)
 440. **P2**: alerta de mudança de entendimento: tese do escritório afetada por decisão nova de tribunal superior. **[ext]**
 441. **P2**: monitoramento de lei e norma que afeta as teses e os modelos do escritório, com a lista do que revisar. **[ext]**
 442. **P2**: carteira do adversário recorrente: quantas vezes enfrentamos, com que resultado e o que funcionou.
 443. **P2**: comparação anônima com outros escritórios que usam o SciAdv, com adesão voluntária.
 444. **P2**: previsão de entrada de trabalho: quantas intimações e prazos esperar na semana, para dimensionar a equipe.
 445. **P2**: simulação: o que acontece com a carga e o caixa se a carteira crescer 30%.
-446. **P2**: painel do sócio em uma tela só, com os seis números que importam e o motivo de cada um ter mudado.
+446. ✅ **P2**: painel do sócio em uma tela só, com os seis números que importam e o motivo de cada um ter mudado. (`GET /jurimetria/painel-socio` e aba padrão em `/jurimetria`: carteira ativa, prazos no prazo, caixa recebido, resultado do mês, custo por ponto e inadimplência em aberto, comparando 30 dias × 30 dias anteriores com o motivo factual de cada variação)
 447. **P2**: exportação dos dados para quem quer analisar fora, com dicionário dos campos (amplia o 268).
 448. **P2**: relatório anual do escritório pronto para a reunião de sócios, com o ano inteiro em números e texto.
 

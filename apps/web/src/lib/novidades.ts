@@ -20,6 +20,11 @@ export const NOVIDADES: Novidade[] = [
         'Conferência diária da captura: o DJEN e o DataJud são consultados de novo e o que faltar é recapturado.',
         'Prazos em horas, ritos (Juizado, trabalhista, penal), portarias de suspensão e conferência de prazos.',
       ] },
+      { area: 'Jurimetria e gestão', itens: [
+        'Painel do sócio em uma tela só (/jurimetria): os seis números que importam (carteira, prazos no prazo, caixa, resultado, custo por ponto e inadimplência) com o motivo de cada variação.',
+        'Tempo esperado por vara, classe e fase (gravando a data de distribuição real do DataJud e com consulta opcional à amostra externa do CNJ) e perfil do juízo com o que costuma pedir antes de decidir.',
+        'Chance de êxito com intervalo de confiança de 95% (recusando estimar quando há menos de 5 casos), valor esperado contra custo de produção e lista de casos que custaram mais em pontos do que o honorário recebido.',
+      ] },
       { area: 'Processos, documentos e IA', itens: [
         'Consulta pública dos tribunais, linha do tempo, jurisprudência ligada ao processo e protocolo assistido.',
         'Versões e pastas de documentos, modelos condicionais, blocos reutilizáveis ({{bloco.nome}}) com aviso antes de apagar bloco em uso, campo {{escritorio.endereco}}, Word para PDF, assinatura com certificado A1 (com verificação criptográfica de PDFs assinados e carimbo do tempo RFC 3161 opcional), assinatura por link do próprio SciAdv com validação pública, conferência de integridade dos arquivos, lixeira com restauração, mesclagem reversível de duplicados, exportação organizada de processo em ZIP, link de documento com prazo e senha e digitalização.',

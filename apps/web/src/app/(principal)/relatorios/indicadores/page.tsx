@@ -13,9 +13,12 @@ const um = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) |
 export default function IndicadoresPagina({ searchParams }: PageProps<"/relatorios/indicadores">) {
   return (
     <div className="mx-auto flex max-w-6xl flex-col gap-5">
-      <div>
-        <Link href="/relatorios" className="text-sm text-destaque hover:underline">← Relatórios</Link>
-        <h1 className="mt-1 text-2xl font-semibold tracking-tight">Indicadores</h1>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <Link href="/relatorios" className="text-sm text-destaque hover:underline">← Relatórios</Link>
+          <h1 className="mt-1 text-2xl font-semibold tracking-tight">Indicadores</h1>
+        </div>
+        <Link href="/jurimetria" className="rounded-md bg-destaque px-3 py-2 text-sm font-medium text-superficie">Jurimetria e painel do sócio</Link>
       </div>
       <Suspense fallback={<Carregando />}>
         <Conteudo searchParams={searchParams} />

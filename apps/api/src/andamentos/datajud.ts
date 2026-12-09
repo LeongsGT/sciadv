@@ -65,6 +65,39 @@ export async function buscarDatajud(sigla: string, numero: string): Promise<Proc
   throw new Error(`${ultimoErro}; tente de novo mais tarde`);
 }
 
+/**
+ * Consulta uma amostra pública no DataJud por órgão julgador e/ou classe (backlog 435),
+ * separada da carteira do próprio escritório.
+ */
+export async function buscarAmostraDatajud(
+  sigla: string,
+  o: { orgao?: string | null; classe?: string | null; limite?: number },
+): Promise<ProcessoDatajud[]> {
+  const must: Record<string, unknown>[] = [];
+  if (o.orgao?.trim()) must.push({ match: { 'orgaoJulgador.nome': o.orgao.trim() } });
+  if (o.classe?.trim()) must.push({ match: { 'classe.nome': o.classe.trim() } });
+  if (!must.length) return [];
+  const corpo = JSON.stringify({
+    size: Math.min(100, Math.max(5, o.limite ?? 50)),
+    query: { bool: { must } },
+  });
+  let resp: Response;
+  try {
+    resp = await fetch(`${URL_DATAJUD}/${indiceDatajud(sigla)}/_search`, {
+      method: 'POST',
+      headers: { authorization: `APIKey ${CHAVE}`, 'content-type': 'application/json', accept: 'application/json' },
+      body: corpo,
+      signal: AbortSignal.timeout(12_000),
+    });
+  } catch (erro) {
+    throw new Error((erro as Error).name === 'TimeoutError' ? 'o DataJud não respondeu a tempo' : 'sem conexão com o DataJud');
+  }
+  if (resp.status === 404) throw new Error(`o DataJud não tem índice para o ${sigla}`);
+  if (!resp.ok) throw new Error(`o DataJud respondeu ${resp.status}`);
+  const json = (await resp.json()) as { hits?: { hits?: { _source?: ProcessoDatajud }[] } };
+  return (json.hits?.hits ?? []).map((h) => h._source).filter((s): s is ProcessoDatajud => !!s);
+}
+
 /** Complementos tabelados em texto: "tipo de documento: Petição". */
 export function complementoTexto(m: MovimentoDatajud): string | null {
   const partes = (m.complementosTabelados ?? [])

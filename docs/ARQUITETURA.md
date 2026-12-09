@@ -521,6 +521,14 @@ apenas no próprio computador.
     - **Integridade de arquivos** (`arquivos.ts` + rotina `integridade_arquivos`) distingue falha de tag
       AES-GCM (`ErroArquivoCorrompido`) de arquivo ausente (`ENOENT`) e de divergência de `sha256`.
     - **Link com prazo e senha** guarda só `sha256` do token e `scrypt` da senha, fora da exportação (`FORA`).
+  - **Jurimetria e painel do sócio** (`relatorios/jurimetria.ts`, `jurimetria.controller.ts`, `0073_jurimetria.sql`,
+    backlog 435–439 e 446):
+    - `dataAjuizamento` vinda do DataJud agora é gravada em `app.processos.data_ajuizamento` para que a
+      medição de tempo parta da distribuição real e não da data em que o escritório cadastrou o processo.
+    - A consulta externa ao DataJud (`buscarAmostraDatajud`) é separada da base própria do escritório:
+      nunca se apresenta a amostra interna como se fosse base externa.
+    - Chance de êxito usa intervalo de confiança de Wilson (95%) e **recusa** devolver número com menos
+      de `AMOSTRA_MINIMA` (5) casos julgados — evitando decisões tomadas sobre amostras mínimas.
 - **Lixeira, duplicados e links de documento** (backlog 427 a 429, 433 e 434):
   - **A lixeira é por coluna** (`excluido_em`/`excluido_por` em `documentos`, `processos`, `pessoas`
     e `lancamentos`), e não por tabela com a linha em `jsonb`: coluna mantém as chaves estrangeiras
