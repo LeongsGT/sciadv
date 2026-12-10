@@ -685,6 +685,9 @@ As releases (`release.yml`) saem de tags `v*`. Antes de criar a tag:
 - **Licença, telemetria e comunidade (489 a 500)**:
   - A ativação offline (490) usa chaves assinadas `SCIA1.<payload-base64url>.<hmac-sha256>` verificadas com `timingSafeEqual` localmente, sem depender de servidor externo nem bloquear consulta aos dados se vencer.
   - A publicação no acervo comunitário (499) passa por `detectarDadosPessoaisNoTexto`, que recusa automaticamente textos com CPF, CNPJ, número CNJ ou e-mail para impedir vazamento acidental de dados de clientes.
+- **Conversa da equipe (349) e cobertura de ausência (353)**:
+  - `/conversas` não cria tabela: usa `app.comentarios` (fio do processo e da tarefa) com `respondendo_a` e `lido_por`, que já existiam desde a 0065. Ler é gravar o próprio id em `lido_por` ao abrir o fio; a própria mensagem nasce lida por quem escreveu.
+  - Ausência com prazo aberto no período (mesma janela de `/ausencias/:id/pendencias`: até 2 dias depois do fim) exige substituto na API.
 - **OCR melhor (426)**:
   - `ocr.ts` lê cada página com `rotateAuto` do tesseract.js: o Leptonica embutido mede a inclinação e gira antes de ler. As palavras ficam em `app.documentos.ocr_paginas` (jsonb compacto, `[texto, x0, y0, x1, y1]`) em pixels da página **já endireitada**; a página mostrada na tela é girada pelo mesmo ângulo guardado (`rotateRadians`), para as caixas caírem no lugar.
   - Tabelas não são guardadas: `ocr-posicoes.ts` remonta na hora, a partir das posições (funções puras, testadas com palavras recortadas de uma imagem real).

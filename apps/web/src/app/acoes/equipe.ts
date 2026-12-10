@@ -137,3 +137,14 @@ export async function importarOutros(_: unknown, fd: FormData) {
     return { erro: erro instanceof Error ? erro.message : 'Não foi possível importar.' };
   }
 }
+
+/** Conversa interna (backlog 349): nova mensagem no fio, respondendo ou não a uma anterior. */
+export async function escreverConversa(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    const corpo = txt(fd, 'corpo');
+    if (!corpo) return { erro: 'Escreva a mensagem.' };
+    await api.escreverConversa(txt(fd, 'tipo')!, txt(fd, 'id')!, { corpo, respondendoA: txt(fd, 'respondendoA') ?? undefined });
+    refresh();
+    return { ok: 'Mensagem enviada.' };
+  });
+}

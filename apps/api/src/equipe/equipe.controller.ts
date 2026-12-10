@@ -69,6 +69,17 @@ export class EquipeController {
       if ((await c.query(`select 1 from app.ausencias where usuario_id = $1 and cancelada_em is null and inicio <= $3 and fim >= $2`, [usuarioId, inicio, fim])).rowCount) {
         throw new BadRequestException('Já há uma ausência dessa pessoa nesse período.');
       }
+      // Cobertura obrigatória (353): com prazo aberto vencendo durante a ausência (ou até 2 dias
+      // depois, a mesma janela das pendências), a ausência só entra com quem cobre. Sem prazo, o
+      // substituto segue opcional e a gestão é avisada do que for atribuído a quem está fora.
+      if (!substituto) {
+        const n = (await c.query<{ n: number }>(
+          `select count(*)::int n from app.prazos where responsavel_id = $1 and status = 'aberto' and data_vencimento between $2::date and $3::date + 2`,
+          [usuarioId, inicio, fim])).rows[0]!.n;
+        if (n > 0) {
+          throw new BadRequestException(`Há ${n} prazo${n > 1 ? 's' : ''} aberto${n > 1 ? 's' : ''} vencendo nesse período. Escolha quem cobre a ausência; depois dá para redistribuir cada prazo para outra pessoa.`);
+        }
+      }
       return (await c.query<{ id: string }>(
         'insert into app.ausencias (usuario_id, inicio, fim, motivo, substituto_id, observacao) values ($1, $2, $3, $4, $5, $6) returning id',
         [usuarioId, inicio, fim, motivo, substituto, observacao])).rows[0]!;

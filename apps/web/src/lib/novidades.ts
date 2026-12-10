@@ -11,6 +11,8 @@ export const NOVIDADES: Novidade[] = [
       { area: 'Implantação', itens: [
         'Tela "Implantação" com os primeiros passos do escritório, acompanhamento diário das 2 primeiras semanas (10 dias úteis) com link direto ao suporte e o que falta conferir antes de confiar no sistema.',
         'Painel de TI e operação (/servidor/ti): situação interna das últimas 24h, diagnóstico em 1 clique sem dados pessoais, suporte remoto autorizado pelo sócio por tempo limitado, troca de servidor guiada, segunda cópia externa, janela de atualização e guia de antivírus/firewall.',
+        'Conversas da equipe (/conversas): todas as conversas dos seus processos e tarefas num lugar, com o que você ainda não leu, quem já leu cada mensagem e resposta a uma mensagem específica.',
+        'Ausência com prazo no período agora exige escolher quem cobre antes de ser registrada.',
         'OCR melhor: a busca acha o termo dentro da foto e mostra a página com ele marcado, tabelas digitalizadas viram tabela (e planilha CSV) e a página torta é endireitada, com a versão reta guardada sem perder a original.',
         'Licença e comunidade (/licenca): controle de assentos, ativação offline com chave assinada (SCIA1), recursos por plano, loja de integrações, telemetria opcional explicada, código de indicação, pedidos de recurso e acervo comunitário com bloqueio automático de dados pessoais.',
         'Importação em duas etapas (ensaio que não grava nada + confirmação), modo coexistência sem duplicar prazos/andamentos, relatório de conferência com assinatura do escritório e botão para desfazer uma importação inteira.',

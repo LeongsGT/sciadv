@@ -568,6 +568,16 @@ export interface ResultadoBusca {
   /** Documento lido por OCR (backlog 426): em que página da foto o termo aparece. */
   naFoto?: { pagina: number; ocorrencias: number };
 }
+/** Conversa interna da equipe (backlog 349). */
+export interface ConversaEquipe {
+  tipo: 'processo' | 'tarefa'; id: string; titulo: string; processo: string | null; ultima: string; ultima_em: string; ultimo_autor: string;
+  nao_lidas: number; mencoes_nao_lidas: number;
+}
+export interface MensagemConversa {
+  id: string; corpo: string; criado_em: string; autor: string; minha: boolean; nova: boolean; me_citou: boolean;
+  respondendo_a: string | null; respondendo_a_autor: string | null; respondendo_a_trecho: string | null; lida_por: string[];
+}
+export interface FioConversa { tipo: 'processo' | 'tarefa'; id: string; titulo: string; processoId: string | null; mensagens: MensagemConversa[] }
 /** OCR melhor (backlog 426): caixas em % da página endireitada. */
 export interface CaixaOcr { x: number; y: number; l: number; a: number }
 export interface ResumoOcr { lido: boolean; comPosicoes: boolean; paginas: number; inclinacoes: number[]; torto: boolean; tabelas: number }

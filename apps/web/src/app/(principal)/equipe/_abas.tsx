@@ -41,7 +41,7 @@ export async function Ausencias({ gestao, eu, abrir }: { gestao: boolean; eu: st
           <div><label className={rotuloCampo} htmlFor="au-mot">Motivo</label>
             <select id="au-mot" name="motivo" className={campo}>{Object.entries(MOTIVO).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></div>
           <div><label className={rotuloCampo} htmlFor="au-sub">Substituto (recebe o que for atribuído)</label>
-            <select id="au-sub" name="substitutoId" defaultValue="" className={campo}><option value="">Nenhum (a gestão é avisada)</option>{usuarios.map((u) => <option key={u.id} value={u.id}>{u.nome}</option>)}</select></div>
+            <select id="au-sub" name="substitutoId" defaultValue="" className={campo}><option value="">Nenhum (só sem prazo no período; a gestão é avisada)</option>{usuarios.map((u) => <option key={u.id} value={u.id}>{u.nome}</option>)}</select></div>
           <div><label className={rotuloCampo} htmlFor="au-obs">Observação</label><input id="au-obs" name="observacao" maxLength={500} className={campo} /></div>
         </FormAcao>
       </Secao>
