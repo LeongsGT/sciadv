@@ -665,6 +665,12 @@ As releases (`release.yml`) saem de tags `v*`. Antes de criar a tag:
 
 ## Armadilhas conhecidas
 
+- **Interface e uso diário (451 a 456)**:
+  - A personalização da tela inicial (`app.preferencias_usuario.tela_inicial`) e o último filtro por lista (`ultimos_filtros`) ficam no servidor em vez de só no navegador, para a pessoa encontrar a mesma tela em qualquer computador; `normalizarTelaInicial` completa automaticamente blocos novos que surgirem em versões futuras.
+  - A edição em massa (`POST /processos/em-massa`) separa simulação (`simular: true`) da aplicação real e devolve o retrato anterior (`desfazer`) para `POST /processos/em-massa/desfazer`: assim o desfazer restaura exatamente o que cada processo tinha antes, mesmo quando os processos selecionados tinham responsáveis, fases ou etiquetas diferentes entre si.
+  - As anotações de leitura em tela cheia (`app.anotacoes_leitura`) têm RLS por escritório **e** por usuário (`usuario_id = app.usuario_atual()`), porque são notas pessoais de estudo sobre documento ou peça e não comentários públicos do processo.
+  - O logo no portal do cliente sai por `portal.logo(hash)` (`security definer`) e rota de proxy `/portal/[token]/logo`, respeitando a chave `app.timbre.no_portal`, sem jamais expor a chave de armazenamento ou permitir acesso sem o token válido.
+
 - **Versões de pacotes**: o pnpm 11 recusa versões com menos de 2 semanas (`minimumReleaseAge`).
   Pacote com script de instalação precisa entrar em `allowBuilds`, no `pnpm-workspace.yaml`.
 - **Build x servidor de desenvolvimento**:

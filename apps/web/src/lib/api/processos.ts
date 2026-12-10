@@ -36,8 +36,10 @@ export const apiProcessos = {
   sigilo: (id: string, sigiloso: boolean, acessos: string[]) => chamar<{ id: string }>('POST', `/processos/${id}/sigilo`, { sigiloso, acessos }),
   encerrarProcesso: (id: string, corpo: object) => chamar<{ id: string }>('POST', `/processos/${id}/encerrar`, corpo),
   reativarProcesso: (id: string) => chamar<{ id: string }>('POST', `/processos/${id}/reativar`, {}),
-  filtrosSalvos: () => chamar<{ id: string; nome: string; consulta: string }[]>('GET', '/filtros?tela=processos'),
-  salvarFiltro: (nome: string, consulta: string) => chamar<{ id: string }>('POST', '/filtros', { nome, consulta, tela: 'processos' }),
+  filtrosSalvos: (tela = 'processos') =>
+    chamar<{ id: string; tela: string; nome: string; consulta: string; favorito: boolean }[]>('GET', `/filtros?tela=${encodeURIComponent(tela)}`),
+  salvarFiltro: (nome: string, consulta: string, tela = 'processos', favorito = false) =>
+    chamar<{ id: string }>('POST', '/filtros', { nome, consulta, tela, favorito }),
   excluirFiltro: (id: string) => chamar<{ id: string }>('DELETE', `/filtros/${id}`),
   tribunais: () => chamar<{ id: number; sigla: string; nome: string }[]>('GET', '/tribunais'),
   cep: (cep: string) => chamar<{ encontrado: boolean; logradouro?: string; bairro?: string; cidade?: string; uf?: string }>('GET', `/cep/${cep}`),

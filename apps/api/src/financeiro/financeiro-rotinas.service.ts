@@ -161,19 +161,24 @@ export class FinanceiroRotinasService {
       }
       for (const k of canais) {
         if (l.enviados.includes(`${dia}:${k.canal}`)) continue;
-        let erro: string | null = null;
+        // Reserva o envio antes de chamar SMTP/WhatsApp para evitar cobrança duplicada em execuções paralelas.
+        const reservado = await this.banco.comoSistema((c) => c.query(
+          `insert into app.lembretes_cobranca (escritorio_id, lancamento_id, dia, canal, enviado_em)
+           values ($1, $2, $3, $4, now())
+           on conflict (lancamento_id, dia, canal) do nothing`,
+          [l.escritorio_id, l.id, dia, k.canal]));
+        if (!reservado.rowCount) continue;
         try {
           await k.enviar();
           enviados++;
         } catch (e) {
-          erro = (e as Error).message.slice(0, 500);
+          const erro = (e as Error).message.slice(0, 500);
           this.log.warn(`Régua de cobrança (${k.canal}): ${erro}`);
+          await this.banco.comoSistema((c) => c.query(
+            `update app.lembretes_cobranca set enviado_em = null, erro = $4
+              where lancamento_id = $1 and dia = $2 and canal = $3`,
+            [l.id, dia, k.canal, erro]));
         }
-        await this.banco.comoSistema((c) => c.query(
-          `insert into app.lembretes_cobranca (escritorio_id, lancamento_id, dia, canal, enviado_em, erro)
-           values ($1, $2, $3, $4, case when $5::text is null then now() end, $5)
-           on conflict (lancamento_id, dia, canal) do update set enviado_em = excluded.enviado_em, erro = excluded.erro`,
-          [l.escritorio_id, l.id, dia, k.canal, erro]));
       }
     }
     return enviados;

@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
+import { BarraFiltros } from "@/components/barra-filtros";
 import { Carregando, ErroCarga, Vazio } from "@/components/estado";
-import { api, type ClienteResumo, ErroApi } from "@/lib/api";
+import { api, type ClienteResumo, ErroApi, type FiltroSalvo } from "@/lib/api";
 import { documentoBr, telefoneBr } from "@/lib/formato";
 
 export const metadata: Metadata = { title: "Clientes" };
@@ -31,12 +32,22 @@ async function Lista({ searchParams }: { searchParams: PageProps<"/clientes">["s
   const termo = typeof busca === "string" ? busca : undefined;
   const comInativos = inativos === "sim";
   let clientes: ClienteResumo[];
+  let salvos: FiltroSalvo[];
+  let ultimo: { consulta: string | null };
   try {
-    clientes = await api.clientes(termo, comInativos);
+    [clientes, salvos, ultimo] = await Promise.all([
+      api.clientes(termo, comInativos),
+      api.filtrosSalvos("clientes").catch(() => []),
+      api.ultimoFiltro("clientes").catch(() => ({ tela: "clientes", consulta: null })),
+    ]);
   } catch (erro) {
     if (erro instanceof ErroApi) return <ErroCarga mensagem={erro.message} />;
     throw erro;
   }
+  const params = new URLSearchParams();
+  if (termo) params.set("busca", termo);
+  if (comInativos) params.set("inativos", "sim");
+  const consulta = params.toString();
   return (
     <>
       <form className="flex flex-wrap gap-2" role="search">
@@ -48,6 +59,7 @@ async function Lista({ searchParams }: { searchParams: PageProps<"/clientes">["s
         </label>
         <button className="rounded-md border border-borda bg-superficie px-4 py-2 text-sm hover:bg-fundo">Buscar</button>
       </form>
+      <BarraFiltros tela="clientes" caminhoBase="/clientes" consultaAtual={consulta} salvos={salvos} ultimoFiltro={ultimo.consulta} />
       <div className="overflow-hidden rounded-lg border border-borda bg-superficie">
         {clientes.length === 0 ? (
           <Vazio texto={termo ? `Nenhum cliente encontrado para "${termo}".` : "Nenhum cliente cadastrado. Use \"Novo cliente\" para começar."} />

@@ -34,11 +34,24 @@ async function Conteudo({ params }: { params: PageProps<"/portal/[token]">["para
     const msg = erro instanceof ErroApi ? erro.message : "Não foi possível abrir. Tente de novo mais tarde.";
     return <p className="mt-20 rounded-lg border border-borda bg-superficie p-6 text-center">{msg}</p>;
   }
+  const marca = d.escritorio.marca ?? null;
+  const corMarca = marca?.cor && /^#[0-9A-Fa-f]{6}$/.test(marca.cor) ? marca.cor : undefined;
   return (
     <>
-      <header>
-        <p className="text-sm text-texto-suave">{d.escritorio.nome}{d.escritorio.cidade ? ` · ${d.escritorio.cidade}/${d.escritorio.uf}` : ""}</p>
-        <h1 className="text-2xl font-semibold tracking-tight">Olá, {d.cliente.split(" ")[0]}</h1>
+      <header className="border-t-4 pt-3" style={corMarca ? { borderTopColor: corMarca } : undefined}>
+        <div className="flex items-center gap-3">
+          {marca?.temLogo && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={`/portal/${token}/logo`} alt={`Logo de ${d.escritorio.nome}`} className="h-10 max-w-36 object-contain" />
+          )}
+          <div>
+            <p className="text-sm font-medium" style={corMarca ? { color: corMarca } : undefined}>
+              {d.escritorio.nome}{d.escritorio.cidade ? ` · ${d.escritorio.cidade}/${d.escritorio.uf}` : ""}
+            </p>
+            {marca?.cabecalho && <p className="text-xs text-texto-suave whitespace-pre-line">{marca.cabecalho}</p>}
+          </div>
+        </div>
+        <h1 className="mt-2 text-2xl font-semibold tracking-tight">Olá, {d.cliente.split(" ")[0]}</h1>
         <p className="text-sm text-texto-suave">Acompanhe aqui seus processos. Dúvidas, fale com o escritório.</p>
       </header>
 
@@ -111,6 +124,9 @@ async function Conteudo({ params }: { params: PageProps<"/portal/[token]">["para
           <FormAcao acao={boletimPortal} rotulo="Não quero receber" variante="secundario" className="flex items-center gap-2"><input type="hidden" name="token" value={token} /><input type="hidden" name="receber" value="nao" /></FormAcao>
         </div>
       </section>
+      {marca?.rodape && (
+        <p className="border-t border-borda pt-3 text-center text-xs text-texto-suave whitespace-pre-line">{marca.rodape}</p>
+      )}
       <p className="text-center text-xs text-texto-suave">Link pessoal: não compartilhe. Atualizado em {dataHora(new Date().toISOString())}.</p>
     </>
   );

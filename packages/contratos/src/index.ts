@@ -178,7 +178,13 @@ export interface Documento {
 }
 export interface LinkPortal { id: string; criado_em: string; expira_em: string; revogado_em: string | null; ultimo_acesso_em: string | null; acessos: number; criado_por: string; valido: boolean }
 export interface DadosPortal {
-  escritorio: { nome: string; cidade: string | null; uf: string | null }; cliente: string;
+  escritorio: {
+    nome: string;
+    cidade: string | null;
+    uf: string | null;
+    marca?: { cor: string | null; cabecalho: string | null; rodape: string | null; temLogo: boolean } | null;
+  };
+  cliente: string;
   /** Resumo da carteira do cliente (backlog 270). */
   resumo?: { emAndamento: number; encerrados: number; proximasAudiencias: number; movimentados30dias: number };
   processos: { id: string; numero_cnj: string; classe: string | null; assunto: string | null; orgao: string | null; situacao: string;

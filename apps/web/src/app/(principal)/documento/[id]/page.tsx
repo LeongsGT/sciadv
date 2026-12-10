@@ -66,6 +66,7 @@ async function Conteudo({ params, searchParams }: { params: PageProps<"/document
         </p>
         <div className="mt-3 flex flex-wrap gap-2">
           <a href={`/documentos/${d.id}`} target="_blank" rel="noreferrer" className="rounded-md bg-destaque px-3 py-2 text-sm font-medium text-superficie">Abrir o arquivo</a>
+          <Link href={`/ler/documento/${d.id}`} className="rounded-md border border-borda px-3 py-2 text-sm hover:bg-fundo">Ler em tela cheia</Link>
           <Link href={`/documento/${d.id}/assinar`} className="rounded-md border border-borda px-3 py-2 text-sm hover:bg-fundo">Cliente assina na tela</Link>
           {ehWord && (
             <FormAcao acao={converterParaPdf} rotulo="Converter para PDF" pendente="Convertendo…" variante="secundario" className="flex items-center gap-2">

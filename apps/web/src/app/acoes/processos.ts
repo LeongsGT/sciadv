@@ -143,7 +143,12 @@ export async function reativarProcesso(_: Estado, fd: FormData): Promise<Estado>
 
 export async function salvarFiltro(_: Estado, fd: FormData): Promise<Estado> {
   return tentar(async () => {
-    await api.salvarFiltro(txt(fd, 'nome') ?? '', txt(fd, 'consulta') ?? '');
+    await api.salvarFiltro(
+      txt(fd, 'nome') ?? '',
+      txt(fd, 'consulta') ?? '',
+      txt(fd, 'tela') ?? 'processos',
+      fd.get('favorito') === 'sim',
+    );
     refresh();
     return { ok: 'Filtro salvo.' };
   });

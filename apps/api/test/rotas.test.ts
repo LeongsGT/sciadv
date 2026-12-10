@@ -18,6 +18,7 @@ const PUBLICAS: Record<string, string> = {
   'POST /onboarding/trazer': 'primeiro acesso: restaura a cópia (instalação vazia)',
   'GET /onboarding/trazer': 'primeiro acesso: andamento da restauração',
   'GET /portal/:token': 'portal do cliente pelo link (token em hash)',
+  'GET /portal/:token/logo': 'logo do escritório no portal do cliente (backlog 455, token em hash)',
   'GET /portal/:token/documentos/:id': 'portal do cliente pelo link',
   'GET /portal/:token/conversa': 'portal do cliente pelo link',
   'GET /portal/:token/pedidos': 'portal do cliente pelo link',

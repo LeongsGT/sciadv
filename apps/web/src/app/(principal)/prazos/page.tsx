@@ -2,12 +2,13 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { conferirPrazo, definirConferenciaDupla, exigirConferenciaDupla, excluirEventoCalendario, importarCatalogoFeriados, reabrirPrazo, recalcularPrazo } from "@/app/acoes";
+import { BarraFiltros } from "@/components/barra-filtros";
 import { PainelPrazosPessoas } from "@/components/painel-prazos";
 import { Carregando, ErroCarga, Secao, Vazio } from "@/components/estado";
 import { FormAcao } from "@/components/formularios";
 import { campo, rotuloCampo } from "@/lib/estilos";
 import { Calculadora, EditorEsteira, FormCalendario, ImportarCalendario } from "@/components/prazos";
-import { api, ErroApi, type PrazoLista } from "@/lib/api";
+import { api, ErroApi, type FiltroSalvo, type PrazoLista } from "@/lib/api";
 import { ListaPrescricoes, RevisaoETransferencia } from "@/components/prazos3";
 import { dataBr, dataLocal, diasAte, hojeLocal, rotuloDias, statusPrazo, tomDias, unidade } from "@/lib/formato";
 
@@ -75,9 +76,17 @@ async function Lista({ filtro, responsavel }: { filtro: string; responsavel: str
   let prazos: PrazoLista[];
   let usuarios: { id: string; nome: string; eu: boolean }[];
   let papel: string;
+  let salvos: FiltroSalvo[];
+  let ultimo: { consulta: string | null };
   try {
-    const [p, u, eu] = await Promise.all([api.listaPrazos(filtro, responsavel || undefined), api.usuarios(), api.eu()]);
-    [prazos, usuarios, papel] = [p, u, eu.papel];
+    const [p, u, eu, fs, ul] = await Promise.all([
+      api.listaPrazos(filtro, responsavel || undefined),
+      api.usuarios(),
+      api.eu(),
+      api.filtrosSalvos("prazos").catch(() => []),
+      api.ultimoFiltro("prazos").catch(() => ({ tela: "prazos", consulta: null })),
+    ]);
+    [prazos, usuarios, papel, salvos, ultimo] = [p, u, eu.papel, fs, ul];
   } catch (erro) {
     if (erro instanceof ErroApi) return <ErroCarga mensagem={erro.message} />;
     throw erro;
@@ -86,6 +95,10 @@ async function Lista({ filtro, responsavel }: { filtro: string; responsavel: str
   const gestor = papel === "socio_admin" || papel === "coordenador";
   const hoje = hojeLocal();
   const q = (extra: Record<string, string>) => `/prazos?${new URLSearchParams({ aba: "lista", filtro, ...(responsavel ? { responsavel } : {}), ...extra })}`;
+  const paramsPrazos = new URLSearchParams();
+  if (filtro !== "abertos") paramsPrazos.set("filtro", filtro);
+  if (responsavel) paramsPrazos.set("responsavel", responsavel);
+  const consultaPrazos = paramsPrazos.toString();
   return (
     <>
       <div className="flex flex-wrap items-center gap-2">
@@ -105,6 +118,7 @@ async function Lista({ filtro, responsavel }: { filtro: string; responsavel: str
           <button className="rounded-md border border-borda px-2 py-1 hover:bg-fundo">Filtrar</button>
         </form>
       </div>
+      <BarraFiltros tela="prazos" caminhoBase="/prazos" consultaAtual={consultaPrazos} salvos={salvos} ultimoFiltro={ultimo.consulta} />
       <Secao titulo={FILTROS.find((f) => f.id === filtro)?.rotulo ?? "Prazos"} contagem={prazos.length}>
         {prazos.length === 0 ? <Vazio texto="Nenhum prazo neste filtro." /> : (
           <ul className="divide-y divide-borda">

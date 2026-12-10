@@ -33,3 +33,4 @@ export * from './financeiro4';
 export * from './arquivo-fisico';
 export * from './procuracoes';
 export * from './timbre';
+export * from './interface-uso';

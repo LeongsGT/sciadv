@@ -1,0 +1,277 @@
+// Interface e uso diário (backlog 451, 453, 454 e 456):
+// - Tela inicial personalizável por pessoa (451)
+// - Edição em massa de processos com simulação prévia e reversão para desfazer (454 e 453)
+// - Anotações pessoais na leitura em tela cheia de documento ou peça (456)
+
+import { BadRequestException, Body, Controller, Delete, Get, HttpCode, NotFoundException, Param, ParseUUIDPipe, Post, Put, UseGuards } from '@nestjs/common';
+import { Contexto, ContextoGuard, type ContextoRequisicao } from '../auth/contexto.js';
+import { BancoService } from '../banco/banco.service.js';
+import { texto, umDe, uuid } from '../validacao.js';
+import { calcularNovasEtiquetas, normalizarEtiquetasMassa, normalizarTelaInicial } from './interface-uso.js';
+
+const ALVOS_LEITURA = ['documento', 'peca'] as const;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+interface LinhaProcessoMassa {
+  id: string;
+  numero_cnj: string;
+  responsavel_id: string | null;
+  fase: string | null;
+  tags: string[] | null;
+}
+
+@Controller()
+@UseGuards(ContextoGuard)
+export class InterfaceUsoController {
+  constructor(private readonly banco: BancoService) {}
+
+  // --- 451: Tela inicial personalizável --------------------------------------------------------
+
+  @Get('preferencias/tela-inicial')
+  async lerTelaInicial(@Contexto() ctx: ContextoRequisicao) {
+    return this.banco.comEscritorio(ctx, async (c) => {
+      const r = (await c.query<{ tela_inicial: unknown }>(
+        'select tela_inicial from app.preferencias_usuario where usuario_id = app.usuario_atual()',
+      )).rows[0];
+      return {
+        blocos: normalizarTelaInicial(r?.tela_inicial ?? null),
+        padrao: !r?.tela_inicial,
+      };
+    });
+  }
+
+  @Put('preferencias/tela-inicial')
+  async salvarTelaInicial(@Contexto() ctx: ContextoRequisicao, @Body() b: Record<string, unknown>) {
+    const blocos = normalizarTelaInicial(b.blocos);
+    if (!blocos.some((bl) => bl.visivel)) {
+      throw new BadRequestException('Mantenha pelo menos um bloco visível na tela inicial.');
+    }
+    return this.banco.comEscritorio(ctx, async (c) => {
+      await c.query(
+        `insert into app.preferencias_usuario (usuario_id, tela_inicial, atualizado_em)
+         values (app.usuario_atual(), $1::jsonb, now())
+         on conflict (usuario_id) do update
+           set tela_inicial = $1::jsonb, atualizado_em = now()`,
+        [JSON.stringify(blocos)],
+      );
+      return { blocos, padrao: false };
+    });
+  }
+
+  // --- 454 e 453: Edição em massa de processos com conferência prévia e desfazer ---------------
+
+  @Post('processos/em-massa')
+  @HttpCode(200)
+  async editarProcessosEmMassa(@Contexto() ctx: ContextoRequisicao, @Body() b: Record<string, unknown>) {
+    if (!Array.isArray(b.ids) || b.ids.length === 0) {
+      throw new BadRequestException('Selecione pelo menos um processo para editar em massa.');
+    }
+    if (b.ids.length > 200) {
+      throw new BadRequestException('Edite no máximo 200 processos por vez.');
+    }
+    const ids = [...new Set(b.ids.filter((x): x is string => typeof x === 'string' && UUID_RE.test(x)))];
+    if (ids.length === 0) {
+      throw new BadRequestException('Nenhum processo válido foi selecionado.');
+    }
+
+    const mudarResponsavel = 'responsavelId' in b && b.responsavelId !== undefined && b.responsavelId !== '';
+    const responsavelId = mudarResponsavel
+      ? (b.responsavelId === null ? null : uuid(b.responsavelId, 'o responsável'))
+      : undefined;
+    const mudarFase = 'fase' in b && b.fase !== undefined && b.fase !== '';
+    const fase = mudarFase ? texto(b.fase, 'a fase', { max: 80, obrigatorio: false }) : undefined;
+    const adicionarEtiquetas = normalizarEtiquetasMassa(b.adicionarEtiquetas);
+    const removerEtiquetas = normalizarEtiquetasMassa(b.removerEtiquetas);
+    const simular = b.simular === true || b.simular === 'true';
+
+    if (!mudarResponsavel && !mudarFase && adicionarEtiquetas.length === 0 && removerEtiquetas.length === 0) {
+      throw new BadRequestException('Escolha ao menos uma alteração: responsável, fase ou etiquetas.');
+    }
+
+    return this.banco.comEscritorio(ctx, async (c) => {
+      if (responsavelId) {
+        const existe = await c.query('select 1 from app.usuarios where id = $1 and ativo', [responsavelId]);
+        if (!existe.rowCount) {
+          throw new BadRequestException('Responsável não encontrado ou inativo neste escritório.');
+        }
+      }
+
+      const linhas = (await c.query<LinhaProcessoMassa>(
+        `select id, app.cnj_formatar(numero_cnj) numero_cnj, responsavel_id, fase, tags
+           from app.processos
+          where id = any($1::uuid[]) and excluido_em is null
+          order by criado_em desc`,
+        [ids],
+      )).rows;
+
+      if (linhas.length === 0) {
+        throw new NotFoundException('Nenhum dos processos selecionados foi encontrado.');
+      }
+
+      const plano = linhas.map((p) => {
+        const novasTags = (adicionarEtiquetas.length > 0 || removerEtiquetas.length > 0)
+          ? calcularNovasEtiquetas(p.tags ?? [], adicionarEtiquetas, removerEtiquetas)
+          : (p.tags ?? []);
+        return {
+          id: p.id,
+          numero_cnj: p.numero_cnj,
+          antes: {
+            responsavel_id: p.responsavel_id,
+            fase: p.fase,
+            tags: p.tags ?? [],
+          },
+          depois: {
+            responsavel_id: mudarResponsavel ? (responsavelId ?? null) : p.responsavel_id,
+            fase: mudarFase ? (fase ?? null) : p.fase,
+            tags: novasTags,
+          },
+        };
+      });
+
+      if (simular) {
+        return {
+          simulado: true,
+          total: plano.length,
+          itens: plano,
+        };
+      }
+
+      for (const item of plano) {
+        await c.query(
+          `update app.processos
+              set responsavel_id = $2,
+                  fase = $3,
+                  tags = $4::text[],
+                  atualizado_em = now()
+            where id = $1 and excluido_em is null`,
+          [item.id, item.depois.responsavel_id, item.depois.fase, item.depois.tags],
+        );
+      }
+
+      await c.query(
+        'select audit.evento($1, $2, $3, $4::jsonb)',
+        [
+          ctx.escritorioId,
+          ctx.usuarioId,
+          'edicao_em_massa',
+          JSON.stringify({
+            quantidade: plano.length,
+            mudouResponsavel: mudarResponsavel,
+            mudouFase: mudarFase,
+            adicionarEtiquetas,
+            removerEtiquetas,
+          }),
+        ],
+      );
+
+      return {
+        simulado: false,
+        atualizados: plano.length,
+        desfazer: plano.map((item) => ({
+          id: item.id,
+          responsavel_id: item.antes.responsavel_id,
+          fase: item.antes.fase,
+          tags: item.antes.tags,
+        })),
+      };
+    });
+  }
+
+  @Post('processos/em-massa/desfazer')
+  @HttpCode(200)
+  async desfazerProcessosEmMassa(@Contexto() ctx: ContextoRequisicao, @Body() b: Record<string, unknown>) {
+    if (!Array.isArray(b.itens) || b.itens.length === 0 || b.itens.length > 200) {
+      throw new BadRequestException('Não há dados válidos para desfazer a edição em massa.');
+    }
+    const itens = b.itens;
+    return this.banco.comEscritorio(ctx, async (c) => {
+      let restaurados = 0;
+      for (const bruto of itens) {
+        if (!bruto || typeof bruto !== 'object') continue;
+        const item = bruto as { id?: unknown; responsavel_id?: unknown; fase?: unknown; tags?: unknown };
+        if (typeof item.id !== 'string' || !UUID_RE.test(item.id)) continue;
+        const resp = typeof item.responsavel_id === 'string' && UUID_RE.test(item.responsavel_id)
+          ? item.responsavel_id
+          : null;
+        const fase = typeof item.fase === 'string' ? item.fase.slice(0, 80) : null;
+        const tags = normalizarEtiquetasMassa(item.tags);
+        const r = await c.query(
+          `update app.processos
+              set responsavel_id = $2,
+                  fase = $3,
+                  tags = $4::text[],
+                  atualizado_em = now()
+            where id = $1 and excluido_em is null`,
+          [item.id, resp, fase, tags],
+        );
+        if (r.rowCount) restaurados++;
+      }
+      await c.query(
+        'select audit.evento($1, $2, $3, $4::jsonb)',
+        [ctx.escritorioId, ctx.usuarioId, 'edicao_em_massa', JSON.stringify({ acao: 'desfazer', restaurados })],
+      );
+      return { restaurados };
+    });
+  }
+
+  // --- 456: Anotações pessoais na leitura em tela cheia ----------------------------------------
+
+  private async validarAlvoLeitura(c: import('pg').PoolClient, tipo: 'documento' | 'peca', id: string) {
+    const tabela = tipo === 'documento' ? 'app.documentos' : 'app.pecas';
+    const filtro = tipo === 'documento' ? 'and excluido_em is null' : '';
+    const r = await c.query(`select 1 from ${tabela} where id = $1 ${filtro}`, [id]);
+    if (!r.rowCount) {
+      throw new NotFoundException(tipo === 'documento' ? 'Documento não encontrado.' : 'Peça não encontrada.');
+    }
+  }
+
+  @Get('leitura/:tipo/:id/anotacoes')
+  async listarAnotacoes(
+    @Contexto() ctx: ContextoRequisicao,
+    @Param('tipo') tipoBruto: string,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    const tipo = umDe(tipoBruto, 'o tipo do item', ALVOS_LEITURA)!;
+    return this.banco.comEscritorio(ctx, async (c) => {
+      await this.validarAlvoLeitura(c, tipo, id);
+      return (await c.query(
+        `select id, trecho, nota, criado_em, atualizado_em
+           from app.anotacoes_leitura
+          where alvo_tipo = $1 and alvo_id = $2
+          order by criado_em desc`,
+        [tipo, id],
+      )).rows;
+    });
+  }
+
+  @Post('leitura/:tipo/:id/anotacoes')
+  async criarAnotacao(
+    @Contexto() ctx: ContextoRequisicao,
+    @Param('tipo') tipoBruto: string,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() b: Record<string, unknown>,
+  ) {
+    const tipo = umDe(tipoBruto, 'o tipo do item', ALVOS_LEITURA)!;
+    const trecho = texto(b.trecho, 'o trecho', { max: 500, obrigatorio: false });
+    const nota = texto(b.nota, 'a anotação', { max: 4000 })!;
+    return this.banco.comEscritorio(ctx, async (c) => {
+      await this.validarAlvoLeitura(c, tipo, id);
+      const r = (await c.query<{ id: string; trecho: string | null; nota: string; criado_em: string }>(
+        `insert into app.anotacoes_leitura (alvo_tipo, alvo_id, trecho, nota)
+         values ($1, $2, $3, $4)
+         returning id, trecho, nota, criado_em`,
+        [tipo, id, trecho, nota],
+      )).rows[0]!;
+      return r;
+    });
+  }
+
+  @Delete('leitura/anotacoes/:id')
+  async excluirAnotacao(@Contexto() ctx: ContextoRequisicao, @Param('id', ParseUUIDPipe) id: string) {
+    return this.banco.comEscritorio(ctx, async (c) => {
+      const r = await c.query('delete from app.anotacoes_leitura where id = $1 returning id', [id]);
+      if (!r.rows[0]) throw new NotFoundException('Anotação não encontrada.');
+      return { id };
+    });
+  }
+}

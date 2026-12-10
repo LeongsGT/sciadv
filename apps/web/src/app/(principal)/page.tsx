@@ -1,11 +1,21 @@
 import Link from "next/link";
-import { Suspense } from "react";
-import { api, ErroApi, type Cockpit, type PrazoCockpit } from "@/lib/api";
+import { Suspense, type ReactNode } from "react";
+import { api, ErroApi, type BlocoInicioId, type Cockpit, type ConfigBlocoInicio, type PrazoCockpit } from "@/lib/api";
 import { dataCurta, dataLonga, diasAte, hora, marco, papel, rotuloDias, tomDias } from "@/lib/formato";
 import { Carregando, ErroCarga, Secao, Vazio } from "@/components/estado";
 import { cienteAlerta } from "@/app/acoes";
 import { FormAcao } from "@/components/formularios";
+import { PersonalizarInicio } from "@/components/personalizar-inicio";
 import { linkWhatsappTexto } from "@/lib/whatsapp";
+
+const BLOCOS_PADRAO: ConfigBlocoInicio[] = [
+  { id: "alertas", visivel: true },
+  { id: "indicadores", visivel: true },
+  { id: "prazos", visivel: true },
+  { id: "audiencias", visivel: true },
+  { id: "revisao", visivel: true },
+  { id: "aniversariantes", visivel: true },
+];
 
 export default function MeuDia() {
   return (
@@ -17,56 +27,46 @@ export default function MeuDia() {
 
 async function ConteudoMeuDia() {
   let dados: Cockpit;
+  let configBlocos: ConfigBlocoInicio[] = BLOCOS_PADRAO;
   try {
-    dados = await api.cockpit();
+    const [cockpit, pref] = await Promise.all([
+      api.cockpit(),
+      api.telaInicial().catch(() => ({ blocos: BLOCOS_PADRAO, padrao: true })),
+    ]);
+    dados = cockpit;
+    configBlocos = pref.blocos;
   } catch (erro) {
     if (erro instanceof ErroApi) return <ErroCarga mensagem={erro.message} />;
     throw erro;
   }
   const { usuario, hoje } = dados;
 
-  return (
-    <div className="mx-auto flex max-w-5xl flex-col gap-5">
-      <header className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <p className="text-sm text-texto-suave">{usuario.escritorio} · {papel(usuario.papel)}</p>
-          <h1 className="mt-1 text-2xl font-semibold tracking-tight">Olá, {usuario.nome.split(" ")[0]}</h1>
-          <p className="text-sm text-texto-suave first-letter:uppercase">{dataLonga(hoje)}</p>
-        </div>
-        <div className="flex gap-2">
-          <Link href="/processos/novo" className="rounded-md border border-borda bg-superficie px-3 py-2 text-sm hover:bg-fundo">Novo processo</Link>
-          <Link href="/tarefas?nova=1" className="rounded-md border border-borda bg-superficie px-3 py-2 text-sm hover:bg-fundo">Nova tarefa</Link>
-        </div>
-      </header>
-
-      {(usuario.papel === "socio_admin" || usuario.papel === "coordenador") && (
-        <Suspense fallback={null}>
-          <CartaoImplantacao />
-        </Suspense>
-      )}
-
-      {dados.alertasCriticos.length > 0 && (
-        <section aria-label="Alertas críticos" className="flex flex-col gap-2">
-          {dados.alertasCriticos.map((a) => (
-            <div key={a.id} className="flex flex-col gap-2 rounded-lg border border-critico/40 bg-critico-fundo px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <p className="text-sm font-semibold text-critico">{a.titulo}</p>
-                <p className="mt-0.5 text-sm">{a.corpo}</p>
-              </div>
-              <FormAcao acao={cienteAlerta} rotulo="Ciente" pendente="…" className="flex shrink-0">
-                <input type="hidden" name="id" value={a.id} />
-              </FormAcao>
+  const blocosMapa: Record<BlocoInicioId, ReactNode> = {
+    alertas: dados.alertasCriticos.length > 0 ? (
+      <section aria-label="Alertas críticos" className="flex flex-col gap-2">
+        {dados.alertasCriticos.map((a) => (
+          <div key={a.id} className="flex flex-col gap-2 rounded-lg border border-critico/40 bg-critico-fundo px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <p className="text-sm font-semibold text-critico">{a.titulo}</p>
+              <p className="mt-0.5 text-sm">{a.corpo}</p>
             </div>
-          ))}
-        </section>
-      )}
+            <FormAcao acao={cienteAlerta} rotulo="Ciente" pendente="…" className="flex shrink-0">
+              <input type="hidden" name="id" value={a.id} />
+            </FormAcao>
+          </div>
+        ))}
+      </section>
+    ) : null,
 
+    indicadores: (
       <div className="grid gap-3 sm:grid-cols-3">
         <Indicador href="/intimacoes" rotulo="Intimações para triar" valor={dados.intimacoes.pendentes} />
         <Indicador href="/intimacoes" rotulo="Intimações a verificar" valor={dados.intimacoes.verificar} dica="possível homônimo" />
         <Indicador href="/tarefas" rotulo="Aguardando sua revisão" valor={dados.aguardandoRevisao.length} />
       </div>
+    ),
 
+    prazos: (
       <Secao titulo={`Prazos fatais até ${dataCurta(dados.limitePrazos)}`} contagem={dados.prazos.length}>
         {dados.prazos.length === 0 ? (
           <Vazio texto="Nenhum prazo fatal nos próximos 5 dias úteis." />
@@ -76,73 +76,104 @@ async function ConteudoMeuDia() {
           </ul>
         )}
       </Secao>
+    ),
 
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-        <Secao titulo="Audiências de hoje" contagem={dados.audienciasHoje.length}>
-          {dados.audienciasHoje.length === 0 ? (
-            <Vazio texto="Nenhuma audiência hoje." />
-          ) : (
-            <ul className="divide-y divide-borda">
-              {dados.audienciasHoje.map((a) => (
-                <li key={a.id} className="flex items-start justify-between gap-4 px-4 py-3">
-                  <div className="min-w-0">
-                    <p className="text-sm font-medium"><Link href={`/audiencia/${a.id}`} className="underline">{hora(a.inicio)} · {a.titulo}</Link></p>
-                    {a.numero_cnj && <p className="font-mono text-xs text-texto-suave">{a.numero_cnj}</p>}
-                  </div>
-                  {a.link_sala ? (
-                    <a href={a.link_sala} target="_blank" rel="noreferrer" className="shrink-0 rounded-md bg-destaque px-3 py-1.5 text-xs font-medium text-superficie">
-                      Entrar na sala
-                    </a>
-                  ) : (a.endereco && <a href={`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(a.endereco)}`} target="_blank" rel="noreferrer" className="text-xs text-destaque underline">{a.endereco} · rota</a>)}
-                </li>
-              ))}
-            </ul>
-          )}
-        </Secao>
-
-        <Secao titulo="Aguardando sua revisão" contagem={dados.aguardandoRevisao.length}>
-          {dados.aguardandoRevisao.length === 0 ? (
-            <Vazio texto="Nada para revisar." />
-          ) : (
-            <ul className="divide-y divide-borda">
-              {dados.aguardandoRevisao.map((t) => (
-                <li key={t.id}>
-                  <Link href="/tarefas" className="block px-4 py-3 hover:bg-fundo">
-                    <p className="text-sm font-medium">{t.titulo}</p>
-                    <p className="text-xs text-texto-suave">
-                      {t.responsavel ?? "Sem responsável"}
-                      {t.numero_cnj && <span className="font-mono"> · {t.numero_cnj}</span>}
-                    </p>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Secao>
-
-        {dados.aniversariantes.length > 0 && (
-          <Secao titulo="Aniversariantes do mês" contagem={dados.aniversariantes.length}>
-            <ul className="divide-y divide-borda">
-              {dados.aniversariantes.map((a) => {
-                const hojeDia = Number(dados.hoje.slice(8, 10)) === a.d;
-                const contato = a.whatsapp ?? a.telefone;
-                const msg = `Olá, ${a.nome.split(" ")[0]}! Toda a equipe do escritório deseja um feliz aniversário, com muita saúde e conquistas.`;
-                return (
-                  <li key={a.id} className="flex items-center justify-between gap-2 px-4 py-2.5 text-sm">
-                    <div className="min-w-0">
-                      <Link href={`/clientes/${a.id}`} className={`hover:underline ${hojeDia ? "font-semibold" : ""}`}>{hojeDia ? "🎂 " : ""}{a.nome}</Link>
-                      <p className="text-xs text-texto-suave">{a.dia}{hojeDia ? " · hoje" : ""} · {a.idade} anos</p>
-                    </div>
-                    {contato && (
-                      <a href={linkWhatsappTexto(contato, msg)} target="_blank" rel="noreferrer" className="shrink-0 rounded-md border border-borda px-2.5 py-1 text-xs hover:bg-fundo">Parabenizar</a>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-          </Secao>
+    audiencias: (
+      <Secao titulo="Audiências de hoje" contagem={dados.audienciasHoje.length}>
+        {dados.audienciasHoje.length === 0 ? (
+          <Vazio texto="Nenhuma audiência hoje." />
+        ) : (
+          <ul className="divide-y divide-borda">
+            {dados.audienciasHoje.map((a) => (
+              <li key={a.id} className="flex items-start justify-between gap-4 px-4 py-3">
+                <div className="min-w-0">
+                  <p className="text-sm font-medium"><Link href={`/audiencia/${a.id}`} className="underline">{hora(a.inicio)} · {a.titulo}</Link></p>
+                  {a.numero_cnj && <p className="font-mono text-xs text-texto-suave">{a.numero_cnj}</p>}
+                </div>
+                {a.link_sala ? (
+                  <a href={a.link_sala} target="_blank" rel="noreferrer" className="shrink-0 rounded-md bg-destaque px-3 py-1.5 text-xs font-medium text-superficie">
+                    Entrar na sala
+                  </a>
+                ) : (a.endereco && <a href={`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(a.endereco)}`} target="_blank" rel="noreferrer" className="text-xs text-destaque underline">{a.endereco} · rota</a>)}
+              </li>
+            ))}
+          </ul>
         )}
-      </div>
+      </Secao>
+    ),
+
+    revisao: (
+      <Secao titulo="Aguardando sua revisão" contagem={dados.aguardandoRevisao.length}>
+        {dados.aguardandoRevisao.length === 0 ? (
+          <Vazio texto="Nada para revisar." />
+        ) : (
+          <ul className="divide-y divide-borda">
+            {dados.aguardandoRevisao.map((t) => (
+              <li key={t.id}>
+                <Link href="/tarefas" className="block px-4 py-3 hover:bg-fundo">
+                  <p className="text-sm font-medium">{t.titulo}</p>
+                  <p className="text-xs text-texto-suave">
+                    {t.responsavel ?? "Sem responsável"}
+                    {t.numero_cnj && <span className="font-mono"> · {t.numero_cnj}</span>}
+                  </p>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Secao>
+    ),
+
+    aniversariantes: dados.aniversariantes.length > 0 ? (
+      <Secao titulo="Aniversariantes do mês" contagem={dados.aniversariantes.length}>
+        <ul className="divide-y divide-borda">
+          {dados.aniversariantes.map((a) => {
+            const hojeDia = Number(dados.hoje.slice(8, 10)) === a.d;
+            const contato = a.whatsapp ?? a.telefone;
+            const msg = `Olá, ${a.nome.split(" ")[0]}! Toda a equipe do escritório deseja um feliz aniversário, com muita saúde e conquistas.`;
+            return (
+              <li key={a.id} className="flex items-center justify-between gap-2 px-4 py-2.5 text-sm">
+                <div className="min-w-0">
+                  <Link href={`/clientes/${a.id}`} className={`hover:underline ${hojeDia ? "font-semibold" : ""}`}>{hojeDia ? "🎂 " : ""}{a.nome}</Link>
+                  <p className="text-xs text-texto-suave">{a.dia}{hojeDia ? " · hoje" : ""} · {a.idade} anos</p>
+                </div>
+                {contato && (
+                  <a href={linkWhatsappTexto(contato, msg)} target="_blank" rel="noreferrer" className="shrink-0 rounded-md border border-borda px-2.5 py-1 text-xs hover:bg-fundo">Parabenizar</a>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      </Secao>
+    ) : null,
+  };
+
+  return (
+    <div className="mx-auto flex max-w-5xl flex-col gap-5">
+      <header className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <p className="text-sm text-texto-suave">{usuario.escritorio} · {papel(usuario.papel)}</p>
+          <h1 className="mt-1 text-2xl font-semibold tracking-tight">Olá, {usuario.nome.split(" ")[0]}</h1>
+          <p className="text-sm text-texto-suave first-letter:uppercase">{dataLonga(hoje)}</p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Link href="/processos/novo" className="rounded-md border border-borda bg-superficie px-3 py-2 text-sm hover:bg-fundo">Novo processo</Link>
+          <Link href="/tarefas?nova=1" className="rounded-md border border-borda bg-superficie px-3 py-2 text-sm hover:bg-fundo">Nova tarefa</Link>
+        </div>
+      </header>
+
+      <PersonalizarInicio inicial={configBlocos} />
+
+      {(usuario.papel === "socio_admin" || usuario.papel === "coordenador") && (
+        <Suspense fallback={null}>
+          <CartaoImplantacao />
+        </Suspense>
+      )}
+
+      {configBlocos.filter((b) => b.visivel).map((b) => {
+        const conteudo = blocosMapa[b.id];
+        return conteudo ? <div key={b.id}>{conteudo}</div> : null;
+      })}
     </div>
   );
 }

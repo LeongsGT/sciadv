@@ -187,6 +187,15 @@ export async function documentoDoPortal(token: string, id: string): Promise<Resp
   }
 }
 
+/** Logo do escritório no portal do cliente (backlog 455, sem sessão: vale o link). */
+export async function logoDoPortal(token: string): Promise<Response> {
+  try {
+    return await fetch(`${apiUrl()}/portal/${encodeURIComponent(token)}/logo`, { cache: 'no-store' });
+  } catch {
+    return new Response('O serviço do escritório não respondeu.', { status: 503 });
+  }
+}
+
 /** Agenda iCal pelo token do link (sem sessão). */
 export async function buscarIcal(token: string): Promise<Response> {
   try {

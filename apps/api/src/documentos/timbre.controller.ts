@@ -32,6 +32,7 @@ interface LinhaTimbre {
   logo_largura: number | null; logo_altura: number | null;
   cabecalho: string | null; rodape: string | null; cor: string | null;
   nas_impressoes: boolean; nos_relatorios: boolean; nas_pecas: boolean;
+  no_portal: boolean; nos_emails: boolean;
   atualizado_em: Date | null; atualizado_por: string | null;
 }
 
@@ -52,6 +53,7 @@ export class TimbreController {
       const r = (await c.query<LinhaTimbre>(
         `select t.logo_storage_key, t.logo_mime, t.logo_bytes, t.logo_largura, t.logo_altura,
                 t.cabecalho, t.rodape, t.cor, t.nas_impressoes, t.nos_relatorios, t.nas_pecas,
+                t.no_portal, t.nos_emails,
                 t.atualizado_em, u.nome atualizado_por
            from app.timbre t left join app.usuarios u on u.id = t.atualizado_por
           limit 1`)).rows[0];
@@ -94,20 +96,23 @@ export class TimbreController {
         throw new BadRequestException('A cor precisa estar no formato #RRGGBB, por exemplo #1b4332.');
       }
       await c.query(
-        `insert into app.timbre (escritorio_id, cabecalho, rodape, cor, nas_impressoes, nos_relatorios, nas_pecas, atualizado_por)
-         values (app.tenant_atual(), $1, $2, $3, coalesce($4, true), coalesce($5, true), coalesce($6, false), app.usuario_atual())
+        `insert into app.timbre (escritorio_id, cabecalho, rodape, cor, nas_impressoes, nos_relatorios, nas_pecas, no_portal, nos_emails, atualizado_por)
+         values (app.tenant_atual(), $1, $2, $3, coalesce($4, true), coalesce($5, true), coalesce($6, false), coalesce($7, true), coalesce($8, true), app.usuario_atual())
          on conflict (escritorio_id) do update set
            cabecalho = excluded.cabecalho, rodape = excluded.rodape, cor = excluded.cor,
            nas_impressoes = coalesce($4, app.timbre.nas_impressoes),
            nos_relatorios = coalesce($5, app.timbre.nos_relatorios),
            nas_pecas = coalesce($6, app.timbre.nas_pecas),
+           no_portal = coalesce($7, app.timbre.no_portal),
+           nos_emails = coalesce($8, app.timbre.nos_emails),
            atualizado_por = app.usuario_atual(), atualizado_em = now()`,
         [texto(b.cabecalho, 'o cabeçalho', { max: 500, obrigatorio: false }),
          texto(b.rodape, 'o rodapé', { max: 500, obrigatorio: false }), cor,
          // Campo ausente **mantém** o que estava, e não liga. Tratar ausente como "ligado" era uma
          // armadilha: caixa de seleção desmarcada não é enviada pelo navegador, então desmarcá-la
          // não desligava nada. Quem quer desligar manda "nao".
-         chave(b.nasImpressoes), chave(b.nosRelatorios), chave(b.nasPecas)]);
+         chave(b.nasImpressoes), chave(b.nosRelatorios), chave(b.nasPecas),
+         chave(b.noPortal), chave(b.nosEmails)]);
       return { ok: true as const };
     });
   }

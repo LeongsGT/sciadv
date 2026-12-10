@@ -8,6 +8,7 @@ export interface Timbre {
     logo_mime: string | null; logo_bytes: number | null; logo_largura: number | null; logo_altura: number | null;
     cabecalho: string | null; rodape: string | null; cor: string | null;
     nas_impressoes: boolean; nos_relatorios: boolean; nas_pecas: boolean;
+    no_portal?: boolean; nos_emails?: boolean;
     atualizado_em: string | null; atualizado_por: string | null;
   } | null;
   aviso: string | null;

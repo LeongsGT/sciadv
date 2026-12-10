@@ -23,6 +23,10 @@ export const NOVIDADES: Novidade[] = [
       { area: 'Interface e produtividade', itens: [
         'Busca única (Ctrl+K) ampliada: encontra processo, cliente, prazo, documento (inclusive por conteúdo), pessoa/contato, tarefa e tela pelo mesmo campo, numa única consulta rápida.',
         'Atalhos de teclado globais com lista na tela: aperte "?" fora de campos para ver todos, "G" + letra para navegar e "N" + letra para criar processo, cliente ou tarefa.',
+        'Tela inicial personalizável ("Personalizar tela" no Meu dia): escolha quais blocos aparecem e em que ordem.',
+        'Filtros salvos com favoritos (★) e lembrança automática do último filtro por pessoa em Processos, Prazos e Clientes.',
+        'Edição em massa na lista de processos (responsável, fase e etiquetas) com conferência prévia e aviso curto de "Desfazer" para voltar atrás em um clique.',
+        'Marca do escritório (logo, cor, cabeçalho e rodapé) aplicada também no portal do cliente e nos e-mails enviados pelo sistema, e modo de leitura em tela cheia sem menu com anotações pessoais para peças e documentos.',
       ] },
       { area: 'Jurimetria e gestão', itens: [
         'Painel do sócio em uma tela só (/jurimetria): os seis números que importam (carteira, prazos no prazo, caixa, resultado, custo por ponto e inadimplência) com o motivo de cada variação.',

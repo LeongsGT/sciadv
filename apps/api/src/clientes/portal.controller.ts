@@ -91,6 +91,20 @@ export class PortalController {
     return v;
   }
 
+  /** Logo do escritório no portal do cliente (backlog 455), quando o timbre está ativo no portal. */
+  @Get('portal/:token/logo')
+  async logo(@Param('token') token: string, @Res() res: Response) {
+    await this.conferir(token);
+    const l = await this.banco.semEscritorio(async (c) => (await c.query<{ logo_storage_key: string; logo_mime: string }>(
+      'select * from portal.logo($1)', [hash(token)])).rows[0]);
+    if (!l) throw new NotFoundException('Logo não disponível.');
+    const dados = await lerArquivo(l.logo_storage_key);
+    res.setHeader('content-type', l.logo_mime || 'image/png');
+    res.setHeader('cache-control', 'private, max-age=300');
+    res.setHeader('x-content-type-options', 'nosniff');
+    res.end(dados);
+  }
+
   @Get('portal/:token/documentos/:id')
   async documento(@Param('token') token: string, @Param('id', ParseUUIDPipe) id: string, @Res() res: Response) {
     await this.conferir(token);
