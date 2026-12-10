@@ -37,6 +37,7 @@ import { apiProcuracoes } from './procuracoes';
 import { apiInterfaceUso } from './interface-uso';
 import { apiMigracao } from './migracao';
 import { apiServidorOperacao } from './servidor-operacao';
+import { apiLicenca } from './licenca';
 
 export const api = {
   ...apiAcesso,
@@ -66,4 +67,5 @@ export const api = {
   ...apiInterfaceUso,
   ...apiMigracao,
   ...apiServidorOperacao,
+  ...apiLicenca,
 };

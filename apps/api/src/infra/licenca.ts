@@ -1,0 +1,170 @@
+// Regras puras de licença, ativação offline, planos/recursos, telemetria, loja de integrações e
+// curadoria da comunidade sem dados de cliente (backlog 489 a 499).
+import { createHmac, timingSafeEqual } from 'node:crypto';
+
+export type PlanoLicenca = 'teste' | 'essencial' | 'profissional' | 'completo';
+
+export const RECURSOS_PLANO = [
+  'jurimetria',
+  'ia',
+  'empresa',
+  'open_finance',
+  'api_publica',
+  'filiais',
+  'assinatura_propria',
+] as const;
+
+export type RecursoPlano = (typeof RECURSOS_PLANO)[number];
+
+/** Recursos habilitados por padrão em cada plano (494), sem inventar preços. */
+export const RECURSOS_POR_PLANO: Record<PlanoLicenca, Record<RecursoPlano, boolean>> = {
+  teste: {
+    jurimetria: true, ia: true, empresa: true, open_finance: false, api_publica: false, filiais: false, assinatura_propria: true,
+  },
+  essencial: {
+    jurimetria: false, ia: false, empresa: false, open_finance: false, api_publica: false, filiais: false, assinatura_propria: true,
+  },
+  profissional: {
+    jurimetria: true, ia: true, empresa: false, open_finance: true, api_publica: true, filiais: false, assinatura_propria: true,
+  },
+  completo: {
+    jurimetria: true, ia: true, empresa: true, open_finance: true, api_publica: true, filiais: true, assinatura_propria: true,
+  },
+};
+
+export interface PayloadChaveOffline {
+  plano: PlanoLicenca;
+  assentos: number;
+  validaAte: string; // YYYY-MM-DD
+  escritorioId?: string;
+}
+
+/** Emite uma chave de ativação offline assinada com HMAC-SHA256 (backlog 490). */
+export function emitirChaveOffline(payload: PayloadChaveOffline, segredo: string): string {
+  const corpo = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
+  const assinatura = createHmac('sha256', segredo).update(`SCIA1.${corpo}`).digest('base64url');
+  return `SCIA1.${corpo}.${assinatura}`;
+}
+
+/** Verifica uma chave offline sem depender de internet (backlog 490). */
+export function verificarChaveOffline(chave: string, segredo: string): PayloadChaveOffline | null {
+  const partes = chave.trim().split('.');
+  if (partes.length !== 3 || partes[0] !== 'SCIA1') return null;
+  const [, corpo, assRecebida] = partes;
+  if (!corpo || !assRecebida) return null;
+
+  const esperada = createHmac('sha256', segredo).update(`SCIA1.${corpo}`).digest('base64url');
+  const a = Buffer.from(assRecebida, 'utf8');
+  const b = Buffer.from(esperada, 'utf8');
+  if (a.length !== b.length || !timingSafeEqual(a, b)) return null;
+
+  try {
+    const bruto = JSON.parse(Buffer.from(corpo, 'base64url').toString('utf8')) as Partial<PayloadChaveOffline>;
+    if (!bruto.plano || !(bruto.plano in RECURSOS_POR_PLANO)) return null;
+    if (!Number.isInteger(bruto.assentos) || (bruto.assentos ?? 0) < 1 || (bruto.assentos ?? 0) > 10000) return null;
+    if (typeof bruto.validaAte !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(bruto.validaAte)) return null;
+    return {
+      plano: bruto.plano,
+      assentos: bruto.assentos!,
+      validaAte: bruto.validaAte,
+      ...(typeof bruto.escritorioId === 'string' ? { escritorioId: bruto.escritorioId } : {}),
+    };
+  } catch {
+    return null;
+  }
+}
+
+/** Avalia licença, assentos, validade e recursos efetivos do plano (backlog 489 e 494). */
+export function avaliarLicenca(
+  licenca: {
+    plano: PlanoLicenca;
+    assentos: number;
+    valida_ate: string | null;
+    situacao: string;
+    recursos: Record<string, boolean> | null;
+  },
+  usuariosAtivos: number,
+  hojeIso: string,
+) {
+  const diasRestantes = licenca.valida_ate
+    ? Math.floor((Date.parse(`${licenca.valida_ate}T12:00:00Z`) - Date.parse(`${hojeIso}T12:00:00Z`)) / 86_400_000)
+    : null;
+  const expirada = diasRestantes !== null && diasRestantes < 0;
+  const excedeuAssentos = usuariosAtivos > licenca.assentos;
+  const situacaoEfetiva = expirada ? 'expirada' : licenca.situacao;
+
+  const base = { ...RECURSOS_POR_PLANO[licenca.plano] };
+  if (licenca.recursos) {
+    for (const r of RECURSOS_PLANO) {
+      if (typeof licenca.recursos[r] === 'boolean') base[r] = licenca.recursos[r]!;
+    }
+  }
+
+  let aviso: string | null = null;
+  if (expirada) {
+    aviso = 'A licença está vencida. Renove com uma nova chave de ativação; seus dados continuam seguros e acessíveis para consulta.';
+  } else if (diasRestantes !== null && diasRestantes <= 15) {
+    aviso = `A licença vence em ${diasRestantes} dia(s). Providencie a renovação para evitar interrupção de convites.`;
+  } else if (excedeuAssentos) {
+    aviso = `O escritório tem ${usuariosAtivos} usuário(s) ativo(s) para ${licenca.assentos} assento(s) contratado(s). Novos convites ficam bloqueados até ajustar o plano.`;
+  }
+
+  return {
+    plano: licenca.plano,
+    situacao: situacaoEfetiva,
+    assentosContratados: licenca.assentos,
+    assentosUsados: usuariosAtivos,
+    excedeuAssentos,
+    podeConvidar: !expirada && usuariosAtivos < licenca.assentos && situacaoEfetiva !== 'suspensa',
+    validaAte: licenca.valida_ate,
+    diasRestantes,
+    aviso,
+    recursosAtivos: base,
+  };
+}
+
+export const EXPLICACAO_TELEMETRIA = {
+  enviado: [
+    'Versão do SciAdv e sistema operacional do servidor',
+    'Contagens agregadas (número de rotinas executadas e taxa de erro técnico)',
+    'Tempo médio de resposta de rotinas de captura (sem conteúdo)',
+  ],
+  nuncaEnviado: [
+    'Nomes, CPFs, CNPJs, e-mails ou telefones de clientes e partes',
+    'Números CNJ, teor de intimações, peças, documentos ou anotações',
+    'Valores financeiros, honorários, senhas ou chaves de API',
+  ],
+} as const;
+
+export interface ItemLojaIntegracao {
+  id: string;
+  nome: string;
+  categoria: string;
+  descricao: string;
+  precisaContaTerceiro: boolean;
+  ondeConfigurar: string;
+}
+
+export const CATALOGO_INTEGRACOES: readonly ItemLojaIntegracao[] = [
+  { id: 'djen', nome: 'DJEN / CNJ (Intimações)', categoria: 'Tribunais', descricao: 'Captura automática de publicações pelas OABs monitoradas.', precisaContaTerceiro: false, ondeConfigurar: '/configuracoes' },
+  { id: 'datajud', nome: 'DataJud / CNJ (Andamentos)', categoria: 'Tribunais', descricao: 'Atualização de andamentos e data de ajuizamento dos processos.', precisaContaTerceiro: false, ondeConfigurar: '/processos' },
+  { id: 'email', nome: 'E-mail do escritório (SMTP)', categoria: 'Comunicação', descricao: 'Resumo diário, avisos e cobranças com a marca do escritório.', precisaContaTerceiro: true, ondeConfigurar: '/configuracoes' },
+  { id: 'asaas', nome: 'Asaas (Boletos e PIX)', categoria: 'Financeiro', descricao: 'Emissão de boletos/PIX e baixa automática ao receber.', precisaContaTerceiro: true, ondeConfigurar: '/configuracoes' },
+  { id: 'zapsign', nome: 'ZapSign (Assinatura externa)', categoria: 'Documentos', descricao: 'Envio de contratos para assinatura via ZapSign (alternativa à assinatura própria).', precisaContaTerceiro: true, ondeConfigurar: '/configuracoes' },
+  { id: 'whatsapp', nome: 'WhatsApp Business (Meta)', categoria: 'Atendimento', descricao: 'Recebimento de mensagens de clientes e avisos pelo WhatsApp oficial.', precisaContaTerceiro: true, ondeConfigurar: '/configuracoes' },
+  { id: 'chat_equipe', nome: 'Slack e Microsoft Teams', categoria: 'Equipe', descricao: 'Envio de alertas críticos e altos diretamente para canais da equipe.', precisaContaTerceiro: true, ondeConfigurar: '/equipe?aba=integracoes' },
+  { id: 'webhooks', nome: 'Webhooks e API pública (Zapier / Make)', categoria: 'Automação', descricao: 'Eventos assinados e documentação OpenAPI para automações.', precisaContaTerceiro: false, ondeConfigurar: '/integracoes/api' },
+] as const;
+
+/**
+ * Detecta dados pessoais/processuais no texto antes de publicar modelo ou tese na comunidade (499):
+ * impede vazamento acidental de CPF, CNPJ, número CNJ ou e-mail de cliente.
+ */
+export function detectarDadosPessoaisNoTexto(conteudo: string): string[] {
+  const achados: string[] = [];
+  if (/\b\d{3}\.\d{3}\.\d{3}-\d{2}\b/.test(conteudo)) achados.push('CPF');
+  if (/\b\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}\b/.test(conteudo)) achados.push('CNPJ');
+  if (/\b\d{7}-\d{2}\.\d{4}\.\d\.\d{2}\.\d{4}\b/.test(conteudo)) achados.push('número CNJ');
+  if (/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/i.test(conteudo)) achados.push('e-mail');
+  return achados;
+}

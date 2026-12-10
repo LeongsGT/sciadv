@@ -682,6 +682,9 @@ As releases (`release.yml`) saem de tags `v*`. Antes de criar a tag:
 - **Servidor, TI e operação (477 a 488)**:
   - A autorização de suporte remoto (482) segue o mesmo modelo do portal e dos links de documento: o código `SUP-XXXX-XXXX` é exibido uma única vez ao sócio administrador e só o `sha256` fica em `app.suporte_autorizacoes`, com validade máxima de 240 minutos e revogação imediata auditada.
   - O diagnóstico em um clique (`GET /servidor/diagnostico-pacote`, 488) nunca lê tabelas de clientes, processos ou documentos — apenas métricas do sistema operacional, disco, tamanho do banco e resumo das rotinas das últimas 24h — garantindo que o arquivo possa ser enviado ao suporte sem risco de vazamento de sigilo.
+- **Licença, telemetria e comunidade (489 a 500)**:
+  - A ativação offline (490) usa chaves assinadas `SCIA1.<payload-base64url>.<hmac-sha256>` verificadas com `timingSafeEqual` localmente, sem depender de servidor externo nem bloquear consulta aos dados se vencer.
+  - A publicação no acervo comunitário (499) passa por `detectarDadosPessoaisNoTexto`, que recusa automaticamente textos com CPF, CNPJ, número CNJ ou e-mail para impedir vazamento acidental de dados de clientes.
 
 - **Versões de pacotes**: o pnpm 11 recusa versões com menos de 2 semanas (`minimumReleaseAge`).
   Pacote com script de instalação precisa entrar em `allowBuilds`, no `pnpm-workspace.yaml`.

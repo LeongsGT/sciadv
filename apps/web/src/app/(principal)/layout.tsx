@@ -46,6 +46,7 @@ const navegacao = [
   { href: "/equipe", rotulo: "Equipe" },
   { href: "/regras", rotulo: "Regras" },
   { href: "/configuracoes", rotulo: "Configurações" },
+  { href: "/licenca", rotulo: "Licença e plano" },
   { href: "/sugestao", rotulo: "Enviar sugestão" },
 ];
 

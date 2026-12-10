@@ -1,4 +1,4 @@
-﻿# Registra ou remove o SciAdv para subir automaticamente no boot do Windows sem usuário logado (backlog 479).
+# Registra ou remove o SciAdv para subir automaticamente no boot do Windows sem usuário logado (backlog 479).
 # Uso (como Administrador):
 #   powershell -ExecutionPolicy Bypass -File apps\desktop\servico-windows.ps1 -Acao instalar -PastaDados "C:\ProgramData\SciAdv"
 #   powershell -ExecutionPolicy Bypass -File apps\desktop\servico-windows.ps1 -Acao remover

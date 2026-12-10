@@ -258,15 +258,15 @@ Prioridade: **P0**, risco para o uso real; **P1**, importante nos primeiros mese
 
 ## O negócio do SciAdv
 
-489. **P0**: licença e assentos: quantas pessoas o escritório contratou, o que acontece ao passar e a renovação. **[ext]**
-490. **P0**: ativação sem internet permanente, para o escritório que fica offline, com validade e renovação simples.
-491. **P1**: planos e cobrança do próprio SciAdv: teste, assinatura, cartão ou boleto, atraso e suspensão. **[ext]**
-492. **P1**: painel do operador: os escritórios, a versão de cada um, o que está quebrado e o uso, sem ver dado de processo.
-493. **P1**: telemetria opcional e explicada: o que é enviado, para quê, com o escritório podendo desligar.
-494. **P1**: recursos ligados e desligados por plano, sem instalador diferente.
-495. **P2**: loja de integrações: o que existe, o que o escritório já ligou e o que precisa de conta de terceiro.
-496. **P2**: página pública do produto com download, requisitos, preços e comparação honesta com o mercado (fecha o 210). **[ext]**
-497. **P2**: lista de novidades pública e um canal para pedido de recurso, com o que foi aceito e o que não.
-498. **P2**: programa de indicação entre escritórios, com desconto para quem indica.
-499. **P2**: modelos e teses compartilhados pela comunidade de escritórios, com curadoria e sem dado de cliente.
-500. **P2**: contrato, SLA e política de privacidade do SciAdv como serviço, revisados por advogado. **[ext]**
+489. ✅ **P0**: licença e assentos: quantas pessoas o escritório contratou, o que acontece ao passar e a renovação. **[ext]** (`app.licencas` na migração 0078, `avaliarLicenca` em `licenca.ts` e `GET /licenca` comparando usuários ativos × assentos contratados, avisando perto do vencimento e bloqueando novos convites ao exceder sem travar quem já trabalha)
+490. ✅ **P0**: ativação sem internet permanente, para o escritório que fica offline, com validade e renovação simples. (chave assinada localmente `SCIA1.<payload>.<hmac-sha256>` via `emitirChaveOffline`/`verificarChaveOffline` e `POST /licenca/ativar-offline`, validada 100% offline com auditoria `licenca_ativada`)
+491. 🟡 **P1**: planos e cobrança do próprio SciAdv: teste, assinatura, cartão ou boleto, atraso e suspensão. **[ext]** (estados `teste`, `ativa`, `atraso`, `suspensa` e `expirada` modelados em `app.licencas` e avaliados por `avaliarLicenca`. Parcial: gateway de cobrança própria, preços e operação financeira do produto dependem de ato comercial do dono)
+492. ✅ **P1**: painel do operador: os escritórios, a versão de cada um, o que está quebrado e o uso, sem ver dado de processo. (`GET /plataforma/operador` protegido por `SCIADV_SEGREDO_INTERNO`, listando escritórios, plano, assentos, contagens agregadas e rotinas quebradas sem nunca ler dados de processos ou clientes)
+493. ✅ **P1**: telemetria opcional e explicada: o que é enviado, para quê, com o escritório podendo desligar. (`app.licencas.telemetria_ativa` desligada por padrão, lista explícita do que é e do que nunca é enviado em `EXPLICACAO_TELEMETRIA`, `PUT /licenca/telemetria` com auditoria `telemetria_alterada` e aba dedicada em `/licenca?aba=telemetria`)
+494. ✅ **P1**: recursos ligados e desligados por plano, sem instalador diferente. (`RECURSOS_POR_PLANO` em `licenca.ts` e overrides por escritório em `PUT /licenca/recursos` controlando jurimetria, IA, cliente empresa, Open Finance, API pública, filiais e assinatura própria)
+495. ✅ **P2**: loja de integrações: o que existe, o que o escritório já ligou e o que precisa de conta de terceiro. (`GET /integracoes/loja` cruzando `CATALOGO_INTEGRACOES` com as tabelas reais de configuração do escritório e exibido em `/licenca?aba=loja`)
+496. 🟡 **P2**: página pública do produto com download, requisitos, preços e comparação honesta com o mercado (fecha o 210). **[ext]** (Parcial: depende da definição comercial de preços, domínio público e publicação do instalador final pelo dono)
+497. ✅ **P2**: lista de novidades pública e um canal para pedido de recurso, com o que foi aceito e o que não. (`app.pedidos_recurso`, `GET/POST /comunidade/pedidos` com estados `em_analise`, `aceito`, `lancado` e `nao_previsto`, integrado em `/licenca?aba=comunidade` junto do link para `/novidades`)
+498. ✅ **P2**: programa de indicação entre escritórios, com desconto para quem indica. (`codigo_indicacao` e `indicado_por` em `app.licencas`, `POST /licenca/indicacao/gerar` e `POST /licenca/indicacao/aplicar` bloqueando autoindicação, na aba `/licenca?aba=telemetria`)
+499. ✅ **P2**: modelos e teses compartilhados pela comunidade de escritórios, com curadoria e sem dado de cliente. (`app.comunidade_acervo`, `GET/POST /comunidade/acervo` com verificação automática `detectarDadosPessoaisNoTexto` recusando qualquer publicação contendo CPF, CNPJ, número CNJ ou e-mail)
+500. 🟡 **P2**: contrato, SLA e política de privacidade do SciAdv como serviço, revisados por advogado. **[ext]** (minuta estrutural em `docs/CONTRATO-SLA-MINUTA.md` cobrindo instalação local, SaaS, portabilidade e LGPD. Parcial: exige preenchimento das condições comerciais e revisão jurídica final por advogado antes de publicar)
