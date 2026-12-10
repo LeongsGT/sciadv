@@ -1,6 +1,6 @@
 import Link from "next/link";
 import {
-  apagarCanalChat, cancelarAusencia, marcarPasso, novaAusencia, novaChaveApi, novaFilial, novoCanalChat, redistribuirAusencia, revogarChaveApi, testarCanalChat,
+  apagarCanalChat, assinarLoteImportacaoAcao, cancelarAusencia, desfazerLoteImportacaoAcao, marcarPasso, novaAusencia, novaChaveApi, novaFilial, novoCanalChat, redistribuirAusencia, responderProvaTreinamentoAcao, revogarChaveApi, testarCanalChat,
 } from "@/app/acoes";
 import { ErroCarga, Secao, Vazio } from "@/components/estado";
 import { FormAcao } from "@/components/formularios";
@@ -165,7 +165,55 @@ export async function Treinamento({ gestao }: { gestao: boolean }) {
           </ul>
         </Secao>
       )}
+      <ProvaCurta />
     </div>
+  );
+}
+
+/** Prova curta do treinamento por papel (backlog 474), com registro de quem fez. */
+async function ProvaCurta() {
+  const prova = await api.provaTreinamento().catch(() => null);
+  if (!prova) return null;
+  return (
+    <Secao titulo="Prova curta de conclusão (por papel)">
+      <div className="flex flex-col gap-4 px-4 py-3 text-sm">
+        <p className="text-xs text-texto-suave">
+          Responda às {prova.perguntas.length} perguntas do seu perfil ({prova.papel}) para registrar a conclusão do treinamento.
+        </p>
+        <FormAcao acao={responderProvaTreinamentoAcao} rotulo="Enviar respostas" pendente="Corrigindo…" className="flex flex-col gap-3">
+          <input type="hidden" name="papel" value={prova.papel} />
+          <input type="hidden" name="total" value={String(prova.perguntas.length)} />
+          {prova.perguntas.map((p) => (
+            <fieldset key={p.indice} className="rounded-md border border-borda p-3">
+              <legend className="px-1 text-sm font-medium">{p.indice + 1}. {p.enunciado}</legend>
+              <div className="mt-2 flex flex-col gap-1.5">
+                {p.opcoes.map((op, j) => (
+                  <label key={j} className="flex items-start gap-2 text-xs">
+                    <input type="radio" name={`r_${p.indice}`} value={String(j)} required className="mt-0.5" />
+                    <span>{op}</span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          ))}
+        </FormAcao>
+        {prova.registros.length > 0 && (
+          <div className="border-t border-borda pt-3">
+            <p className="text-xs font-medium text-texto-suave">Registros de quem fez</p>
+            <ul className="mt-1.5 divide-y divide-borda text-xs">
+              {prova.registros.slice(0, 15).map((r) => (
+                <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 py-1.5">
+                  <span><strong>{r.usuario_nome}</strong> · {r.papel}</span>
+                  <span className={r.aprovado ? "text-ok" : "text-atencao"}>
+                    {r.acertos}/{r.total} ({r.aprovado ? "aprovado" : "refazer"}) · {dataBr(dataLocal(r.concluido_em))}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </div>
+    </Secao>
   );
 }
 
@@ -289,12 +337,62 @@ export async function Filiais() {
   );
 }
 
-// --- 200: importação -----------------------------------------------------------------------------------------------------
+// --- 200 e 467 a 475: importação, conferência assinada e desfazer lote ---------------------------------------------
 
-export function Importar() {
+export async function Importar() {
+  const lotes = await api.lotesImportacao().catch(() => []);
   return (
-    <Secao titulo="Trazer dados de outro sistema">
-      <div className="px-4 py-3"><ImportarOutros /></div>
-    </Secao>
+    <div className="flex flex-col gap-4">
+      <Secao titulo="Trazer dados de outro sistema">
+        <div className="px-4 py-3"><ImportarOutros /></div>
+      </Secao>
+      <Secao titulo="Lotes importados, conferência e desfazer" contagem={lotes.length}>
+        {lotes.length === 0 ? (
+          <Vazio texto="Nenhuma importação confirmada ainda. Faça um ensaio primeiro para conferir o resultado." />
+        ) : (
+          <ul className="divide-y divide-borda text-sm">
+            {lotes.map((l) => (
+              <li key={l.id} className="flex flex-col gap-2 px-4 py-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className="font-medium">
+                      {l.tipo} · {l.sistema_origem} · <span className="font-normal text-texto-suave">{l.arquivo}</span>
+                    </p>
+                    <p className="text-xs text-texto-suave">
+                      {l.resumo.importadas ?? 0} importada(s) de {l.resumo.total ?? 0}
+                      {l.resumo.duplicadas ? ` · ${l.resumo.duplicadas} duplicada(s)` : ""}
+                      {l.resumo.rejeitadas ? ` · ${l.resumo.rejeitadas} rejeitada(s)` : ""}
+                      {" · "}por {l.criado_por} em {dataBr(dataLocal(l.criado_em))}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 text-xs">
+                    {l.desfeita_em ? (
+                      <span className="rounded bg-fundo px-2 py-1 text-texto-suave">
+                        Desfeita por {l.desfeita_por ?? "gestão"} em {dataBr(dataLocal(l.desfeita_em))}
+                      </span>
+                    ) : (
+                      <>
+                        {l.assinada_em ? (
+                          <span className="rounded bg-fundo px-2 py-1 text-ok">
+                            Conferência assinada por {l.assinada_por ?? "gestão"} em {dataBr(dataLocal(l.assinada_em))}
+                          </span>
+                        ) : (
+                          <FormAcao acao={assinarLoteImportacaoAcao} rotulo="Assinar conferência" variante="secundario" className="flex items-center gap-2">
+                            <input type="hidden" name="id" value={l.id} />
+                          </FormAcao>
+                        )}
+                        <FormAcao acao={desfazerLoteImportacaoAcao} rotulo="Desfazer importação" variante="perigo" className="flex items-center gap-2">
+                          <input type="hidden" name="id" value={l.id} />
+                        </FormAcao>
+                      </>
+                    )}
+                  </div>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Secao>
+    </div>
   );
 }

@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { Suspense } from "react";
-import { apagarDemonstracao, marcarImplantacao } from "@/app/acoes";
+import { apagarDemonstracao, marcarDiaAcompanhamentoAcao, marcarImplantacao } from "@/app/acoes";
 import { Carregando, ErroCarga, Secao } from "@/components/estado";
 import { FormAcao } from "@/components/formularios";
-import { api, ErroApi, type Implantacao, type MarcaImplantacao } from "@/lib/api";
+import { api, ErroApi, type AcompanhamentoImplantacao, type Implantacao, type MarcaImplantacao } from "@/lib/api";
 import { campo, rotuloCampo } from "@/lib/estilos";
 import { dataBr, dataLocal } from "@/lib/formato";
 
@@ -45,10 +46,16 @@ function Marca({ marca }: { marca: MarcaImplantacao }) {
 
 async function Conteudo() {
   let d: Implantacao;
+  let acompanhamento: AcompanhamentoImplantacao | null = null;
   let socio = false;
   try {
-    const [r, eu] = await Promise.all([api.implantacao(), api.eu()]);
+    const [r, eu, ac] = await Promise.all([
+      api.implantacao(),
+      api.eu(),
+      api.acompanhamentoImplantacao().catch(() => null),
+    ]);
     d = r;
+    acompanhamento = ac;
     socio = eu.papel === "socio_admin";
   } catch (erro) {
     if (erro instanceof ErroApi) return <ErroCarga mensagem={erro.message} />;
@@ -86,6 +93,43 @@ async function Conteudo() {
           ))}
         </ul>
       </Secao>
+
+      {acompanhamento && (
+        <Secao titulo={`Acompanhamento das 2 primeiras semanas (${acompanhamento.concluidos} de ${acompanhamento.total} dias)`}>
+          <div className="flex flex-wrap items-center justify-between gap-2 px-4 pt-3 text-xs text-texto-suave">
+            <p>Lista de conferência diária para acompanhar os 10 primeiros dias úteis de uso real.</p>
+            <Link href="/sugestao?tipo=ajuda" className="text-destaque hover:underline">
+              Reportar problema ao suporte →
+            </Link>
+          </div>
+          <ul className="divide-y divide-borda">
+            {acompanhamento.dias.map((dia) => (
+              <li key={dia.dia} className="flex flex-col gap-2 px-4 py-3 text-sm sm:flex-row sm:items-start sm:justify-between">
+                <div className="min-w-0">
+                  <p className="font-medium">
+                    <span className={dia.situacao === "ok" ? "text-ok" : dia.situacao === "problema" ? "text-critico" : "text-texto-suave"}>
+                      {dia.situacao === "ok" ? "✓ " : dia.situacao === "problema" ? "! " : "○ "}
+                    </span>
+                    Dia {dia.dia}: {dia.titulo}
+                  </p>
+                  <p className="text-xs text-texto-suave">{dia.descricao}</p>
+                  {dia.observacao && <p className="mt-1 text-xs text-texto-suave">Obs.: {dia.observacao}</p>}
+                </div>
+                <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                  <FormAcao acao={marcarDiaAcompanhamentoAcao} rotulo="Conferido" variante="secundario" className="flex items-center text-xs">
+                    <input type="hidden" name="dia" value={String(dia.dia)} />
+                    <input type="hidden" name="situacao" value="ok" />
+                  </FormAcao>
+                  <FormAcao acao={marcarDiaAcompanhamentoAcao} rotulo="Com problema" variante="secundario" className="flex items-center text-xs">
+                    <input type="hidden" name="dia" value={String(dia.dia)} />
+                    <input type="hidden" name="situacao" value="problema" />
+                  </FormAcao>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </Secao>
+      )}
 
       <Secao titulo={`O que falta para usar de verdade (${progresso.validacoes} de ${progresso.totalValidacoes})`}>
         <p className="px-4 pt-3 text-xs text-texto-suave">

@@ -230,16 +230,16 @@ Prioridade: **P0**, risco para o uso real; **P1**, importante nos primeiros mese
 
 ## Migração e implantação
 
-467. **P0**: importador do Astrea: clientes, processos, andamentos, prazos, financeiro e documentos, com o mapeamento na tela e a conferência do que entrou. **[ext]**
-468. **P0**: importador do Projuris e do ADVBOX, pelo mesmo caminho do 467. **[ext]**
-469. **P1**: importador do CPJ e do SAJ ADV, e do Excel de quem não tem sistema. **[ext]**
-470. **P1**: conferência da importação: contagem por tipo, o que não entrou e por quê, com o relatório para o escritório assinar.
-471. **P1**: importação em duas etapas: primeiro um ensaio que não grava nada e mostra o resultado, depois a de verdade.
-472. **P1**: funcionar junto com o sistema antigo por algumas semanas, sem duplicar prazo nem intimação.
-473. **P2**: implantação com acompanhamento: as duas primeiras semanas com uma lista de conferência diária e o problema indo direto ao suporte.
-474. **P2**: treinamento por papel com prova curta no fim, e o registro de quem fez.
-475. **P2**: voltar atrás: desfazer uma importação inteira enquanto o escritório ainda está decidindo.
-476. **P2**: sair do SciAdv sem reféns: exportação completa e documentada, em formato que outro sistema leia (amplia o 11).
+467. 🟡 **P0**: importador do Astrea: clientes, processos, andamentos, prazos, financeiro e documentos, com o mapeamento na tela e a conferência do que entrou. **[ext]** (motor de importação ampliado com processos, andamentos, prazos, financeiro e documentos `.zip`, seletor de sistema Astrea, mapeamento manual de colunas `mapeamento`, ensaio prévio e conferência do que entrou. Parcial: os nomes exatos de colunas do export oficial do Astrea ainda precisam ser validados contra um arquivo real exportado pelo cliente)
+468. 🟡 **P0**: importador do Projuris e do ADVBOX, pelo mesmo caminho do 467. **[ext]** (mesmo motor unificado com perfis Projuris e ADVBOX, mapeamento ajustável de colunas, ensaio prévio e conferência. Parcial: falta validar contra arquivos reais exportados do Projuris e do ADVBOX)
+469. 🟡 **P1**: importador do CPJ e do SAJ ADV, e do Excel de quem não tem sistema. **[ext]** (Excel `.xlsx`/`.csv` genérico com mapeamento de colunas pronto e testado; perfis CPJ e SAJ ADV no mesmo fluxo. Parcial: falta validar os nomes de coluna contra arquivos reais exportados do CPJ e do SAJ ADV)
+470. ✅ **P1**: conferência da importação: contagem por tipo, o que não entrou e por quê, com o relatório para o escritório assinar. (`GET /importar/lotes`, `GET /importar/lotes/:id/relatorio` com contagens, duplicados e motivos de rejeição, e `POST /importar/lotes/:id/assinar` registrando assinatura da gestão com auditoria `importacao_assinada`)
+471. ✅ **P1**: importação em duas etapas: primeiro um ensaio que não grava nada e mostra o resultado, depois a de verdade. (`POST /importar/outros` com `confirmar: false` executa toda a validação com `ROLLBACK TO SAVEPOINT`, devolvendo `ensaio: true` com contagem de válidas, duplicadas e rejeitadas sem gravar nada no banco)
+472. ✅ **P1**: funcionar junto com o sistema antigo por algumas semanas, sem duplicar prazo nem intimação. (modo `coexistencia: true` em `POST /importar/outros` e na tela de importação ignora processos, andamentos por `hash_dedup`, prazos e documentos já cadastrados sem erro, reportando como `duplicadas`)
+473. ✅ **P2**: implantação com acompanhamento: as duas primeiras semanas com uma lista de conferência diária e o problema indo direto ao suporte. (`app.implantacao_diario` com roteiro dos 10 dias úteis em `GET/POST /implantacao/acompanhamento` e seção na tela `/implantacao` com link direto "Reportar problema ao suporte" para `/sugestao?tipo=ajuda`)
+474. ✅ **P2**: treinamento por papel com prova curta no fim, e o registro de quem fez. (`app.treinamento_provas`, `GET/POST /treinamento/prova` com 3 perguntas objetivas por papel corrigidas no servidor e histórico de aprovações exibido na aba Treinamento de `/equipe`)
+475. ✅ **P2**: voltar atrás: desfazer uma importação inteira enquanto o escritório ainda está decidindo. (`app.importacoes.criados` guarda todos os IDs inseridos por tipo no lote; `POST /importar/lotes/:id/desfazer` reverte o lote inteiro com `SAVEPOINT` e auditoria `importacao_desfeita`, com botão "Desfazer importação" em `/equipe?aba=importar`)
+476. ✅ **P2**: sair do SciAdv sem reféns: exportação completa e documentada, em formato que outro sistema leia (amplia o 11). (`GET /exportacao` agora inclui `dicionario.json`, `DICIONARIO.md` gerado do catálogo real do banco e `csv/<tabela>.csv` em UTF-8 com BOM além de `dados/<tabela>.json`)
 
 ## Infraestrutura, TI e instalação corporativa
 

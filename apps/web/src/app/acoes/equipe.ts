@@ -124,7 +124,11 @@ export async function importarOutros(_: unknown, fd: FormData) {
   if (!(arquivo instanceof File) || arquivo.size === 0) return { erro: 'Escolha o arquivo.' };
   try {
     const r = await api.importarOutros({
-      tipo: txt(fd, 'tipo') ?? 'processos', arquivoNome: arquivo.name, arquivoBase64: Buffer.from(await arquivo.arrayBuffer()).toString('base64'),
+      tipo: txt(fd, 'tipo') ?? 'processos',
+      sistemaOrigem: txt(fd, 'sistemaOrigem') ?? 'outro',
+      coexistencia: fd.get('coexistencia') === 'sim',
+      arquivoNome: arquivo.name,
+      arquivoBase64: Buffer.from(await arquivo.arrayBuffer()).toString('base64'),
       confirmar: fd.get('confirmar') === 'sim',
     });
     if (r.importadas) refresh();

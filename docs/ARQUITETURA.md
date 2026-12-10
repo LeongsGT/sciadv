@@ -675,6 +675,10 @@ As releases (`release.yml`) saem de tags `v*`. Antes de criar a tag:
   - `app.presenca_processo` usa janela deslizante de 90 segundos (heartbeat a cada 25s só quando a aba está visível) e devolve o `atualizado_em` do processo para detectar sobrescrita sem precisar de WebSocket permanente nem bloquear a edição do colega.
   - Rascunho automático no `FormAcao` nunca grava campos `password`, `file` ou `hidden` no `localStorage`, e limpa imediatamente quando a Server Action devolve `ok`.
   - O idioma (`sciadv_idioma` em `localStorage` + cookie `samesite=lax`) traduz o menu principal e o portal do cliente (`?lang=pt-BR|es|en`), mantendo os institutos do direito brasileiro em português para não gerar tradução jurídica imprecisa.
+- **Migração e implantação (467 a 476)**:
+  - O ensaio de importação (`confirmar: false`) executa as mesmas validações e consultas da importação real dentro de `SAVEPOINT` e faz `ROLLBACK TO SAVEPOINT` em cada linha — garantindo que o ensaio não grava nada e reflete exatamente o que aconteceria na importação real.
+  - Para desfazer uma importação inteira (475) sem apagar dados que o escritório já criou manualmente depois, `app.importacoes.criados` guarda os UUIDs exatos inseridos naquele lote, e a reversão usa `SAVEPOINT` por registro em ordem segura de FKs.
+  - O dicionário de dados (`dicionario.json` + `DICIONARIO.md`) da exportação completa (476) é gerado dinamicamente de `information_schema.columns`, evitando que a documentação fique desatualizada quando novas migrações entram.
 
 - **Versões de pacotes**: o pnpm 11 recusa versões com menos de 2 semanas (`minimumReleaseAge`).
   Pacote com script de instalação precisa entrar em `allowBuilds`, no `pnpm-workspace.yaml`.

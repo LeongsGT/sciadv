@@ -9,6 +9,7 @@ export type { FonteCopiloto } from './ia2';
 export type { EtiquetaPasta, LocalArquivo, PastaFisica } from './arquivo-fisico';
 export type { Poder, Procuracao } from './procuracoes';
 export type { AnotacaoLeitura, BlocoInicioId, ConfigBlocoInicio, FiltroSalvo, ItemDesfazerMassa, ItemHistoricoPessoal, PreviaEdicaoMassa } from './interface-uso';
+export type { AcompanhamentoImplantacao } from './migracao';
 import { apiAcesso } from './acesso';
 import { apiProcessos } from './processos';
 import { apiIntimacoes } from './intimacoes';
@@ -34,6 +35,7 @@ import { apiTimbre } from './timbre';
 import { apiArquivoFisico } from './arquivo-fisico';
 import { apiProcuracoes } from './procuracoes';
 import { apiInterfaceUso } from './interface-uso';
+import { apiMigracao } from './migracao';
 
 export const api = {
   ...apiAcesso,
@@ -61,4 +63,5 @@ export const api = {
   ...apiArquivoFisico,
   ...apiProcuracoes,
   ...apiInterfaceUso,
+  ...apiMigracao,
 };
