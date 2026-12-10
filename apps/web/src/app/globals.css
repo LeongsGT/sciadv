@@ -64,6 +64,39 @@
 :root[data-fonte="grande"] { font-size: 112.5%; }
 :root[data-fonte="maior"] { font-size: 125%; }
 
+/* Modo leve (backlog 460): menos efeitos visuais e animações para computadores antigos. */
+:root[data-leve="sim"] *,
+:root[data-leve="sim"] *::before,
+:root[data-leve="sim"] *::after {
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important;
+  box-shadow: none !important;
+}
+
+/* Impressão caprichada de toda lista e ficha (backlog 462). */
+@media print {
+  body {
+    background: #ffffff !important;
+    color: #111111 !important;
+    font-size: 11pt;
+  }
+  main {
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+  section, article, li, tr {
+    break-inside: avoid;
+  }
+  button, form[role="search"], details summary {
+    display: none !important;
+  }
+  a {
+    color: inherit !important;
+    text-decoration: none !important;
+  }
+}
+
 @theme inline {
   --color-fundo: var(--fundo);
   --color-superficie: var(--superficie);

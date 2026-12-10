@@ -16,7 +16,7 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = { themeColor: "#2f5bd3", width: "device-width", initialScale: 1 };
 
-const APARENCIA = `try{var d=document.documentElement,t=localStorage.getItem('sciadv_tema'),f=localStorage.getItem('sciadv_fonte');if(t==='claro'||t==='escuro')d.dataset.tema=t;if(f==='grande'||f==='maior')d.dataset.fonte=f;}catch(e){}`;
+const APARENCIA = `try{var d=document.documentElement,t=localStorage.getItem('sciadv_tema'),f=localStorage.getItem('sciadv_fonte'),l=localStorage.getItem('sciadv_leve'),i=localStorage.getItem('sciadv_idioma');if(t==='claro'||t==='escuro')d.dataset.tema=t;if(f==='grande'||f==='maior')d.dataset.fonte=f;if(l==='sim')d.dataset.leve='sim';if(i==='es'||i==='en')d.lang=i;}catch(e){}`;
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (

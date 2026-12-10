@@ -178,4 +178,41 @@ describe('interface e uso diário (backlog 451 a 456)', () => {
     const del = await amb.req('DELETE', `/leitura/anotacoes/${notaId}`, undefined, helena);
     expect(del.status).toBe(200);
   });
+
+  it('458: histórico pessoal registra itens abertos, isola por usuário e limpa quando pedido', async () => {
+    const reg = await amb.req('POST', '/preferencias/historico', {
+      tipo: 'processo',
+      alvoId: DEMO.procHorizonte,
+      titulo: 'Processo Horizonte',
+      caminho: `/processos/${DEMO.procHorizonte}`,
+      acao: 'abriu',
+    }, helena);
+    expect(reg.status).toBe(200);
+
+    const listaHelena = await amb.req('GET', '/preferencias/historico', undefined, helena);
+    expect(listaHelena.status).toBe(200);
+    expect((listaHelena.corpo as { caminho: string }[]).some((i) => i.caminho === `/processos/${DEMO.procHorizonte}`)).toBe(true);
+
+    // Outra pessoa não enxerga o histórico pessoal da Helena.
+    const listaLuisa = await amb.req('GET', '/preferencias/historico', undefined, luisa);
+    expect(listaLuisa.status).toBe(200);
+    expect((listaLuisa.corpo as { caminho: string }[]).some((i) => i.caminho === `/processos/${DEMO.procHorizonte}`)).toBe(false);
+
+    const limpar = await amb.req('DELETE', '/preferencias/historico', undefined, helena);
+    expect(limpar.status).toBe(200);
+
+    const aposLimpar = await amb.req('GET', '/preferencias/historico', undefined, helena);
+    expect((aposLimpar.corpo as unknown[]).length).toBe(0);
+  });
+
+  it('463: presença simultânea mostra colegas no mesmo processo e retorna atualizado_em atual', async () => {
+    const p1 = await amb.req('POST', `/processos/${DEMO.procHorizonte}/presenca`, {}, luisa);
+    expect(p1.status).toBe(200);
+    expect(typeof p1.corpo.atualizado_em).toBe('string');
+
+    const p2 = await amb.req('POST', `/processos/${DEMO.procHorizonte}/presenca`, {}, helena);
+    expect(p2.status).toBe(200);
+    const outros = p2.corpo.outros as { usuario_nome: string }[];
+    expect(outros.some((o) => o.usuario_nome.includes('Luísa'))).toBe(true);
+  });
 });

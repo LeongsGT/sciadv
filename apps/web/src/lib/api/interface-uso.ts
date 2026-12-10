@@ -48,6 +48,21 @@ export interface AnotacaoLeitura {
   atualizado_em?: string;
 }
 
+export interface ItemHistoricoPessoal {
+  id: string;
+  tipo: 'processo' | 'cliente' | 'documento' | 'peca' | 'prazo' | 'tela';
+  alvo_id: string | null;
+  titulo: string;
+  caminho: string;
+  acao: 'abriu' | 'editou';
+  visto_em: string;
+}
+
+export interface PresencaProcessoResposta {
+  atualizado_em: string;
+  outros: { usuario_id: string; usuario_nome: string; visto_em: string }[];
+}
+
 export const apiInterfaceUso = {
   telaInicial: () => chamar<{ blocos: ConfigBlocoInicio[]; padrao: boolean }>('GET', '/preferencias/tela-inicial'),
   salvarTelaInicial: (blocos: ConfigBlocoInicio[]) =>
@@ -83,4 +98,12 @@ export const apiInterfaceUso = {
     chamar<AnotacaoLeitura>('POST', `/leitura/${tipo}/${id}/anotacoes`, corpo),
   excluirAnotacaoLeitura: (id: string) =>
     chamar<{ id: string }>('DELETE', `/leitura/anotacoes/${id}`),
+
+  historicoPessoal: () => chamar<ItemHistoricoPessoal[]>('GET', '/preferencias/historico'),
+  registrarHistorico: (corpo: { tipo: string; alvoId?: string | null; titulo: string; caminho: string; acao?: 'abriu' | 'editou' }) =>
+    chamar<{ id: string; visto_em: string }>('POST', '/preferencias/historico', corpo),
+  limparHistorico: () => chamar<{ ok: true }>('DELETE', '/preferencias/historico'),
+
+  registrarPresencaProcesso: (id: string) =>
+    chamar<PresencaProcessoResposta>('POST', `/processos/${id}/presenca`, {}),
 };

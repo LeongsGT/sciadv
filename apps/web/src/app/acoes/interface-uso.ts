@@ -90,3 +90,33 @@ export async function excluirAnotacaoLeituraAcao(_: Estado, fd: FormData): Promi
     return { ok: 'Anotação removida.' };
   });
 }
+
+export async function registrarHistoricoAcao(corpo: {
+  tipo: string;
+  alvoId?: string | null;
+  titulo: string;
+  caminho: string;
+  acao?: 'abriu' | 'editou';
+}): Promise<void> {
+  try {
+    await api.registrarHistorico(corpo);
+  } catch {
+    // Registro em segundo plano: nunca atrapalha a navegação.
+  }
+}
+
+export async function limparHistoricoAcao(): Promise<Estado> {
+  return tentar(async () => {
+    await api.limparHistorico();
+    refresh();
+    return { ok: 'Histórico pessoal limpo.' };
+  });
+}
+
+export async function registrarPresencaProcessoAcao(id: string) {
+  try {
+    return await api.registrarPresencaProcesso(id);
+  } catch {
+    return null;
+  }
+}

@@ -33,7 +33,8 @@ const TELAS = ['/', '/intimacoes', '/prazos', '/processos', `/processos/${DEMO.p
   '/arquivo-fisico', '/arquivo-fisico?aba=pastas', '/arquivo-fisico?aba=devolver', '/arquivo-fisico?aba=locais', '/arquivo-fisico?aba=malotes',
   '/procuracoes', '/procuracoes?aba=falta', '/procuracoes?aba=procuracoes', '/procuracoes?aba=poderes', '/procuracoes?aba=documentos',
   '/timbre', '/timbre?aba=carimbo', '/lixeira', '/lixeira?aba=duplicados', '/lixeira?aba=integridade',
-  '/jurimetria', '/jurimetria?aba=tempo', '/jurimetria?aba=juizo', '/jurimetria?aba=estimativa', '/jurimetria?aba=perdas'];
+  '/jurimetria', '/jurimetria?aba=tempo', '/jurimetria?aba=juizo', '/jurimetria?aba=estimativa', '/jurimetria?aba=perdas',
+  '/historico'];
 
 async function analisar(page: import('@playwright/test').Page) {
   const r = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();

@@ -670,6 +670,11 @@ As releases (`release.yml`) saem de tags `v*`. Antes de criar a tag:
   - A edição em massa (`POST /processos/em-massa`) separa simulação (`simular: true`) da aplicação real e devolve o retrato anterior (`desfazer`) para `POST /processos/em-massa/desfazer`: assim o desfazer restaura exatamente o que cada processo tinha antes, mesmo quando os processos selecionados tinham responsáveis, fases ou etiquetas diferentes entre si.
   - As anotações de leitura em tela cheia (`app.anotacoes_leitura`) têm RLS por escritório **e** por usuário (`usuario_id = app.usuario_atual()`), porque são notas pessoais de estudo sobre documento ou peça e não comentários públicos do processo.
   - O logo no portal do cliente sai por `portal.logo(hash)` (`security definer`) e rota de proxy `/portal/[token]/logo`, respeitando a chave `app.timbre.no_portal`, sem jamais expor a chave de armazenamento ou permitir acesso sem o token válido.
+- **Interface e uso diário — P2 (457 a 466)**:
+  - `app.historico_pessoal` usa `unique (usuario_id, caminho)` com RLS por escritório e usuário para que abrir o mesmo processo várias vezes apenas atualize `visto_em` sem poluir a lista de recentes.
+  - `app.presenca_processo` usa janela deslizante de 90 segundos (heartbeat a cada 25s só quando a aba está visível) e devolve o `atualizado_em` do processo para detectar sobrescrita sem precisar de WebSocket permanente nem bloquear a edição do colega.
+  - Rascunho automático no `FormAcao` nunca grava campos `password`, `file` ou `hidden` no `localStorage`, e limpa imediatamente quando a Server Action devolve `ok`.
+  - O idioma (`sciadv_idioma` em `localStorage` + cookie `samesite=lax`) traduz o menu principal e o portal do cliente (`?lang=pt-BR|es|en`), mantendo os institutos do direito brasileiro em português para não gerar tradução jurídica imprecisa.
 
 - **Versões de pacotes**: o pnpm 11 recusa versões com menos de 2 semanas (`minimumReleaseAge`).
   Pacote com script de instalação precisa entrar em `allowBuilds`, no `pnpm-workspace.yaml`.

@@ -1,3 +1,4 @@
+import { cookies } from "next/headers";
 import Link from "next/link";
 import { Avisador } from "@/components/avisador";
 import { ExigirSeguranca, ExigirTermos, Inatividade } from "@/components/seguranca";
@@ -6,15 +7,19 @@ import { AvisoNovidades } from "@/components/novidades";
 import { AvisoManutencao } from "@/components/manutencao";
 import { CronometroAtivo } from "@/components/cronometro";
 import { Ajuda, BotaoAjuda } from "@/components/ajuda";
+import { RastreadorHistorico } from "@/components/rastreador-historico";
+import { TourAreaBanner } from "@/components/tour-area";
 import { Suspense } from "react";
 import { sair } from "@/app/acoes";
 import { BarraComando } from "@/components/comando";
 import { NavLink } from "@/components/nav";
 import { api } from "@/lib/api";
+import { NAV_IDIOMA, normalizarIdioma } from "@/lib/i18n";
 import { papelCurto } from "@/lib/formato";
 
 const navegacao = [
   { href: "/", rotulo: "Meu dia" },
+  { href: "/historico", rotulo: "Recentes" },
   { href: "/intimacoes", rotulo: "Intimações" },
   { href: "/clientes", rotulo: "Clientes" },
   { href: "/atendimento", rotulo: "Atendimento" },
@@ -47,6 +52,12 @@ const navegacao = [
 export default function LayoutPrincipal({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-screen md:flex">
+      <a
+        href="#conteudo-principal"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-destaque focus:px-3 focus:py-2 focus:text-sm focus:font-medium focus:text-superficie print:hidden"
+      >
+        Pular para o conteúdo principal
+      </a>
       <aside className="flex flex-col border-b border-borda bg-superficie md:min-h-screen md:w-56 md:shrink-0 md:border-r md:border-b-0 print:hidden">
         <div className="flex items-center justify-between px-4 py-4">
           <span className="text-[15px] font-semibold tracking-tight">SciAdv</span>
@@ -58,15 +69,13 @@ export default function LayoutPrincipal({ children }: { children: React.ReactNod
         <Suspense fallback={null}>
           <Cronometro />
         </Suspense>
-        <nav className="flex gap-1 overflow-x-auto px-2 pb-3 md:flex-col md:pb-0">
+        <nav className="flex gap-1 overflow-x-auto px-2 pb-3 md:flex-col md:pb-0" aria-label="Menu principal">
           <Suspense
             fallback={navegacao.map((item) => (
               <Link key={item.href} href={item.href} className="whitespace-nowrap rounded-md px-3 py-1.5 text-sm hover:bg-fundo">{item.rotulo}</Link>
             ))}
           >
-            {navegacao.map((item) => (
-              <NavLink key={item.href} href={item.href}>{item.rotulo}</NavLink>
-            ))}
+            <LinksMenu />
           </Suspense>
           <Suspense fallback={null}>
             <LinksPorPermissao />
@@ -78,19 +87,57 @@ export default function LayoutPrincipal({ children }: { children: React.ReactNod
           </Suspense>
         </div>
       </aside>
-      <main className="min-w-0 flex-1 px-4 py-6 md:px-8">
+      <main id="conteudo-principal" className="min-w-0 flex-1 px-4 py-6 md:px-8">
+        <Suspense fallback={null}>
+          <CabecalhoImpressao />
+        </Suspense>
         <Suspense fallback={null}>
           <AvisoManutencao />
         </Suspense>
         <Suspense fallback={null}>
           <AvisoNovidades />
         </Suspense>
+        <TourAreaBanner />
         {children}
       </main>
+      <RastreadorHistorico />
       <Avisador />
       <Suspense fallback={null}>
         <Seguranca />
       </Suspense>
+    </div>
+  );
+}
+
+/** Rótulos do menu traduzidos conforme o idioma escolhido em Configurações → Aparência (466). */
+async function LinksMenu() {
+  const c = await cookies();
+  const idioma = normalizarIdioma(c.get("sciadv_idioma")?.value);
+  const trad = NAV_IDIOMA[idioma];
+  return (
+    <>
+      {navegacao.map((item) => (
+        <NavLink key={item.href} href={item.href}>{trad[item.href] ?? item.rotulo}</NavLink>
+      ))}
+    </>
+  );
+}
+
+/** Cabeçalho automático em toda impressão (backlog 462): escritório, data e quem imprimiu. */
+async function CabecalhoImpressao() {
+  const eu = await api.eu().catch(() => null);
+  if (!eu) return null;
+  const agora = new Date().toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" });
+  return (
+    <div className="mb-4 hidden items-end justify-between border-b border-borda pb-2 text-xs print:flex">
+      <div>
+        <p className="text-sm font-semibold">{eu.escritorio}</p>
+        <p className="text-texto-suave">Impresso pelo SciAdv</p>
+      </div>
+      <div className="text-right text-texto-suave">
+        <p>Emitido por {eu.nome}</p>
+        <p>{agora}</p>
+      </div>
     </div>
   );
 }

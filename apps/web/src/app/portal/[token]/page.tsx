@@ -4,29 +4,31 @@ import { boletimPortal, decidirAprovacaoNoPortal, documentoPortal, mensagemPorta
 import { FormAcao } from "@/components/formularios";
 import { apiPublica, type DadosPortal, ErroApi } from "@/lib/api";
 import { campo, rotuloCampo } from "@/lib/estilos";
+import { normalizarIdioma, TEXTOS_PORTAL, type Idioma } from "@/lib/i18n";
 
-// Portal do cliente (backlog 94): página aberta pelo link que o escritório manda. Sem login; nada de
+// Portal do cliente (backlog 94 e 466): página aberta pelo link que o escritório manda. Sem login; nada de
 // dados internos (prazos, anotações, financeiro). Não aparece em buscadores.
 export const metadata: Metadata = { title: "Acompanhe seu processo", robots: { index: false, follow: false } };
 
 const dataHora = (iso: string) => new Date(iso).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" });
 const data = (iso: string) => new Date(iso).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });
-const SITUACAO: Record<string, string> = { ativo: "em andamento", suspenso: "suspenso", arquivado: "arquivado" };
 
-export default function Portal({ params }: PageProps<"/portal/[token]">) {
+export default function Portal({ params, searchParams }: PageProps<"/portal/[token]">) {
   return (
     <div className="min-h-screen bg-fundo px-4 py-6 text-texto">
       <div className="mx-auto flex max-w-2xl flex-col gap-5">
         <Suspense fallback={<p className="text-center text-sm text-texto-suave">Abrindo…</p>}>
-          <Conteudo params={params} />
+          <Conteudo params={params} searchParams={searchParams} />
         </Suspense>
       </div>
     </div>
   );
 }
 
-async function Conteudo({ params }: { params: PageProps<"/portal/[token]">["params"] }) {
-  const { token } = await params;
+async function Conteudo({ params, searchParams }: { params: PageProps<"/portal/[token]">["params"]; searchParams: PageProps<"/portal/[token]">["searchParams"] }) {
+  const [{ token }, sp] = await Promise.all([params, searchParams]);
+  const idioma: Idioma = normalizarIdioma(typeof sp.lang === "string" ? sp.lang : undefined);
+  const t = TEXTOS_PORTAL[idioma];
   let d: DadosPortal;
   try {
     d = await apiPublica.portal(token);
@@ -39,30 +41,44 @@ async function Conteudo({ params }: { params: PageProps<"/portal/[token]">["para
   return (
     <>
       <header className="border-t-4 pt-3" style={corMarca ? { borderTopColor: corMarca } : undefined}>
-        <div className="flex items-center gap-3">
-          {marca?.temLogo && (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={`/portal/${token}/logo`} alt={`Logo de ${d.escritorio.nome}`} className="h-10 max-w-36 object-contain" />
-          )}
-          <div>
-            <p className="text-sm font-medium" style={corMarca ? { color: corMarca } : undefined}>
-              {d.escritorio.nome}{d.escritorio.cidade ? ` · ${d.escritorio.cidade}/${d.escritorio.uf}` : ""}
-            </p>
-            {marca?.cabecalho && <p className="text-xs text-texto-suave whitespace-pre-line">{marca.cabecalho}</p>}
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div className="flex items-center gap-3">
+            {marca?.temLogo && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={`/portal/${token}/logo`} alt={`Logo de ${d.escritorio.nome}`} className="h-10 max-w-36 object-contain" />
+            )}
+            <div>
+              <p className="text-sm font-medium" style={corMarca ? { color: corMarca } : undefined}>
+                {d.escritorio.nome}{d.escritorio.cidade ? ` · ${d.escritorio.cidade}/${d.escritorio.uf}` : ""}
+              </p>
+              {marca?.cabecalho && <p className="text-xs text-texto-suave whitespace-pre-line">{marca.cabecalho}</p>}
+            </div>
           </div>
+          <nav aria-label="Idioma" className="flex gap-1 text-xs">
+            {([["pt-BR", "PT"], ["es", "ES"], ["en", "EN"]] as const).map(([cod, sigla]) => (
+              <a
+                key={cod}
+                href={`/portal/${token}?lang=${cod}`}
+                aria-current={idioma === cod ? "true" : undefined}
+                className={`rounded border px-2 py-0.5 ${idioma === cod ? "border-destaque bg-destaque text-superficie" : "border-borda bg-superficie hover:bg-fundo"}`}
+              >
+                {sigla}
+              </a>
+            ))}
+          </nav>
         </div>
-        <h1 className="mt-2 text-2xl font-semibold tracking-tight">Olá, {d.cliente.split(" ")[0]}</h1>
-        <p className="text-sm text-texto-suave">Acompanhe aqui seus processos. Dúvidas, fale com o escritório.</p>
+        <h1 className="mt-2 text-2xl font-semibold tracking-tight">{t.ola}, {d.cliente.split(" ")[0]}</h1>
+        <p className="text-sm text-texto-suave">{t.subtitulo}</p>
       </header>
 
       {d.resumo && d.processos.length > 0 && (
         <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4" aria-label="Resumo dos seus processos">
-          {([["Em andamento", d.resumo.emAndamento], ["Encerrados", d.resumo.encerrados], ["Audiências marcadas", d.resumo.proximasAudiencias], ["Movimentados em 30 dias", d.resumo.movimentados30dias]] as const).map(([rotulo, n]) => (
+          {([[t.emAndamento, d.resumo.emAndamento], [t.encerrados, d.resumo.encerrados], [t.audienciasMarcadas, d.resumo.proximasAudiencias], [t.movimentados30, d.resumo.movimentados30dias]] as const).map(([rotulo, n]) => (
             <div key={rotulo} className="rounded-lg border border-borda bg-superficie px-3 py-2"><dt className="text-xs text-texto-suave">{rotulo}</dt><dd className="text-lg font-semibold">{n}</dd></div>
           ))}
         </dl>
       )}
-      {d.processos.length === 0 && <p className="rounded-lg border border-borda bg-superficie p-4 text-sm">Nenhum processo para mostrar.</p>}
+      {d.processos.length === 0 && <p className="rounded-lg border border-borda bg-superficie p-4 text-sm">{t.nenhumProcesso}</p>}
 
       {/* Backlog 389: o cliente empresa recebe blocos que a pessoa física não vê. */}
       <Suspense fallback={null}>
@@ -73,19 +89,19 @@ async function Conteudo({ params }: { params: PageProps<"/portal/[token]">["para
           <div className="border-b border-borda px-4 py-3">
             <p className="font-mono text-sm">{p.numero_cnj}</p>
             <p className="font-medium">{[p.classe, p.assunto].filter(Boolean).join(" · ") || "Processo"}</p>
-            <p className="text-xs text-texto-suave">{[p.orgao, SITUACAO[p.situacao] ?? p.situacao].filter(Boolean).join(" · ")}</p>
-            {p.fase && <p className="mt-1 text-sm">Fase: <strong>{p.fase}</strong>{p.fase_desde ? <span className="text-xs text-texto-suave"> desde {data(p.fase_desde)}</span> : null}</p>}
-            {p.proximo_passo && <p className="mt-1 rounded-md bg-fundo px-3 py-2 text-sm"><span className="font-medium">Próximo passo:</span> {p.proximo_passo}</p>}
+            <p className="text-xs text-texto-suave">{[p.orgao, t.situacao[p.situacao] ?? p.situacao].filter(Boolean).join(" · ")}</p>
+            {p.fase && <p className="mt-1 text-sm">{t.fase}: <strong>{p.fase}</strong>{p.fase_desde ? <span className="text-xs text-texto-suave"> {t.desde} {data(p.fase_desde)}</span> : null}</p>}
+            {p.proximo_passo && <p className="mt-1 rounded-md bg-fundo px-3 py-2 text-sm"><span className="font-medium">{t.proximoPasso}:</span> {p.proximo_passo}</p>}
           </div>
           {p.audiencias.length > 0 && (
             <div className="border-b border-borda bg-atencao-fundo px-4 py-3 text-sm">
               {p.audiencias.map((a, i) => (
-                <p key={i}><strong>Audiência {dataHora(a.inicio)}</strong>{a.modalidade === "virtual" ? " (virtual)" : a.endereco ? ` · ${a.endereco}` : ""}</p>
+                <p key={i}><strong>{t.audiencia} {dataHora(a.inicio)}</strong>{a.modalidade === "virtual" ? ` (${t.virtual})` : a.endereco ? ` · ${a.endereco}` : ""}</p>
               ))}
             </div>
           )}
           <ul className="divide-y divide-borda">
-            {p.andamentos.length === 0 && <li className="px-4 py-3 text-sm text-texto-suave">Ainda sem andamentos registrados.</li>}
+            {p.andamentos.length === 0 && <li className="px-4 py-3 text-sm text-texto-suave">{t.semAndamentos}</li>}
             {p.andamentos.slice(0, 15).map((a, i) => (
               <li key={i} className="px-4 py-2.5 text-sm">
                 <span className="mr-2 font-mono text-xs text-texto-suave">{data(a.data)}</span>{a.descricao}
@@ -97,7 +113,7 @@ async function Conteudo({ params }: { params: PageProps<"/portal/[token]">["para
 
       {d.documentos.length > 0 && (
         <section className="rounded-lg border border-borda bg-superficie">
-          <h2 className="border-b border-borda px-4 py-3 font-medium">Documentos</h2>
+          <h2 className="border-b border-borda px-4 py-3 font-medium">{t.documentos}</h2>
           <ul className="divide-y divide-borda">
             {d.documentos.map((doc) => (
               <li key={doc.id} className="px-4 py-2.5 text-sm">
@@ -117,17 +133,17 @@ async function Conteudo({ params }: { params: PageProps<"/portal/[token]">["para
         <Conversa token={token} processos={d.processos.map((p) => ({ id: p.id, numero: p.numero_cnj }))} />
       </Suspense>
       <section className="rounded-lg border border-borda bg-superficie px-4 py-3 text-sm" aria-labelledby="boletim">
-        <h2 id="boletim" className="font-medium">Boletim do escritório</h2>
-        <p className="text-texto-suave">Novidades legais e avisos gerais por e-mail, de vez em quando. Você pode sair quando quiser.</p>
+        <h2 id="boletim" className="font-medium">{t.boletimTitulo}</h2>
+        <p className="text-texto-suave">{t.boletimTexto}</p>
         <div className="mt-2 flex flex-wrap gap-2">
-          <FormAcao acao={boletimPortal} rotulo="Quero receber" variante="secundario" className="flex items-center gap-2"><input type="hidden" name="token" value={token} /><input type="hidden" name="receber" value="sim" /></FormAcao>
-          <FormAcao acao={boletimPortal} rotulo="Não quero receber" variante="secundario" className="flex items-center gap-2"><input type="hidden" name="token" value={token} /><input type="hidden" name="receber" value="nao" /></FormAcao>
+          <FormAcao acao={boletimPortal} rotulo={t.queroReceber} variante="secundario" className="flex items-center gap-2"><input type="hidden" name="token" value={token} /><input type="hidden" name="receber" value="sim" /></FormAcao>
+          <FormAcao acao={boletimPortal} rotulo={t.naoQueroReceber} variante="secundario" className="flex items-center gap-2"><input type="hidden" name="token" value={token} /><input type="hidden" name="receber" value="nao" /></FormAcao>
         </div>
       </section>
       {marca?.rodape && (
         <p className="border-t border-borda pt-3 text-center text-xs text-texto-suave whitespace-pre-line">{marca.rodape}</p>
       )}
-      <p className="text-center text-xs text-texto-suave">Link pessoal: não compartilhe. Atualizado em {dataHora(new Date().toISOString())}.</p>
+      <p className="text-center text-xs text-texto-suave">{t.rodapeLink} {dataHora(new Date().toISOString())}.</p>
     </>
   );
 }

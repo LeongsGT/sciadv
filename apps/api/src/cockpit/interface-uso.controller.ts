@@ -10,6 +10,8 @@ import { texto, umDe, uuid } from '../validacao.js';
 import { calcularNovasEtiquetas, normalizarEtiquetasMassa, normalizarTelaInicial } from './interface-uso.js';
 
 const ALVOS_LEITURA = ['documento', 'peca'] as const;
+const TIPOS_HISTORICO = ['processo', 'cliente', 'documento', 'peca', 'prazo', 'tela'] as const;
+const ACOES_HISTORICO = ['abriu', 'editou'] as const;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 interface LinhaProcessoMassa {
@@ -272,6 +274,98 @@ export class InterfaceUsoController {
       const r = await c.query('delete from app.anotacoes_leitura where id = $1 returning id', [id]);
       if (!r.rows[0]) throw new NotFoundException('Anotação não encontrada.');
       return { id };
+    });
+  }
+
+  // --- 458: Histórico pessoal dos últimos itens abertos/editados -------------------------------
+
+  @Get('preferencias/historico')
+  async listarHistorico(@Contexto() ctx: ContextoRequisicao) {
+    return this.banco.comEscritorio(ctx, async (c) =>
+      (await c.query(
+        `select id, tipo, alvo_id, titulo, caminho, acao, visto_em
+           from app.historico_pessoal
+          where visto_em >= now() - interval '14 days'
+          order by visto_em desc
+          limit 30`,
+      )).rows);
+  }
+
+  @Post('preferencias/historico')
+  @HttpCode(200)
+  async registrarHistorico(@Contexto() ctx: ContextoRequisicao, @Body() b: Record<string, unknown>) {
+    const tipo = umDe(b.tipo ?? 'tela', 'o tipo do item', TIPOS_HISTORICO)!;
+    const acao = umDe(b.acao ?? 'abriu', 'a ação', ACOES_HISTORICO)!;
+    const titulo = texto(b.titulo, 'o título', { max: 200 })!;
+    const caminho = texto(b.caminho, 'o caminho', { max: 300 })!;
+    if (!caminho.startsWith('/')) {
+      throw new BadRequestException('Caminho inválido para o histórico.');
+    }
+    const alvoId = uuid(b.alvoId, 'o item', { obrigatorio: false });
+    return this.banco.comEscritorio(ctx, async (c) => {
+      const r = (await c.query<{ id: string; visto_em: string }>(
+        `insert into app.historico_pessoal (tipo, alvo_id, titulo, caminho, acao, visto_em)
+         values ($1, $2, $3, $4, $5, now())
+         on conflict (usuario_id, caminho) do update
+           set tipo = excluded.tipo,
+               alvo_id = coalesce(excluded.alvo_id, app.historico_pessoal.alvo_id),
+               titulo = excluded.titulo,
+               acao = case when excluded.acao = 'editou' then 'editou' else app.historico_pessoal.acao end,
+               visto_em = now()
+         returning id, visto_em`,
+        [tipo, alvoId, titulo, caminho, acao],
+      )).rows[0]!;
+      return r;
+    });
+  }
+
+  @Delete('preferencias/historico')
+  async limparHistorico(@Contexto() ctx: ContextoRequisicao) {
+    return this.banco.comEscritorio(ctx, async (c) => {
+      await c.query('delete from app.historico_pessoal');
+      return { ok: true as const };
+    });
+  }
+
+  // --- 463: Aviso de alteração simultânea no mesmo processo ------------------------------------
+
+  @Post('processos/:id/presenca')
+  @HttpCode(200)
+  async registrarPresenca(@Contexto() ctx: ContextoRequisicao, @Param('id', ParseUUIDPipe) id: string) {
+    return this.banco.comEscritorio(ctx, async (c) => {
+      const proc = (await c.query<{ atualizado_em: string }>(
+        'select atualizado_em from app.processos where id = $1 and excluido_em is null',
+        [id],
+      )).rows[0];
+      if (!proc) throw new NotFoundException('Processo não encontrado.');
+
+      const usuario = (await c.query<{ nome: string }>(
+        'select nome from app.usuarios where id = app.usuario_atual()',
+      )).rows[0];
+      const nome = usuario?.nome ?? 'Colega';
+
+      await c.query(
+        `insert into app.presenca_processo (processo_id, usuario_id, usuario_nome, visto_em)
+         values ($1, app.usuario_atual(), $2, now())
+         on conflict (processo_id, usuario_id) do update
+           set usuario_nome = excluded.usuario_nome, visto_em = now()`,
+        [id, nome],
+      );
+
+      const outros = (await c.query<{ usuario_id: string; usuario_nome: string; visto_em: string }>(
+        `select usuario_id, usuario_nome, visto_em
+           from app.presenca_processo
+          where processo_id = $1
+            and usuario_id <> app.usuario_atual()
+            and visto_em >= now() - interval '90 seconds'
+          order by visto_em desc`,
+        [id],
+      )).rows;
+
+      return {
+        atualizado_em: proc.atualizado_em,
+        outros,
+      };
     });
   }
 }

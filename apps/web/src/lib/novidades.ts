@@ -27,6 +27,8 @@ export const NOVIDADES: Novidade[] = [
         'Filtros salvos com favoritos (★) e lembrança automática do último filtro por pessoa em Processos, Prazos e Clientes.',
         'Edição em massa na lista de processos (responsável, fase e etiquetas) com conferência prévia e aviso curto de "Desfazer" para voltar atrás em um clique.',
         'Marca do escritório (logo, cor, cabeçalho e rodapé) aplicada também no portal do cliente e nos e-mails enviados pelo sistema, e modo de leitura em tela cheia sem menu com anotações pessoais para peças e documentos.',
+        'Duas telas (abrir processo e peça em janelas separadas), histórico pessoal em "Recentes" (/historico), rascunho automático em formulários, modo leve e seletor de idioma (PT/ES/EN) em Aparência e no portal do cliente.',
+        'Aviso de acesso e alteração simultânea no mesmo processo, cabeçalho automático com escritório, data e usuário em toda impressão, e guias rápidos contextuais por módulo.',
       ] },
       { area: 'Jurimetria e gestão', itens: [
         'Painel do sócio em uma tela só (/jurimetria): os seis números que importam (carteira, prazos no prazo, caixa, resultado, custo por ponto e inadimplência) com o motivo de cada variação.',

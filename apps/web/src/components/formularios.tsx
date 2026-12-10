@@ -1,6 +1,6 @@
 'use client';
 
-import { useActionState, useRef, useState, useTransition } from 'react';
+import { useActionState, useEffect, useRef, useState, useSyncExternalStore, useTransition } from 'react';
 import { useFormStatus } from 'react-dom';
 import { simularPrazo, type Estado } from '@/app/acoes';
 import type { CalculoPrazo, TipoPrazo, Usuario } from '@/lib/api';
@@ -64,14 +64,97 @@ export function useEnvio(acao: Acao, { limpar = false, aoSalvar }: { limpar?: bo
   return { ref, estado, ocupado, aoEnviar };
 }
 
-/** Formulário ligado a uma Server Action, com estado de envio e mensagem de retorno. */
-export function FormAcao({ acao, children, rotulo, pendente, variante, className = 'flex flex-col gap-3', limparAoSalvar = false }: {
+/**
+ * Formulário ligado a uma Server Action, com estado de envio, mensagem de retorno e
+ * rascunho automático opcional no navegador (backlog 459: formulário interrompido volta do jeito que estava).
+ */
+export function FormAcao({ acao, children, rotulo, pendente, variante, className = 'flex flex-col gap-3', limparAoSalvar = false, rascunho }: {
   acao: Acao; children: React.ReactNode; rotulo: string; pendente?: string;
   variante?: 'primario' | 'secundario' | 'perigo'; className?: string; limparAoSalvar?: boolean;
+  rascunho?: string;
 }) {
-  const { ref, estado, ocupado, aoEnviar } = useEnvio(acao, { limpar: limparAoSalvar });
+  const chaveRascunho = rascunho ? `sciadv_rascunho:${rascunho}` : null;
+  const temRascunho = useSyncExternalStore(
+    (avisar) => {
+      if (!chaveRascunho) return () => {};
+      window.addEventListener('sciadv-rascunho', avisar);
+      return () => window.removeEventListener('sciadv-rascunho', avisar);
+    },
+    () => {
+      if (!chaveRascunho) return false;
+      try { return Boolean(localStorage.getItem(chaveRascunho)); } catch { return false; }
+    },
+    () => false,
+  );
+
+  const limparRascunho = () => {
+    if (!chaveRascunho) return;
+    try { localStorage.removeItem(chaveRascunho); } catch { /* sem armazenamento */ }
+    window.dispatchEvent(new Event('sciadv-rascunho'));
+  };
+
+  const { ref, estado, ocupado, aoEnviar } = useEnvio(acao, {
+    limpar: limparAoSalvar,
+    aoSalvar: limparRascunho,
+  });
+
+  // Restaura campos salvos anteriormente ao reabrir o formulário interrompido (sem setState em efeito).
+  useEffect(() => {
+    if (!chaveRascunho || !ref.current) return;
+    try {
+      const bruto = localStorage.getItem(chaveRascunho);
+      if (!bruto) return;
+      const mapa = JSON.parse(bruto) as Record<string, string>;
+      for (const el of Array.from(ref.current.elements)) {
+        if (!(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement)) continue;
+        if (!el.name || el.type === 'password' || el.type === 'file' || el.type === 'hidden') continue;
+        if (el.name in mapa && mapa[el.name] !== el.value) {
+          if (el instanceof HTMLInputElement && (el.type === 'checkbox' || el.type === 'radio')) {
+            el.checked = mapa[el.name] === '1';
+          } else {
+            el.value = mapa[el.name]!;
+          }
+        }
+      }
+    } catch { /* rascunho inválido ignorado */ }
+  }, [chaveRascunho, ref]);
+
+  const gravarRascunho = () => {
+    if (!chaveRascunho || !ref.current) return;
+    try {
+      const mapa: Record<string, string> = {};
+      for (const el of Array.from(ref.current.elements)) {
+        if (!(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement)) continue;
+        if (!el.name || el.type === 'password' || el.type === 'file' || el.type === 'hidden') continue;
+        if (el instanceof HTMLInputElement && (el.type === 'checkbox' || el.type === 'radio')) {
+          mapa[el.name] = el.checked ? '1' : '0';
+        } else if (el.value) {
+          mapa[el.name] = el.value;
+        }
+      }
+      if (Object.keys(mapa).length > 0) {
+        localStorage.setItem(chaveRascunho, JSON.stringify(mapa));
+      } else {
+        localStorage.removeItem(chaveRascunho);
+      }
+      window.dispatchEvent(new Event('sciadv-rascunho'));
+    } catch { /* sem armazenamento */ }
+  };
+
   return (
-    <form ref={ref} onSubmit={aoEnviar} className={className}>
+    <form ref={ref} onSubmit={aoEnviar} onInput={chaveRascunho ? gravarRascunho : undefined} className={className}>
+      {temRascunho && (
+        <div role="status" className="flex items-center justify-between gap-2 rounded-md border border-borda bg-fundo px-3 py-1.5 text-xs text-texto-suave">
+          <span>Rascunho salvo automaticamente neste computador.</span>
+          <button
+            type="button"
+            onClick={() => { ref.current?.reset(); limparRascunho(); }}
+            className="text-destaque hover:underline"
+          >
+            Descartar rascunho
+          </button>
+        </div>
+      )}
       {children}
       <div className="flex flex-wrap items-center gap-3">
         <BotaoEnviar rotulo={rotulo} pendente={pendente} variante={variante} ocupado={ocupado} />

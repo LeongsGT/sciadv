@@ -13,6 +13,8 @@ import { explicarAndamento, linkWhatsappTexto, mensagemCliente } from "@/lib/wha
 import { Carregando, ErroCarga, Secao, Vazio } from "@/components/estado";
 import { api, ErroApi, type Eu, type ContatoResumo, type ProcessoFicha, type TipoPrazo, type Usuario } from "@/lib/api";
 import { BotaoCronometro } from "@/components/cronometro";
+import { BotaoOutraJanela } from "@/components/duas-telas";
+import { PresencaProcesso } from "@/components/presenca-processo";
 import {
   area, AREAS, dataBr, dataCurta, dataLocal, diasAte, dinheiro, hojeLocal, hora, marco, rotuloDias, statusPrazo, statusProcesso,
   STATUS_TAREFA, statusTarefa, tomDias, unidade,
@@ -57,18 +59,24 @@ async function Conteudo({ params }: { params: PageProps<"/processos/[id]">["para
 
   return (
     <>
+      <PresencaProcesso processoId={p.id} atualizadoEmInicial={(p as { atualizado_em?: string }).atualizado_em ?? ""} />
       <AvisoConflito itens={p.conflito.map((x) => ({
         chave: x.parte,
         texto: <>A parte contrária <strong>{x.parte}</strong> parece ser cliente do escritório: {x.clientes.map((c, i) => (
           <span key={c.id}>{i > 0 && ", "}<Link href={`/clientes/${c.id}`} className="underline">{c.nome}</Link></span>))}.</>,
       }))} />
       <header>
-        <p className="font-mono text-lg">{p.numero_cnj}</p>
-        <h1 className="text-2xl font-semibold tracking-tight">
-          {clientes.length ? clientes.map((c, i) => (
-            <span key={c.id}>{i > 0 && ", "}{c.pessoa_id ? <Link href={`/clientes/${c.pessoa_id}`} className="hover:underline">{c.nome}</Link> : c.nome}</span>
-          )) : "Processo"}
-        </h1>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <p className="font-mono text-lg">{p.numero_cnj}</p>
+            <h1 className="text-2xl font-semibold tracking-tight">
+              {clientes.length ? clientes.map((c, i) => (
+                <span key={c.id}>{i > 0 && ", "}{c.pessoa_id ? <Link href={`/clientes/${c.pessoa_id}`} className="hover:underline">{c.nome}</Link> : c.nome}</span>
+              )) : "Processo"}
+            </h1>
+          </div>
+          <BotaoOutraJanela href={`/processos/${p.id}/pecas`} rotulo="Peças em outra janela" nomeJanela={`sciadv-pecas-${p.id}`} />
+        </div>
         <p className="text-sm text-texto-suave">
           {[p.tribunal, p.classe, area(p.area) !== "—" ? area(p.area) : null, p.fase, `responsável: ${p.responsavel ?? "—"}`]
             .filter(Boolean).join(" · ")}
