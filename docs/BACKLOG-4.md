@@ -243,18 +243,18 @@ Prioridade: **P0**, risco para o uso real; **P1**, importante nos primeiros mese
 
 ## Infraestrutura, TI e instalação corporativa
 
-477. **P1**: instalador por máquina e por rede, com instalação silenciosa e configuração em arquivo, para quem tem TI.
-478. **P1**: funcionar em terminal remoto e em desktop remoto, com vários usuários no mesmo servidor.
-479. **P1**: servidor sem tela: o SciAdv como serviço do Windows, subindo sozinho e sem ninguém logado.
-480. **P1**: segunda cópia externa em outro provedor, com rodízio e aviso se uma das duas parar.
-481. **P1**: troca de servidor guiada: mover o escritório para outro computador com uma lista de passos e conferência no fim.
-482. **P1**: suporte remoto com autorização do sócio, por tempo limitado e com tudo registrado.
-483. **P2**: alta disponibilidade simples: o segundo computador (129) assume sozinho quando o primeiro cai, em modo leitura primeiro.
-484. **P2**: janela de atualização escolhida pelo escritório, com o aviso à equipe e nada atualizando no meio do expediente.
-485. **P2**: guia de antivírus e firewall, com as exclusões e as portas, para o app não ser bloqueado.
-486. **P2**: versão para Mac e para Linux, para o sócio que não usa Windows.
-487. **P2**: página de situação interna: o que está funcionando, o que está lento e o que falhou nas últimas 24 horas.
-488. **P2**: diagnóstico em um clique, gerando um arquivo que o suporte leia sem precisar de acesso à máquina (amplia o 208).
+477. 🟡 **P1**: instalador por máquina e por rede, com instalação silenciosa e configuração em arquivo, para quem tem TI. (documentação e contrato de `sciadv.config.json` / `SCIADV_DADOS` por máquina em `docs/TI-INSTALACAO.md`. Parcial: a geração e validação do executável/instalador silencioso ficam para o item 101, por último e com o dono)
+478. ✅ **P1**: funcionar em terminal remoto e em desktop remoto, com vários usuários no mesmo servidor. (arquitetura de servidor único em `SCIADV_DADOS` por máquina atendendo múltiplas sessões RDP simultâneas pela porta 47801, documentada em `docs/TI-INSTALACAO.md` e em `/servidor/ti`)
+479. 🟡 **P1**: servidor sem tela: o SciAdv como serviço do Windows, subindo sozinho e sem ninguém logado. (script oficial `apps/desktop/servico-windows.ps1` registrando inicialização automática no boot como `SYSTEM` sem usuário logado. Parcial: validação do boot real depende de máquina Windows dedicada junto com o instalador final do item 101)
+480. ✅ **P1**: segunda cópia externa em outro provedor, com rodízio e aviso se uma das duas parar. (`GET/PUT /servidor/copia-secundaria` em `ServidorOperacaoController`, suportando S3, Backblaze B2, Cloudflare R2 e pasta em outro servidor/NAS com credencial cifrada em AES-256-GCM, retenção e rodízio na tela `/servidor/ti`)
+481. ✅ **P1**: troca de servidor guiada: mover o escritório para outro computador com uma lista de passos e conferência no fim. (`app.troca_servidor_passos` na migração 0077, `GET/POST /servidor/troca` com 6 passos guiados e contagem atual de processos/clientes/documentos para conferência no novo servidor em `/servidor/ti`)
+482. ✅ **P1**: suporte remoto com autorização do sócio, por tempo limitado e com tudo registrado. (`app.suporte_autorizacoes`, `POST /servidor/suporte/autorizar` restrito ao sócio administrador gerando código `SUP-XXXX-XXXX` exibido uma única vez — só o `sha256` fica no banco — com validade de 15 a 240 min, revogação imediata e auditoria `suporte_autorizado`/`suporte_revogado`)
+483. 🟡 **P2**: alta disponibilidade simples: o segundo computador (129) assume sozinho quando o primeiro cai, em modo leitura primeiro. (`GET/PUT /servidor/contingencia` configurando servidor secundário, intervalo de verificação e `modoLeituraPrimeiro: true`. Parcial: a promoção automática de endereço/IP na LAN exige teste real com dois computadores físicos na mesma rede)
+484. ✅ **P2**: janela de atualização escolhida pelo escritório, com o aviso à equipe e nada atualizando no meio do expediente. (`GET/PUT /servidor/janela-atualizacao` com dias da semana, hora de início/fim, aviso prévio à equipe e regra pura `dentroDaJanelaAtualizacao` testada inclusive em janelas que cruzam meia-noite)
+485. ✅ **P2**: guia de antivírus e firewall, com as exclusões e as portas, para o app não ser bloqueado. (`GET /servidor/guia-ti`, seção em `/servidor/ti` e `docs/TI-INSTALACAO.md` com portas `47801`/`47800`, exclusões de antivírus e comando `New-NetFirewallRule` pronto)
+486. 🟡 **P2**: versão para Mac e para Linux, para o sócio que não usa Windows. (o servidor SciAdv roda nativamente em macOS e Linux via Docker Compose ou Node.js 22+, validado no CI Ubuntu e documentado em `docs/TI-INSTALACAO.md`. Parcial: empacotamento `.dmg` assinado para macOS exige conta Apple Developer e máquina macOS)
+487. ✅ **P2**: página de situação interna: o que está funcionando, o que está lento e o que falhou nas últimas 24 horas. (`GET /servidor/situacao-24h` classificando cada rotina em `funcionando`, `lento` (>= 5s) ou `falhou` nas últimas 24h, exibido em `/servidor/ti`)
+488. ✅ **P2**: diagnóstico em um clique, gerando um arquivo que o suporte leia sem precisar de acesso à máquina (amplia o 208). (`GET /servidor/diagnostico-pacote` e download em `/servidor/diagnostico-pacote` gerando `diagnostico-sciadv-YYYY-MM-DD.json` com métricas de SO/Node/disco/banco e situação 24h, sem nenhum nome de cliente, processo ou senha)
 
 ## O negócio do SciAdv
 

@@ -10,6 +10,7 @@ export const NOVIDADES: Novidade[] = [
     destaques: [
       { area: 'Implantação', itens: [
         'Tela "Implantação" com os primeiros passos do escritório, acompanhamento diário das 2 primeiras semanas (10 dias úteis) com link direto ao suporte e o que falta conferir antes de confiar no sistema.',
+        'Painel de TI e operação (/servidor/ti): situação interna das últimas 24h, diagnóstico em 1 clique sem dados pessoais, suporte remoto autorizado pelo sócio por tempo limitado, troca de servidor guiada, segunda cópia externa, janela de atualização e guia de antivírus/firewall.',
         'Importação em duas etapas (ensaio que não grava nada + confirmação), modo coexistência sem duplicar prazos/andamentos, relatório de conferência com assinatura do escritório e botão para desfazer uma importação inteira.',
         'Treinamento por papel com prova curta de conclusão e registro de quem fez, e exportação completa documentada com dicionário de campos (DICIONARIO.md, dicionario.json e arquivos CSV).',
         'Restaurar a cópia externa direto no primeiro acesso de um computador novo.',

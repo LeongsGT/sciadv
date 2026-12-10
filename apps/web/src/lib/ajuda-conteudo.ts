@@ -2,6 +2,7 @@
 
 /** Ajuda de cada tela: [prefixo do caminho, título, itens]. Do mais específico ao mais geral. */
 export const AJUDA: [string, string, string[]][] = [
+  ['/servidor/ti', 'TI, contingência e operação', ['Situação interna das últimas 24 horas: o que está funcionando, lento ou com falha.', 'Baixe o diagnóstico em 1 clique para enviar ao suporte sem expor nomes de clientes, processos ou senhas.', 'Suporte remoto: somente o sócio administrador gera um código temporário (15 a 240 min), revogável na hora e registrado na auditoria.', 'Troca de servidor guiada, segunda cópia externa em outro provedor, janela de atualização e guia de antivírus/firewall.']],
   ['/implantacao', 'Implantação', ['Primeiros passos: o que o escritório precisa configurar; o SciAdv marca sozinho o que já consegue ver.', 'O que falta para usar de verdade: conferências com contas reais, o piloto e os prazos conferidos por advogado. O sócio marca cada uma quando testar.', 'Apagar a demonstração remove o escritório de exemplo por inteiro, sem tocar nos seus dados.']],
   ['/ajuda', 'Central de ajuda', ['Busque por qualquer palavra: a busca olha a ajuda de todas as telas e os guias.', 'Não achou? "Pedir ajuda" abre um pedido ao suporte com código do caso.']],
   ['/sugestao', 'Enviar sugestão e pedir ajuda', ['Escolha "Preciso de ajuda" para abrir um pedido ao suporte: ele ganha um código e a resposta aparece aqui e no sino.', 'Ideias, problemas e elogios também chegam ao sócio do escritório.']],

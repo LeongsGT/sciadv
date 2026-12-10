@@ -36,6 +36,7 @@ import { apiArquivoFisico } from './arquivo-fisico';
 import { apiProcuracoes } from './procuracoes';
 import { apiInterfaceUso } from './interface-uso';
 import { apiMigracao } from './migracao';
+import { apiServidorOperacao } from './servidor-operacao';
 
 export const api = {
   ...apiAcesso,
@@ -64,4 +65,5 @@ export const api = {
   ...apiProcuracoes,
   ...apiInterfaceUso,
   ...apiMigracao,
+  ...apiServidorOperacao,
 };

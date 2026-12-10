@@ -35,3 +35,4 @@ export * from './procuracoes';
 export * from './timbre';
 export * from './interface-uso';
 export * from './migracao';
+export * from './servidor-operacao';

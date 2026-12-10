@@ -679,6 +679,9 @@ As releases (`release.yml`) saem de tags `v*`. Antes de criar a tag:
   - O ensaio de importação (`confirmar: false`) executa as mesmas validações e consultas da importação real dentro de `SAVEPOINT` e faz `ROLLBACK TO SAVEPOINT` em cada linha — garantindo que o ensaio não grava nada e reflete exatamente o que aconteceria na importação real.
   - Para desfazer uma importação inteira (475) sem apagar dados que o escritório já criou manualmente depois, `app.importacoes.criados` guarda os UUIDs exatos inseridos naquele lote, e a reversão usa `SAVEPOINT` por registro em ordem segura de FKs.
   - O dicionário de dados (`dicionario.json` + `DICIONARIO.md`) da exportação completa (476) é gerado dinamicamente de `information_schema.columns`, evitando que a documentação fique desatualizada quando novas migrações entram.
+- **Servidor, TI e operação (477 a 488)**:
+  - A autorização de suporte remoto (482) segue o mesmo modelo do portal e dos links de documento: o código `SUP-XXXX-XXXX` é exibido uma única vez ao sócio administrador e só o `sha256` fica em `app.suporte_autorizacoes`, com validade máxima de 240 minutos e revogação imediata auditada.
+  - O diagnóstico em um clique (`GET /servidor/diagnostico-pacote`, 488) nunca lê tabelas de clientes, processos ou documentos — apenas métricas do sistema operacional, disco, tamanho do banco e resumo das rotinas das últimas 24h — garantindo que o arquivo possa ser enviado ao suporte sem risco de vazamento de sigilo.
 
 - **Versões de pacotes**: o pnpm 11 recusa versões com menos de 2 semanas (`minimumReleaseAge`).
   Pacote com script de instalação precisa entrar em `allowBuilds`, no `pnpm-workspace.yaml`.
