@@ -39,6 +39,21 @@ export async function CustoDaIa() {
             contados. Sem preço: {r.semPreco.join(", ")}.
           </p>
         ) : null}
+        {r.porModelo.length ? (
+          <div>
+            <h3 className="text-sm font-medium">Por modelo, mês a mês</h3>
+            <ul className="mt-1 flex flex-col gap-0.5 text-sm">
+              {r.porModelo.map((x) => (
+                <li key={`${x.mes}-${x.modelo}`} className="flex flex-wrap justify-between gap-2">
+                  <span><span className="text-xs text-texto-suave">{x.mes}</span> <span className="font-mono text-xs">{x.modelo}</span></span>
+                  <span className="text-xs text-texto-suave">
+                    {x.chamadas} chamada(s) · {Number(x.entrada).toLocaleString("pt-BR")} / {Number(x.saida).toLocaleString("pt-BR")} tokens · {reais(x.centavos)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
         <div>
           <h3 className="text-sm font-medium">Por uso, neste mês</h3>
           {!r.porRecurso.length ? <p className="text-xs text-texto-suave">Nenhuma chamada ainda.</p> : (

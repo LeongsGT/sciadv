@@ -2,9 +2,11 @@ import { createHash } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { conferirArquivoIntegridade, gravarArquivo, novaChaveArquivo } from '../src/arquivos.js';
 import { config } from '../src/config.js';
+// config.ts exige DATABASE_URL ao carregar; este teste não usa banco (no CI de qualidade a variável não existe).
+vi.hoisted(() => { process.env.DATABASE_URL ??= 'postgres://teste-sem-banco'; });
 import { acharDuplicadosPessoas, acharDuplicadosProcessos, normalizarTexto } from '../src/documentos/duplicados.js';
 
 describe('duplicados: detecção de pessoas e processos (backlog 429)', () => {

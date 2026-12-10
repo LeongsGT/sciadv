@@ -5,7 +5,8 @@ import type { ContextoRequisicao } from '../auth/contexto.js';
 import { BancoService } from '../banco/banco.service.js';
 import { decifrar } from '../cifra.js';
 import { CLASSES, type Classe, classificarPorRegras } from '../intimacoes/classificar.js';
-import { conferirTeto, custoCentavos, ehRecurso, escolherModelo, type Recurso } from './custo.js';
+import { avisoTriagem, triarAndamentos } from './triagem.js';
+import { conferirTeto, custoCentavos, temFallback, ehRecurso, escolherModelo, type Recurso } from './custo.js';
 
 // Assistente de IA do escritório (backlog 42 e 51), com a chave da API da Anthropic do próprio
 // escritório (cifrada no banco). Só vão para a API textos públicos do processo: andamentos e
@@ -80,9 +81,9 @@ export class IaService {
       const r = await client.beta.messages.create({
         model: escolha.modelo,
         max_tokens: maxTokens,
-        // Se o modelo recusar por política, a própria API tenta de novo num modelo alternativo.
-        betas: ['server-side-fallback-2026-07-01'],
-        fallbacks: 'default',
+        // Se o modelo recusar por política, a própria API tenta de novo num modelo alternativo. Só
+        // Opus, Sonnet e Fable têm essa troca no servidor; Haiku e o servidor de casa não.
+        ...(temFallback(escolha.modelo, escolha.local) ? { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' as const } : {}),
         output_config: { effort: escolha.esforco ?? effort },
         system,
         messages: [{ role: 'user', content: conteudo }],
@@ -93,16 +94,21 @@ export class IaService {
          on conflict (escritorio_id, mes) do update set chamadas = app.ia_uso.chamadas + 1,
            tokens_entrada = app.ia_uso.tokens_entrada + excluded.tokens_entrada, tokens_saida = app.ia_uso.tokens_saida + excluded.tokens_saida`,
         [escritorioId, r.usage?.input_tokens ?? 0, r.usage?.output_tokens ?? 0])).catch(() => undefined);
-      await this.registrar(escritorioId, {
-        recurso, usuarioId: opcoes.usuarioId ?? null, modelo: escolha.modelo, local: escolha.local,
-        entrada: r.usage?.input_tokens ?? 0, saida: r.usage?.output_tokens ?? 0, ms: Date.now() - comecou, precos: a.precos,
-      });
-      if (r.stop_reason === 'refusal') throw new ErroIa('O assistente não respondeu a este pedido.');
       const texto = r.content.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join('').trim();
-      if (!texto) throw new ErroIa('O assistente respondeu vazio. Tente de novo.');
+      const falha = r.stop_reason === 'refusal' ? 'O assistente não respondeu a este pedido.'
+        : !texto ? 'O assistente respondeu vazio. Tente de novo.' : undefined;
+      // Uma linha por chamada, com os tokens cobrados; recusa e resposta vazia ficam como falha.
+      await this.registrar(escritorioId, {
+        // Com fallback no servidor, quem respondeu pode ser outro modelo: o custo vai para ele.
+        recurso, usuarioId: opcoes.usuarioId ?? null, modelo: r.model || escolha.modelo, local: escolha.local,
+        entrada: r.usage?.input_tokens ?? 0, saida: r.usage?.output_tokens ?? 0, ms: Date.now() - comecou, precos: a.precos,
+        ...(falha ? { erro: falha } : {}),
+      });
+      if (falha) throw new ErroIa(falha);
       return texto;
     } catch (erro) {
-      await this.registrar(escritorioId, {
+      // ErroIa daqui de dentro (recusa, resposta vazia) já foi registrado acima com os tokens.
+      if (!(erro instanceof ErroIa)) await this.registrar(escritorioId, {
         recurso, usuarioId: opcoes.usuarioId ?? null, modelo: escolha.modelo, local: escolha.local,
         entrada: 0, saida: 0, ms: Date.now() - comecou, precos: a.precos, erro: (erro as Error).message,
       });
@@ -166,10 +172,13 @@ export class IaService {
       `select to_char(data_disponibilizacao, 'DD/MM/YYYY') quando, tipo_comunicacao tipo, left(teor, 4000) teor from app.intimacoes
         where processo_id = $1 order by data_disponibilizacao desc limit 8`, [processoId])).rows;
     if (!andamentos.length && !intimacoes.length) throw new ErroIa('Ainda não há andamentos nem intimações para resumir neste processo.');
+    // Camada 1, sem custo: juntadas, conclusões, remessas e certidões não vão para a IA.
+    const triagem = triarAndamentos(andamentos);
     return [
       `Processo ${p.numero}${p.classe ? ` · ${p.classe}` : ''}${p.assunto ? ` · ${p.assunto}` : ''}${p.vara ? ` · ${p.vara}` : ''} · situação: ${p.status} · rito: ${p.rito}`,
       '', '<andamentos mais recentes primeiro>',
-      ...andamentos.map((a) => `${a.quando} — ${a.descricao}${a.complemento ? ` (${a.complemento})` : ''}`),
+      ...triagem.mantidos.map((a) => `${a.quando} — ${a.descricao}${a.complemento ? ` (${a.complemento})` : ''}`),
+      ...avisoTriagem(triagem),
       '</andamentos>', '', '<intimacoes mais recentes primeiro>',
       ...intimacoes.map((i) => `${i.quando} — ${i.tipo ?? 'intimação'}:\n${i.teor}`),
       '</intimacoes>',

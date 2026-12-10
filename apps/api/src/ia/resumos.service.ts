@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { BancoService } from '../banco/banco.service.js';
 import { IaService } from './ia.service.js';
+import { avisoTriagem, triarAndamentos } from './triagem.js';
 
 // Resumos que se mantêm sozinhos (backlog 328 e 329) e a medida do acerto da própria IA (339 e
 // 340). Tudo roda na rotina do vigia, com teto de trabalho por volta para o custo ser previsível.
@@ -43,16 +44,19 @@ export class ResumosService {
             'select max(data_hora)::text ate from app.andamentos where processo_id = $1', [p.id])).rows[0]!.ate;
           return { andamentos, ate };
         });
+        // Mesma triagem sem custo do resumo pedido na tela: expediente de cartório não vai para a IA.
+        const triagem = triarAndamentos(dados.andamentos);
         const resumo = await this.ia.perguntar(p.escritorio_id,
           'Você ajuda advogados brasileiros a se situarem num processo. Com base apenas nos andamentos enviados, escreva em português, '
           + 'em até 8 linhas curtas: em que pé o processo está, os últimos acontecimentos com as datas e o que parece ser o próximo passo. '
           + 'Não invente fatos, prazos ou valores que não estejam no texto. Sem markdown.',
-          `Processo ${p.numero}\n` + dados.andamentos.map((a) => `${a.quando} — ${a.descricao}${a.complemento ? ` (${a.complemento})` : ''}`).join('\n'),
+          [`Processo ${p.numero}`, ...triagem.mantidos.map((a) => `${a.quando} — ${a.descricao}${a.complemento ? ` (${a.complemento})` : ''}`),
+            ...avisoTriagem(triagem)].join('\n'),
           'medium', 1200, { recurso: 'resumo_processo' });
         await this.banco.comoSistema((c) => c.query(
           `update app.processos set resumo_ia = $2, resumo_ia_em = now(), resumo_ia_ate = $3,
                   resumo_ia_fontes = $4 where id = $1`,
-          [p.id, resumo, dados.ate, JSON.stringify({ andamentos: dados.andamentos.slice(0, 10).map((a) => a.id) })]));
+          [p.id, resumo, dados.ate, JSON.stringify({ andamentos: triagem.mantidos.slice(0, 10).map((a) => a.id) })]));
         n++;
       } catch (erro) {
         this.log.warn(`Resumo do processo ${p.numero} falhou: ${(erro as Error).message}`);

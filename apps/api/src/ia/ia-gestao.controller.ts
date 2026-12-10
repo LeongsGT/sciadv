@@ -28,6 +28,12 @@ export class IaGestaoController {
                 round(sum(custo_centavos))::int centavos, count(*) filter (where not ok)::int falhas
            from app.ia_chamadas where em > date_trunc('month', now()) - make_interval(months => $1::int)
           group by 1, date_trunc('month', em) order by date_trunc('month', em) desc`, [janela])).rows;
+      // Por modelo em cada mês: mostra quanto foi para o modelo leve e quanto para o principal.
+      const porModelo = (await c.query<{ mes: string; modelo: string; chamadas: number; entrada: string; saida: string; centavos: number }>(
+        `select to_char(date_trunc('month', em), 'MM/YYYY') mes, modelo, count(*)::int chamadas,
+                sum(tokens_entrada)::bigint entrada, sum(tokens_saida)::bigint saida, round(sum(custo_centavos))::int centavos
+           from app.ia_chamadas where em > date_trunc('month', now()) - make_interval(months => $1::int)
+          group by 1, date_trunc('month', em), 2 order by date_trunc('month', em) desc, 6 desc nulls last, 3 desc, 2`, [janela])).rows;
       const porRecurso = (await c.query<{ recurso: string; chamadas: number; centavos: number; modelos: string }>(
         `select recurso, count(*)::int chamadas, round(sum(custo_centavos))::int centavos,
                 string_agg(distinct modelo, ', ') modelos
@@ -48,6 +54,7 @@ export class IaGestaoController {
         gastoReais: emReais(gasto),
         situacao: conferirTeto({ teto_mes_centavos: cfg?.teto_mes_centavos ?? null, gasto_centavos: gasto }),
         porMes,
+        porModelo,
         porRecurso: porRecurso.map((r) => ({ ...r, rotulo: ehRecurso(r.recurso) ? RECURSOS[r.recurso].rotulo : r.recurso })),
         porPessoa,
         // Sem preço cadastrado o SciAdv não inventa: conta os tokens e avisa.

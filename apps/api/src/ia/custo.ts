@@ -93,3 +93,6 @@ export function conferirTeto(t: Teto): { pode: boolean; aviso: string | null } {
   }
   return { pode: true, aviso: null };
 }
+
+/** Modelos com troca automática no servidor quando recusam (Haiku e IA de casa não têm). */
+export const temFallback = (modelo: string, local: boolean) => !local && /^claude-(opus|sonnet|fable|mythos)-/.test(modelo);

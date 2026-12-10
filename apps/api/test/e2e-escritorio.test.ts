@@ -488,9 +488,11 @@ describe('processos e prazos: ritos, horas, casos, classificação e IA', () => 
     expect((await amb.req('POST', '/ia/testar', {}, helena)).status).toBe(200);
     const pedido = amb.anthropic.at(-1)!;
     expect(pedido.chave).toBe(chave);
-    expect(pedido.beta).toContain('server-side-fallback-2026-07-01');
     // O teste da chave usa o modelo rápido e barato (backlog 324: modelo por tarefa).
-    expect(pedido.corpo).toMatchObject({ model: 'claude-haiku-5-5', fallbacks: 'default', output_config: { effort: 'low' } });
+    expect(pedido.corpo).toMatchObject({ model: 'claude-haiku-5-5', output_config: { effort: 'low' } });
+    // Haiku não tem troca de modelo no servidor: nada de fallbacks nesse pedido.
+    expect(pedido.corpo.fallbacks).toBeUndefined();
+    expect(pedido.beta).not.toContain('server-side-fallback');
 
     const r = await amb.req('POST', `/processos/${DEMO.procHorizonte}/resumo-ia`, {}, luisa);
     expect(r.status).toBe(200);
