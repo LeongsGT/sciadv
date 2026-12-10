@@ -19,6 +19,7 @@ export interface CustoIa {
   gastoReais: number;
   situacao: { pode: boolean; aviso: string | null };
   porMes: { mes: string; chamadas: number; entrada: string; saida: string; centavos: number | null; falhas: number }[];
+  porModelo: { mes: string; modelo: string; chamadas: number; entrada: string; saida: string; centavos: number | null }[];
   porRecurso: { recurso: string; rotulo: string; chamadas: number; centavos: number | null; modelos: string }[];
   porPessoa: { pessoa: string; chamadas: number; centavos: number | null }[];
   semPreco: string[];

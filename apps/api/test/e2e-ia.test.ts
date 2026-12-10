@@ -100,6 +100,11 @@ describe('custo, modelo e IA de casa (322, 323 e 324)', () => {
     const custo = (await amb.req('GET', '/ia/custo', undefined, helena)).corpo;
     expect(custo.porRecurso.map((r: { recurso: string }) => r.recurso)).toEqual(expect.arrayContaining(['copiloto', 'copiloto_escolha']));
     expect(custo.porRecurso[0].rotulo).toBeTruthy();
+    // Por modelo, no mês: o leve (Haiku, escolha da consulta) separado do principal (Sonnet, copiloto).
+    const mes = custo.porMes[0].mes;
+    const doMes = custo.porModelo.filter((m: { mes: string }) => m.mes === mes);
+    expect(doMes.map((m: { modelo: string }) => m.modelo)).toEqual(expect.arrayContaining(['claude-haiku-5-5', 'claude-sonnet-5-5']));
+    expect(doMes.reduce((s: number, m: { chamadas: number }) => s + m.chamadas, 0)).toBe(custo.porMes[0].chamadas);
     expect(custo.porPessoa.some((p: { pessoa: string }) => p.pessoa === 'Helena Andrade')).toBe(true);
     // Sem preço cadastrado, o SciAdv conta os tokens e avisa que não estimou o custo.
     expect(custo.semPreco.length).toBeGreaterThan(0);
