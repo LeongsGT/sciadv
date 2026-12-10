@@ -88,7 +88,25 @@ export async function imagensDoPdf(dados: Buffer): Promise<Buffer[]> {
 
 // --- Reconhecimento ---------------------------------------------------------------------
 
-type Trabalhador = { recognize: (img: Buffer) => Promise<{ data: { text: string } }>; terminate: () => Promise<unknown> };
+/**
+ * Posições do OCR (backlog 426). Cada página guarda o tamanho da imagem, a inclinação medida e as
+ * palavras com a caixa [texto, x0, y0, x1, y1] em pixels da página já endireitada: é com elas que a
+ * busca acha "dentro da foto" e que a tabela é remontada. Compacto de propósito (vai em jsonb).
+ */
+export type PalavraOcr = [string, number, number, number, number];
+export interface PaginaOcr { largura: number; altura: number; inclinacao: number; palavras: PalavraOcr[] }
+
+type Caixa = { x0: number; y0: number; x1: number; y1: number };
+type ResultadoOcr = {
+  data: {
+    text: string; rotateRadians?: number | null; imageColor?: string | null;
+    blocks?: { paragraphs: { lines: { words: { text: string; bbox: Caixa }[] }[] }[] }[] | null;
+  };
+};
+type Trabalhador = {
+  recognize: (img: Buffer, opcoes?: Record<string, unknown>, saida?: Record<string, boolean>) => Promise<ResultadoOcr>;
+  terminate: () => Promise<unknown>;
+};
 let trabalhador: Promise<Trabalhador> | null = null;
 let ocioso: NodeJS.Timeout | null = null;
 
@@ -120,22 +138,103 @@ function agendarFim() {
   ocioso.unref();
 }
 
+/** Largura e altura de PNG ou JPEG lidas do cabeçalho; null nos outros formatos. */
+export function dimensoes(img: Buffer): { largura: number; altura: number } | null {
+  if (img.length > 24 && img.readUInt32BE(0) === 0x89504e47) return { largura: img.readUInt32BE(16), altura: img.readUInt32BE(20) };
+  if (img[0] === 0xff && img[1] === 0xd8) {
+    let i = 2;
+    while (i + 9 < img.length) {
+      if (img[i] !== 0xff) { i++; continue; }
+      const m = img[i + 1]!;
+      // SOF0 a SOF15, menos DHT (C4), JPG (C8) e DAC (CC): é ali que estão as dimensões.
+      if (m >= 0xc0 && m <= 0xcf && m !== 0xc4 && m !== 0xc8 && m !== 0xcc) return { altura: img.readUInt16BE(i + 5), largura: img.readUInt16BE(i + 7) };
+      i += 2 + img.readUInt16BE(i + 2);
+    }
+  }
+  return null;
+}
+
+const GRAUS = 180 / Math.PI;
+
+/**
+ * Lê uma página com a inclinação corrigida. O endireitamento é do próprio Tesseract (Leptonica, já
+ * dentro do app): ele mede o ângulo das linhas e gira a imagem antes de ler; abaixo de ~0,3° não gira.
+ */
+async function lerPagina(w: Trabalhador, img: Buffer): Promise<{ texto: string; pagina: PaginaOcr }> {
+  const { data } = await w.recognize(img, { rotateAuto: true }, { text: true, blocks: true });
+  const palavras: PalavraOcr[] = [];
+  for (const b of data.blocks ?? []) for (const p of b.paragraphs) for (const l of p.lines) for (const x of l.words) {
+    const t = x.text.trim();
+    if (t) palavras.push([t, x.bbox.x0, x.bbox.y0, x.bbox.x1, x.bbox.y1]);
+  }
+  const dim = dimensoes(img) ?? {
+    largura: Math.max(1, ...palavras.map((x) => x[3])), altura: Math.max(1, ...palavras.map((x) => x[4])),
+  };
+  return { texto: data.text.trim(), pagina: { ...dim, inclinacao: Math.round((data.rotateRadians ?? 0) * GRAUS * 100) / 100, palavras } };
+}
+
+/** Texto e posições de uma ou mais imagens (PNG/JPEG), na ordem. */
+export async function reconhecerComPosicoes(imagens: Buffer[]): Promise<{ texto: string; paginas: PaginaOcr[] }> {
+  const w = await obterTrabalhador();
+  try {
+    const textos: string[] = [];
+    const paginas: PaginaOcr[] = [];
+    for (const img of imagens) {
+      const r = await lerPagina(w, img);
+      textos.push(r.texto);
+      paginas.push(r.pagina);
+    }
+    return { texto: textos.filter(Boolean).join('\n\n').trim(), paginas };
+  } finally {
+    agendarFim();
+  }
+}
+
 /** Texto de uma ou mais imagens (PNG/JPEG), na ordem. */
 export async function reconhecer(imagens: Buffer[]): Promise<string> {
   const w = await obterTrabalhador();
   try {
     const partes: string[] = [];
-    for (const img of imagens) partes.push((await w.recognize(img)).data.text.trim());
+    for (const img of imagens) partes.push((await w.recognize(img, { rotateAuto: true }, { text: true })).data.text.trim());
     return partes.filter(Boolean).join('\n\n').trim();
   } finally {
     agendarFim();
   }
 }
 
+/**
+ * A página endireitada como PNG, sem reconhecer o texto (rápido: só acha as linhas e gira). Com o
+ * ângulo já medido no OCR, gira exatamente por ele, para as caixas guardadas caírem no lugar.
+ */
+export async function endireitar(img: Buffer, inclinacaoGraus?: number): Promise<{ png: Buffer; inclinacao: number }> {
+  const w = await obterTrabalhador();
+  try {
+    const opcoes = inclinacaoGraus === undefined ? { rotateAuto: true } : { rotateRadians: inclinacaoGraus / GRAUS };
+    const { data } = await w.recognize(img, opcoes, { text: false, imageColor: true });
+    const b64 = (data.imageColor ?? '').replace(/^data:image\/\w+;base64,/, '');
+    if (!b64) throw new Error('O OCR não devolveu a imagem da página.');
+    return { png: Buffer.from(b64, 'base64'), inclinacao: Math.round((data.rotateRadians ?? 0) * GRAUS * 100) / 100 };
+  } finally {
+    agendarFim();
+  }
+}
+
+const EH_IMAGEM = /^image\/(png|jpe?g|bmp|tiff|webp)$/i;
+
+/** As páginas do arquivo como imagem: a própria imagem, ou as imagens das páginas do PDF. */
+export async function paginasDoArquivo(dados: Buffer, mime: string): Promise<Buffer[]> {
+  const ehPdf = dados.subarray(0, 5).toString('latin1') === '%PDF-';
+  return ehPdf ? imagensDoPdf(dados) : EH_IMAGEM.test(mime) ? [dados] : [];
+}
+
+/** OCR do arquivo com as posições: imagem direto; PDF pelas imagens das páginas. */
+export async function ocrComPosicoes(dados: Buffer, mime: string): Promise<{ texto: string; paginas: PaginaOcr[] }> {
+  const imagens = await paginasDoArquivo(dados, mime);
+  if (!imagens.length) return { texto: '', paginas: [] };
+  return reconhecerComPosicoes(imagens);
+}
+
 /** OCR do arquivo: imagem direto; PDF pelas imagens das páginas. */
 export async function ocrDoArquivo(dados: Buffer, mime: string): Promise<string> {
-  const ehPdf = dados.subarray(0, 5).toString('latin1') === '%PDF-';
-  const imagens = ehPdf ? await imagensDoPdf(dados) : /^image\/(png|jpe?g|bmp|tiff|webp)$/i.test(mime) ? [dados] : [];
-  if (!imagens.length) return '';
-  return reconhecer(imagens);
+  return (await ocrComPosicoes(dados, mime)).texto;
 }

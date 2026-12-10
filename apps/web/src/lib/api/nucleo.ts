@@ -73,6 +73,18 @@ export async function baixarVersao(id: string, versao: string): Promise<Response
   }
 }
 
+/** Página endireitada e CSV de tabela do OCR (backlog 426): só os caminhos conhecidos passam. */
+export async function baixarOcr(id: string, parte: string): Promise<Response> {
+  if (!/^(pagina\/\d{1,3}|tabelas\/\d{1,3}\/csv)$/.test(parte)) return new Response('Caminho inválido.', { status: 404 });
+  const token = (await cookies()).get(COOKIE_SESSAO)?.value;
+  if (!token) return new Response('Sessão expirada. Entre de novo no SciAdv.', { status: 401 });
+  try {
+    return await fetch(`${apiUrl()}/documento/${encodeURIComponent(id)}/ocr/${parte}`, { headers: { authorization: `Bearer ${token}`, ...(await origem()) }, cache: 'no-store' });
+  } catch {
+    return new Response('O serviço de dados do SciAdv não respondeu.', { status: 503 });
+  }
+}
+
 export async function baixarDocumento(id: string): Promise<Response> {
   const token = (await cookies()).get(COOKIE_SESSAO)?.value;
   if (!token) return new Response('Sessão expirada. Entre de novo no SciAdv.', { status: 401 });

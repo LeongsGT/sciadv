@@ -685,6 +685,10 @@ As releases (`release.yml`) saem de tags `v*`. Antes de criar a tag:
 - **Licença, telemetria e comunidade (489 a 500)**:
   - A ativação offline (490) usa chaves assinadas `SCIA1.<payload-base64url>.<hmac-sha256>` verificadas com `timingSafeEqual` localmente, sem depender de servidor externo nem bloquear consulta aos dados se vencer.
   - A publicação no acervo comunitário (499) passa por `detectarDadosPessoaisNoTexto`, que recusa automaticamente textos com CPF, CNPJ, número CNJ ou e-mail para impedir vazamento acidental de dados de clientes.
+- **OCR melhor (426)**:
+  - `ocr.ts` lê cada página com `rotateAuto` do tesseract.js: o Leptonica embutido mede a inclinação e gira antes de ler. As palavras ficam em `app.documentos.ocr_paginas` (jsonb compacto, `[texto, x0, y0, x1, y1]`) em pixels da página **já endireitada**; a página mostrada na tela é girada pelo mesmo ângulo guardado (`rotateRadians`), para as caixas caírem no lugar.
+  - Tabelas não são guardadas: `ocr-posicoes.ts` remonta na hora, a partir das posições (funções puras, testadas com palavras recortadas de uma imagem real).
+  - Limite medido do endireitamento: confiável até ~3,4°. Nada de rotação caseira em `Buffer`: o que passa disso fica como está.
 
 - **Versões de pacotes**: o pnpm 11 recusa versões com menos de 2 semanas (`minimumReleaseAge`).
   Pacote com script de instalação precisa entrar em `allowBuilds`, no `pnpm-workspace.yaml`.

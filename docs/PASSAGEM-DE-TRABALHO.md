@@ -184,7 +184,7 @@ Os pacotes estão descritos na seção 4. Este quadro é a ordem e o paralelismo
 | 6 | **G — Importadores** | 467–476 | grande | F, H | sim, e precisa de arquivo real de exemplo |
 | 7 | **H — Servidor** | 477–488 | grande | F, G | sim |
 | 8 | **I — Licença** | 489–500 | médio | F | sim |
-| 9 | **D — OCR melhor** | 426 | risco alto | — | sim |
+| 9 | **D — OCR melhor** | 426 | risco alto | — | 🟡 feito: busca na foto e tabela; endireitamento até ~3° (ver o item 426) |
 | 10 | **J — Instalador** | 101 | — | nada | só com o dono, e por último |
 
 **Comece pelo B.** É o único em que o trabalho difícil já está feito e testado, e falta só integrar

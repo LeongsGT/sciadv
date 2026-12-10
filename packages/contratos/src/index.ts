@@ -565,7 +565,14 @@ export interface ResultadoImportacao {
 export interface ResultadoBusca {
   id: string; nome_arquivo: string; tipo: string; descricao: string | null; mime_type: string; criado_em: string; processo_id: string | null;
   pessoa_id: string | null; texto_status: string | null; numero_cnj: string | null; pessoa: string | null; trecho: string | null;
+  /** Documento lido por OCR (backlog 426): em que página da foto o termo aparece. */
+  naFoto?: { pagina: number; ocorrencias: number };
 }
+/** OCR melhor (backlog 426): caixas em % da página endireitada. */
+export interface CaixaOcr { x: number; y: number; l: number; a: number }
+export interface ResumoOcr { lido: boolean; comPosicoes: boolean; paginas: number; inclinacoes: number[]; torto: boolean; tabelas: number }
+export interface OcorrenciaOcr { pagina: number; caixas: CaixaOcr[]; trecho: string }
+export interface TabelaOcr { pagina: number; linhas: string[][]; caixa: CaixaOcr }
 export interface ConfigIa {
   ligada: boolean; configurada: boolean; ativo: boolean; classificarComIa: boolean; enviarDocumentos?: boolean;
   chaveFinal: string | null; atualizadoEm: string | null;

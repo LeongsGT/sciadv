@@ -169,6 +169,11 @@ async function Busca({ searchParams }: { searchParams: PageProps<"/documentos">[
                       {tipoDocumento(r.tipo)} · {dataBr(r.criado_em)}
                       {r.texto_status === "sem_texto" && " · digitalizado (sem texto pesquisável)"}
                     </span>
+                    {r.naFoto && (
+                      <Link href={`/documento/${r.id}?${new URLSearchParams({ naFoto: q, pagina: String(r.naFoto.pagina) })}#pagina-ocr`} className="text-xs text-destaque hover:underline">
+                        Ver na foto · página {r.naFoto.pagina}{r.naFoto.ocorrencias > 1 ? ` (${r.naFoto.ocorrencias} vezes)` : ""}
+                      </Link>
+                    )}
                   </div>
                   <p className="text-xs text-texto-suave">
                     {r.numero_cnj && r.processo_id && <Link href={`/processos/${r.processo_id}`} className="font-mono hover:underline">{r.numero_cnj}</Link>}

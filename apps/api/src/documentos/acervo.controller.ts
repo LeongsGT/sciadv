@@ -134,7 +134,7 @@ export class AcervoController {
         [id, d.versao, d.nome_arquivo, d.storage_key, d.mime_type, d.tamanho_bytes, d.sha256, d.texto, d.enviado_por, d.criado_em, nota]);
       const v = (await c.query<{ versao: number }>(
         `update app.documentos set nome_arquivo = $2, storage_key = $3, mime_type = $4, tamanho_bytes = $5, sha256 = $6, versao = versao + 1,
-                texto = null, texto_status = null, texto_extraido_em = null, ocr_em = null, resumo_ia = null, resumo_ia_em = null,
+                texto = null, texto_status = null, texto_extraido_em = null, ocr_em = null, ocr_paginas = null, resumo_ia = null, resumo_ia_em = null,
                 revisao_ia = null, revisao_ia_em = null, assinatura_icp = null, enviado_por = app.usuario_atual(), criado_em = now()
           where id = $1 returning versao`, [id, arq.nome, arq.chave, arq.mime, arq.tamanho, arq.sha256])).rows[0]!;
       return { id, versao: v.versao };

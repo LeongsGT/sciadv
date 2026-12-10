@@ -2,7 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { cifrarArquivoExistente, lerArquivo } from '../arquivos.js';
 import { BancoService } from '../banco/banco.service.js';
 import { extrairTexto } from './texto.js';
-import { ocrDoArquivo } from './ocr.js';
+import { ocrComPosicoes, type PaginaOcr } from './ocr.js';
 
 /**
  * Extrai o texto dos documentos para a busca (backlog 78), fora da requisição de envio: chamado
@@ -57,16 +57,21 @@ export class DocumentosService {
           order by criado_em desc limit $1`, [limite])).rows);
       for (const d of docs) {
         let texto = '';
+        let paginas: PaginaOcr[] = [];
         try {
-          texto = (await ocrDoArquivo(await lerArquivo(d.storage_key), d.mime_type)).replace(/\u0000/g, '').slice(0, 1_000_000);
+          const r = await ocrComPosicoes(await lerArquivo(d.storage_key), d.mime_type);
+          texto = r.texto.replace(/\u0000/g, '').slice(0, 1_000_000);
+          paginas = r.paginas;
         } catch (erro) {
           this.log.warn(`OCR do documento ${d.id}: ${(erro as Error).message}`);
         }
         const temTexto = texto.replace(/\s/g, '').length >= 20;
+        // As posições (426) vão junto do texto: busca dentro da foto, tabelas e página endireitada.
         await this.banco.comoSistema((c) => c.query(
           `update app.documentos set ocr_em = now(), texto = case when $2 then $3 else texto end,
+                  ocr_paginas = case when $2 then $4::jsonb else ocr_paginas end,
                   texto_status = case when $2 then 'ocr' else texto_status end, texto_extraido_em = now() where id = $1`,
-          [d.id, temTexto, texto]));
+          [d.id, temTexto, texto, JSON.stringify(paginas).replace(/\\u0000/g, '')]));
       }
       return docs.length;
     } finally {
