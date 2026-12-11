@@ -2,33 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import type pg from 'pg';
 import { BancoService } from '../banco/banco.service.js';
 import { EmailService } from '../notificacoes/email.service.js';
-
-/** Resultado de um mês de pesquisas de um cliente empresa. */
-export interface SatisfacaoMes {
-  cliente: string; mes: string; respostas: number; media: number | null; nps: number | null;
-  piores: { numero: string | null; nota: number; comentario: string | null; responsavel: string | null }[];
-}
-
-const NOMES_MES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
-const nomeMes = (mes: string) => `${NOMES_MES[Number(mes.slice(5, 7)) - 1]} de ${mes.slice(0, 4)}`;
-
-/** O texto do e-mail: só o que o sócio precisa para agir, sem inventar número que não veio de pesquisa. */
-export function textoSatisfacao(s: SatisfacaoMes): string {
-  const linhas = [
-    `Satisfação de ${s.cliente} em ${nomeMes(s.mes)}.`,
-    s.respostas === 0
-      ? 'Nenhuma pesquisa foi respondida no mês.'
-      : `${s.respostas} resposta${s.respostas > 1 ? 's' : ''}, nota média ${String(s.media).replace('.', ',')} e NPS ${s.nps}.`,
-  ];
-  if (s.piores.length) {
-    linhas.push('', 'Onde doeu (notas até 6):');
-    for (const p of s.piores) {
-      linhas.push(`- Nota ${p.nota}${p.numero ? ` no processo ${p.numero}` : ''}${p.responsavel ? ` (responsável: ${p.responsavel})` : ''}${p.comentario ? `: "${p.comentario}"` : ''}`);
-    }
-  }
-  linhas.push('', 'O detalhe por caso e por mês está no SciAdv, em Cliente empresa → Satisfação.');
-  return linhas.join('\n');
-}
+import { nomeMes, type SatisfacaoMes, textoSatisfacao } from './satisfacao-texto.js';
 
 /**
  * Satisfação do cliente empresa ao sócio responsável (backlog 399): todo começo de mês, a partir

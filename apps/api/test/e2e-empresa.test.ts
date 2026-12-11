@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DEMO } from './ambiente.js';
 import { alertasDe, amb, helena, luisa, prepararAmbiente, rafael } from './apoio.js';
-import { textoSatisfacao } from '../src/empresa/satisfacao.service.js';
+import { textoSatisfacao } from '../src/empresa/satisfacao-texto.js';
 
 // Cliente empresa e departamento jurídico (backlog 386 a 400): diretrizes de faturamento, orçamento
 // aprovado, fatura LEDES, portal da empresa, prazo combinado, consultivo, contrato de ponta a ponta,

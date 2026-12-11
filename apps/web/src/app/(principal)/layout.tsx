@@ -99,10 +99,14 @@ export default function LayoutPrincipal({ children }: { children: React.ReactNod
         <Suspense fallback={null}>
           <AvisoNovidades />
         </Suspense>
-        <TourAreaBanner />
+        <Suspense fallback={null}>
+          <TourAreaBanner />
+        </Suspense>
         {children}
       </main>
-      <RastreadorHistorico />
+      <Suspense fallback={null}>
+        <RastreadorHistorico />
+      </Suspense>
       <Avisador />
       <Suspense fallback={null}>
         <Seguranca />
