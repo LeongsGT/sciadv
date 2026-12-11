@@ -1,6 +1,6 @@
 // Testes de ponta a ponta da API (rodada2-b): Segunda rodada: financeiro, clientes, equipe e validação; convite e primeiro acesso (sempre por último).
 // Sobem banco e API reais (ver ambiente.ts e apoio.ts); rodam em `pnpm test` e no CI.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { cnj, DEMO } from './ambiente.js';
 import { alertasDe, amb, helena, luisa, prepararAmbiente, rafael } from './apoio.js';
 import zlib from 'node:zlib';
@@ -86,19 +86,35 @@ describe('financeiro (segunda rodada)', () => {
   it('régua de cobrança: e-mail e WhatsApp 3 dias antes, uma vez só', async () => {
     await amb.req('PUT', '/notificacoes/email', { host: '127.0.0.1', porta: amb.portaSmtp, remetente: 'SciAdv <cobranca@demo.sciadv.test>', ativo: true }, helena);
     await amb.req('PUT', '/whatsapp/config', { telefoneId: '1234567890', modelo: 'aviso_prazo', token: 'token-whatsapp-teste' }, helena);
-    await amb.req('POST', '/financeiro/lancamentos', { natureza: 'receita', categoria: 'honorarios', descricao: 'Parcela régua E2E', valor: 800, vencimento: somar(hoje, 3), pessoaId: cliente }, helena);
+    // Descrição única e **sem acento**: é por ela que as mensagens deste lançamento são contadas (o
+    // cliente da demonstração pode ter outras cobranças), e o corpo do e-mail chega codificado, onde
+    // um "é" virou "=C3=A9" e nenhuma busca por texto acentuado casa.
+    const descricao = `Cobranca regua E2E ${Date.now().toString().slice(-6)}`;
+    await amb.req('POST', '/financeiro/lancamentos', { natureza: 'receita', categoria: 'honorarios', descricao, valor: 800, vencimento: somar(hoje, 3), pessoaId: cliente }, helena);
     expect((await amb.req('PUT', '/financeiro/regua', { ativa: true, dias: '-3, 0, 3', email: false, whatsapp: false }, helena)).status).toBe(400);
     expect((await amb.req('PUT', '/financeiro/regua', { ativa: true, dias: '0, -3, 3', email: true, whatsapp: true }, helena)).corpo).toMatchObject({ dias: [-3, 0, 3] });
-    const antesEmail = amb.emails.length;
-    const antesWhats = amb.whatsappMensagens.length;
-    expect((await amb.req('POST', '/financeiro/regua/executar', {}, helena)).corpo.enviados).toBeGreaterThanOrEqual(2);
-    const email = amb.emails.slice(antesEmail).find((e) => e.para.some((x) => x.includes('joaquim@cliente.test')))!;
-    expect(email.dados).toContain('Parcela r');
-    const whats = amb.whatsappMensagens.slice(antesWhats).find((w) => (w.corpo as { to: string }).to === '5534988881111')!;
-    expect(JSON.stringify(whats.corpo)).toContain('vence em 3 dias');
-    const depois = amb.emails.length;
+
+    // A régua é disparada pelo vigia a cada ciclo **e** por esta chamada. Quem dos dois manda a
+    // mensagem é indiferente — e contar o retorno da chamada manual era justamente o que tornava
+    // este teste instável: se o vigia reservou o e-mail primeiro, a chamada devolve só o WhatsApp.
+    // O que a regra quer dizer é sobre o efeito: o cliente é avisado nos dois canais, uma vez só.
+    const doLancamento = () => ({
+      emails: amb.emails.filter((e) => e.dados.includes('Cobranca regua E2E')),
+      whats: amb.whatsappMensagens.filter((w) => JSON.stringify(w.corpo).includes('vence em 3 dias')),
+    });
     await amb.req('POST', '/financeiro/regua/executar', {}, helena);
-    expect(amb.emails.slice(depois).filter((e) => e.para.some((x) => x.includes('joaquim@cliente.test')))).toHaveLength(0);
+    await vi.waitFor(() => {
+      const r = doLancamento();
+      expect(r.emails.length, 'e-mail da régua').toBeGreaterThanOrEqual(1);
+      expect(r.whats.length, 'WhatsApp da régua').toBeGreaterThanOrEqual(1);
+    }, { timeout: 10_000, interval: 250 });
+    expect(doLancamento().emails[0]!.para.some((x) => x.includes('joaquim@cliente.test'))).toBe(true);
+    expect((amb.whatsappMensagens.find((w) => JSON.stringify(w.corpo).includes('vence em 3 dias'))!.corpo as { to: string }).to).toBe('5534988881111');
+
+    // Executar de novo (e deixar o vigia passar mais uma vez) não cobra o cliente outra vez.
+    await amb.req('POST', '/financeiro/regua/executar', {}, helena);
+    await amb.req('POST', '/financeiro/regua/executar', {}, helena);
+    expect(doLancamento().emails).toHaveLength(1);
     expect((await amb.req('GET', '/financeiro/regua', undefined, helena)).corpo.enviados.some((e: { dia: number; canal: string }) => e.dia === -3 && e.canal === 'whatsapp')).toBe(true);
     await amb.req('PUT', '/financeiro/regua', { ativa: false, dias: '-3,0,3', email: true }, helena);
   });
