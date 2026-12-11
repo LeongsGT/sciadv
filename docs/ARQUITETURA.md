@@ -846,3 +846,22 @@ As releases (`release.yml`) saem de tags `v*`. Antes de criar a tag:
   na escrita.
   O mesmo cuidado vale nos testes: achar o pedido feito à IA falsa por `amb.anthropic.at(-1)` é
   frágil porque as rotinas do vigia também falam com ela — filtre pelo papel dado ao assistente.
+- **Rota com nome fixo vem antes da rota com parâmetro**: `GET /v1/bi/dicionario` precisa estar
+  declarada acima de `GET /v1/bi/:conjunto`, senão "dicionario" cai na rota genérica e a resposta é
+  "conjunto desconhecido". O Nest casa na ordem de declaração dentro do controlador.
+- **Dicionário de exportação é testado contra o cabeçalho real**: quem recebe `processos.csv` para
+  montar painel não sabe que `valor_pago` difere de `valor`, e inventa o significado — o painel
+  passa a decidir errado sem ninguém perceber. Por isso cada coluna tem explicação em
+  `DICIONARIO_BI`, e o teste compara a lista com o cabeçalho que a rota devolve de verdade: coluna
+  nova sem explicação derruba o teste. Dicionário desatualizado engana mais do que dicionário nenhum.
+- **Série semanal não inclui semana anterior ao escritório**: `generate_series` de semanas devolve
+  também as semanas antes da instalação, que entram como zero e puxam a mediana para baixo — a
+  equipe aparece folgada justamente no escritório que acabou de começar. A consulta corta em
+  `date_trunc('week', min(criado_em))` do escritório.
+- **Simulação de cenário entrega os dois extremos, não a média**: crescer a carteira com despesa
+  fixa e com despesa proporcional dá resultados opostos, e devolver um número do meio é escolher o
+  cenário pelo sócio sem ele saber. `simularCrescimento` devolve os dois com a explicação de cada um
+  e as premissas em `premissas`, para o número não circular como se fosse projeção.
+- **Texto gerado para ata afirma fato, nunca causa**: `montarRelatorioAnual` monta as frases por
+  composição dos números. "O recebimento somou X" é fato; "crescemos porque a equipe melhorou" é
+  invenção — e numa ata de reunião de sócios uma frase dessas vira decisão.

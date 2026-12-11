@@ -148,3 +148,116 @@ describe('jurimetria e painel do sócio (435 a 439 e 446)', () => {
     expect(agora.anterior - antes.anterior).toBe(1400);
   });
 });
+
+// Gestão da carteira (backlog 442, 444, 445 e 448).
+describe('gestão da carteira: adversário, previsão, simulação e relatório anual (442, 444, 445 e 448)', () => {
+  it('adversário recorrente junta as grafias do tribunal e só dá taxa de êxito com base (442)', async () => {
+    // Associado sem permissão de relatórios não vê a carteira do adversário.
+    expect((await amb.req('GET', '/jurimetria/adversarios', undefined, luisa)).status).toBe(403);
+
+    // O mesmo banco escrito de três jeitos, como vem de varas diferentes.
+    const grafias = ['Banco Confronto S.A.', 'BANCO CONFRONTO S/A', 'Banco Confronto SA', 'Banco Confronto S.A.', 'BANCO CONFRONTO SA', 'Banco Confronto S/A'];
+    const ids: string[] = [];
+    for (let i = 0; i < grafias.length; i++) {
+      const p = await amb.req('POST', '/processos', {
+        numeroCnj: cnj(9300 + i), area: 'civel', classe: 'Revisional de Contrato',
+        cliente: `Consumidor ${i}`, parteContraria: grafias[i], responsavelId: DEMO.helena,
+      }, helena);
+      expect(p.status, JSON.stringify(p.corpo)).toBe(201);
+      ids.push(p.corpo.id as string);
+    }
+    // Cinco encerrados (quatro procedentes e um improcedente, cliente no polo ativo) e um em andamento.
+    for (let i = 0; i < 5; i++) {
+      const enc = await amb.req('POST', `/processos/${ids[i]}/encerrar`, {
+        resultado: i < 4 ? 'procedente' : 'improcedente', encerradoEm: '2026-11-20', mesmoComPrazos: true,
+      }, helena);
+      expect(enc.status, JSON.stringify(enc.corpo)).toBe(200);
+    }
+
+    const r = await amb.req('GET', '/jurimetria/adversarios', undefined, helena);
+    expect(r.status).toBe(200);
+    const banco = (r.corpo.adversarios as { nome: string; confrontos: number; temBase: boolean; exitoPct: number | null; emAndamento: number; nomesVistos: string[]; oQueFuncionou: { valor: string } | null }[])
+      .find((a) => a.nome.toLowerCase().includes('banco confronto'));
+    expect(banco, 'o adversário recorrente não apareceu na lista').toBeTruthy();
+    // Seis processos num só adversário, apesar das três grafias.
+    expect(banco!.confrontos).toBe(6);
+    expect(banco!.nomesVistos.length).toBeGreaterThan(1);
+    expect(banco!.emAndamento).toBe(1);
+    expect(banco!.temBase).toBe(true);
+    expect(banco!.exitoPct).toBe(80);
+    expect(banco!.oQueFuncionou?.valor).toBe('Revisional de Contrato');
+  });
+
+  it('previsão de entrada diz a semana típica ou avisa que o histórico é curto (444)', async () => {
+    expect((await amb.req('GET', '/jurimetria/previsao-entrada', undefined, luisa)).status).toBe(403);
+    const r = await amb.req('GET', '/jurimetria/previsao-entrada?semanas=12', undefined, helena);
+    expect(r.status).toBe(200);
+    const c = r.corpo as {
+      semanasObservadas: number; semanasMinimas: number; equipeAtiva: number; porPessoa: number | null;
+      previsoes: { tipo: string; temBase: boolean; tipicaSemana: number | null; aviso: string }[];
+    };
+    expect(c.semanasMinimas).toBe(6);
+    expect(c.equipeAtiva).toBeGreaterThan(0);
+    expect(c.previsoes.map((p) => p.tipo)).toEqual(['intimacoes', 'prazos']);
+    // Histórico curto e número cheio não podem conviver: ou tem base, ou o campo vem vazio com o aviso.
+    for (const p of c.previsoes) {
+      expect(p.temBase).toBe(c.semanasObservadas >= c.semanasMinimas);
+      if (p.temBase) expect(p.tipicaSemana).not.toBeNull();
+      else expect(p.tipicaSemana).toBeNull();
+      expect(p.aviso.length).toBeGreaterThan(20);
+    }
+    if (c.semanasObservadas < c.semanasMinimas) expect(c.porPessoa).toBeNull();
+  });
+
+  it('simulação de crescimento mostra os dois cenários de caixa e o gargalo de gente (445)', async () => {
+    // Soma dinheiro: exige relatórios e financeiro.
+    expect((await amb.req('GET', '/jurimetria/simulacao', undefined, luisa)).status).toBe(403);
+    const r = await amb.req('GET', '/jurimetria/simulacao?crescimento=30', undefined, helena);
+    expect(r.status).toBe(200);
+    const c = r.corpo as {
+      crescimentoPct: number; temBase: boolean; equipeAtiva: number; pessoasNecessarias: number | null;
+      carga: { id: string; hoje: number; simulado: number }[];
+      caixa: { cenario: string; receita: number; despesa: number; resultado: number }[];
+      premissas: string[]; gargalo: string;
+    };
+    expect(c.crescimentoPct).toBe(30);
+    expect(c.temBase).toBe(true);
+    expect(c.carga.map((l) => l.id)).toEqual(['processos', 'prazos', 'pontos']);
+    const processos = c.carga.find((l) => l.id === 'processos')!;
+    expect(processos.simulado).toBe(Math.round(processos.hoje * 1.3));
+    expect(c.caixa).toHaveLength(2);
+    // O cenário de estrutura igual nunca pode ter despesa maior que o de estrutura acompanhando.
+    expect(c.caixa[0]!.despesa).toBeLessThanOrEqual(c.caixa[1]!.despesa);
+    expect(c.caixa[0]!.resultado).toBeGreaterThanOrEqual(c.caixa[1]!.resultado);
+    expect(c.premissas.length).toBeGreaterThan(2);
+    expect(c.gargalo.length).toBeGreaterThan(20);
+  });
+
+  it('relatório anual traz os doze meses e o texto da ata, sem inventar o que não houve (448)', async () => {
+    expect((await amb.req('GET', '/jurimetria/relatorio-anual', undefined, luisa)).status).toBe(403);
+
+    const atual = await amb.req('GET', '/jurimetria/relatorio-anual', undefined, helena);
+    expect(atual.status).toBe(200);
+    const c = atual.corpo as {
+      ano: number; anoCompleto: boolean; meses: { mes: number; nome: string }[];
+      totais: { carteiraNoFim: number; receita: number; despesa: number; resultado: number; prazosNoPrazoPct: number | null };
+      texto: string[];
+    };
+    expect(c.ano).toBe(new Date().getUTCFullYear());
+    expect(c.meses).toHaveLength(12);
+    expect(c.meses[0]!.nome).toBe('janeiro');
+    expect(c.totais.carteiraNoFim).toBeGreaterThan(0);
+    expect(c.totais.resultado).toBe(Math.round((c.totais.receita - c.totais.despesa) * 100) / 100);
+    expect(c.texto.length).toBeGreaterThanOrEqual(6);
+    expect(c.texto.join(' ')).toContain('processo(s) ativo(s)');
+
+    // Um ano antigo, sem movimento nenhum: nada de melhor mês inventado nem percentual do nada.
+    const antigo = await amb.req('GET', '/jurimetria/relatorio-anual?ano=2019', undefined, helena);
+    expect(antigo.status).toBe(200);
+    expect(antigo.corpo.anoCompleto).toBe(true);
+    expect(antigo.corpo.totais.receita).toBe(0);
+    expect(antigo.corpo.melhorMes).toBeNull();
+    expect(antigo.corpo.totais.prazosNoPrazoPct).toBeNull();
+    expect((antigo.corpo.texto as string[]).join(' ')).toContain('Não houve recebimento');
+  });
+});

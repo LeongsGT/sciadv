@@ -54,4 +54,44 @@ export const apiIndicadores = {
   jurimetriaPainelSocio: () => chamar<{
     numeros: { id: string; titulo: string; unidade: 'numero' | 'percentual' | 'moeda'; atual: number | null; anterior: number | null; diferenca: number | null; motivo: string }[];
   }>('GET', '/jurimetria/painel-socio'),
+
+  // Gestão da carteira (backlog 442, 444, 445 e 448).
+  jurimetriaAdversarios: () => chamar<{
+    amostraMinima: number;
+    adversarios: {
+      nome: string; nomesVistos: string[]; confrontos: number; emAndamento: number; encerrados: number;
+      favoraveis: number; parciais: number; desfavoraveis: number; acordos: number; semJulgamento: number;
+      temBase: boolean; exitoPct: number | null;
+      oQueFuncionou: { recorte: string; valor: string; casos: number; exitoPct: number } | null;
+      aviso: string;
+    }[];
+  }>('GET', '/jurimetria/adversarios'),
+  jurimetriaPrevisao: (semanas?: string) => chamar<{
+    semanasObservadas: number; semanasMinimas: number; equipeAtiva: number; porPessoa: number | null; aviso: string;
+    serie: { inicio: string; intimacoes: number; prazos: number }[];
+    previsoes: {
+      tipo: 'intimacoes' | 'prazos'; titulo: string; semanas: number; temBase: boolean;
+      tipicaSemana: number | null; faixaMin: number | null; faixaMax: number | null;
+      menor: number | null; maior: number | null; aviso: string;
+    }[];
+  }>('GET', `/jurimetria/previsao-entrada${semanas ? `?semanas=${encodeURIComponent(semanas)}` : ''}`),
+  jurimetriaSimulacao: (crescimento?: string) => chamar<{
+    crescimentoPct: number; temBase: boolean; equipeAtiva: number; pessoasNecessarias: number | null;
+    gargalo: string; premissas: string[]; aviso: string;
+    carga: { id: string; titulo: string; unidade: 'numero' | 'moeda'; hoje: number; simulado: number; diferenca: number }[];
+    caixa: { cenario: string; explicacao: string; receita: number; despesa: number; resultado: number }[];
+  }>('GET', `/jurimetria/simulacao${crescimento ? `?crescimento=${encodeURIComponent(crescimento)}` : ''}`),
+  jurimetriaRelatorioAnual: (ano?: string) => chamar<{
+    ano: number; anoCompleto: boolean; texto: string[];
+    totais: {
+      entradas: number; encerrados: number; receita: number; despesa: number; resultado: number;
+      carteiraNoFim: number; pontos: number; inadimplenciaNoFim: number;
+      prazosCumpridos: number; prazosNoPrazoPct: number | null; intimacoesTriadas: number;
+    };
+    meses: { mes: number; nome: string; entradas: number; encerrados: number; receita: number; despesa: number; resultado: number }[];
+    melhorMes: { nome: string; resultado: number } | null;
+    piorMes: { nome: string; resultado: number } | null;
+    porArea: { area: string; processos: number; participacaoPct: number }[];
+    porResultado: { resultado: string; processos: number }[];
+  }>('GET', `/jurimetria/relatorio-anual${ano ? `?ano=${encodeURIComponent(ano)}` : ''}`),
 };

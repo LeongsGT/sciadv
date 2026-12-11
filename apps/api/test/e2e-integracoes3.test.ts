@@ -101,7 +101,7 @@ describe('webhooks, OpenAPI e API (283, 284 e 286)', () => {
   it('OpenAPI aberta e assinatura pela chave da API (Zapier, Make)', async () => {
     const doc = await (await fetch(`${amb.api}/v1/openapi.json`)).json() as { openapi: string; paths: Record<string, unknown> };
     expect(doc.openapi).toBe('3.1.0');
-    expect(Object.keys(doc.paths)).toEqual(expect.arrayContaining(['/v1/processos', '/v1/webhooks', '/v1/ligacoes', '/v1/bi/{conjunto}.csv']));
+    expect(Object.keys(doc.paths)).toEqual(expect.arrayContaining(['/v1/processos', '/v1/webhooks', '/v1/ligacoes', '/v1/bi/{conjunto}.csv', '/v1/bi/dicionario']));
     const k = (await amb.req('POST', '/integracoes/chaves', { nome: 'Zapier', escrita: true }, helena)).corpo.chave as string;
     const api = (metodo: string, caminho: string, corpo?: unknown) => fetch(`${amb.api}${caminho}`, { method: metodo, headers: { authorization: `Bearer ${k}`, 'content-type': 'application/json' }, body: corpo ? JSON.stringify(corpo) : undefined });
     expect(((await (await api('GET', '/v1/eventos')).json()) as { evento: string }[]).map((e) => e.evento)).toEqual(['intimacao.nova', 'prazo.vencendo', 'pagamento.recebido']);

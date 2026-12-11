@@ -5,10 +5,15 @@ import { buscarAmostraDatajud } from '../andamentos/datajud.js';
 import { Contexto, ContextoGuard, type ContextoRequisicao } from '../auth/contexto.js';
 import { BancoService } from '../banco/banco.service.js';
 import { exigirPermissao } from '../seguranca/senha.js';
+import { AREAS, RESULTADOS } from './relatorios.controller.js';
 import {
   AMOSTRA_MINIMA, analisarPerdaPorCaso, calcularValorEsperado, type CasoEncerrado, estimarChanceExito,
   extrairPedidosFrequentes, montarPainelSocio, resumoDias, resumirAmostraDatajud,
 } from './jurimetria.js';
+import {
+  type Confronto, type Desfecho, montarCarteiraAdversarios, montarRelatorioAnual,
+  desfechoDeProcesso, preverEntradaSemanal, SEMANAS_MINIMAS, simularCrescimento,
+} from './gestao-carteira.js';
 
 const SENTENCA = `(a.codigo_tpu in (193, 219, 220, 221, 466)
   or app.sem_acento(lower(a.descricao)) ~ '(sentenca|julgad[oa]s? (parcialmente )?(im)?procedente|julgo (parcialmente )?(im)?procedente|^procedencia|^improcedencia|homologad[oa] a? ?(transacao|acordo))')`;
@@ -18,6 +23,9 @@ const SENTENCA = `(a.codigo_tpu in (193, 219, 220, 221, 466)
  * tempo esperado (vara × classe × fase + amostra externa opcional do DataJud), perfil do juízo,
  * chance de êxito com intervalo de confiança (Wilson 95%), valor esperado contra custo de produção,
  * casos que custaram mais em pontos do que o honorário recebido, e painel do sócio com 6 números.
+ *
+ * Gestão da carteira (backlog 442, 444, 445 e 448): adversário recorrente, previsão de entrada de
+ * trabalho, simulação de crescimento e relatório anual para a reunião de sócios.
  */
 @Controller('jurimetria')
 @UseGuards(ContextoGuard, RecursoGuard)
@@ -404,6 +412,209 @@ export class JurimetriaController {
           titulosVencidos: r.titulos_vencidos,
         }),
       };
+    });
+  }
+
+  // --- 442: Carteira do adversário recorrente ------------------------------------------------
+
+  @Get('adversarios')
+  async adversarios(@Contexto() ctx: ContextoRequisicao, @Query('minimo') minimoQ?: string) {
+    const minimo = Math.min(50, Math.max(2, Number(minimoQ) || AMOSTRA_MINIMA));
+    return this.gestao(ctx, async (c) => {
+      const linhas = (await c.query<{
+        nome: string; processo_id: string; numero_cnj: string; area: string | null; classe: string | null;
+        resultado: string | null; polo: string;
+      }>(
+        `select pp.nome, pr.id processo_id, app.cnj_formatar(pr.numero_cnj) numero_cnj,
+                pr.area::text area, pr.classe, pr.resultado,
+                coalesce((select p2.polo::text from app.processo_partes p2
+                           where p2.processo_id = pr.id and p2.eh_cliente order by p2.polo limit 1), 'ativo') polo
+           from app.processo_partes pp
+           join app.processos pr on pr.id = pp.processo_id
+          where pr.excluido_em is null and pr.vinculo = 'carteira' and not pp.eh_cliente
+            and pp.polo in ('ativo', 'passivo')`)).rows;
+
+      const confrontos: Confronto[] = linhas.map((l) => ({
+        nome: l.nome,
+        processoId: l.processo_id,
+        numeroCnj: l.numero_cnj,
+        area: l.area,
+        classe: l.classe,
+        desfecho: desfechoDeProcesso(l.resultado, l.polo) as Desfecho,
+      }));
+      return montarCarteiraAdversarios(confrontos, minimo);
+    });
+  }
+
+  // --- 444: Previsão de entrada de trabalho --------------------------------------------------
+
+  @Get('previsao-entrada')
+  async previsaoEntrada(@Contexto() ctx: ContextoRequisicao, @Query('semanas') semanasQ?: string) {
+    const semanas = Math.min(52, Math.max(SEMANAS_MINIMAS, Number(semanasQ) || 12));
+    return this.gestao(ctx, async (c) => {
+      // Só semanas inteiras já passadas, e nenhuma anterior à existência do escritório: semana de
+      // antes da instalação entra como zero e puxa a mediana para baixo, fazendo a equipe parecer
+      // folgada justamente no escritório que acabou de começar a usar o sistema.
+      const linhas = (await c.query<{ inicio: string; intimacoes: number; prazos: number }>(
+        `with limite as (
+           select date_trunc('week', (select min(criado_em) from app.escritorios))::date desde
+         ),
+         semanas as (
+           select generate_series(
+             date_trunc('week', current_date) - make_interval(weeks => $1::int),
+             date_trunc('week', current_date) - interval '1 week',
+             interval '1 week')::date inicio
+         )
+         select s.inicio::text inicio,
+                (select count(*)::int from app.intimacoes i
+                  where i.criado_em >= s.inicio and i.criado_em < s.inicio + 7) intimacoes,
+                (select count(*)::int from app.prazos pz
+                  where pz.criado_em >= s.inicio and pz.criado_em < s.inicio + 7) prazos
+           from semanas s, limite l
+          where s.inicio >= l.desde
+          order by s.inicio`,
+        [semanas])).rows;
+
+      const equipe = (await c.query<{ n: number }>(
+        `select count(*)::int n from app.usuarios where ativo and not somente_leitura`)).rows[0]!.n;
+
+      return preverEntradaSemanal(
+        linhas.map((l) => ({ inicio: l.inicio, intimacoes: l.intimacoes, prazos: l.prazos })),
+        equipe,
+      );
+    });
+  }
+
+  // --- 445: Simulação de crescimento da carteira ---------------------------------------------
+
+  @Get('simulacao')
+  async simulacao(@Contexto() ctx: ContextoRequisicao, @Query('crescimento') crescimentoQ?: string) {
+    const crescimento = Number(crescimentoQ ?? '30');
+    return this.gestaoFinanceira(ctx, async (c) => {
+      const b = (await c.query<{
+        processos: number; prazos_12_semanas: number; pontos_mes: number; receita_mes: string; despesa_mes: string; equipe: number;
+      }>(
+        `select
+           (select count(*)::int from app.processos
+             where excluido_em is null and vinculo = 'carteira' and status <> 'arquivado') processos,
+           (select count(*)::int from app.prazos where criado_em >= now() - interval '84 days') prazos_12_semanas,
+           coalesce((select sum(pontos) from app.tarefas
+                      where concluida_em >= now() - interval '30 days' and pontos is not null), 0)::int pontos_mes,
+           coalesce((select sum(valor_pago) from app.lancamentos
+                      where natureza = 'receita' and cancelado_em is null and excluido_em is null
+                        and pago_em >= current_date - 30), 0)::text receita_mes,
+           coalesce((select sum(valor_pago) from app.lancamentos
+                      where natureza = 'despesa' and cancelado_em is null and excluido_em is null
+                        and pago_em >= current_date - 30), 0)::text despesa_mes,
+           (select count(*)::int from app.usuarios where ativo and not somente_leitura) equipe`)).rows[0]!;
+
+      return simularCrescimento({
+        processosAtivos: b.processos,
+        prazosPorSemana: Math.round((b.prazos_12_semanas / 12) * 10) / 10,
+        pontosPorMes: b.pontos_mes,
+        receitaMes: Number(b.receita_mes),
+        despesaMes: Number(b.despesa_mes),
+        equipeAtiva: b.equipe,
+      }, Number.isFinite(crescimento) ? crescimento : 30);
+    });
+  }
+
+  // --- 448: Relatório anual para a reunião de sócios -----------------------------------------
+
+  @Get('relatorio-anual')
+  async relatorioAnual(@Contexto() ctx: ContextoRequisicao, @Query('ano') anoQ?: string) {
+    const hoje = new Date();
+    const ano = Math.min(hoje.getUTCFullYear(), Math.max(2000, Number(anoQ) || hoje.getUTCFullYear()));
+    return this.gestaoFinanceira(ctx, async (c) => {
+      const meses = (await c.query<{ mes: number; entradas: number; encerrados: number; receita: string; despesa: string }>(
+        `with m as (
+           select generate_series(make_date($1::int, 1, 1), make_date($1::int, 12, 1), interval '1 month')::date inicio
+         )
+         select extract(month from m.inicio)::int mes,
+                (select count(*)::int from app.processos pr
+                  where pr.excluido_em is null and pr.vinculo = 'carteira'
+                    and pr.criado_em >= m.inicio and pr.criado_em < m.inicio + interval '1 month') entradas,
+                (select count(*)::int from app.processos pr
+                  where pr.excluido_em is null and pr.vinculo = 'carteira'
+                    and pr.encerrado_em >= m.inicio and pr.encerrado_em < (m.inicio + interval '1 month')::date) encerrados,
+                coalesce((select sum(l.valor_pago) from app.lancamentos l
+                           where l.natureza = 'receita' and l.cancelado_em is null and l.excluido_em is null
+                             and l.pago_em >= m.inicio and l.pago_em < (m.inicio + interval '1 month')::date), 0)::text receita,
+                coalesce((select sum(l.valor_pago) from app.lancamentos l
+                           where l.natureza = 'despesa' and l.cancelado_em is null and l.excluido_em is null
+                             and l.pago_em >= m.inicio and l.pago_em < (m.inicio + interval '1 month')::date), 0)::text despesa
+           from m order by 1`,
+        [ano])).rows;
+
+      // Corte do período: 31 de dezembro do ano pedido, ou hoje, se o ano ainda está em curso.
+      const r = (await c.query<{
+        corte: string; meses_fechados: number; carteira_fim: number;
+        prazos_cumpridos: number; prazos_no_prazo: number; intimacoes: number; pontos: number; inadimplencia: string;
+      }>(
+        `with corte as (select least(current_date, make_date($1::int, 12, 31)) d)
+         select (select d from corte)::text corte,
+                (select case when $1::int < extract(year from current_date)::int then 12
+                             when $1::int > extract(year from current_date)::int then 0
+                             else extract(month from current_date)::int - 1 end) meses_fechados,
+                (select count(*)::int from app.processos pr, corte
+                  where pr.excluido_em is null and pr.vinculo = 'carteira'
+                    and pr.criado_em::date <= corte.d
+                    and (pr.encerrado_em is null or pr.encerrado_em > corte.d)) carteira_fim,
+                (select count(*)::int from app.prazos pz, corte
+                  where pz.status = 'cumprido' and pz.baixado_em is not null
+                    and extract(year from pz.baixado_em)::int = $1::int and pz.baixado_em::date <= corte.d) prazos_cumpridos,
+                (select count(*)::int from app.prazos pz, corte
+                  where pz.status = 'cumprido' and pz.baixado_em is not null
+                    and extract(year from pz.baixado_em)::int = $1::int and pz.baixado_em::date <= corte.d
+                    and pz.baixado_em::date <= pz.data_vencimento) prazos_no_prazo,
+                (select count(*)::int from app.intimacoes i
+                  where i.triada_em is not null and extract(year from i.triada_em)::int = $1::int) intimacoes,
+                coalesce((select sum(t.pontos)::int from app.tarefas t
+                           where t.concluida_em is not null and t.pontos is not null
+                             and extract(year from t.concluida_em)::int = $1::int), 0) pontos,
+                -- Inadimplência na data de corte, reconstruída: quem venceu antes do corte e só foi
+                -- pago depois estava em aberto naquele dia. Olhar só o que continua aberto hoje faz
+                -- o ano fechado parecer melhor do que foi.
+                coalesce((select sum(l.valor) from app.lancamentos l, corte
+                           where l.natureza = 'receita'
+                             and (l.cancelado_em is null or l.cancelado_em::date > corte.d)
+                             and (l.excluido_em is null or l.excluido_em::date > corte.d)
+                             and (l.pago_em is null or l.pago_em > corte.d)
+                             and l.vencimento <= corte.d), 0)::text inadimplencia`,
+        [ano])).rows[0]!;
+
+      const porArea = (await c.query<{ area: string; processos: number }>(
+        `select coalesce(nullif(trim(pr.area::text), ''), 'Sem área') area, count(*)::int processos
+           from app.processos pr
+          where pr.excluido_em is null and pr.vinculo = 'carteira' and pr.area is not null
+          group by 1 order by 2 desc`)).rows;
+
+      const porResultado = (await c.query<{ resultado: string; processos: number }>(
+        `select pr.resultado, count(*)::int processos
+           from app.processos pr
+          where pr.excluido_em is null and pr.vinculo = 'carteira' and pr.resultado is not null
+            and extract(year from pr.encerrado_em)::int = $1::int
+          group by 1 order by 2 desc`,
+        [ano])).rows;
+
+      return montarRelatorioAnual({
+        ano,
+        meses: meses.map((m) => ({
+          mes: m.mes, entradas: m.entradas, encerrados: m.encerrados,
+          receita: Number(m.receita), despesa: Number(m.despesa),
+        })),
+        carteiraNoFim: r.carteira_fim,
+        prazosCumpridos: r.prazos_cumpridos,
+        prazosNoPrazo: r.prazos_no_prazo,
+        intimacoesTriadas: r.intimacoes,
+        pontos: r.pontos,
+        // O texto da ata e a tabela leem "Cível", e não "civel": o rótulo do jurídico é o mesmo
+        // que o resto do sistema mostra.
+        porArea: porArea.map((a) => ({ area: AREAS[a.area] ?? a.area, processos: a.processos })),
+        porResultado: porResultado.map((r2) => ({ resultado: RESULTADOS[r2.resultado] ?? r2.resultado, processos: r2.processos })),
+        inadimplenciaNoFim: Number(r.inadimplencia),
+        mesesFechados: Math.max(0, Math.min(12, r.meses_fechados)),
+      });
     });
   }
 }

@@ -14,6 +14,10 @@ const ABAS = [
   { id: "juizo", rotulo: "Perfil do juízo" },
   { id: "estimativa", rotulo: "Chance e valor esperado" },
   { id: "perdas", rotulo: "Onde perdemos dinheiro" },
+  { id: "adversarios", rotulo: "Adversário recorrente" },
+  { id: "previsao", rotulo: "Previsão de entrada" },
+  { id: "simulacao", rotulo: "Simulação de crescimento" },
+  { id: "anual", rotulo: "Relatório anual" },
 ] as const;
 
 type Sp = Record<string, string | string[] | undefined>;
@@ -67,6 +71,10 @@ async function Conteudo({ searchParams }: Props) {
       {aba === "juizo" && <AbaJuizo sp={sp} />}
       {aba === "estimativa" && <AbaEstimativa sp={sp} />}
       {aba === "perdas" && <AbaPerdas sp={sp} />}
+      {aba === "adversarios" && <AbaAdversarios />}
+      {aba === "previsao" && <AbaPrevisao sp={sp} />}
+      {aba === "simulacao" && <AbaSimulacao sp={sp} />}
+      {aba === "anual" && <AbaAnual sp={sp} />}
     </>
   );
 }
@@ -381,5 +389,332 @@ async function AbaPerdas({ sp }: { sp: Sp }) {
         </table>
       )}
     </Secao>
+  );
+}
+
+async function AbaAdversarios() {
+  let dados: Awaited<ReturnType<typeof api.jurimetriaAdversarios>> | null = null;
+  let erroMsg = "";
+  try {
+    dados = await api.jurimetriaAdversarios();
+  } catch (erro) {
+    if (erro instanceof ErroApi) erroMsg = erro.message;
+    else throw erro;
+  }
+  if (!dados) return <ErroCarga mensagem={erroMsg} />;
+
+  return (
+    <Secao titulo="Quem o escritório mais enfrenta" contagem={dados.adversarios.length}>
+      <p className="border-b border-borda px-4 py-3 text-sm text-texto-suave">
+        O mesmo adversário escrito de jeitos diferentes pelas varas aparece numa linha só. A taxa de êxito só aparece com{" "}
+        {dados.amostraMinima} casos encerrados ou mais; parcialmente procedente e acordo contam como meio êxito, e o que
+        encerrou sem julgamento de mérito fica fora da conta.
+      </p>
+      {dados.adversarios.length === 0 ? (
+        <Vazio texto="Nenhuma parte contrária cadastrada nos processos da carteira." />
+      ) : (
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="text-left text-xs text-texto-suave">
+              <th className="px-4 py-2 font-normal">Adversário</th>
+              <th className="px-2 py-2 text-right font-normal">Processos</th>
+              <th className="px-2 py-2 text-right font-normal">Em andamento</th>
+              <th className="px-2 py-2 text-right font-normal">Favoráveis</th>
+              <th className="px-2 py-2 text-right font-normal">Desfavoráveis</th>
+              <th className="px-2 py-2 text-right font-normal">Êxito</th>
+              <th className="px-4 py-2 font-normal">O que funcionou</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-borda">
+            {dados.adversarios.map((a) => (
+              <tr key={a.nome}>
+                <td className="px-4 py-1.5">
+                  {a.nome}
+                  {a.nomesVistos.length > 1 && (
+                    <span className="block text-xs text-texto-suave">Também consta como: {a.nomesVistos.filter((n) => n !== a.nome).join(" · ")}</span>
+                  )}
+                </td>
+                <td className="px-2 py-1.5 text-right font-mono">{a.confrontos}</td>
+                <td className="px-2 py-1.5 text-right font-mono">{a.emAndamento}</td>
+                <td className="px-2 py-1.5 text-right font-mono">{a.favoraveis}{a.parciais > 0 ? ` (+${a.parciais} parc.)` : ""}</td>
+                <td className="px-2 py-1.5 text-right font-mono">{a.desfavoraveis}</td>
+                <td className="px-2 py-1.5 text-right font-mono">
+                  {a.exitoPct === null ? <span className="text-atencao">Sem base</span> : `${a.exitoPct}%`}
+                </td>
+                <td className="px-4 py-1.5 text-xs">
+                  {a.oQueFuncionou
+                    ? `${a.oQueFuncionou.valor} (${a.oQueFuncionou.recorte}): ${a.oQueFuncionou.exitoPct}% em ${a.oQueFuncionou.casos} caso(s)`
+                    : <span className="text-texto-suave">{a.aviso}</span>}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </Secao>
+  );
+}
+
+async function AbaPrevisao({ sp }: { sp: Sp }) {
+  const semanas = um(sp, "semanas");
+  let dados: Awaited<ReturnType<typeof api.jurimetriaPrevisao>> | null = null;
+  let erroMsg = "";
+  try {
+    dados = await api.jurimetriaPrevisao(semanas);
+  } catch (erro) {
+    if (erro instanceof ErroApi) erroMsg = erro.message;
+    else throw erro;
+  }
+  if (!dados) return <ErroCarga mensagem={erroMsg} />;
+
+  return (
+    <>
+      <form method="get" className="flex flex-wrap items-end gap-3 rounded-lg border border-borda bg-superficie p-4">
+        <input type="hidden" name="aba" value="previsao" />
+        <div>
+          <label className={rotuloCampo} htmlFor="jp-semanas">Semanas de histórico</label>
+          <input id="jp-semanas" name="semanas" type="number" min={6} max={52} defaultValue={semanas ?? "12"} className={campo} />
+        </div>
+        <button className="rounded-md bg-destaque px-3 py-2 text-sm font-medium text-superficie">Recalcular</button>
+      </form>
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        {dados.previsoes.map((p) => (
+          <Secao key={p.tipo} titulo={p.titulo}>
+            <div className="flex flex-col gap-2 px-4 py-3 text-sm">
+              {p.temBase && p.tipicaSemana !== null ? (
+                <>
+                  <p className="text-2xl font-semibold">{p.tipicaSemana}</p>
+                  <p className="text-xs text-texto-suave">
+                    Semana típica entre <strong>{p.faixaMin}</strong> e <strong>{p.faixaMax}</strong> ·{" "}
+                    Menor semana observada: {p.menor} · Maior: {p.maior}
+                  </p>
+                </>
+              ) : (
+                <p className="font-medium text-atencao">Histórico curto demais para falar de semana típica</p>
+              )}
+              <p className="text-xs text-texto-suave">{p.aviso}</p>
+            </div>
+          </Secao>
+        ))}
+      </div>
+
+      <Secao titulo="Para dimensionar a equipe">
+        <div className="flex flex-col gap-2 px-4 py-3 text-sm">
+          <p>
+            Equipe ativa hoje: <strong>{dados.equipeAtiva} pessoa(s)</strong>.{" "}
+            {dados.porPessoa === null
+              ? "Sem semana típica calculada, não há carga por pessoa a informar."
+              : <>Numa semana típica, cada pessoa recebe <strong>{dados.porPessoa}</strong> item(ns) entre intimação e prazo novo.</>}
+          </p>
+          <p className="text-xs text-texto-suave">{dados.aviso}</p>
+        </div>
+      </Secao>
+
+      {dados.serie.length > 0 && (
+        <Secao titulo="Semanas observadas" contagem={dados.serie.length}>
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="text-left text-xs text-texto-suave">
+                <th className="px-4 py-2 font-normal">Semana de</th>
+                <th className="px-2 py-2 text-right font-normal">Intimações</th>
+                <th className="px-4 py-2 text-right font-normal">Prazos novos</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-borda">
+              {dados.serie.map((s) => (
+                <tr key={s.inicio}>
+                  <td className="px-4 py-1.5 font-mono text-xs">{s.inicio}</td>
+                  <td className="px-2 py-1.5 text-right font-mono">{s.intimacoes}</td>
+                  <td className="px-4 py-1.5 text-right font-mono">{s.prazos}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </Secao>
+      )}
+    </>
+  );
+}
+
+async function AbaSimulacao({ sp }: { sp: Sp }) {
+  const crescimento = um(sp, "crescimento");
+  let dados: Awaited<ReturnType<typeof api.jurimetriaSimulacao>> | null = null;
+  let erroMsg = "";
+  try {
+    dados = await api.jurimetriaSimulacao(crescimento);
+  } catch (erro) {
+    if (erro instanceof ErroApi) erroMsg = erro.message;
+    else throw erro;
+  }
+  if (!dados) return <ErroCarga mensagem={erroMsg} />;
+
+  return (
+    <>
+      <form method="get" className="flex flex-wrap items-end gap-3 rounded-lg border border-borda bg-superficie p-4">
+        <input type="hidden" name="aba" value="simulacao" />
+        <div>
+          <label className={rotuloCampo} htmlFor="js-crescimento">Crescimento da carteira (%)</label>
+          <input id="js-crescimento" name="crescimento" type="number" min={-90} max={300} step={5} defaultValue={crescimento ?? "30"} className={campo} />
+        </div>
+        <button className="rounded-md bg-destaque px-3 py-2 text-sm font-medium text-superficie">Simular</button>
+      </form>
+
+      <Secao titulo={`Carga com a carteira ${dados.crescimentoPct}% maior`}>
+        {!dados.temBase ? (
+          <Vazio texto={dados.aviso} />
+        ) : (
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="text-left text-xs text-texto-suave">
+                <th className="px-4 py-2 font-normal">O que</th>
+                <th className="px-2 py-2 text-right font-normal">Hoje</th>
+                <th className="px-2 py-2 text-right font-normal">Simulado</th>
+                <th className="px-4 py-2 text-right font-normal">Diferença</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-borda">
+              {dados.carga.map((l) => (
+                <tr key={l.id}>
+                  <td className="px-4 py-1.5">{l.titulo}</td>
+                  <td className="px-2 py-1.5 text-right font-mono">{l.unidade === "moeda" ? dinheiro(l.hoje) : l.hoje}</td>
+                  <td className="px-2 py-1.5 text-right font-mono">{l.unidade === "moeda" ? dinheiro(l.simulado) : l.simulado}</td>
+                  <td className="px-4 py-1.5 text-right font-mono">{l.unidade === "moeda" ? dinheiro(l.diferenca) : l.diferenca}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </Secao>
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        {dados.caixa.map((c) => (
+          <Secao key={c.cenario} titulo={`Caixa: ${c.cenario.toLowerCase()}`}>
+            <div className="flex flex-col gap-1 px-4 py-3 text-sm">
+              <p className="text-2xl font-semibold">{dinheiro(c.resultado)}</p>
+              <p className="text-xs text-texto-suave">
+                Recebimento de {dinheiro(c.receita)} contra despesa de {dinheiro(c.despesa)} no mês.
+              </p>
+              <p className="text-xs text-texto-suave">{c.explicacao}</p>
+            </div>
+          </Secao>
+        ))}
+      </div>
+
+      <Secao titulo="Gente">
+        <div className="flex flex-col gap-2 px-4 py-3 text-sm">
+          <p>{dados.gargalo}</p>
+        </div>
+      </Secao>
+
+      <Secao titulo="Premissas desta simulação">
+        <ul className="flex flex-col gap-1 px-4 py-3 text-sm text-texto-suave">
+          {dados.premissas.map((p) => <li key={p}>· {p}</li>)}
+        </ul>
+      </Secao>
+    </>
+  );
+}
+
+async function AbaAnual({ sp }: { sp: Sp }) {
+  const ano = um(sp, "ano");
+  let dados: Awaited<ReturnType<typeof api.jurimetriaRelatorioAnual>> | null = null;
+  let erroMsg = "";
+  try {
+    dados = await api.jurimetriaRelatorioAnual(ano);
+  } catch (erro) {
+    if (erro instanceof ErroApi) erroMsg = erro.message;
+    else throw erro;
+  }
+  if (!dados) return <ErroCarga mensagem={erroMsg} />;
+
+  const t = dados.totais;
+  return (
+    <>
+      <form method="get" className="flex flex-wrap items-end gap-3 rounded-lg border border-borda bg-superficie p-4">
+        <input type="hidden" name="aba" value="anual" />
+        <div>
+          <label className={rotuloCampo} htmlFor="ja-ano">Ano</label>
+          <input id="ja-ano" name="ano" type="number" min={2000} max={dados.ano} defaultValue={String(dados.ano)} className={campo} />
+        </div>
+        <button className="rounded-md bg-destaque px-3 py-2 text-sm font-medium text-superficie">Montar relatório</button>
+      </form>
+
+      <Secao titulo={`Relatório de ${dados.ano} para a reunião de sócios`}>
+        <div className="flex flex-col gap-2 px-4 py-3 text-sm">
+          {dados.texto.map((linha) => <p key={linha}>{linha}</p>)}
+        </div>
+      </Secao>
+
+      <Secao titulo="O ano em números">
+        <div className="grid gap-4 p-4 sm:grid-cols-2 lg:grid-cols-4">
+          {[
+            { rotulo: "Carteira no fim do período", valor: String(t.carteiraNoFim) },
+            { rotulo: "Processos que entraram", valor: String(t.entradas) },
+            { rotulo: "Processos encerrados", valor: String(t.encerrados) },
+            { rotulo: "Pontos entregues", valor: String(t.pontos) },
+            { rotulo: "Recebimento", valor: dinheiro(t.receita) },
+            { rotulo: "Despesa paga", valor: dinheiro(t.despesa) },
+            { rotulo: "Resultado", valor: dinheiro(t.resultado) },
+            { rotulo: "Prazos no prazo", valor: t.prazosNoPrazoPct === null ? "Sem base" : `${t.prazosNoPrazoPct}%` },
+          ].map((n) => (
+            <div key={n.rotulo} className="flex flex-col gap-1 rounded-lg border border-borda bg-fundo p-4">
+              <p className="text-xs font-medium text-texto-suave">{n.rotulo}</p>
+              <p className="text-xl font-semibold">{n.valor}</p>
+            </div>
+          ))}
+        </div>
+      </Secao>
+
+      <Secao titulo="Mês a mês">
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="text-left text-xs text-texto-suave">
+              <th className="px-4 py-2 font-normal">Mês</th>
+              <th className="px-2 py-2 text-right font-normal">Entraram</th>
+              <th className="px-2 py-2 text-right font-normal">Encerrados</th>
+              <th className="px-2 py-2 text-right font-normal">Recebido</th>
+              <th className="px-2 py-2 text-right font-normal">Despesa</th>
+              <th className="px-4 py-2 text-right font-normal">Resultado</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-borda">
+            {dados.meses.map((m) => (
+              <tr key={m.mes}>
+                <td className="px-4 py-1.5 capitalize">{m.nome}</td>
+                <td className="px-2 py-1.5 text-right font-mono">{m.entradas}</td>
+                <td className="px-2 py-1.5 text-right font-mono">{m.encerrados}</td>
+                <td className="px-2 py-1.5 text-right font-mono">{dinheiro(m.receita)}</td>
+                <td className="px-2 py-1.5 text-right font-mono">{dinheiro(m.despesa)}</td>
+                <td className={`px-4 py-1.5 text-right font-mono ${m.resultado < 0 ? "text-critico" : ""}`}>{dinheiro(m.resultado)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </Secao>
+
+      {dados.porArea.length > 0 && (
+        <Secao titulo="Carteira por área do direito">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="text-left text-xs text-texto-suave">
+                <th className="px-4 py-2 font-normal">Área</th>
+                <th className="px-2 py-2 text-right font-normal">Processos</th>
+                <th className="px-4 py-2 text-right font-normal">Participação</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-borda">
+              {dados.porArea.map((a) => (
+                <tr key={a.area}>
+                  <td className="px-4 py-1.5">{AREAS.includes(a.area) ? area(a.area) : a.area}</td>
+                  <td className="px-2 py-1.5 text-right font-mono">{a.processos}</td>
+                  <td className="px-4 py-1.5 text-right font-mono">{a.participacaoPct}%</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </Secao>
+      )}
+    </>
   );
 }

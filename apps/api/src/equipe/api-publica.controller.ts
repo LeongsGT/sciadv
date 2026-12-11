@@ -9,6 +9,7 @@ import { csvContabil, type LancamentoContabil, PLANO_PADRAO } from '../financeir
 import { Contexto, type ContextoRequisicao } from '../auth/contexto.js';
 import { camposCliente } from '../clientes/clientes.controller.js';
 import { CONJUNTOS_BI, conjuntoBi } from '../relatorios/indicadores.service.js';
+import { AVISOS_BI, DICIONARIO_BI, dicionarioCsv } from '../relatorios/dicionario-bi.js';
 import { criarWebhook } from '../integracoes/integracoes3.controller.js';
 import { EVENTOS, telefoneComparavel } from '../integracoes/integracoes3.js';
 import { data, uuid } from '../validacao.js';
@@ -73,6 +74,22 @@ export class ApiPublicaController {
    * Conjuntos inteiros em CSV para ferramentas de BI (backlog 268): Power BI, Excel e Google Planilhas
    * leem pela URL com a chave no cabeçalho. Valem as permissões de quem criou a chave.
    */
+  /**
+   * Dicionário dos campos (backlog 447): o que cada coluna de cada CSV significa, na língua de quem
+   * vai analisar. Precisa vir declarada antes de `bi/:conjunto`, senão "dicionario" cai na rota
+   * genérica e o Nest responde "conjunto desconhecido".
+   */
+  @Get('bi/dicionario')
+  dicionarioBi(@Query('formato') formato: string | undefined, @Res() res: Response) {
+    if ((formato ?? '').toLowerCase() === 'csv') {
+      res.setHeader('content-type', 'text/csv; charset=utf-8');
+      res.setHeader('content-disposition', 'attachment; filename="dicionario.csv"');
+      res.end(dicionarioCsv());
+      return;
+    }
+    res.json({ conjuntos: DICIONARIO_BI, avisos: AVISOS_BI });
+  }
+
   @Get('bi/:conjunto')
   async bi(@Contexto() ctx: ContextoRequisicao, @Param('conjunto') conjunto: string, @Res() res: Response) {
     const nome = conjunto.replace(/\.csv$/, '');
