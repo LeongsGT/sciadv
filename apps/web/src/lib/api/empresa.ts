@@ -86,6 +86,9 @@ export const apiEmpresa = {
     chamar<{ meses: number; porCaso: Record<string, unknown>[]; porPeriodo: Record<string, unknown>[]; enviadas: number; respondidas: number; aviso: string | null }>(
       'GET', `/empresa/clientes/${pessoaId}/satisfacao?meses=${meses}`),
 
+  enviarSatisfacao: (pessoaId: string, mes?: string) =>
+    chamar<{ mes: string; destinatarios: number; emails: number; respostas: number; media: number | null; nps: number | null }>(
+      'POST', `/empresa/clientes/${pessoaId}/satisfacao/enviar`, mes ? { mes } : {}),
   pautaCarteira: (pessoaId: string) => chamar<Pauta>('GET', `/empresa/clientes/${pessoaId}/pauta`),
   reunioesCarteira: (pessoaId: string) =>
     chamar<{ id: string; data_hora: string; participantes: string | null; pauta: Pauta; ata: string | null; realizada_em: string | null; compromissos: number; abertos: number }[]>(

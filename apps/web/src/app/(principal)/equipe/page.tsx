@@ -6,6 +6,7 @@ import { Carregando } from "@/components/estado";
 import { api } from "@/lib/api";
 import { Ausencias, Filiais, Importar, Integracoes, Produtividade, Treinamento } from "./_abas";
 import { Conhecimento, Desempenho, EscalaEPauta, Saida } from "./_gestao";
+import { Chegada } from "./_onboarding";
 
 export const metadata: Metadata = { title: "Equipe" };
 
@@ -38,7 +39,7 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/equipe">["
     { id: "treinamento", rotulo: "Treinamento" },
     { id: "desempenho", rotulo: "Desempenho" },
     { id: "conhecimento", rotulo: "Como fazemos" },
-    ...(gestao ? [{ id: "escala", rotulo: "Escala e pauta" }, { id: "saida", rotulo: "Saída" }] : []),
+    ...(gestao ? [{ id: "chegada", rotulo: "Chegada" }, { id: "escala", rotulo: "Escala e pauta" }, { id: "saida", rotulo: "Saída" }] : []),
     ...(socio ? [{ id: "integracoes", rotulo: "Integrações" }, { id: "filiais", rotulo: "Filiais" }] : []),
     ...(gestao ? [{ id: "importar", rotulo: "Importar de outro sistema" }] : []),
   ];
@@ -59,7 +60,8 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/equipe">["
             : aba === "escala" ? <EscalaEPauta />
               : aba === "saida" ? <Saida pessoaId={um(sp.pessoa)} />
                 : aba === "produtividade" ? <Produtividade de={um(sp.de)} ate={um(sp.ate)} />
-          : aba === "treinamento" ? <Treinamento gestao={gestao} />
+          : aba === "treinamento" ? <Treinamento gestao={gestao} eu={eu?.id ?? ""} />
+          : aba === "chegada" ? <Chegada pessoaId={um(sp.pessoa)} eu={eu?.id ?? ""} />
             : aba === "integracoes" ? <Integracoes origem={origem} />
               : aba === "filiais" ? <Filiais />
                 : aba === "importar" ? <Importar />

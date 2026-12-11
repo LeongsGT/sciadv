@@ -3,6 +3,7 @@ import type pg from 'pg';
 import { Contexto, ContextoGuard, type ContextoRequisicao, exigirGestor } from '../auth/contexto.js';
 import { BancoService } from '../banco/banco.service.js';
 import { data as lerData, texto, umDe, uuid } from '../validacao.js';
+import { SatisfacaoEmpresaService } from './satisfacao.service.js';
 import { conferirPecaCliente, type Diretriz, precisaAprovacao } from './diretrizes.js';
 import { apurar, type Combinado, type Demanda, type Expediente, EXPEDIENTE_PADRAO, situacaoOrcamento } from './sla.js';
 
@@ -43,7 +44,7 @@ async function expedienteDo(c: pg.PoolClient): Promise<Expediente> {
 @Controller('empresa')
 @UseGuards(ContextoGuard)
 export class EmpresaController {
-  constructor(private readonly banco: BancoService) {}
+  constructor(private readonly banco: BancoService, private readonly satisfacaoEmpresa: SatisfacaoEmpresaService) {}
 
   /** Os clientes empresa, com o que está pendente em cada um: a tela abre por aqui. */
   @Get('clientes')
@@ -425,6 +426,27 @@ export class EmpresaController {
           : null,
       };
     });
+  }
+
+  /**
+   * Manda agora ao sócio responsável o resumo de um mês (o do mês anterior, sem dizer qual). O vigia
+   * faz o mesmo sozinho todo começo de mês; este é para quando o sócio quer antes.
+   */
+  @Post('clientes/:id/satisfacao/enviar')
+  async enviarSatisfacao(@Contexto() ctx: ContextoRequisicao, @Param('id') id: string, @Body() b: Record<string, unknown>) {
+    const pessoaId = uuid(id, 'o cliente')!;
+    const mesInformado = b.mes === undefined ? null : String(b.mes);
+    if (mesInformado !== null && !/^\d{4}-(0[1-9]|1[0-2])$/.test(mesInformado)) throw new BadRequestException('Informe o mês como AAAA-MM.');
+    const mes = await this.banco.comEscritorio(ctx, async (c) => {
+      exigirGestor((await c.query<{ p: string }>('select app.papel_atual() p')).rows[0]?.p);
+      if (!(await c.query(`select 1 from app.pessoas where id = $1 and tipo = 'juridica' and eh_cliente`, [pessoaId])).rowCount) {
+        throw new NotFoundException('Cliente empresa não encontrado.');
+      }
+      return mesInformado ? `${mesInformado}-01`
+        : (await c.query<{ m: string }>(`select (date_trunc('month', now() at time zone fuso_horario) - interval '1 month')::date::text m from app.escritorios where id = app.tenant_atual()`)).rows[0]!.m;
+    });
+    const r = await this.satisfacaoEmpresa.enviar(ctx.escritorioId, pessoaId, mes);
+    return { mes: mes.slice(0, 7), destinatarios: r.destinatarios, emails: r.emails, respostas: r.resumo.respostas, media: r.resumo.media, nps: r.resumo.nps };
   }
 
   // --- Jurídico interno (397) -------------------------------------------------------------------

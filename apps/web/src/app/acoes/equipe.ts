@@ -148,3 +148,32 @@ export async function escreverConversa(_: Estado, fd: FormData): Promise<Estado>
     return { ok: 'Mensagem enviada.' };
   });
 }
+
+// --- Onboarding do novo colaborador (backlog 356) -------------------------------------------------
+
+export async function alternarAcessoOnboarding(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    await api.liberarAcesso(txt(fd, 'usuarioId')!, txt(fd, 'item')!, txt(fd, 'liberar') === 'sim');
+    refresh();
+    return { ok: 'Acesso atualizado.' };
+  });
+}
+
+export async function definirPrimeiroCaso(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    const processoId = txt(fd, 'processoId');
+    const mentorId = txt(fd, 'mentorId');
+    if (!processoId || !mentorId) return { erro: 'Escolha o processo e quem acompanha.' };
+    await api.definirPrimeiroCaso(txt(fd, 'usuarioId')!, { processoId, mentorId });
+    refresh();
+    return { ok: 'Primeiro caso definido. Quem acompanha recebeu um alerta.' };
+  });
+}
+
+export async function concluirPrimeiroCaso(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    await api.concluirPrimeiroCaso(txt(fd, 'usuarioId')!, txt(fd, 'nota') ?? undefined);
+    refresh();
+    return { ok: 'Primeiro caso confirmado.' };
+  });
+}

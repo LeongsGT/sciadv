@@ -578,6 +578,14 @@ export interface MensagemConversa {
   respondendo_a: string | null; respondendo_a_autor: string | null; respondendo_a_trecho: string | null; lida_por: string[];
 }
 export interface FioConversa { tipo: 'processo' | 'tarefa'; id: string; titulo: string; processoId: string | null; mensagens: MensagemConversa[] }
+/** Onboarding do novo colaborador (backlog 356). */
+export interface OnboardingPessoa {
+  id: string; nome: string; papel: string; desde: string; completo?: boolean;
+  trilha: { concluidos: number; total: number };
+  acessos: { item: string; titulo: string; automatico: boolean; liberado: boolean; em: string | null; por: string | null }[];
+  acessosLiberados: number;
+  caso: { processo_id: string; numero_cnj: string | null; mentor_id: string; mentor: string; definido_em: string; concluido_em: string | null; concluido_por: string | null; nota: string | null } | null;
+}
 /** OCR melhor (backlog 426): caixas em % da página endireitada. */
 export interface CaixaOcr { x: number; y: number; l: number; a: number }
 export interface ResumoOcr { lido: boolean; comPosicoes: boolean; paginas: number; inclinacoes: number[]; torto: boolean; tabelas: number }

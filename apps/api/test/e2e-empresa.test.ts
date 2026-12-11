@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DEMO } from './ambiente.js';
-import { amb, helena, luisa, prepararAmbiente, rafael } from './apoio.js';
+import { alertasDe, amb, helena, luisa, prepararAmbiente, rafael } from './apoio.js';
+import { textoSatisfacao } from '../src/empresa/satisfacao.service.js';
 
 // Cliente empresa e departamento jurídico (backlog 386 a 400): diretrizes de faturamento, orçamento
 // aprovado, fatura LEDES, portal da empresa, prazo combinado, consultivo, contrato de ponta a ponta,
@@ -528,6 +529,37 @@ describe('satisfação do cliente empresa (399)', () => {
     const r = (await amb.req('GET', `/empresa/clientes/${HORIZONTE}/satisfacao`, undefined, helena)).corpo;
     expect(r.enviadas).toBe(0);
     expect(r.aviso).toContain('por caso');
+  });
+
+  it('o resumo do mês vai ao sócio responsável, por alerta e e-mail', async () => {
+    const pesquisa = (await amb.req('POST', `/clientes/${HORIZONTE}/nps`, { canais: [] }, helena)).corpo;
+    const token = String(pesquisa.link).split('/avaliar/')[1]!;
+    expect((await amb.req('POST', `/publico/avaliacao/${token}`, { nota: 5, comentario: 'Faltou retorno sobre a obra.' })).status).toBe(200);
+    const mes = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date()).slice(0, 7);
+
+    expect((await amb.req('POST', `/empresa/clientes/${HORIZONTE}/satisfacao/enviar`, { mes }, luisa)).status).toBe(403);
+    expect((await amb.req('POST', `/empresa/clientes/${HORIZONTE}/satisfacao/enviar`, { mes: '2026-13' }, helena)).status).toBe(400);
+    expect((await amb.req('POST', `/empresa/clientes/${MARCOS}/satisfacao/enviar`, { mes }, helena)).status).toBe(404);
+
+    await amb.req('PUT', '/notificacoes/email', { host: '127.0.0.1', porta: amb.portaSmtp, remetente: 'SciAdv <avisos@demo.sciadv.test>', ativo: true }, helena);
+    amb.emails.length = 0;
+    const r = (await amb.req('POST', `/empresa/clientes/${HORIZONTE}/satisfacao/enviar`, { mes }, helena)).corpo;
+    expect(r).toMatchObject({ mes, respostas: 1, media: 5, nps: -100 });
+    expect(r.destinatarios).toBeGreaterThanOrEqual(1);
+    expect(r.emails).toBe(r.destinatarios);
+    const alertas = [...await alertasDe(helena), ...await alertasDe(rafael)].filter((a) => a.tipo === 'satisfacao_cliente');
+    expect(alertas[0]).toMatchObject({ nivel: 'alto' });
+    expect(alertas[0]!.titulo).toContain('Construtora Horizonte');
+    await new Promise((ok) => setTimeout(ok, 300));
+    expect(amb.emails.length).toBe(r.emails);
+  });
+
+  it('o texto do e-mail diz o mês, a média e onde doeu, sem número inventado', () => {
+    const t = textoSatisfacao({ cliente: 'Empresa X', mes: '2026-11-01', respostas: 2, media: 7.5, nps: 0, piores: [{ numero: '0001', nota: 6, comentario: 'Demorou', responsavel: 'Helena' }] });
+    expect(t).toContain('Satisfação de Empresa X em novembro de 2026.');
+    expect(t).toContain('2 respostas, nota média 7,5 e NPS 0.');
+    expect(t).toContain('- Nota 6 no processo 0001 (responsável: Helena): "Demorou"');
+    expect(textoSatisfacao({ cliente: 'Y', mes: '2026-01-01', respostas: 0, media: null, nps: null, piores: [] })).toContain('Nenhuma pesquisa foi respondida no mês.');
   });
 });
 

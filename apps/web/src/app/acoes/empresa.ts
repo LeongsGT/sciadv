@@ -216,3 +216,11 @@ export async function decidirAprovacaoNoPortal(_: Estado, fd: FormData): Promise
     return { ok: r.recado };
   });
 }
+
+/** Satisfação do cliente empresa (399): manda agora ao sócio responsável o resumo do mês anterior. */
+export async function enviarSatisfacaoAgora(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    const r = await api.enviarSatisfacao(txt(fd, 'id')!, txt(fd, 'mes') ?? undefined);
+    return { ok: `Resumo de ${r.mes} enviado a ${r.destinatarios} sócio(s)${r.emails < r.destinatarios ? ' (pelo SciAdv; o e-mail do escritório não está configurado ou falhou)' : ', no SciAdv e por e-mail'}.` };
+  });
+}

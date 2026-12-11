@@ -293,3 +293,46 @@ describe('conversa interna da equipe (349)', () => {
     expect((await amb.req('GET', '/conversas', undefined, luisa)).corpo.find((x: { id: string }) => x.id === t.id)).toMatchObject({ tipo: 'tarefa', nao_lidas: 1, mencoes_nao_lidas: 0 });
   });
 });
+
+describe('onboarding do novo colaborador (356)', () => {
+  it('acessos a liberar, primeiro caso acompanhado e o andamento visível à coordenação', async () => {
+    const sufixo = Date.now().toString(36);
+    const nova = (await amb.req('POST', '/usuarios', { nome: 'Nina Nova', email: `nina.${sufixo}@demo.sciadv.test`, papel: 'associado', senha: 'Senha-Forte-2026!' }, helena)).corpo.id as string;
+    const tokenNina = await amb.entrar(`nina.${sufixo}@demo.sciadv.test`, 'Senha-Forte-2026!');
+
+    // Cada um vê o próprio; a lista da equipe é da gestão.
+    const propria = (await amb.req('GET', `/equipe/onboarding/${nova}`, undefined, tokenNina)).corpo;
+    expect(propria.acessos.map((a: { item: string }) => a.item)).toEqual(['conta', '2fa', 'email', 'certificado', 'tribunais', 'pasta_rede', 'whatsapp']);
+    expect(propria.acessos.find((a: { item: string }) => a.item === 'conta').liberado).toBe(true);
+    expect(propria).toMatchObject({ acessosLiberados: 1, caso: null });
+    expect((await amb.req('GET', `/equipe/onboarding/${DEMO.luisa}`, undefined, tokenNina)).status).toBe(403);
+    expect((await amb.req('GET', '/equipe/onboarding', undefined, tokenNina)).status).toBe(403);
+
+    // A gestão libera o que acontece fora do SciAdv; o que o sistema confere sozinho não se marca.
+    expect((await amb.req('PUT', `/equipe/onboarding/${nova}/acessos/email`, {}, tokenNina)).status).toBe(403);
+    expect((await amb.req('PUT', `/equipe/onboarding/${nova}/acessos/2fa`, {}, helena)).status).toBe(400);
+    expect((await amb.req('PUT', `/equipe/onboarding/${nova}/acessos/foguete`, {}, helena)).status).toBe(404);
+    const liberado = (await amb.req('PUT', `/equipe/onboarding/${nova}/acessos/email`, {}, helena)).corpo;
+    expect(liberado.acessos.find((a: { item: string }) => a.item === 'email')).toMatchObject({ liberado: true, por: expect.stringContaining('Helena') });
+    expect((await amb.req('PUT', `/equipe/onboarding/${nova}/acessos/email`, { liberado: false }, helena)).corpo.acessosLiberados).toBe(1);
+
+    // Primeiro caso: um processo de verdade, acompanhado por uma colega, que recebe alerta e confirma.
+    expect((await amb.req('PUT', `/equipe/onboarding/${nova}/caso`, { processoId: DEMO.procMarcos, mentorId: nova }, helena)).status).toBe(400);
+    expect((await amb.req('POST', `/equipe/onboarding/${nova}/caso/concluir`, {}, helena)).status).toBe(404);
+    const caso = (await amb.req('PUT', `/equipe/onboarding/${nova}/caso`, { processoId: DEMO.procMarcos, mentorId: DEMO.luisa }, helena)).corpo.caso;
+    expect(caso).toMatchObject({ processo_id: DEMO.procMarcos, mentor_id: DEMO.luisa, concluido_em: null });
+    expect((await alertasDe(luisa)).some((a) => a.tipo === 'onboarding_caso' && a.titulo.includes('Nina Nova'))).toBe(true);
+    expect((await amb.req('GET', '/equipe/onboarding/acompanho', undefined, luisa)).corpo.map((p: { id: string }) => p.id)).toContain(nova);
+    expect((await amb.req('GET', '/equipe/onboarding/acompanho', undefined, tokenNina)).corpo).toEqual([]);
+    expect((await amb.req('POST', `/equipe/onboarding/${nova}/caso/concluir`, {}, tokenNina)).status).toBe(403);
+    const feito = (await amb.req('POST', `/equipe/onboarding/${nova}/caso/concluir`, { nota: 'Fez a manifestação com revisão.' }, luisa)).corpo.caso;
+    expect(feito.concluido_por).toContain('Lu');
+    expect(feito.nota).toBe('Fez a manifestação com revisão.');
+    expect((await amb.req('POST', `/equipe/onboarding/${nova}/caso/concluir`, {}, luisa)).status).toBe(400);
+
+    const equipe = (await amb.req('GET', '/equipe/onboarding', undefined, helena)).corpo as { id: string; completo: boolean; trilha: { total: number } }[];
+    const ninaNaLista = equipe.find((p) => p.id === nova)!;
+    expect(ninaNaLista.completo).toBe(false);
+    expect(ninaNaLista.trilha.total).toBeGreaterThan(0);
+  });
+});

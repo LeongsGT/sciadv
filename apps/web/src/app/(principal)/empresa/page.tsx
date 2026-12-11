@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { criarOrcamentoCaso, fecharReuniaoCarteira, marcarReuniaoCarteira, moverOrcamentoCaso, pedirAprovacaoCliente, registrarDecisaoCliente } from "@/app/acoes";
+import { criarOrcamentoCaso, enviarSatisfacaoAgora, fecharReuniaoCarteira, marcarReuniaoCarteira, moverOrcamentoCaso, pedirAprovacaoCliente, registrarDecisaoCliente } from "@/app/acoes";
 import { Carregando, ErroCarga, Vazio } from "@/components/estado";
 import { FormAcao } from "@/components/formularios";
 import { api, ErroApi } from "@/lib/api";
@@ -538,6 +538,19 @@ async function Satisfacao({ id }: { id: string }) {
             )}
           </div>
         )}
+      <div className="mt-3 flex flex-col gap-2 border-t border-borda pt-3 text-sm">
+        <p className="text-xs text-texto-suave">
+          Todo começo de mês, o resumo do mês anterior vai sozinho ao sócio responsável pelos processos deste cliente, no SciAdv e por e-mail
+          (sem sócio responsável, a todos os sócios). Só sai se o cliente respondeu alguma pesquisa no mês.
+        </p>
+        <FormAcao acao={enviarSatisfacaoAgora} rotulo="Mandar o resumo agora" pendente="Enviando…" variante="secundario" className="flex flex-wrap items-end gap-2">
+          <input type="hidden" name="id" value={id} />
+          <div>
+            <label className={rotuloCampo} htmlFor="sat-mes">Mês (vazio: o anterior)</label>
+            <input id="sat-mes" name="mes" type="month" className={campo} />
+          </div>
+        </FormAcao>
+      </div>
     </Bloco>
   );
 }

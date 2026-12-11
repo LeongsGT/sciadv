@@ -6,6 +6,7 @@ import { ErroCarga, Secao, Vazio } from "@/components/estado";
 import { FormAcao } from "@/components/formularios";
 import { ImportarOutros } from "@/components/importar-outros";
 import { Correios, Webhooks } from "./_integracoes3";
+import { FichaChegada } from "./_onboarding";
 import { api, ErroApi } from "@/lib/api";
 import { campo, rotuloCampo } from "@/lib/estilos";
 import { dataBr, dataLocal, dinheiro } from "@/lib/formato";
@@ -125,11 +126,16 @@ export async function Produtividade({ de, ate }: { de?: string; ate?: string }) 
 
 // --- 196: treinamento ------------------------------------------------------------------------------------------
 
-export async function Treinamento({ gestao }: { gestao: boolean }) {
-  const [t, equipe] = await Promise.all([carregar(() => api.treinamento()), gestao ? carregar(() => api.treinamentoEquipe()) : Promise.resolve(null)]);
+export async function Treinamento({ gestao, eu }: { gestao: boolean; eu: string }) {
+  const [t, equipe, minha, acompanho] = await Promise.all([
+    carregar(() => api.treinamento()), gestao ? carregar(() => api.treinamentoEquipe()) : Promise.resolve(null),
+    eu ? api.onboardingDe(eu).catch(() => null) : Promise.resolve(null), api.onboardingAcompanho().catch(() => []),
+  ]);
   if (falhou(t)) return <ErroCarga mensagem={t.erro} />;
   return (
     <div className="flex flex-col gap-4">
+      {minha && <FichaChegada p={minha} gestao={false} eu={eu} />}
+      {acompanho.filter((p) => !p.caso?.concluido_em).map((p) => <FichaChegada key={p.id} p={p} gestao={false} eu={eu} />)}
       <Secao titulo={`${t.titulo} · ${t.concluidos} de ${t.passos.length}`}>
         <ol className="divide-y divide-borda">
           {t.passos.map((p, i) => (
