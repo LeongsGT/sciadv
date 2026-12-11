@@ -45,19 +45,30 @@ export class SatisfacaoEmpresaService {
   /**
    * Envia o resumo de um mês de um cliente e registra para não repetir. Devolve quem recebeu.
    *
-   * O registro em satisfacao_envios existe justamente para o sócio não receber duas vezes o mesmo
-   * resumo: se o mês já foi enviado, a função não manda de novo e devolve jaEnviado. Quem quiser o
-   * reenvio (porque o e-mail se perdeu, por exemplo) pede explicitamente com reenviar: true.
+   * O registro em satisfacao_envios é uma reserva, e não um aviso depois do fato: quem consegue
+   * gravar a linha do mês é quem manda o resumo, então o vigia das 8h e o "enviar agora" podem se
+   * cruzar sem o sócio receber duas vezes. Quem já encontra o mês reservado devolve jaEnviado. O
+   * reenvio (porque o e-mail se perdeu, por exemplo) é pedido de propósito, com reenviar: true.
    */
   async enviar(escritorioId: string, pessoaId: string, mes: string, opcoes: { reenviar?: boolean } = {}):
   Promise<{ destinatarios: number; emails: number; resumo: SatisfacaoMes; jaEnviado: boolean }> {
     const { resumo, socios, jaEnviado } = await this.banco.comoSistema(async (c) => {
       await c.query(`select set_config('app.tenant_id', $1, true)`, [escritorioId]);
       const resumo = await this.montar(c, pessoaId, mes);
-      const antes = (await c.query(
-        'select 1 from app.satisfacao_envios where escritorio_id = $1 and pessoa_id = $2 and mes = $3::date',
-        [escritorioId, pessoaId, mes])).rowCount ?? 0;
-      if (antes && !opcoes.reenviar) return { resumo, socios: [] as { id: string; email: string }[], jaEnviado: true };
+
+      // Reserva o mês antes de montar o aviso, numa só instrução: quem gravou a linha é quem manda.
+      //
+      // Conferir se já existe e depois gravar são duas coisas, e entre elas cabe outro pedido — o
+      // vigia das 8h cruzando com o "enviar agora" fazia os dois não acharem nada e os dois
+      // mandarem. É a mesma lição da régua de cobrança: reservar, não conferir.
+      const reservado = await c.query(
+        `insert into app.satisfacao_envios (escritorio_id, pessoa_id, mes, destinatarios) values ($1, $2, $3, 0)
+         on conflict (escritorio_id, pessoa_id, mes) do nothing`,
+        [escritorioId, pessoaId, mes]);
+      // Reenvio pedido de propósito passa por cima da reserva; sem ele, quem não reservou não manda.
+      if (!reservado.rowCount && !opcoes.reenviar) {
+        return { resumo, socios: [] as { id: string; email: string }[], jaEnviado: true };
+      }
       const socios = await this.socios(c, pessoaId);
       const texto = textoSatisfacao(resumo);
       for (const s of socios) {
@@ -67,9 +78,10 @@ export class SatisfacaoEmpresaService {
           [escritorioId, s.id, resumo.piores.length ? 'alto' : 'informativo', `Satisfação de ${resumo.cliente} em ${nomeMes(mes)}`.slice(0, 200),
             texto.slice(0, 1000), `satisfacao:${pessoaId}:${mes}`]);
       }
+      // A reserva já existe; aqui ela só passa a dizer quantos sócios receberam.
       await c.query(
-        `insert into app.satisfacao_envios (escritorio_id, pessoa_id, mes, destinatarios) values ($1, $2, $3, $4)
-         on conflict (escritorio_id, pessoa_id, mes) do update set enviado_em = now(), destinatarios = excluded.destinatarios`,
+        `update app.satisfacao_envios set enviado_em = now(), destinatarios = $4
+          where escritorio_id = $1 and pessoa_id = $2 and mes = $3::date`,
         [escritorioId, pessoaId, mes, socios.length]);
       return { resumo, socios, jaEnviado: false };
     });

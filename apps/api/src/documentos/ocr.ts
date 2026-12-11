@@ -7,6 +7,15 @@ import { deflateSync } from 'node:zlib';
 // do escritório não sai daqui. Lento (alguns segundos por página): roda em segundo plano.
 
 const MAX_PAGINAS = Number(process.env.SCIADV_OCR_MAX_PAGINAS) || 40;
+
+/** Quantas páginas de PDF o OCR processa de uma vez. Quem for trocar o arquivo precisa saber. */
+export const OCR_MAX_PAGINAS = MAX_PAGINAS;
+
+/** Quantas páginas o PDF tem de verdade (não só as que o OCR processou). */
+export async function contarPaginasPdf(dados: Buffer): Promise<number> {
+  const { getDocumentProxy } = await import('unpdf');
+  return (await getDocumentProxy(new Uint8Array(dados))).numPages;
+}
 const OCIOSO_MS = 2 * 60 * 1000;
 
 // --- PNG (para entregar ao OCR as imagens tiradas do PDF) -----------------------------

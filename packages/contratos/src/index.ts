@@ -144,6 +144,12 @@ export interface TarefaResumo {
 
 export interface ProcessoFicha {
   id: string; numero_cnj: string; classe: string | null; assunto: string | null; area: string | null; fase: string | null;
+  /**
+   * Quando o processo mudou pela última vez. É a referência do aviso "outra pessoa alterou este
+   * processo enquanto você o tinha aberto" (backlog 457): a tela guarda este valor ao abrir e
+   * compara com o que a batida de presença devolve.
+   */
+  atualizado_em: string;
   /** Próximo passo explicado ao cliente no portal (backlog 270). */
   proximo_passo_cliente?: string | null;
   valor_causa: string | null; status: string; sigiloso_interno: boolean; responsavel_id: string | null; tribunal: string | null;

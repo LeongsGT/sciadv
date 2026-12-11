@@ -59,7 +59,7 @@ async function Conteudo({ params }: { params: PageProps<"/processos/[id]">["para
 
   return (
     <>
-      <PresencaProcesso processoId={p.id} atualizadoEmInicial={(p as { atualizado_em?: string }).atualizado_em ?? ""} />
+      <PresencaProcesso processoId={p.id} atualizadoEmInicial={p.atualizado_em} />
       <AvisoConflito itens={p.conflito.map((x) => ({
         chave: x.parte,
         texto: <>A parte contrária <strong>{x.parte}</strong> parece ser cliente do escritório: {x.clientes.map((c, i) => (

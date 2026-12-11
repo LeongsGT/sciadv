@@ -567,6 +567,28 @@ describe('satisfação do cliente empresa (399)', () => {
     expect(reenviado.emails).toBeGreaterThanOrEqual(1);
   });
 
+  // Conferir se o mês já foi e depois gravar são duas coisas: dois pedidos ao mesmo tempo (o vigia
+  // das 8h cruzando com o "enviar agora", ou dois cliques) não achavam nada e os dois mandavam. A
+  // correção é reservar o mês numa só instrução, como na régua de cobrança.
+  it('399: dois envios ao mesmo tempo não mandam o resumo duas vezes ao sócio', async () => {
+    // Sem informar o mês, a rota usa o mês anterior — que é o do vigia, e não o já enviado acima.
+    await amb.req('PUT', '/notificacoes/email', { host: '127.0.0.1', porta: amb.portaSmtp, remetente: 'SciAdv <avisos@demo.sciadv.test>', ativo: true }, helena);
+
+    const antes = amb.emails.length;
+    const respostas = await Promise.all([
+      amb.req('POST', `/empresa/clientes/${HORIZONTE}/satisfacao/enviar`, {}, helena),
+      amb.req('POST', `/empresa/clientes/${HORIZONTE}/satisfacao/enviar`, {}, helena),
+    ]);
+    expect(respostas.map((r) => r.status)).toEqual([201, 201]);
+    // Um reserva e manda; o outro encontra reservado e para.
+    expect(respostas.filter((r) => r.corpo.jaEnviado === true)).toHaveLength(1);
+    expect(respostas.filter((r) => r.corpo.jaEnviado === false)).toHaveLength(1);
+
+    await new Promise((ok) => setTimeout(ok, 500));
+    const mandados = respostas.find((r) => r.corpo.jaEnviado === false)!.corpo.emails as number;
+    expect(amb.emails.length - antes).toBe(mandados);
+  });
+
   it('o texto do e-mail diz o mês, a média e onde doeu, sem número inventado', () => {
     const t = textoSatisfacao({ cliente: 'Empresa X', mes: '2026-11-01', respostas: 2, media: 7.5, nps: 0, piores: [{ numero: '0001', nota: 6, comentario: 'Demorou', responsavel: 'Helena' }] });
     expect(t).toContain('Satisfação de Empresa X em novembro de 2026.');

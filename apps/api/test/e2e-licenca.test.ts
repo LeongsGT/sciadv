@@ -165,6 +165,35 @@ describe('licença e lado comercial (backlog 489 a 499)', () => {
     expect(aceito.status).toBe(201);
   });
 
+  // Conferir e depois inserir são duas coisas, e entre elas cabe outro pedido: com um assento
+  // sobrando, dois cadastros ao mesmo tempo contavam o mesmo número e os dois passavam. É a mesma
+  // armadilha da régua de cobrança, e a correção é a mesma ideia: serializar a reserva do assento.
+  it('489: dois cadastros ao mesmo tempo não passam do plano', async () => {
+    const ativos = (await amb.req('GET', '/licenca', undefined, helena)).corpo.assentosUsados as number;
+    // Um assento livre, exatamente um.
+    const chave = emitirChaveOffline(
+      { plano: 'completo', assentos: ativos + 1, validaAte: '2027-12-31' }, 'segredo-de-licenca-de-teste');
+    expect((await amb.req('POST', '/licenca/ativar-offline', { chave }, helena)).status).toBe(200);
+
+    const marca = Date.now();
+    const respostas = await Promise.all([
+      amb.req('POST', '/usuarios', { nome: 'Corrida A', email: `corrida-a-${marca}@teste.com`, papel: 'associado' }, helena),
+      amb.req('POST', '/usuarios', { nome: 'Corrida B', email: `corrida-b-${marca}@teste.com`, papel: 'associado' }, helena),
+    ]);
+    // Um entra, o outro é recusado: o escritório não passa do que contratou.
+    expect(respostas.filter((r) => r.status === 201)).toHaveLength(1);
+    expect(respostas.filter((r) => r.status === 400)).toHaveLength(1);
+
+    const depois = (await amb.req('GET', '/licenca', undefined, helena)).corpo;
+    expect(depois.assentosUsados).toBe(ativos + 1);
+    expect(depois.excedeuAssentos).toBe(false);
+
+    // Devolve o plano folgado, para os outros testes deste arquivo não tropeçarem.
+    const folgada = emitirChaveOffline(
+      { plano: 'completo', assentos: 50, validaAte: '2027-12-31' }, 'segredo-de-licenca-de-teste');
+    expect((await amb.req('POST', '/licenca/ativar-offline', { chave: folgada }, helena)).status).toBe(200);
+  });
+
   it('494: recurso desligado no plano deixa de responder, e não apenas de aparecer', async () => {
     const chave = emitirChaveOffline(
       { plano: 'completo', assentos: 50, validaAte: '2027-12-31' }, 'segredo-de-licenca-de-teste');

@@ -214,5 +214,17 @@ describe('interface e uso diário (backlog 451 a 456)', () => {
     expect(p2.status).toBe(200);
     const outros = p2.corpo.outros as { usuario_nome: string }[];
     expect(outros.some((o) => o.usuario_nome.includes('Luísa'))).toBe(true);
+
+    // A ficha do processo precisa mandar o atualizado_em: é a referência que a tela guarda ao abrir
+    // para comparar com o que a batida devolve. Sem ele, a tela abria sem referência, a comparação
+    // nunca acontecia e o aviso de "outra pessoa alterou" nunca aparecia para ninguém.
+    const ficha = await amb.req('GET', `/processos/${DEMO.procHorizonte}`, undefined, helena);
+    expect(ficha.status).toBe(200);
+    expect(typeof ficha.corpo.atualizado_em).toBe('string');
+    expect(String(ficha.corpo.atualizado_em).length).toBeGreaterThan(0);
+
+    // E a referência da ficha é a mesma coisa que a batida devolve, senão o aviso dispararia sempre.
+    expect(new Date(String(ficha.corpo.atualizado_em)).toISOString())
+      .toBe(new Date(String(p2.corpo.atualizado_em)).toISOString());
   });
 });

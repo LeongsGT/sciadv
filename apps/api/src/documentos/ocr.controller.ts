@@ -7,7 +7,7 @@ import { Contexto, ContextoGuard, type ContextoRequisicao } from '../auth/contex
 import { BancoService } from '../banco/banco.service.js';
 import { imagensParaPdf } from '../processos/protocolo.js';
 import { DocumentosService } from './documentos.service.js';
-import { endireitar, paginasDoArquivo, type PaginaOcr } from './ocr.js';
+import { contarPaginasPdf, endireitar, OCR_MAX_PAGINAS, paginasDoArquivo, type PaginaOcr } from './ocr.js';
 import { acharNaFoto, palavrasDoTermo, tabelaParaCsv, tabelasDoDocumento } from './ocr-posicoes.js';
 
 interface DocOcr {
@@ -134,6 +134,22 @@ export class OcrController {
     const paginas = this.paginas(d);
     if (!paginas.some((p) => Math.abs(p.inclinacao) >= TORTO_GRAUS)) throw new BadRequestException('Nenhuma página está torta: não há o que endireitar.');
     const imagens = await this.imagens(d);
+
+    // Documento mais longo que o OCR processa de uma vez não pode ser trocado: o PDF endireitado
+    // sairia com as primeiras páginas e sem o resto, e passaria a ser o arquivo atual do documento.
+    // A versão antiga fica no histórico, mas isso não protege ninguém — quem endireitou acredita,
+    // com razão, que o arquivo atual é o documento corrigido inteiro, e pode protocolá-lo assim.
+    // Recusar e dizer o que fazer é o único desfecho honesto aqui.
+    if (d.mime_type === 'application/pdf') {
+      const paginasDoPdf = await contarPaginasPdf(await lerArquivo(d.storage_key));
+      if (paginasDoPdf > OCR_MAX_PAGINAS) {
+        throw new BadRequestException(
+          `Este PDF tem ${paginasDoPdf} páginas e o endireitamento trabalha com até ${OCR_MAX_PAGINAS} de cada vez, `
+          + 'então o arquivo trocado sairia incompleto. Separe o documento em partes menores e endireite cada uma.',
+        );
+      }
+    }
+
     const retas: Buffer[] = [];
     for (const [i, img] of imagens.entries()) retas.push((await endireitar(img, paginas[i]?.inclinacao)).png);
     const nome = `${d.nome_arquivo.replace(/\.[^.]+$/, '')} (endireitado).pdf`;

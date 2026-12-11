@@ -772,3 +772,28 @@ As releases (`release.yml`) saem de tags `v*`. Antes de criar a tag:
 - **`@ExigirRecurso` sem a `RecursoGuard` no `@UseGuards` não faz nada, e não avisa.** A rota segue
   respondendo como se o recurso estivesse ligado. `rotas.test.ts` trava isso: toda rota com o
   decorador precisa da guarda, e na ordem `ContextoGuard, RecursoGuard`.
+- **Conferir e depois agir não é reservar.** Em qualquer rotina onde dois pedidos podem se cruzar
+  (o vigia e um botão "fazer agora", dois cliques, dois cadastros), um `select` seguido de um
+  `insert` deixa a brecha entre os dois: ambos leem o mesmo estado e ambos agem. As três ocorrências
+  conhecidas no SciAdv e como ficaram resolvidas:
+  - régua de cobrança: `insert ... on conflict do nothing` reservando `(lancamento, dia, canal)`;
+  - resumo de satisfação ao sócio: o mesmo, reservando a linha do mês;
+  - assento da licença: `pg_advisory_xact_lock(hashtext('assentos:' || tenant))` antes de contar,
+    porque aqui o que limita é uma contagem e não uma chave única — a trava vale até o commit, que é
+    onde o cadastro acontece.
+- **Porta publicada em guia tem de ser a porta que escuta**: a interface na rede local é a 47800
+  (modo servidor, em todos os endereços); a 47801 é o acesso de fora e escuta só em 127.0.0.1, então
+  abri-la no firewall não dá acesso a ninguém. A API não tem porta fixa: uma livre a cada abertura,
+  sempre local. O teste de `/servidor/guia-ti` trava isso.
+- **Limite de processamento não pode virar perda de página**: o OCR trabalha com até
+  `OCR_MAX_PAGINAS` páginas, e o endireitamento montava o novo arquivo **atual** só com essas. O
+  documento atual saía truncado e podia ser protocolado assim. A rota agora recusa e manda separar.
+- **Campo que a tela compara precisa vir na resposta**: o aviso de "outra pessoa alterou este
+  processo" ficou mudo desde que nasceu porque a ficha não devolvia `atualizado_em` e a tela caía num
+  `?? ""`. Um molde forçado (`p as { campo?: T }`) sobre a resposta da API é sinal disso: o tipo vem
+  de `@sciadv/contratos`, e se o campo não está lá, provavelmente a API também não o manda.
+- **Teste não conta caixa compartilhada**: afirmar quantos avisos uma chamada manual criou, ou quantos
+  itens a caixa de alertas tem, afirma quem chegou primeiro — o vigia roda as mesmas rotinas, e outros
+  testes do mesmo arquivo põem itens na mesma caixa. Afirme sobre os itens do próprio teste (o título
+  do aviso nomeia o item) e sobre o efeito que a regra promete. Três testes já caíram por isso: a
+  régua de cobrança, o aviso de vencimento das procurações e, antes, a integridade dos anexos.

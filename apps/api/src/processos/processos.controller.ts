@@ -294,6 +294,9 @@ export class ProcessosController {
                 pr.orgao_julgador, pr.juiz, pr.comarca, pr.rito, pr.tipo_caso, pr.resumo_ia, pr.resumo_ia_em, app.ia_configurada() ia_ligada, pr.origem, pr.origem_campos, pr.tags, pr.resultado, pr.encerrado_em::text encerrado_em, pr.arquivo_morto_em::text arquivo_morto_em,
                 pr.motivo_encerramento, pr.risco, pr.valor_provisionado, pr.chance_exito, pr.vinculo, pr.motivo_acompanhamento,
                 pr.consulta_publica_em, pr.consulta_publica_resultado, pr.criado_em, pr.ultima_movimentacao_em, pr.proximo_passo_cliente,
+                -- atualizado_em é a referência do aviso "outra pessoa alterou este processo" (457):
+                -- sem ele aqui, a tela abria sem referência e o aviso nunca aparecia.
+                pr.atualizado_em,
                 pr.andamentos_consultados_em, pr.andamentos_resultado, t.sigla tribunal, u.nome responsavel,
                 (select quantidade from app.andamentos_compactados ac where ac.processo_id = pr.id) andamentos_compactados
            from app.processos pr

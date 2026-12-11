@@ -87,6 +87,16 @@ export function verificarChaveOffline(chave: string, segredo: string): PayloadCh
  * gravada, não há limite a aplicar e a função deixa passar.
  */
 export async function exigirAssentoLivre(c: pg.PoolClient): Promise<void> {
+  // A trava vem antes da contagem, e não é zelo exagerado: contar e depois inserir é duas coisas,
+  // e entre elas cabe outro pedido. Com um assento sobrando, dois cadastros ao mesmo tempo contavam
+  // o mesmo número, os dois passavam, e o escritório terminava acima do plano — exatamente o engano
+  // que a régua de cobrança já tinha ensinado (reservar antes, não conferir antes).
+  //
+  // A trava é por escritório e vale até o fim da transação, que é onde o cadastro acontece: o
+  // segundo pedido espera o primeiro terminar e então conta já com ele. Escritórios diferentes não
+  // se atrapalham, porque a chave inclui o escritório.
+  await c.query(`select pg_advisory_xact_lock(hashtext('assentos:' || app.tenant_atual()::text))`);
+
   const lic = (await c.query<{
     plano: PlanoLicenca; assentos: number; valida_ate: string | null; situacao: string; recursos: Record<string, boolean> | null;
   }>('select plano, assentos, valida_ate::text valida_ate, situacao, recursos from app.licencas limit 1')).rows[0];

@@ -94,7 +94,24 @@ describe('servidor e operação (backlog 477 a 488)', () => {
   it('485, 487 e 488: guia TI, situação 24h e pacote de diagnóstico sem dados pessoais', async () => {
     const guia = await amb.req('GET', '/servidor/guia-ti', undefined, helena);
     expect(guia.status).toBe(200);
-    expect((guia.corpo.portas as { porta: number }[]).some((p) => p.porta === 47801)).toBe(true);
+    const portas = guia.corpo.portas as { porta: number; uso: string }[];
+
+    // A porta que o guia manda abrir no firewall é a da interface na rede local — 47800, que é a
+    // que o SciAdv escuta em todos os endereços no modo servidor (ver apps/desktop/src/main.cjs).
+    // Um guia com a porta errada faz o escritório abrir o que ninguém usa e concluir que o SciAdv
+    // não funciona em rede, com a interface seguindo inacessível.
+    const web = portas.find((x) => x.porta === 47800);
+    expect(web, 'o guia precisa listar a porta 47800').toBeDefined();
+    expect(web!.uso).toMatch(/rede local/i);
+    expect(String(guia.corpo.comandoFirewallWindows)).toContain('47800');
+
+    // A 47801 é o acesso de fora e escuta só em 127.0.0.1: o guia precisa dizer para NÃO abrir.
+    const externa = portas.find((x) => x.porta === 47801);
+    expect(externa, 'o guia precisa explicar a porta 47801').toBeDefined();
+    expect(externa!.uso).toMatch(/não abrir|nao abrir/i);
+
+    // E não manda configurar coisa que não existe: SCIADV_DADOS nunca foi lido por lugar nenhum.
+    expect(JSON.stringify(guia.corpo)).not.toContain('SCIADV_DADOS');
 
     const sit = await amb.req('GET', '/servidor/situacao-24h', undefined, helena);
     expect(sit.status).toBe(200);

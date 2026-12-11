@@ -28,9 +28,11 @@ export function PresencaProcesso({
       const res = await registrarPresencaProcessoAcao(processoId);
       if (!ativo || !res) return;
       setOutros(res.outros);
-      if (res.atualizado_em && referencia.current && res.atualizado_em !== referencia.current) {
-        setAlteradoPorOutro(true);
-      }
+      // Referência vazia significava silêncio para sempre: a comparação nunca acontecia e o aviso
+      // nunca aparecia. Hoje a ficha manda o atualizado_em, mas se algum dia faltar de novo, o
+      // pior caso passa a ser avisar só sobre mudanças a partir da primeira batida — e não nunca.
+      if (!referencia.current && res.atualizado_em) referencia.current = res.atualizado_em;
+      else if (res.atualizado_em && res.atualizado_em !== referencia.current) setAlteradoPorOutro(true);
     }
 
     void pulsar();
