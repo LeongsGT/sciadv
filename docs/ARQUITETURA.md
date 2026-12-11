@@ -820,3 +820,17 @@ As releases (`release.yml`) saem de tags `v*`. Antes de criar a tag:
   vezes, porque entre marcar e disparar pode ter entrado trabalho. E o contador sobe só depois de ter
   o recurso em mão: contar antes do `await` o deixa preso se a criação falhar, porque quem chamou
   recebe o erro sem passar pelo `finally`.
+- **Comparar com "o período anterior" é reconstruir aquele dia**, não filtrar os antigos pela
+  situação de hoje. A inadimplência anterior do painel do sócio exigia `pago_em is null` agora, então
+  quem venceu antes do corte e foi pago depois desaparecia: o sócio veria a inadimplência crescendo
+  no mês em que a equipe recebeu atrasado, com o sinal da variação invertido. A reconstrução olha a
+  data de corte em tudo que muda com o tempo — pagamento, cancelamento e exclusão.
+- **Montar PDF a partir das imagens extraídas só vale para escaneado simples**: `imagensDoPdf` tira
+  os objetos de imagem grandes numa lista plana, então página com duas imagens vira duas páginas,
+  página de texto ou vetor vira nenhuma, e o que está em cima do escaneado (texto selecionável,
+  assinatura visual, carimbo) não vai. Trocar o arquivo atual por esse PDF só é permitido com uma
+  imagem por página e nenhum texto (`lerPdf` informa os dois); fora disso, a rota recusa e aponta o
+  endireitamento página a página, que não troca arquivo.
+- **Fonte com data sem hora precisa reler o último dia**: o eSAJ informa só a data, e o tribunal
+  publica vários atos no mesmo dia. Filtrar com `<=` a última data conhecida descarta o segundo ato
+  para sempre. Usa-se `<` e confia-se na desduplicação por hash de cada movimento.

@@ -11,11 +11,6 @@ const MAX_PAGINAS = Number(process.env.SCIADV_OCR_MAX_PAGINAS) || 40;
 /** Quantas páginas de PDF o OCR processa de uma vez. Quem for trocar o arquivo precisa saber. */
 export const OCR_MAX_PAGINAS = MAX_PAGINAS;
 
-/** Quantas páginas o PDF tem de verdade (não só as que o OCR processou). */
-export async function contarPaginasPdf(dados: Buffer): Promise<number> {
-  const { getDocumentProxy } = await import('unpdf');
-  return (await getDocumentProxy(new Uint8Array(dados))).numPages;
-}
 const OCIOSO_MS = 2 * 60 * 1000;
 
 // --- PNG (para entregar ao OCR as imagens tiradas do PDF) -----------------------------
@@ -69,14 +64,41 @@ function pngDaImagem(i: ImagemPdf): Buffer | null {
   return null;
 }
 
+/** O que foi encontrado em cada página, para quem precisa saber se o PDF é um escaneado simples. */
+export interface PdfLido {
+  /** As imagens grandes, de todas as páginas, na ordem. */
+  imagens: Buffer[];
+  /** Quantas imagens grandes saíram de cada página lida. */
+  porPagina: number[];
+  /** Páginas com texto selecionável (PDF nascido digital, ou escaneado com OCR embutido). */
+  paginasComTexto: number;
+  /** Total de páginas do arquivo, mesmo as que o OCR não processou. */
+  paginas: number;
+}
+
 /** Imagens grandes de cada página do PDF (as páginas escaneadas), na ordem. */
 export async function imagensDoPdf(dados: Buffer): Promise<Buffer[]> {
+  return (await lerPdf(dados)).imagens;
+}
+
+/**
+ * Lê o PDF uma vez e conta o que há nele.
+ *
+ * Importa saber mais do que "quais imagens": quem troca o arquivo pelo endireitado precisa saber se
+ * o PDF é um escaneado simples (uma imagem grande por página e nada de texto) ou se tem outra coisa
+ * em cima — texto selecionável, assinatura visual, duas imagens numa página. Nesses casos, montar o
+ * arquivo novo só com as imagens extraídas perde conteúdo ou muda a quantidade de páginas.
+ */
+export async function lerPdf(dados: Buffer): Promise<PdfLido> {
   const { getDocumentProxy, getResolvedPDFJS } = await import('unpdf');
   const pdf = await getDocumentProxy(new Uint8Array(dados));
   const { OPS } = await getResolvedPDFJS();
   const saida: Buffer[] = [];
+  const porPagina: number[] = [];
+  let paginasComTexto = 0;
   for (let n = 1; n <= Math.min(pdf.numPages, MAX_PAGINAS); n++) {
     const pagina = await pdf.getPage(n);
+    let daPagina = 0;
     const ops = await pagina.getOperatorList();
     for (let k = 0; k < ops.fnArray.length; k++) {
       if (ops.fnArray[k] !== OPS.paintImageXObject) continue;
@@ -88,11 +110,20 @@ export async function imagensDoPdf(dados: Buffer): Promise<Buffer[]> {
       // Ignora logotipos e ícones: página escaneada é uma imagem grande.
       if (img && img.width * img.height >= 300 * 300) {
         const p = pngDaImagem(img);
-        if (p) saida.push(p);
+        if (p) { saida.push(p); daPagina++; }
       }
     }
+    porPagina.push(daPagina);
+    try {
+      const texto = await pagina.getTextContent();
+      if (texto.items.some((i: unknown) => typeof (i as { str?: unknown }).str === 'string' && (i as { str: string }).str.trim())) {
+        paginasComTexto++;
+      }
+    } catch {
+      // PDF que não entrega o texto: trata como sem texto, e a conferência de imagens já basta.
+    }
   }
-  return saida;
+  return { imagens: saida, porPagina, paginasComTexto, paginas: pdf.numPages };
 }
 
 // --- Reconhecimento ---------------------------------------------------------------------

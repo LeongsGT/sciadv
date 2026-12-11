@@ -109,4 +109,42 @@ describe('jurimetria e painel do sócio (435 a 439 e 446)', () => {
       'carteira', 'prazos', 'caixa', 'resultado', 'custo_ponto', 'inadimplencia',
     ]);
   });
+
+  // A inadimplência "anterior" tem de ser o que estava em aberto 30 dias atrás, e não o que
+  // continua em aberto hoje entre os títulos antigos. Quem venceu antes do corte e foi pago depois
+  // estava inadimplente na época: tirá-lo da conta faz o sócio ver a inadimplência crescendo
+  // justamente no mês em que a equipe conseguiu receber atrasado.
+  it('439: a inadimplência anterior é a situação na data de corte, não a de hoje', async () => {
+    const HORIZONTE = '5c1ad000-0000-4000-8000-00000000c001'; // a Construtora Horizonte da demonstração
+    const dia = (atras: number) => new Date(Date.now() - atras * 86_400_000).toISOString().slice(0, 10);
+    const inadimplencia = async () => {
+      const n = (await amb.req('GET', '/jurimetria/painel-socio', undefined, helena))
+        .corpo.numeros as { id: string; atual: number; anterior: number }[];
+      return n.find((x) => x.id === 'inadimplencia')!;
+    };
+    const antes = await inadimplencia();
+
+    // Um título que venceu 45 dias atrás: inadimplente no corte de 30 dias e inadimplente hoje.
+    const velho = await amb.req('POST', '/financeiro/lancamentos', {
+      natureza: 'receita', categoria: 'honorarios', descricao: 'Vencido antigo jurimetria',
+      valor: 1000, vencimento: dia(45), pessoaId: HORIZONTE,
+    }, helena);
+    expect(velho.status, JSON.stringify(velho.corpo)).toBe(201);
+
+    // Outro que também venceu 45 dias atrás, mas foi pago 10 dias atrás: estava inadimplente no
+    // corte e não está hoje. É este que desaparecia da conta do "anterior".
+    const pago = await amb.req('POST', '/financeiro/lancamentos', {
+      natureza: 'receita', categoria: 'honorarios', descricao: 'Vencido antigo pago depois',
+      valor: 400, vencimento: dia(45), pessoaId: HORIZONTE,
+    }, helena);
+    expect(pago.status, JSON.stringify(pago.corpo)).toBe(201);
+    const baixa = await amb.req('POST', `/financeiro/lancamentos/${pago.corpo.ids[0]}/baixa`, { pagoEm: dia(10), valorPago: 400 }, helena);
+    expect(baixa.status, JSON.stringify(baixa.corpo)).toBe(200);
+
+    const agora = await inadimplencia();
+    // Hoje, só o que segue em aberto conta.
+    expect(agora.atual - antes.atual).toBe(1000);
+    // No corte de 30 dias atrás, os dois estavam em aberto — inclusive o que foi pago depois.
+    expect(agora.anterior - antes.anterior).toBe(1400);
+  });
 });

@@ -187,7 +187,14 @@ export class AndamentosService {
     let novos = 0;
     let ultima: string | null = null;
     for (const m of d.movimentos) {
-      if (alvo.ultimo && m.data <= alvo.ultimo) continue;
+      // Reler o último dia de propósito: `<` e não `<=`.
+      //
+      // O eSAJ só informa a data, sem hora, e o tribunal publica mais de um ato no mesmo dia. Com
+      // `<=`, o segundo ato daquele dia era descartado em toda consulta seguinte — para sempre, e o
+      // advogado nunca ficava sabendo dele. Reler o dia não duplica nada: cada movimento tem hash
+      // próprio (data + descrição + complemento), e andamento já conhecido entra com `do nothing` e
+      // soma zero em `novos`. O custo é algumas gravações sem efeito por consulta.
+      if (alvo.ultimo && m.data < alvo.ultimo) continue;
       const dataHora = `${m.data}T12:00:00-03:00`;
       if (!ultima || m.data > ultima) ultima = m.data;
       const hash = createHash('sha256').update(`esaj|${m.data}|${m.descricao}|${m.complemento ?? ''}`).digest('hex');

@@ -368,7 +368,18 @@ export class JurimetriaController {
            coalesce((select sum(pontos) from app.tarefas where concluida_em >= now() - interval '30 days' and pontos is not null), 0)::int pontos_mes,
            coalesce((select sum(pontos) from app.tarefas where concluida_em >= now() - interval '60 days' and concluida_em < now() - interval '30 days' and pontos is not null), 0)::int pontos_ant,
            coalesce((select sum(valor) from app.lancamentos where natureza = 'receita' and cancelado_em is null and excluido_em is null and pago_em is null and vencimento < current_date), 0)::text inadimplencia_atual,
-           coalesce((select sum(valor) from app.lancamentos where natureza = 'receita' and cancelado_em is null and excluido_em is null and pago_em is null and vencimento < current_date - 30), 0)::text inadimplencia_ant,
+           -- A inadimplência de 30 dias atrás é o que estava em aberto NAQUELE dia, e não o que
+           -- continua em aberto hoje entre os títulos antigos. Quem venceu antes do corte e foi pago
+           -- depois dele estava inadimplente na época: tirá-lo da conta faz o valor anterior
+           -- aparecer menor do que era, e a variação mostrada ao sócio inverte de sinal — ele vê a
+           -- inadimplência "crescendo" justamente no mês em que a equipe recebeu atrasado. Por isso
+           -- a reconstrução olha a situação na data de corte, inclusive o cancelamento e a exclusão.
+           coalesce((select sum(valor) from app.lancamentos
+                      where natureza = 'receita'
+                        and (cancelado_em is null or cancelado_em >= current_date - 30)
+                        and (excluido_em is null or excluido_em >= current_date - 30)
+                        and (pago_em is null or pago_em >= current_date - 30)
+                        and vencimento < current_date - 30), 0)::text inadimplencia_ant,
            (select count(*)::int from app.lancamentos where natureza = 'receita' and cancelado_em is null and excluido_em is null and pago_em is null and vencimento < current_date) titulos_vencidos`)).rows[0]!;
 
       const carteiraAnterior = Math.max(0, r.carteira_ativa - r.entradas_mes + r.encerrados_mes);

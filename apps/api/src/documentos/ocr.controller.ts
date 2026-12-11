@@ -7,7 +7,7 @@ import { Contexto, ContextoGuard, type ContextoRequisicao } from '../auth/contex
 import { BancoService } from '../banco/banco.service.js';
 import { imagensParaPdf } from '../processos/protocolo.js';
 import { DocumentosService } from './documentos.service.js';
-import { contarPaginasPdf, endireitar, OCR_MAX_PAGINAS, paginasDoArquivo, type PaginaOcr } from './ocr.js';
+import { endireitar, lerPdf, OCR_MAX_PAGINAS, paginasDoArquivo, type PaginaOcr } from './ocr.js';
 import { acharNaFoto, palavrasDoTermo, tabelaParaCsv, tabelasDoDocumento } from './ocr-posicoes.js';
 
 interface DocOcr {
@@ -133,19 +133,40 @@ export class OcrController {
     const d = await this.banco.comEscritorio(ctx, (c) => this.doc(c, id));
     const paginas = this.paginas(d);
     if (!paginas.some((p) => Math.abs(p.inclinacao) >= TORTO_GRAUS)) throw new BadRequestException('Nenhuma página está torta: não há o que endireitar.');
+    // Trocar o arquivo atual por um montado das imagens extraídas só é seguro quando o PDF é um
+    // escaneado simples: uma imagem grande por página e nada além dela.
+    //
+    // O arquivo novo é montado imagem por imagem. Numa página com duas imagens grandes, isso vira
+    // duas páginas; numa página só de texto ou de vetor, vira página nenhuma; e o que estiver em
+    // cima do escaneado — texto selecionável, assinatura visual, carimbo — simplesmente não vai. O
+    // resultado passa a ser o arquivo atual do documento e pode ser protocolado assim. A versão
+    // anterior fica no histórico, mas isso não protege ninguém: quem endireitou acredita, com razão,
+    // que o arquivo atual é o documento corrigido inteiro.
+    //
+    // Então o endireitamento recusa fora do caso seguro, dizendo o motivo. Endireitar página a
+    // página na tela (GET .../endireitada) continua valendo para qualquer PDF: ali ninguém troca o
+    // arquivo, é só a pessoa olhando a página torta de pé.
     const imagens = await this.imagens(d);
-
-    // Documento mais longo que o OCR processa de uma vez não pode ser trocado: o PDF endireitado
-    // sairia com as primeiras páginas e sem o resto, e passaria a ser o arquivo atual do documento.
-    // A versão antiga fica no histórico, mas isso não protege ninguém — quem endireitou acredita,
-    // com razão, que o arquivo atual é o documento corrigido inteiro, e pode protocolá-lo assim.
-    // Recusar e dizer o que fazer é o único desfecho honesto aqui.
     if (d.mime_type === 'application/pdf') {
-      const paginasDoPdf = await contarPaginasPdf(await lerArquivo(d.storage_key));
-      if (paginasDoPdf > OCR_MAX_PAGINAS) {
+      const pdf = await lerPdf(await lerArquivo(d.storage_key));
+      if (pdf.paginas > OCR_MAX_PAGINAS) {
         throw new BadRequestException(
-          `Este PDF tem ${paginasDoPdf} páginas e o endireitamento trabalha com até ${OCR_MAX_PAGINAS} de cada vez, `
+          `Este PDF tem ${pdf.paginas} páginas e o endireitamento trabalha com até ${OCR_MAX_PAGINAS} de cada vez, `
           + 'então o arquivo trocado sairia incompleto. Separe o documento em partes menores e endireite cada uma.',
+        );
+      }
+      if (pdf.paginasComTexto > 0) {
+        throw new BadRequestException(
+          'Este PDF tem texto selecionável (não é só uma foto de papel), e trocar o arquivo pelo endireitado '
+          + 'perderia esse texto. Use o endireitamento página a página aqui na tela, sem trocar o arquivo.',
+        );
+      }
+      const fora = pdf.porPagina.filter((n) => n !== 1).length;
+      if (fora > 0) {
+        throw new BadRequestException(
+          `Em ${fora} página(s) deste PDF não há exatamente uma imagem escaneada (há mais de uma, ou nenhuma), `
+          + 'e o arquivo trocado sairia com páginas a mais, a menos ou com conteúdo faltando. '
+          + 'Use o endireitamento página a página aqui na tela, sem trocar o arquivo.',
         );
       }
     }
