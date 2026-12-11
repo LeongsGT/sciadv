@@ -81,6 +81,13 @@ export function normalizarEtiquetasMassa(valor: unknown): string[] {
 }
 
 /** Aplica adição e remoção de etiquetas sem perder a ordem nem duplicar por caixa. */
+/**
+ * Quantas etiquetas um processo aceita. O mesmo limite que `lerEtiquetas` aplica na edição de um
+ * processo: sem ele aqui, a edição em massa deixava o processo com 11 etiquetas, um estado que
+ * depois não dá para salvar pela tela normal do processo.
+ */
+export const MAXIMO_ETIQUETAS = 10;
+
 export function calcularNovasEtiquetas(atuais: string[], adicionar: string[], remover: string[]): string[] {
   const removidas = new Set(remover.map((e) => e.trim().toLocaleLowerCase('pt-BR')).filter(Boolean));
   const resultado: string[] = [];
@@ -105,6 +112,21 @@ export function calcularNovasEtiquetas(atuais: string[], adicionar: string[], re
   }
 
   return resultado;
+}
+
+/** Erro de etiqueta além do limite; quem chama transforma em resposta para a tela. */
+export class ErroEtiquetas extends Error {}
+
+/** Como `calcularNovasEtiquetas`, recusando quando o processo passaria do limite. */
+export function calcularNovasEtiquetasOuRecusar(numeroCnj: string, atuais: string[], adicionar: string[], remover: string[]): string[] {
+  const novas = calcularNovasEtiquetas(atuais, adicionar, remover);
+  if (novas.length > MAXIMO_ETIQUETAS) {
+    throw new ErroEtiquetas(
+      `O processo ${numeroCnj} ficaria com ${novas.length} etiquetas, e o limite é ${MAXIMO_ETIQUETAS}. `
+      + 'Tire alguma etiqueta dele antes, ou escolha menos etiquetas para adicionar.',
+    );
+  }
+  return novas;
 }
 
 const escaparHtml = (t: string) =>

@@ -244,14 +244,33 @@ export class ImportarOutrosController {
       await removerIds('prazos', `update app.prazos set status = 'cancelado', observacoes = coalesce(observacoes, '') || ' [Importação desfeita]' where id = $1 and status = 'aberto'`);
       await removerIds('lancamentos', 'update app.lancamentos set excluido_em = now(), excluido_por = app.usuario_atual() where id = $1 and excluido_em is null');
       await removerIds('processos', 'update app.processos set excluido_em = now(), excluido_por = app.usuario_atual() where id = $1 and excluido_em is null');
-      // Por último o cliente, e só se ele ficou sem nada: processo vivo, lançamento, atendimento ou
-      // contrato que tenha chegado depois da importação significa que o escritório passou a usá-lo,
-      // e aí ele fica. É o mesmo cuidado do processo: desfazer uma planilha não apaga trabalho real.
+      // Por último o cliente, e só se ele ficou sem nada ligado.
+      //
+      // Qualquer registro que tenha chegado depois da importação — atendimento, contrato de
+      // honorários, lançamento, pesquisa, processo vivo — significa que o escritório passou a usar
+      // esse cliente, e aí ele fica. É o mesmo cuidado do processo: desfazer uma planilha não apaga
+      // trabalho real.
+      //
+      // A lista de onde procurar vem do próprio banco, e não escrita aqui: são dezenas de tabelas
+      // com pessoa_id, e uma lista à mão desatualiza na primeira tabela nova — justamente o tipo de
+      // esquecimento que apaga o cliente de alguém. Linha já na lixeira não conta, porque ela não é
+      // trabalho em uso.
+      const ondeProcurarCliente = (await c.query<{ tabela: string; tem_lixeira: boolean }>(
+        `select c.table_name tabela,
+                exists (select 1 from information_schema.columns x
+                         where x.table_schema = 'app' and x.table_name = c.table_name and x.column_name = 'excluido_em') tem_lixeira
+           from information_schema.columns c
+          where c.table_schema = 'app' and c.column_name = 'pessoa_id'
+          order by c.table_name`,
+      )).rows;
+      const condicoes = ondeProcurarCliente.map(({ tabela, tem_lixeira }) => (tabela === 'processo_partes'
+        // A parte do processo importado é justamente o que acabou de ir para a lixeira: aqui só
+        // conta parte de processo que continua vivo.
+        ? `not exists (select 1 from app.processo_partes pp join app.processos pr on pr.id = pp.processo_id
+                        where pp.pessoa_id = p.id and pr.excluido_em is null)`
+        : `not exists (select 1 from app.${tabela} t where t.pessoa_id = p.id${tem_lixeira ? ' and t.excluido_em is null' : ''})`));
       await removerIds('clientes', `update app.pessoas p set excluido_em = now(), excluido_por = app.usuario_atual()
-         where p.id = $1 and p.excluido_em is null
-           and not exists (select 1 from app.processo_partes pp join app.processos pr on pr.id = pp.processo_id
-                            where pp.pessoa_id = p.id and pr.excluido_em is null)
-           and not exists (select 1 from app.lancamentos l where l.pessoa_id = p.id and l.excluido_em is null)`);
+         where p.id = $1 and p.excluido_em is null${condicoes.length ? ` and ${condicoes.join(' and ')}` : ''}`);
 
       await c.query(
         'update app.importacoes set desfeita_em = now(), desfeita_por = app.usuario_atual() where id = $1',

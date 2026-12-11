@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { celulaCsv, montarCsv } from '../src/csv.js';
 import { gerarCsvDeLinhas } from '../src/equipe/importar-outros.js';
 import { paraCsv } from '../src/relatorios/indicadores.js';
+import { tabelaParaCsv } from '../src/documentos/ocr-posicoes.js';
 
 describe('célula de CSV', () => {
   it('neutraliza o que a planilha trataria como fórmula', () => {
@@ -50,5 +51,13 @@ describe('os geradores de CSV do sistema usam a mesma proteção', () => {
 
   it('o CSV para BI não deixa passar fórmula', () => {
     expect(paraCsv([{ a: '@SOMA' }])).toContain("'@SOMA");
+  });
+
+  it('a tabela reconhecida na foto não deixa passar fórmula', () => {
+    // O texto vem de uma foto de documento: ninguém digitou aquilo com cuidado, e uma célula
+    // reconhecida começando com = seria executada pela planilha de quem baixa.
+    const csv = tabelaParaCsv({ linhas: [['Item', 'Valor'], ['=1+1', 'R$ 10,00']] });
+    expect(csv).toContain("'=1+1");
+    expect(csv.split('\r\n')[0]).toBe('Item;Valor');
   });
 });

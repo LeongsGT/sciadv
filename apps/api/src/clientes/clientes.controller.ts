@@ -1,3 +1,4 @@
+import { documentoValido } from '../documento-br.js';
 import { BadRequestException, Body, Controller, Get, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { BancoService } from '../banco/banco.service.js';
 import { emSequencia } from '../sequencia.js';
@@ -9,22 +10,7 @@ const UFS = ['AC', 'AL', 'AP', 'AM', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MT', '
   'PR', 'PE', 'PI', 'RJ', 'RN', 'RS', 'RO', 'RR', 'SC', 'SE', 'SP', 'TO'] as const;
 const CANAIS = ['presencial', 'telefone', 'whatsapp', 'email', 'videochamada', 'outro'] as const;
 
-/** Dígitos verificadores do CPF (11) e do CNPJ (14). Rejeita sequências repetidas (111.111.111-11). */
-export function documentoValido(n: string): boolean {
-  if (!/^(\d{11}|\d{14})$/.test(n) || /^(\d)\1+$/.test(n)) return false;
-  const dv = (base: string, pesos: number[]) => {
-    const r = base.split('').reduce((s, d, i) => s + Number(d) * pesos[i]!, 0) % 11;
-    return r < 2 ? 0 : 11 - r;
-  };
-  if (n.length === 11) {
-    const p1 = [10, 9, 8, 7, 6, 5, 4, 3, 2];
-    const d1 = dv(n.slice(0, 9), p1);
-    return d1 === Number(n[9]) && dv(n.slice(0, 10), [11, ...p1]) === Number(n[10]);
-  }
-  const p1 = [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2];
-  const d1 = dv(n.slice(0, 12), p1);
-  return d1 === Number(n[12]) && dv(n.slice(0, 13), [6, ...p1]) === Number(n[13]);
-}
+export { documentoValido };
 
 const digitos = (v: unknown) => (typeof v === 'string' ? v.replace(/\D/g, '') : '');
 

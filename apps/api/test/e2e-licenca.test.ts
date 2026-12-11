@@ -30,6 +30,17 @@ describe('licença e lado comercial (backlog 489 a 499)', () => {
 
     expect(detectarDadosPessoaisNoTexto('Modelo limpo com {{cliente.nome}}')).toEqual([]);
     expect(detectarDadosPessoaisNoTexto('CPF 123.456.789-00 e fulano@teste.com')).toEqual(['CPF', 'e-mail']);
+
+    // Sem pontuação também é dado de cliente: quem copia de sistema antigo ou de PDF traz assim.
+    expect(detectarDadosPessoaisNoTexto('Outorgante inscrito sob 52998224725')).toEqual(['CPF']);
+    expect(detectarDadosPessoaisNoTexto('A empresa 11222333000181 contratou')).toEqual(['CNPJ']);
+    expect(detectarDadosPessoaisNoTexto('Nos autos 00022131720265030112 foi decidido')).toEqual(['número CNJ']);
+    // O dígito verificador é obrigatório: um celular com DDD tem 11 dígitos e não pode travar a
+    // publicação de um modelo que fale de telefone.
+    expect(detectarDadosPessoaisNoTexto('Ligar para 11987654321 em caso de dúvida')).toEqual([]);
+    expect(detectarDadosPessoaisNoTexto('Protocolo interno 12345678901234567890')).toEqual([]);
+    // E não repete o mesmo aviso quando o texto tem o número das duas formas.
+    expect(detectarDadosPessoaisNoTexto('CPF 529.982.247-25, ou 52998224725')).toEqual(['CPF']);
   });
 
   it('489, 490, 493, 494 e 498: ativa chave offline, alterna recursos e telemetria e gera indicação', async () => {

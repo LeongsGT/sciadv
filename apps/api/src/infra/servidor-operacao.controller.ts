@@ -236,16 +236,31 @@ export class ServidorOperacaoController {
   }
 
   // --- 483: Contingência / alta disponibilidade (modo leitura primeiro) ------------------------
+  //
+  // ATENÇÃO: isto só guarda a configuração. Nada no SciAdv consulta o servidor secundário, verifica
+  // se ele está de pé ou passa o atendimento para ele — não existe troca automática. A troca de
+  // servidor que funciona hoje é a guiada, em /servidor/troca, feita por uma pessoa.
+  //
+  // Por isso a leitura devolve `emVigor: false` junto com a configuração: quem for montar a tela
+  // precisa dizer isso ao escritório, e não desenhar um "contingência ativa" que não existe. Um
+  // escritório que acredita ter troca automática e não tem descobre no pior momento possível.
+
+  /** Quanto falta para a contingência valer de verdade; a tela deve mostrar isso ao sócio. */
+  private static readonly CONTINGENCIA_PENDENTE =
+    'A configuração fica guardada, mas ainda não entra em vigor: o SciAdv não verifica o servidor '
+    + 'secundário nem passa o atendimento para ele sozinho. Em caso de problema no servidor '
+    + 'principal, use a troca de servidor guiada.';
 
   @Get('contingencia')
   async lerContingencia(@Contexto() ctx: ContextoRequisicao) {
     exigirGestor(await this.papel(ctx));
-    return this.lerConfigInstalacao('alta_disponibilidade', {
+    const cfg = await this.lerConfigInstalacao('alta_disponibilidade', {
       ativa: false,
       enderecoSecundario: '',
       modoLeituraPrimeiro: true,
       intervaloVerificacaoSeg: 60,
     });
+    return { ...cfg, emVigor: false, pendencia: ServidorOperacaoController.CONTINGENCIA_PENDENTE };
   }
 
   @Put('contingencia')
@@ -259,7 +274,7 @@ export class ServidorOperacaoController {
       : 60;
     const cfg = { ativa, enderecoSecundario, modoLeituraPrimeiro, intervaloVerificacaoSeg };
     await this.salvarConfigInstalacao('alta_disponibilidade', cfg);
-    return cfg;
+    return { ...cfg, emVigor: false, pendencia: ServidorOperacaoController.CONTINGENCIA_PENDENTE };
   }
 
   // --- 484: Janela de atualização escolhida pelo escritório ------------------------------------

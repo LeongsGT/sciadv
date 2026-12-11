@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   BLOCOS_INICIO,
   calcularNovasEtiquetas,
+  calcularNovasEtiquetasOuRecusar,
+  ErroEtiquetas,
   envolverEmailComMarca,
   normalizarEtiquetasMassa,
   normalizarTelaInicial,
@@ -52,5 +54,16 @@ describe('interface e uso diário (backlog 451 a 456)', () => {
       cor: 'red;position:fixed',
     });
     expect(corInvalida).toContain('border-top:4px solid #1b4332');
+  });
+
+  it('a edição em massa respeita o limite de 10 etiquetas por processo', () => {
+    // Sem isso, a edição em massa deixava o processo com 11 etiquetas — um estado que depois não dá
+    // para salvar pela tela normal do processo, que recusa mais de 10.
+    const dez = Array.from({ length: 10 }, (_, i) => `etiqueta ${i + 1}`);
+    expect(() => calcularNovasEtiquetasOuRecusar('0001', dez, ['mais uma'], [])).toThrow(ErroEtiquetas);
+    // A recusa nomeia o processo: numa edição de cinquenta, é o que permite resolver.
+    expect(() => calcularNovasEtiquetasOuRecusar('0001', dez, ['mais uma'], [])).toThrow(/0001/);
+    // Tirando uma e pondo outra, continua em dez e passa.
+    expect(calcularNovasEtiquetasOuRecusar('0001', dez, ['mais uma'], ['etiqueta 1'])).toHaveLength(10);
   });
 });

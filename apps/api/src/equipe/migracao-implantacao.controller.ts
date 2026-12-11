@@ -20,6 +20,19 @@ const ROTEIRO_DIARIO = [
 ] as const;
 
 const PAPEIS_PROVA = ['socio_admin', 'coordenador', 'advogado', 'estagiario', 'secretaria', 'financeiro'] as const;
+
+/**
+ * A prova de cada papel do SciAdv. O app tem quatro papéis (`app.papel`), e as trilhas de
+ * secretaria e financeiro existem para escritórios que separam essas funções — hoje essas pessoas
+ * entram com um dos quatro papéis, então essas duas trilhas servem para estudo (a leitura permite
+ * ver qualquer uma) e não para registro, que é sempre o papel de quem responde.
+ */
+const PROVA_DO_PAPEL: Record<string, PapelProva> = {
+  socio_admin: 'socio_admin',
+  coordenador: 'coordenador',
+  associado: 'advogado',
+  estagiario: 'estagiario',
+};
 type PapelProva = (typeof PAPEIS_PROVA)[number];
 
 interface PerguntaProva {
@@ -247,9 +260,26 @@ export class MigracaoImplantacaoController {
   @Post('treinamento-prova')
   @HttpCode(200)
   async responderProva(@Contexto() ctx: ContextoRequisicao, @Body() b: Record<string, unknown>) {
-    const papelAlvo = umDe(b.papel, 'o papel', PAPEIS_PROVA)!;
+    const pedido = umDe(b.papel, 'o papel', PAPEIS_PROVA)!;
     if (!Array.isArray(b.respostas)) {
       throw new BadRequestException('Envie as respostas da prova.');
+    }
+
+    // A prova registrada é a do papel de quem está respondendo, e não a que vier no pedido.
+    //
+    // Sem esta amarra, um estagiário respondia a prova de sócio administrador e ficava registrado
+    // como sócio aprovado, sem nunca ter feito a prova dele. O registro por papel é o que a gestão
+    // olha para saber quem está treinado para quê: se qualquer um escolhe o papel do próprio
+    // registro, a lista não quer dizer nada.
+    const papelAlvo = await this.banco.comEscritorio(ctx, async (c) => {
+      const meu = (await c.query<{ papel: string }>('select app.papel_atual() papel')).rows[0]?.papel ?? '';
+      return PROVA_DO_PAPEL[meu] ?? 'advogado';
+    });
+    if (pedido !== papelAlvo) {
+      throw new BadRequestException(
+        `Esta é a prova de ${pedido.replace('_', ' ')}, e a sua é a de ${papelAlvo.replace('_', ' ')}. `
+        + 'Você pode ler as perguntas de qualquer papel para estudar, mas a prova que fica registrada é a do seu.',
+      );
     }
     const perguntas = PROVAS[papelAlvo];
     if (b.respostas.length !== perguntas.length) {

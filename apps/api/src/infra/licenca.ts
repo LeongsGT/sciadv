@@ -3,6 +3,7 @@
 // puro, testado sem subir nada; a exceção é exigirAssentoLivre, que precisa consultar quantas
 // pessoas estão ativas e por isso recebe a conexão de quem chama.
 import type pg from 'pg';
+import { documentoValido } from '../documento-br.js';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 
 export type PlanoLicenca = 'teste' | 'essencial' | 'profissional' | 'completo';
@@ -199,5 +200,24 @@ export function detectarDadosPessoaisNoTexto(conteudo: string): string[] {
   if (/\b\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}\b/.test(conteudo)) achados.push('CNPJ');
   if (/\b\d{7}-\d{2}\.\d{4}\.\d\.\d{2}\.\d{4}\b/.test(conteudo)) achados.push('número CNJ');
   if (/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/i.test(conteudo)) achados.push('e-mail');
+
+  // Sem pontuação também é dado de cliente. Quem copia de um sistema antigo, de um PDF ou de uma
+  // planilha traz "12345678909" em vez de "123.456.789-09", e as buscas acima deixavam passar — um
+  // modelo publicado assim ia para todos os escritórios depois da curadoria.
+  //
+  // Aqui o dígito verificador é obrigatório, e não enfeite: 11 dígitos seguidos também é um celular
+  // com DDD, e barrar todo número de 11 dígitos impediria a publicação de modelos que falam de
+  // telefone. Um telefone quase nunca passa no dígito de CPF.
+  for (const seq of conteudo.match(/\b\d{11}\b|\b\d{14}\b/g) ?? []) {
+    if (!documentoValido(seq)) continue;
+    const qual = seq.length === 11 ? 'CPF' : 'CNPJ';
+    if (!achados.includes(qual)) achados.push(qual);
+  }
+  // O CNJ sem pontuação tem 20 dígitos e dígito verificador próprio (módulo 97).
+  for (const seq of conteudo.match(/\b\d{20}\b/g) ?? []) {
+    const corpo = `${seq.slice(0, 7)}${seq.slice(9)}00`;
+    if (98n - (BigInt(corpo) % 97n) !== BigInt(seq.slice(7, 9))) continue;
+    if (!achados.includes('número CNJ')) achados.push('número CNJ');
+  }
   return achados;
 }

@@ -740,3 +740,17 @@ As releases (`release.yml`) saem de tags `v*`. Antes de criar a tag:
   processo cai no meio, o lembrete fica marcado como enviado e nunca sai. Na régua de cobrança,
   `reservado_em` diz desde quando alguém está tentando e `enviado_em` só é gravado depois que a
   mensagem saiu; reserva abandonada volta a estar livre em 15 minutos.
+- **SVG servido por rota precisa de CSP, não só de `nosniff`**: `nosniff` impede o navegador de
+  adivinhar outro tipo, mas não desliga script dentro de um SVG aberto como documento de topo — ele
+  roda na origem do SciAdv. Toda rota que repassa imagem enviada pelo escritório (`/timbre-logo`,
+  `/portal/[token]/logo`) manda `default-src 'none'; style-src 'unsafe-inline'; sandbox`. No portal
+  a URL é pública: vale o link, sem entrar.
+- **Quem escolhe o próprio registro não gera registro confiável**: a prova de treinamento recebia o
+  papel no corpo do pedido, então qualquer pessoa ficava registrada como sócia aprovada sem fazer a
+  prova dela. O papel vem de `app.papel_atual()` pelo mapa `PROVA_DO_PAPEL`; ler as perguntas de
+  outro papel segue liberado, porque serve para estudar. Vale a regra geral: se o valor decide o que
+  fica gravado sobre a própria pessoa, ele não pode vir do corpo do pedido.
+- **Condição de "pode apagar" não se escreve à mão**: o desfazer da importação monta o `not exists`
+  a partir de `information_schema`, para cada tabela de `app` com `pessoa_id`. Uma lista escrita no
+  código desatualiza na primeira tabela nova — e aí o desfazer apaga o cliente de alguém que já
+  tinha contrato ou atendimento. Linha já na lixeira não conta.

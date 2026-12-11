@@ -7,7 +7,7 @@ import { BadRequestException, Body, Controller, Delete, Get, HttpCode, NotFoundE
 import { Contexto, ContextoGuard, type ContextoRequisicao } from '../auth/contexto.js';
 import { BancoService } from '../banco/banco.service.js';
 import { texto, umDe, uuid } from '../validacao.js';
-import { calcularNovasEtiquetas, normalizarEtiquetasMassa, normalizarTelaInicial } from './interface-uso.js';
+import { calcularNovasEtiquetasOuRecusar, ErroEtiquetas, normalizarEtiquetasMassa, normalizarTelaInicial } from './interface-uso.js';
 
 const ALVOS_LEITURA = ['documento', 'peca'] as const;
 const TIPOS_HISTORICO = ['processo', 'cliente', 'documento', 'peca', 'prazo', 'tela'] as const;
@@ -111,9 +111,18 @@ export class InterfaceUsoController {
       }
 
       const plano = linhas.map((p) => {
-        const novasTags = (adicionarEtiquetas.length > 0 || removerEtiquetas.length > 0)
-          ? calcularNovasEtiquetas(p.tags ?? [], adicionarEtiquetas, removerEtiquetas)
-          : (p.tags ?? []);
+        // A recusa nomeia o processo: numa edição de cinquenta processos, "passou do limite" sem
+        // dizer qual não ajuda ninguém a resolver. Vale também na simulação, que é onde a pessoa
+        // confere antes de aplicar.
+        let novasTags: string[];
+        try {
+          novasTags = (adicionarEtiquetas.length > 0 || removerEtiquetas.length > 0)
+            ? calcularNovasEtiquetasOuRecusar(p.numero_cnj, p.tags ?? [], adicionarEtiquetas, removerEtiquetas)
+            : (p.tags ?? []);
+        } catch (erro) {
+          if (erro instanceof ErroEtiquetas) throw new BadRequestException(erro.message);
+          throw erro;
+        }
         return {
           id: p.id,
           numero_cnj: p.numero_cnj,

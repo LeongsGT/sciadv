@@ -131,6 +131,16 @@ describe('migração e implantação (backlog 467 a 476)', () => {
 
     const depois = await amb.req('GET', '/treinamento-prova?papel=advogado', undefined, helena);
     expect((depois.corpo.registros as { aprovado: boolean }[]).some((r) => r.aprovado)).toBe(true);
+
+    // A prova registrada é a do papel de quem responde. Sem isso, a associada respondia a prova de
+    // sócio administrador e ficava registrada como sócia aprovada, sem ter feito a prova dela — e a
+    // lista por papel, que é o que a gestão olha para saber quem está treinado, deixava de valer.
+    const outroPapel = await amb.req('POST', '/treinamento-prova', { papel: 'socio_admin', respostas: [0, 0, 0] }, luisa);
+    expect(outroPapel.status).toBe(400);
+    expect(String(outroPapel.corpo.message)).toContain('a sua é a de advogado');
+
+    // Ler as perguntas de outro papel continua liberado: serve para estudar.
+    expect((await amb.req('GET', '/treinamento-prova?papel=socio_admin', undefined, luisa)).status).toBe(200);
   });
 
   // Importar processo cadastra também o cliente que ainda não estava na carteira. Desfazer o lote

@@ -1,3 +1,4 @@
+import { celulaCsv } from '../csv.js';
 import type { PaginaOcr, PalavraOcr } from './ocr.js';
 
 // Uso das posições do OCR (backlog 426): achar o termo dentro da foto e remontar tabelas.
@@ -150,8 +151,11 @@ export function tabelasDoDocumento(paginas: PaginaOcr[]): TabelaOcr[] {
   return paginas.flatMap((p, i) => tabelasDaPagina(p, i + 1));
 }
 
-/** CSV com ponto e vírgula (o Excel em português abre direto) e aspas quando precisa. */
+/**
+ * CSV com ponto e vírgula (o Excel em português abre direto), pela `celulaCsv` como os outros
+ * geradores do sistema: o texto vem de uma foto de documento, e uma célula reconhecida que comece
+ * com = ou @ seria executada pela planilha de quem baixa.
+ */
 export function tabelaParaCsv(t: Pick<TabelaOcr, 'linhas'>): string {
-  const campo = (v: string) => (/[;"\n\r]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
-  return t.linhas.map((l) => l.map(campo).join(';')).join('\r\n');
+  return t.linhas.map((l) => l.map((v) => celulaCsv(v, ';')).join(';')).join('\r\n');
 }
