@@ -2,7 +2,11 @@
 // ou feitas à mão. Os títulos das colunas variam; cada tipo tem os nomes mais comuns. Sem banco:
 // testado em equipe2.test.ts.
 
-export type TipoImportacao = 'processos' | 'prazos' | 'financeiro';
+import { celulaCsv, montarCsv } from '../csv.js';
+
+export type TipoImportacao = 'processos' | 'andamentos' | 'prazos' | 'financeiro';
+
+export const SISTEMAS_ORIGEM = ['astrea', 'projuris', 'advbox', 'cpj', 'saj_adv', 'excel', 'outro'] as const;
 
 const chave = (t: string) => t.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/[^a-z0-9]/g, '');
 
@@ -26,6 +30,11 @@ const SINONIMOS: Record<TipoImportacao, Record<string, string[]>> = {
     responsavel: ['responsavel', 'advogado', 'executante', 'emaildoresponsavel'],
     observacoes: ['observacoes', 'obs', 'observacao'],
   },
+  andamentos: {
+    numero: ['numero', 'numerodoprocesso', 'processo', 'numerocnj', 'cnj', 'nprocesso'],
+    data: ['data', 'datahora', 'datamovimentacao', 'dataandamento', 'movimentacaoem', 'publicacao'],
+    descricao: ['descricao', 'andamento', 'movimentacao', 'historico', 'teor', 'texto', 'evento'],
+  },
   financeiro: {
     tipo: ['tipo', 'natureza', 'receitaoudespesa', 'operacao', 'entradasaida'],
     descricao: ['descricao', 'historico', 'lancamento', 'titulo', 'referencia'],
@@ -39,27 +48,45 @@ const SINONIMOS: Record<TipoImportacao, Record<string, string[]>> = {
 };
 
 const OBRIGATORIOS: Record<TipoImportacao, string[]> = {
-  processos: ['numero'], prazos: ['numero', 'descricao', 'vencimento'], financeiro: ['descricao', 'valor', 'vencimento'],
+  processos: ['numero'],
+  andamentos: ['numero', 'data', 'descricao'],
+  prazos: ['numero', 'descricao', 'vencimento'],
+  financeiro: ['descricao', 'valor', 'vencimento'],
 };
 
 export const ROTULOS_IMPORTACAO: Record<string, string> = {
   numero: 'Número do processo', cliente: 'Cliente', contraria: 'Parte contrária', area: 'Área', responsavel: 'Responsável', valor: 'Valor',
   status: 'Situação', classe: 'Classe', vara: 'Vara', observacoes: 'Observações', descricao: 'Descrição', vencimento: 'Vencimento',
-  tipo: 'Receita ou despesa', pagoEm: 'Pago em', categoria: 'Categoria',
+  data: 'Data', tipo: 'Receita ou despesa', pagoEm: 'Pago em', categoria: 'Categoria',
 };
 
-/** Colunas reconhecidas pelo título (a primeira com cada nome vale). */
-export function mapearColunas(cabecalho: string[], tipo: TipoImportacao) {
+/**
+ * Colunas reconhecidas pelo título ou ajustadas manualmente na tela (backlog 200 e 467–469).
+ * `mapeamentoManual` recebe `{ [tituloDaColuna]: campoDestino }`.
+ */
+export function mapearColunas(cabecalho: string[], tipo: TipoImportacao, mapeamentoManual?: Record<string, string> | null) {
   const mapa = new Map(Object.entries(SINONIMOS[tipo]).flatMap(([campo, lista]) => lista.map((s) => [chave(s), campo] as const)));
+  const camposValidos = new Set(Object.keys(SINONIMOS[tipo]));
   const usados = new Set<string>();
   const colunas = cabecalho.map((titulo, indice) => {
-    const campo = mapa.get(chave(titulo)) ?? null;
-    if (!campo || usados.has(campo)) return { indice, titulo, campo: null as string | null };
-    usados.add(campo);
-    return { indice, titulo, campo };
+    const manual = mapeamentoManual?.[titulo];
+    const candidato = manual && camposValidos.has(manual) ? manual : (mapa.get(chave(titulo)) ?? null);
+    if (!candidato || usados.has(candidato)) return { indice, titulo, campo: null as string | null };
+    usados.add(candidato);
+    return { indice, titulo, campo: candidato };
   });
   const faltando = OBRIGATORIOS[tipo].filter((c) => !usados.has(c));
   return { colunas, faltando };
+}
+
+/** Gera CSV UTF-8 com BOM (RFC 4180) para portabilidade universal (backlog 476). */
+export function gerarCsvDeLinhas(linhas: Record<string, unknown>[]): string {
+  if (linhas.length === 0) return '\uFEFF';
+  const colunas = [...new Set(linhas.flatMap((l) => Object.keys(l)))];
+  return montarCsv([
+    colunas.map((c) => celulaCsv(c)).join(','),
+    ...linhas.map((l) => colunas.map((c) => celulaCsv(l[c])).join(',')),
+  ]);
 }
 
 /** Número CNJ com os dígitos verificadores conferidos (20 dígitos, com ou sem pontuação). */

@@ -1,3 +1,4 @@
+import { ExigirRecurso, RecursoGuard } from '../infra/recurso.guard.js';
 import { createHash } from 'node:crypto';
 import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpCode, NotFoundException, Param, ParseIntPipe, ParseUUIDPipe, Patch, Post, Put, Query, Res, UseGuards } from '@nestjs/common';
 import type { Response } from 'express';
@@ -39,7 +40,7 @@ interface Doc {
  * Prefixos "documento" e "acervo" para não colidir com /documentos/busca e /documentos/:id/arquivo.
  */
 @Controller()
-@UseGuards(ContextoGuard)
+@UseGuards(ContextoGuard, RecursoGuard)
 export class AcervoController {
   constructor(private readonly banco: BancoService, private readonly docs: DocumentosService, private readonly ia: IaDocumentosService) {}
 
@@ -134,7 +135,7 @@ export class AcervoController {
         [id, d.versao, d.nome_arquivo, d.storage_key, d.mime_type, d.tamanho_bytes, d.sha256, d.texto, d.enviado_por, d.criado_em, nota]);
       const v = (await c.query<{ versao: number }>(
         `update app.documentos set nome_arquivo = $2, storage_key = $3, mime_type = $4, tamanho_bytes = $5, sha256 = $6, versao = versao + 1,
-                texto = null, texto_status = null, texto_extraido_em = null, ocr_em = null, resumo_ia = null, resumo_ia_em = null,
+                texto = null, texto_status = null, texto_extraido_em = null, ocr_em = null, ocr_paginas = null, resumo_ia = null, resumo_ia_em = null,
                 revisao_ia = null, revisao_ia_em = null, assinatura_icp = null, enviado_por = app.usuario_atual(), criado_em = now()
           where id = $1 returning versao`, [id, arq.nome, arq.chave, arq.mime, arq.tamanho, arq.sha256])).rows[0]!;
       return { id, versao: v.versao };
@@ -294,6 +295,7 @@ export class AcervoController {
 
   // --- IA: 161, 162, 166 e 167 ------------------------------------------------------------------------
 
+  @ExigirRecurso('ia')
   @Post('documento/:id/resumo-ia')
   @HttpCode(200)
   async resumo(@Contexto() ctx: ContextoRequisicao, @Param('id', ParseUUIDPipe) id: string) {

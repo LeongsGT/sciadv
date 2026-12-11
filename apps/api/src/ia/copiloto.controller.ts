@@ -1,3 +1,4 @@
+import { ExigirRecurso, RecursoGuard } from '../infra/recurso.guard.js';
 import { BadRequestException, Body, Controller, Delete, Get, HttpCode, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { BancoService } from '../banco/banco.service.js';
 import { Contexto, ContextoGuard, type ContextoRequisicao, exigirGestor } from '../auth/contexto.js';
@@ -12,12 +13,13 @@ import { type Acao, CAMPOS, type Condicao, conferirRegra, GATILHOS, type Gatilho
  * Copiloto do escritório (321, 325) e as regras "quando acontecer isso, faça aquilo" (326, 327).
  */
 @Controller()
-@UseGuards(ContextoGuard)
+@UseGuards(ContextoGuard, RecursoGuard)
 export class CopilotoController {
   constructor(private readonly banco: BancoService, private readonly copiloto: CopilotoService, private readonly regras: RegrasService) {}
 
   // --- 321: perguntar ------------------------------------------------------------------------
 
+  @ExigirRecurso('ia')
   @Post('copiloto/perguntar')
   @HttpCode(200)
   async perguntar(@Contexto() ctx: ContextoRequisicao, @Body() b: Record<string, unknown>) {
@@ -26,6 +28,7 @@ export class CopilotoController {
   }
 
   /** O que o copiloto sabe responder, para a tela mostrar antes de a pessoa perguntar. */
+  @ExigirRecurso('ia')
   @Get('copiloto/consultas')
   async consultas(@Contexto() ctx: ContextoRequisicao) {
     const pode = await this.banco.comEscritorio(ctx, async (c) => (await c.query<{ pode: boolean }>(
@@ -36,6 +39,7 @@ export class CopilotoController {
     return { ligado, itens: CONSULTAS.filter((x) => pode || !x.financeiro).map((x) => ({ nome: x.nome, descricao: x.descricao })) };
   }
 
+  @ExigirRecurso('ia')
   @Get('copiloto/historico')
   async historico(@Contexto() ctx: ContextoRequisicao) {
     return this.banco.comEscritorio(ctx, async (c) => ({
@@ -46,6 +50,7 @@ export class CopilotoController {
   }
 
   /** Polegar da pessoa: alimenta a medida de acerto do copiloto (339). */
+  @ExigirRecurso('ia')
   @Patch('copiloto/:id')
   async util(@Contexto() ctx: ContextoRequisicao, @Param('id', ParseUUIDPipe) id: string, @Body() b: Record<string, unknown>) {
     const util = b.util === true;

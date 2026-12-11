@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { DEMO } from './ambiente.js';
 import { alertasDe, amb, helena, luisa, prepararAmbiente } from './apoio.js';
 
@@ -218,19 +218,34 @@ describe('aviso antes de vencer (421 e 432)', () => {
 
     const primeira = await amb.req('POST', '/procuracoes/avisar-vencimentos', {}, helena);
     expect(primeira.status, JSON.stringify(primeira.corpo)).toBe(201);
-    expect(primeira.corpo.alertas).toBeGreaterThanOrEqual(2);
 
-    const caixa = await alertasDe(helena);
-    const meus = caixa.filter((a) => ['procuracao_vencendo', 'documento_vencendo'].includes(a.tipo));
-    expect(meus.map((a) => a.tipo)).toEqual(expect.arrayContaining(['procuracao_vencendo', 'documento_vencendo']));
+    // O que importa é o efeito, e sobre os itens DESTE teste.
+    //
+    // Contar a caixa inteira não serve, nem afirmar quantos a chamada manual criou: o vigia roda a
+    // mesma rotina a cada ciclo, e a caixa da sócia também recebe avisos de outros itens que outros
+    // testes deste arquivo criaram. Os dois números dependem de quem chegou primeiro, que é corrida
+    // e não comportamento. Já o título nomeia o item, então dá para afirmar o que a regra promete:
+    // este documento e esta procuração geram um aviso cada, uma vez só.
+    // Genéricos de propósito: o filtro só precisa do título, mas quem chama ainda quer os outros
+    // campos do alerta (o nível, logo abaixo). Tipar o parâmetro como `{ titulo: string }[]`
+    // achataria o retorno e perderia o resto.
+    const doMeuDocumento = <T extends { titulo: string }>(lista: T[]) => lista.filter((a) => a.titulo.includes('RG do cliente'));
+    const daMinhaProcuracao = <T extends { titulo: string }>(lista: T[]) => lista.filter((a) => a.titulo.startsWith('Procuração de Marcos Pereira'));
+
+    let caixa: { tipo: string; titulo: string; nivel: string }[] = [];
+    await vi.waitFor(async () => {
+      caixa = await alertasDe(helena);
+      expect(doMeuDocumento(caixa)).toHaveLength(1);
+      expect(daMinhaProcuracao(caixa)).toHaveLength(1);
+    }, { timeout: 10_000, interval: 250 });
     // A 7 dias ou menos o aviso é alto: é o que faz alguém olhar hoje.
-    expect(meus.every((a) => a.nivel === 'alto')).toBe(true);
+    expect([...doMeuDocumento(caixa), ...daMinhaProcuracao(caixa)].every((a) => a.nivel === 'alto')).toBe(true);
 
-    // Chamar de novo no mesmo dia não cria alerta nenhum, e a caixa não duplica.
-    const segunda = await amb.req('POST', '/procuracoes/avisar-vencimentos', {}, helena);
-    expect(segunda.corpo.alertas).toBe(0);
-    const depois = (await alertasDe(helena)).filter((a) => ['procuracao_vencendo', 'documento_vencendo'].includes(a.tipo));
-    expect(depois).toHaveLength(meus.length);
+    // Chamar de novo no mesmo dia não duplica o aviso destes itens.
+    expect((await amb.req('POST', '/procuracoes/avisar-vencimentos', {}, helena)).status).toBe(201);
+    const depois = await alertasDe(helena);
+    expect(doMeuDocumento(depois)).toHaveLength(1);
+    expect(daMinhaProcuracao(depois)).toHaveLength(1);
   });
 
   it('o aviso é da gestão: quem não é sócio nem coordenação não dispara', async () => {

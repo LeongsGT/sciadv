@@ -3,6 +3,8 @@
 
 // --- 264: contingências ------------------------------------------------------------------------
 
+import { celulaCsv, montarCsv } from '../csv.js';
+
 export type Risco = 'provavel' | 'possivel' | 'remoto' | null;
 export interface ProcessoContingencia { numero_cnj: string; polo: 'ativo' | 'passivo' | string; risco: Risco; valor_causa: number | null; valor_provisionado: number | null; classe: string | null; parte_contraria: string | null; vara: string | null }
 
@@ -63,12 +65,10 @@ export function deveEnviar(frequencia: string, ultimoEnvio: string | null, hoje:
 /** CSV (RFC 4180, vírgula, com BOM para o Excel abrir com acentos), datas ISO e números com ponto. */
 export function paraCsv(linhas: Record<string, unknown>[], colunas?: string[]): string {
   const cols = colunas ?? Object.keys(linhas[0] ?? {});
-  const valor = (v: unknown) => {
-    if (v === null || v === undefined) return '';
-    const t = v instanceof Date ? v.toISOString() : Array.isArray(v) || typeof v === 'object' ? JSON.stringify(v) : String(v);
-    return /[",\r\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
-  };
-  return `﻿${[cols.join(','), ...linhas.map((l) => cols.map((c) => valor(l[c])).join(','))].join('\r\n')}\r\n`;
+  return montarCsv([
+    cols.map((c) => celulaCsv(c)).join(','),
+    ...linhas.map((l) => cols.map((c) => celulaCsv(l[c])).join(',')),
+  ]);
 }
 
 // --- 267: resumo semanal ---------------------------------------------------------------------

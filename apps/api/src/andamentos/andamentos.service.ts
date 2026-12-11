@@ -125,6 +125,7 @@ export class AndamentosService {
 
     // Metadados do tribunal só onde o escritório deixou em branco; a origem fica anotada.
     const principal = instancias.find((i) => i.grau === 'G1') ?? instancias[0]!;
+    const ajuizamento = dataDatajud(principal.dataAjuizamento)?.slice(0, 10) ?? null;
     const preencher: Record<string, string | null> = {
       classe: alvo.classe ? null : principal.classe?.nome ?? null,
       assunto: alvo.assunto ? null : assuntosTexto(principal),
@@ -135,9 +136,10 @@ export class AndamentosService {
       `update app.processos
           set classe = coalesce(classe, $2), assunto = coalesce(assunto, $3), orgao_julgador = coalesce(orgao_julgador, $4),
               origem_campos = origem_campos || $5::jsonb,
-              ultima_movimentacao_em = greatest(ultima_movimentacao_em, $6::timestamptz)
+              ultima_movimentacao_em = greatest(ultima_movimentacao_em, $6::timestamptz),
+              data_ajuizamento = coalesce(data_ajuizamento, $7::date)
         where id = $1`,
-      [alvo.id, preencher.classe, preencher.assunto, preencher.orgao_julgador, JSON.stringify(origem), ultima]);
+      [alvo.id, preencher.classe, preencher.assunto, preencher.orgao_julgador, JSON.stringify(origem), ultima, ajuizamento]);
 
     // Na primeira consulta chega o histórico inteiro: só avisa decisões das consultas seguintes.
     if (alvo.ja_consultado && decisoes.length && alvo.responsavel_id) {
@@ -185,7 +187,14 @@ export class AndamentosService {
     let novos = 0;
     let ultima: string | null = null;
     for (const m of d.movimentos) {
-      if (alvo.ultimo && m.data <= alvo.ultimo) continue;
+      // Reler o último dia de propósito: `<` e não `<=`.
+      //
+      // O eSAJ só informa a data, sem hora, e o tribunal publica mais de um ato no mesmo dia. Com
+      // `<=`, o segundo ato daquele dia era descartado em toda consulta seguinte — para sempre, e o
+      // advogado nunca ficava sabendo dele. Reler o dia não duplica nada: cada movimento tem hash
+      // próprio (data + descrição + complemento), e andamento já conhecido entra com `do nothing` e
+      // soma zero em `novos`. O custo é algumas gravações sem efeito por consulta.
+      if (alvo.ultimo && m.data < alvo.ultimo) continue;
       const dataHora = `${m.data}T12:00:00-03:00`;
       if (!ultima || m.data > ultima) ultima = m.data;
       const hash = createHash('sha256').update(`esaj|${m.data}|${m.descricao}|${m.complemento ?? ''}`).digest('hex');

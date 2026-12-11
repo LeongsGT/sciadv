@@ -51,6 +51,8 @@ export interface Eu {
   termosPendentes?: boolean;
   /** Chaves de segurança cadastradas; somente leitura e fim do acesso temporário (backlog 139 e 140). */
   passkeys?: number; somenteLeitura?: boolean; acessoAte?: string | null; whatsapp?: string | null;
+  /** Modo jurídico interno do escritório (backlog 397): a tela fala em áreas da empresa, não em clientes. */
+  juridicoInterno?: boolean;
 }
 export interface RelatorioTitular {
   pessoa: { id: string; nome: string; eliminada: boolean };
@@ -144,6 +146,12 @@ export interface TarefaResumo {
 
 export interface ProcessoFicha {
   id: string; numero_cnj: string; classe: string | null; assunto: string | null; area: string | null; fase: string | null;
+  /**
+   * Quando o processo mudou pela última vez. É a referência do aviso "outra pessoa alterou este
+   * processo enquanto você o tinha aberto" (backlog 457): a tela guarda este valor ao abrir e
+   * compara com o que a batida de presença devolve.
+   */
+  atualizado_em: string;
   /** Próximo passo explicado ao cliente no portal (backlog 270). */
   proximo_passo_cliente?: string | null;
   valor_causa: string | null; status: string; sigiloso_interno: boolean; responsavel_id: string | null; tribunal: string | null;
@@ -178,7 +186,13 @@ export interface Documento {
 }
 export interface LinkPortal { id: string; criado_em: string; expira_em: string; revogado_em: string | null; ultimo_acesso_em: string | null; acessos: number; criado_por: string; valido: boolean }
 export interface DadosPortal {
-  escritorio: { nome: string; cidade: string | null; uf: string | null }; cliente: string;
+  escritorio: {
+    nome: string;
+    cidade: string | null;
+    uf: string | null;
+    marca?: { cor: string | null; cabecalho: string | null; rodape: string | null; temLogo: boolean } | null;
+  };
+  cliente: string;
   /** Resumo da carteira do cliente (backlog 270). */
   resumo?: { emAndamento: number; encerrados: number; proximasAudiencias: number; movimentados30dias: number };
   processos: { id: string; numero_cnj: string; classe: string | null; assunto: string | null; orgao: string | null; situacao: string;
@@ -559,7 +573,32 @@ export interface ResultadoImportacao {
 export interface ResultadoBusca {
   id: string; nome_arquivo: string; tipo: string; descricao: string | null; mime_type: string; criado_em: string; processo_id: string | null;
   pessoa_id: string | null; texto_status: string | null; numero_cnj: string | null; pessoa: string | null; trecho: string | null;
+  /** Documento lido por OCR (backlog 426): em que página da foto o termo aparece. */
+  naFoto?: { pagina: number; ocorrencias: number };
 }
+/** Conversa interna da equipe (backlog 349). */
+export interface ConversaEquipe {
+  tipo: 'processo' | 'tarefa'; id: string; titulo: string; processo: string | null; ultima: string; ultima_em: string; ultimo_autor: string;
+  nao_lidas: number; mencoes_nao_lidas: number;
+}
+export interface MensagemConversa {
+  id: string; corpo: string; criado_em: string; autor: string; minha: boolean; nova: boolean; me_citou: boolean;
+  respondendo_a: string | null; respondendo_a_autor: string | null; respondendo_a_trecho: string | null; lida_por: string[];
+}
+export interface FioConversa { tipo: 'processo' | 'tarefa'; id: string; titulo: string; processoId: string | null; mensagens: MensagemConversa[] }
+/** Onboarding do novo colaborador (backlog 356). */
+export interface OnboardingPessoa {
+  id: string; nome: string; papel: string; desde: string; completo?: boolean;
+  trilha: { concluidos: number; total: number };
+  acessos: { item: string; titulo: string; automatico: boolean; liberado: boolean; em: string | null; por: string | null }[];
+  acessosLiberados: number;
+  caso: { processo_id: string; numero_cnj: string | null; mentor_id: string; mentor: string; definido_em: string; concluido_em: string | null; concluido_por: string | null; nota: string | null } | null;
+}
+/** OCR melhor (backlog 426): caixas em % da página endireitada. */
+export interface CaixaOcr { x: number; y: number; l: number; a: number }
+export interface ResumoOcr { lido: boolean; comPosicoes: boolean; paginas: number; inclinacoes: number[]; torto: boolean; tabelas: number }
+export interface OcorrenciaOcr { pagina: number; caixas: CaixaOcr[]; trecho: string }
+export interface TabelaOcr { pagina: number; linhas: string[][]; caixa: CaixaOcr }
 export interface ConfigIa {
   ligada: boolean; configurada: boolean; ativo: boolean; classificarComIa: boolean; enviarDocumentos?: boolean;
   chaveFinal: string | null; atualizadoEm: string | null;

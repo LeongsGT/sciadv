@@ -254,3 +254,85 @@ describe('escala, pauta, carteira e saída (353, 355, 357, 359 e 360)', () => {
     }
   });
 });
+
+describe('conversa interna da equipe (349)', () => {
+  it('lista com não lidas, resposta a uma mensagem, lido ao abrir e alerta para quem foi respondido', async () => {
+    const proc = DEMO.procHorizonte;
+    const m1 = (await amb.req('POST', `/conversas/processo/${proc}`, { corpo: '@Rafael, pode olhar a contestação até sexta?' }, helena)).corpo;
+    expect(m1).toMatchObject({ mencoes: 1 });
+
+    const lista = (await amb.req('GET', '/conversas', undefined, rafael)).corpo as { tipo: string; id: string; nao_lidas: number; mencoes_nao_lidas: number; ultima: string }[];
+    const fio = lista.find((x) => x.tipo === 'processo' && x.id === proc)!;
+    expect(fio).toMatchObject({ nao_lidas: 1, mencoes_nao_lidas: 1 });
+    expect(fio.ultima).toContain('contestação');
+    expect((await amb.req('GET', '/conversas/resumo', undefined, rafael)).corpo.naoLidas).toBeGreaterThanOrEqual(1);
+
+    // Abrir marca como lido; quem escreveu não conta a própria mensagem como nova.
+    const aberto = (await amb.req('GET', `/conversas/processo/${proc}`, undefined, rafael)).corpo;
+    const msg = aberto.mensagens.find((x: { id: string }) => x.id === m1.id);
+    expect(msg).toMatchObject({ nova: true, me_citou: true, minha: false });
+    expect((await amb.req('GET', '/conversas', undefined, rafael)).corpo.find((x: { id: string }) => x.id === proc).nao_lidas).toBe(0);
+
+    // Resposta a uma mensagem específica: o autor respondido é avisado.
+    const r = await amb.req('POST', `/conversas/processo/${proc}`, { corpo: 'Olho sim, até quinta.', respondendoA: m1.id }, rafael);
+    expect(r.status).toBe(201);
+    await esperar(async () => (await alertasDe(helena)).some((a) => a.titulo.includes('respondeu você no processo')), 'o alerta da resposta');
+    const visto = (await amb.req('GET', `/conversas/processo/${proc}`, undefined, helena)).corpo.mensagens as { id: string; respondendo_a: string | null; respondendo_a_trecho: string | null; lida_por: string[]; nova: boolean }[];
+    expect(visto.find((x) => x.id === r.corpo.id)).toMatchObject({ respondendo_a: m1.id, nova: true });
+    expect(visto.find((x) => x.id === r.corpo.id)!.respondendo_a_trecho).toContain('contestação');
+    expect(visto.find((x) => x.id === m1.id)!.lida_por.some((n) => n.startsWith('Rafael'))).toBe(true);
+
+    // Responder a mensagem de outra conversa, tipo desconhecido e conversa inexistente são recusados.
+    const t = (await amb.req('POST', '/tarefas', { titulo: 'Conversa na tarefa E2E', responsavelId: DEMO.luisa }, helena)).corpo;
+    expect((await amb.req('POST', `/conversas/tarefa/${t.id}`, { corpo: 'x', respondendoA: m1.id }, helena)).status).toBe(400);
+    expect((await amb.req('GET', `/conversas/prazo/${proc}`, undefined, helena)).status).toBe(404);
+    expect((await amb.req('GET', '/conversas/tarefa/00000000-0000-4000-8000-000000000000', undefined, helena)).status).toBe(404);
+
+    // Na tarefa, a responsável vê a conversa como não lida sem ter sido citada.
+    await amb.req('POST', `/conversas/tarefa/${t.id}`, { corpo: 'Anexei o rascunho.' }, helena);
+    expect((await amb.req('GET', '/conversas', undefined, luisa)).corpo.find((x: { id: string }) => x.id === t.id)).toMatchObject({ tipo: 'tarefa', nao_lidas: 1, mencoes_nao_lidas: 0 });
+  });
+});
+
+describe('onboarding do novo colaborador (356)', () => {
+  it('acessos a liberar, primeiro caso acompanhado e o andamento visível à coordenação', async () => {
+    const sufixo = Date.now().toString(36);
+    const nova = (await amb.req('POST', '/usuarios', { nome: 'Nina Nova', email: `nina.${sufixo}@demo.sciadv.test`, papel: 'associado', senha: 'Senha-Forte-2026!' }, helena)).corpo.id as string;
+    const tokenNina = await amb.entrar(`nina.${sufixo}@demo.sciadv.test`, 'Senha-Forte-2026!');
+
+    // Cada um vê o próprio; a lista da equipe é da gestão.
+    const propria = (await amb.req('GET', `/equipe/onboarding/${nova}`, undefined, tokenNina)).corpo;
+    expect(propria.acessos.map((a: { item: string }) => a.item)).toEqual(['conta', '2fa', 'email', 'certificado', 'tribunais', 'pasta_rede', 'whatsapp']);
+    expect(propria.acessos.find((a: { item: string }) => a.item === 'conta').liberado).toBe(true);
+    expect(propria).toMatchObject({ acessosLiberados: 1, caso: null });
+    expect((await amb.req('GET', `/equipe/onboarding/${DEMO.luisa}`, undefined, tokenNina)).status).toBe(403);
+    expect((await amb.req('GET', '/equipe/onboarding', undefined, tokenNina)).status).toBe(403);
+
+    // A gestão libera o que acontece fora do SciAdv; o que o sistema confere sozinho não se marca.
+    expect((await amb.req('PUT', `/equipe/onboarding/${nova}/acessos/email`, {}, tokenNina)).status).toBe(403);
+    expect((await amb.req('PUT', `/equipe/onboarding/${nova}/acessos/2fa`, {}, helena)).status).toBe(400);
+    expect((await amb.req('PUT', `/equipe/onboarding/${nova}/acessos/foguete`, {}, helena)).status).toBe(404);
+    const liberado = (await amb.req('PUT', `/equipe/onboarding/${nova}/acessos/email`, {}, helena)).corpo;
+    expect(liberado.acessos.find((a: { item: string }) => a.item === 'email')).toMatchObject({ liberado: true, por: expect.stringContaining('Helena') });
+    expect((await amb.req('PUT', `/equipe/onboarding/${nova}/acessos/email`, { liberado: false }, helena)).corpo.acessosLiberados).toBe(1);
+
+    // Primeiro caso: um processo de verdade, acompanhado por uma colega, que recebe alerta e confirma.
+    expect((await amb.req('PUT', `/equipe/onboarding/${nova}/caso`, { processoId: DEMO.procMarcos, mentorId: nova }, helena)).status).toBe(400);
+    expect((await amb.req('POST', `/equipe/onboarding/${nova}/caso/concluir`, {}, helena)).status).toBe(404);
+    const caso = (await amb.req('PUT', `/equipe/onboarding/${nova}/caso`, { processoId: DEMO.procMarcos, mentorId: DEMO.luisa }, helena)).corpo.caso;
+    expect(caso).toMatchObject({ processo_id: DEMO.procMarcos, mentor_id: DEMO.luisa, concluido_em: null });
+    expect((await alertasDe(luisa)).some((a) => a.tipo === 'onboarding_caso' && a.titulo.includes('Nina Nova'))).toBe(true);
+    expect((await amb.req('GET', '/equipe/onboarding/acompanho', undefined, luisa)).corpo.map((p: { id: string }) => p.id)).toContain(nova);
+    expect((await amb.req('GET', '/equipe/onboarding/acompanho', undefined, tokenNina)).corpo).toEqual([]);
+    expect((await amb.req('POST', `/equipe/onboarding/${nova}/caso/concluir`, {}, tokenNina)).status).toBe(403);
+    const feito = (await amb.req('POST', `/equipe/onboarding/${nova}/caso/concluir`, { nota: 'Fez a manifestação com revisão.' }, luisa)).corpo.caso;
+    expect(feito.concluido_por).toContain('Lu');
+    expect(feito.nota).toBe('Fez a manifestação com revisão.');
+    expect((await amb.req('POST', `/equipe/onboarding/${nova}/caso/concluir`, {}, luisa)).status).toBe(400);
+
+    const equipe = (await amb.req('GET', '/equipe/onboarding', undefined, helena)).corpo as { id: string; completo: boolean; trilha: { total: number } }[];
+    const ninaNaLista = equipe.find((p) => p.id === nova)!;
+    expect(ninaNaLista.completo).toBe(false);
+    expect(ninaNaLista.trilha.total).toBeGreaterThan(0);
+  });
+});

@@ -1,16 +1,15 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { excluirFiltro, salvarFiltro } from "@/app/acoes";
+import { BarraFiltros } from "@/components/barra-filtros";
 import { Carregando, ErroCarga, Vazio } from "@/components/estado";
-import { FormAcao } from "@/components/formularios";
+import { ListaProcessosMassa } from "@/components/lista-processos-massa";
 import { campo } from "@/lib/estilos";
-import { api, ErroApi, type ProcessoResumo } from "@/lib/api";
-import { area, AREAS, dataCurta, statusProcesso } from "@/lib/formato";
+import { api, ErroApi, type FiltroSalvo, type ProcessoResumo, type Usuario } from "@/lib/api";
+import { area, AREAS } from "@/lib/formato";
 
 export const metadata: Metadata = { title: "Processos" };
 
-const RISCO: Record<string, string> = { provavel: "risco provável", possivel: "risco possível", remoto: "risco remoto" };
 const CAMPOS = ["busca", "status", "vinculo", "etiqueta", "area", "responsavelId", "risco"] as const;
 
 export default function Processos({ searchParams }: PageProps<"/processos">) {
@@ -33,9 +32,17 @@ export default function Processos({ searchParams }: PageProps<"/processos">) {
 async function Lista({ searchParams }: { searchParams: PageProps<"/processos">["searchParams"] }) {
   const sp = await searchParams;
   const filtro = Object.fromEntries(CAMPOS.map((c) => [c, typeof sp[c] === "string" && sp[c] ? (sp[c] as string) : undefined]));
-  let processos: ProcessoResumo[], usuarios, salvos;
+  let processos: ProcessoResumo[];
+  let usuarios: Usuario[];
+  let salvos: FiltroSalvo[];
+  let ultimo: { consulta: string | null };
   try {
-    [processos, usuarios, salvos] = await Promise.all([api.processosFiltrados(filtro), api.usuarios(), api.filtrosSalvos()]);
+    [processos, usuarios, salvos, ultimo] = await Promise.all([
+      api.processosFiltrados(filtro),
+      api.usuarios(),
+      api.filtrosSalvos("processos"),
+      api.ultimoFiltro("processos").catch(() => ({ tela: "processos", consulta: null })),
+    ]);
   } catch (erro) {
     if (erro instanceof ErroApi) return <ErroCarga mensagem={erro.message} />;
     throw erro;
@@ -74,57 +81,21 @@ async function Lista({ searchParams }: { searchParams: PageProps<"/processos">["
         </div>
       </form>
 
-      <div className="flex flex-wrap items-center gap-2 text-sm">
-        {salvos.map((f) => (
-          <span key={f.id} className="flex items-center overflow-hidden rounded-full border border-borda bg-superficie">
-            <Link href={`/processos?${f.consulta}`} className={`px-3 py-1 ${f.consulta === consulta ? "bg-destaque text-superficie" : "hover:bg-fundo"}`}>{f.nome}</Link>
-            <FormAcao acao={excluirFiltro} rotulo="×" variante="secundario" className="flex [&_button]:rounded-none [&_button]:border-0 [&_button]:px-2 [&_button]:py-1">
-              <input type="hidden" name="id" value={f.id} />
-            </FormAcao>
-          </span>
-        ))}
-        {algumFiltro && !salvos.some((f) => f.consulta === consulta) && (
-          <details>
-            <summary className="cursor-pointer text-destaque">Salvar este filtro</summary>
-            <div className="mt-2 w-72">
-              <FormAcao acao={salvarFiltro} rotulo="Salvar" pendente="Salvando…">
-                <input type="hidden" name="consulta" value={consulta} />
-                <input name="nome" required maxLength={60} placeholder="Ex.: Trabalhistas da Luísa" aria-label="Nome do filtro" className={campo} />
-              </FormAcao>
-            </div>
-          </details>
-        )}
-      </div>
+      <BarraFiltros
+        tela="processos"
+        caminhoBase="/processos"
+        consultaAtual={consulta}
+        salvos={salvos}
+        ultimoFiltro={ultimo.consulta}
+      />
 
-      <div className="overflow-hidden rounded-lg border border-borda bg-superficie">
-        {processos.length === 0 ? (
+      {processos.length === 0 ? (
+        <div className="overflow-hidden rounded-lg border border-borda bg-superficie">
           <Vazio texto={algumFiltro ? "Nenhum processo com esses filtros." : "Nenhum processo cadastrado. Use \"Novo processo\" ou \"Importar\" para começar."} />
-        ) : (
-          <ul className="divide-y divide-borda">
-            {processos.map((p) => (
-              <li key={p.id}>
-                <Link href={`/processos/${p.id}`} className="flex flex-col gap-1 px-4 py-3 hover:bg-fundo sm:flex-row sm:items-center sm:justify-between">
-                  <div className="min-w-0">
-                    <p className="font-mono text-sm">{p.numero_cnj}{p.sigiloso_interno && <span className="ml-2 font-sans text-[11px] text-atencao">🔒 sigiloso</span>}</p>
-                    <p className="truncate text-xs text-texto-suave">
-                      {[p.clientes, p.tribunal, p.comarca, p.classe, p.responsavel, p.risco ? RISCO[p.risco] : null].filter(Boolean).join(" · ")}
-                      {p.status !== "ativo" && ` · ${statusProcesso(p.status)}`}
-                    </p>
-                    {p.tags?.length > 0 && (
-                      <div className="mt-1 flex flex-wrap gap-1">{p.tags.map((t) => <span key={t} className="rounded bg-fundo px-1.5 py-0.5 text-[11px] text-texto-suave">#{t}</span>)}</div>
-                    )}
-                  </div>
-                  <p className="shrink-0 text-xs text-texto-suave">
-                    {p.prazos_abertos > 0 && p.proximo_vencimento
-                      ? `${p.prazos_abertos} prazo${p.prazos_abertos > 1 ? "s" : ""} · próximo ${dataCurta(p.proximo_vencimento)}`
-                      : "sem prazos abertos"}
-                  </p>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
+        </div>
+      ) : (
+        <ListaProcessosMassa processos={processos} usuarios={usuarios} />
+      )}
       <p className="text-xs text-texto-suave">{processos.length} processo(s){processos.length === 300 ? " (mostrando os 300 primeiros; refine a busca)" : ""}.</p>
     </>
   );

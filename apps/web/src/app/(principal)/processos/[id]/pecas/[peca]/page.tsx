@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { excluirPeca, gerarWordPeca, reabrirPeca } from "@/app/acoes";
 import { Carregando, ErroCarga } from "@/components/estado";
+import { BotaoOutraJanela } from "@/components/duas-telas";
 import { FormAcao } from "@/components/formularios";
 import { api, ErroApi } from "@/lib/api";
 import { dataBr, dataLocal, hora } from "@/lib/formato";
@@ -36,10 +37,18 @@ async function Conteudo({ params, searchParams }: { params: PageProps<"/processo
   const travada = p.status === "finalizada";
   return (
     <>
-      <div>
-        <Link href={`/processos/${id}/pecas`} className="text-sm text-destaque hover:underline">← Peças do processo</Link>
-        <h1 className="mt-1 text-2xl font-semibold tracking-tight">{p.titulo}</h1>
-        <p className="text-sm text-texto-suave">{TIPOS_PECA[p.tipo_peca]} · {p.numero_cnj ?? "processo sem número"} · versão {p.versao} · {travada ? "finalizada (reabra para editar)" : "rascunho"}</p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <Link href={`/processos/${id}/pecas`} className="text-sm text-destaque hover:underline">← Peças do processo</Link>
+          <h1 className="mt-1 text-2xl font-semibold tracking-tight">{p.titulo}</h1>
+          <p className="text-sm text-texto-suave">{TIPOS_PECA[p.tipo_peca]} · {p.numero_cnj ?? "processo sem número"} · versão {p.versao} · {travada ? "finalizada (reabra para editar)" : "rascunho"}</p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <BotaoOutraJanela href={`/processos/${id}`} rotulo="Abrir processo em outra janela" nomeJanela={`sciadv-proc-${id}`} />
+          <Link href={`/ler/peca/${p.id}`} className="rounded-md border border-borda bg-superficie px-3 py-2 text-sm hover:bg-fundo">
+            Ler em tela cheia
+          </Link>
+        </div>
       </div>
       {antiga && (
         <section className="rounded-lg border border-atencao/40 bg-superficie px-4 py-3 text-sm" aria-labelledby="versao-antiga">

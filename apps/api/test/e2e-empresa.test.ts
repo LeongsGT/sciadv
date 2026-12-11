@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { DEMO } from './ambiente.js';
-import { amb, helena, luisa, prepararAmbiente, rafael } from './apoio.js';
+import { DEMO, pdfComTexto } from './ambiente.js';
+import { alertasDe, amb, helena, luisa, prepararAmbiente, rafael } from './apoio.js';
+import { textoSatisfacao } from '../src/empresa/satisfacao-texto.js';
 
 // Cliente empresa e departamento jurídico (backlog 386 a 400): diretrizes de faturamento, orçamento
 // aprovado, fatura LEDES, portal da empresa, prazo combinado, consultivo, contrato de ponta a ponta,
@@ -350,6 +351,35 @@ describe('contrato do cliente de ponta a ponta (392)', () => {
     expect((await amb.req('PATCH', `/areas/registros/contratos-cliente/${contrato.id}`,
       { estado: 'vigente', assinado_em: '2026-01-05' }, helena)).corpo.estado).toBe('vigente');
   });
+
+  it('o PDF do contrato vai para assinar pelo SciAdv, o link sai por e-mail e o contrato fica vigente quando assinam', async () => {
+    const contrato = await criar('contratos-cliente', {
+      pessoa_id: HORIZONTE, tipo: 'prestacao_servico', objeto: 'Assessoria contenciosa', inicio: '2026-02-01', estado: 'minuta', renovacao: 'nenhuma', aviso_dias: 30,
+    });
+    const pdf = pdfComTexto([['Contrato de assessoria contenciosa']]);
+    const doc = (await amb.req('POST', '/documentos', { pessoaId: HORIZONTE, tipo: 'contrato', arquivoNome: 'assessoria.pdf', mime: 'application/pdf', arquivoBase64: pdf.toString('base64') }, helena)).corpo.id;
+    await amb.req('PUT', '/notificacoes/email', { host: '127.0.0.1', porta: amb.portaSmtp, remetente: 'SciAdv <contratos@demo.sciadv.test>', ativo: true }, helena);
+    amb.emails.length = 0;
+
+    const r = await amb.req('POST', `/contratos-cliente/${contrato.id}/assinatura`, {
+      documentoId: doc, signatarios: [{ nome: 'Diretora da Horizonte', email: 'diretoria@horizonte.test' }],
+    }, helena);
+    expect(r.status).toBe(201);
+    expect(r.corpo.signatarios).toHaveLength(1);
+    expect(r.corpo.signatarios[0]).toMatchObject({ email: 'diretoria@horizonte.test', enviado: true });
+    const token = String(r.corpo.signatarios[0].link).split('/assinar/')[1]!;
+    await new Promise((ok) => setTimeout(ok, 300));
+    expect(amb.emails.some((e) => e.para.includes('<diretoria@horizonte.test>') && e.dados.includes(token.slice(0, 20)))).toBe(true);
+    const aguardando = (await amb.req('GET', `/areas/registros/contratos-cliente?pessoaId=${HORIZONTE}`, undefined, helena)).corpo.find((x: { id: string }) => x.id === contrato.id);
+    expect(aguardando.estado).toBe('assinatura');
+    expect((await amb.req('POST', `/contratos-cliente/${contrato.id}/assinatura`, { documentoId: doc }, helena)).status).toBe(400);
+
+    expect((await amb.req('POST', `/assinar/${token}/aceitar`, {})).corpo.concluida).toBe(true);
+    const assinado = (await amb.req('GET', `/areas/registros/contratos-cliente?pessoaId=${HORIZONTE}`, undefined, helena)).corpo.find((x: { id: string }) => x.id === contrato.id);
+    expect(assinado.estado).toBe('vigente');
+    expect(assinado.assinado_em).toBeTruthy();
+    expect((await amb.req('POST', `/contratos-cliente/${contrato.id}/assinatura`, { documentoId: doc }, helena)).status).toBe(400);
+  });
 });
 
 describe('parceiros no caso e jurídico interno (396 e 397)', () => {
@@ -381,7 +411,10 @@ describe('parceiros no caso e jurídico interno (396 e 397)', () => {
     const r = (await amb.req('PATCH', '/empresa/modo-juridico-interno', { ligado: true }, helena)).corpo;
     expect(r.ligado).toBe(true);
     expect(r.recado).toContain('escritórios externos');
+    // 397: a tela troca o vocabulário a partir do /auth/eu de qualquer pessoa do escritório.
+    expect((await amb.req('GET', '/auth/eu', undefined, luisa)).corpo.juridicoInterno).toBe(true);
     await amb.req('PATCH', '/empresa/modo-juridico-interno', { ligado: false }, helena);
+    expect((await amb.req('GET', '/auth/eu', undefined, luisa)).corpo.juridicoInterno).toBe(false);
   });
 });
 
@@ -528,6 +561,98 @@ describe('satisfação do cliente empresa (399)', () => {
     const r = (await amb.req('GET', `/empresa/clientes/${HORIZONTE}/satisfacao`, undefined, helena)).corpo;
     expect(r.enviadas).toBe(0);
     expect(r.aviso).toContain('por caso');
+  });
+
+  it('o resumo do mês vai ao sócio responsável, por alerta e e-mail', async () => {
+    const pesquisa = (await amb.req('POST', `/clientes/${HORIZONTE}/nps`, { canais: [] }, helena)).corpo;
+    const token = String(pesquisa.link).split('/avaliar/')[1]!;
+    expect((await amb.req('POST', `/publico/avaliacao/${token}`, { nota: 5, comentario: 'Faltou retorno sobre a obra.' })).status).toBe(200);
+    const mes = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date()).slice(0, 7);
+
+    expect((await amb.req('POST', `/empresa/clientes/${HORIZONTE}/satisfacao/enviar`, { mes }, luisa)).status).toBe(403);
+    expect((await amb.req('POST', `/empresa/clientes/${HORIZONTE}/satisfacao/enviar`, { mes: '2026-13' }, helena)).status).toBe(400);
+    expect((await amb.req('POST', `/empresa/clientes/${MARCOS}/satisfacao/enviar`, { mes }, helena)).status).toBe(404);
+
+    await amb.req('PUT', '/notificacoes/email', { host: '127.0.0.1', porta: amb.portaSmtp, remetente: 'SciAdv <avisos@demo.sciadv.test>', ativo: true }, helena);
+    amb.emails.length = 0;
+    const r = (await amb.req('POST', `/empresa/clientes/${HORIZONTE}/satisfacao/enviar`, { mes }, helena)).corpo;
+    expect(r).toMatchObject({ mes, respostas: 1, media: 5, nps: -100 });
+    expect(r.destinatarios).toBeGreaterThanOrEqual(1);
+    expect(r.emails).toBe(r.destinatarios);
+    const alertas = [...await alertasDe(helena), ...await alertasDe(rafael)].filter((a) => a.tipo === 'satisfacao_cliente');
+    expect(alertas[0]).toMatchObject({ nivel: 'alto' });
+    expect(alertas[0]!.titulo).toContain('Construtora Horizonte');
+    await new Promise((ok) => setTimeout(ok, 300));
+    expect(amb.emails.length).toBe(r.emails);
+
+    // Clicar duas vezes em "enviar agora" não manda o mesmo resumo duas vezes ao sócio: o registro
+    // do mês existe justamente para isso. Quem quiser mandar de novo pede o reenvio.
+    const enviadosAntes = amb.emails.length;
+    const repetido = (await amb.req('POST', `/empresa/clientes/${HORIZONTE}/satisfacao/enviar`, { mes }, helena)).corpo;
+    expect(repetido.jaEnviado).toBe(true);
+    expect(repetido.emails).toBe(0);
+    await new Promise((ok) => setTimeout(ok, 300));
+    expect(amb.emails.length).toBe(enviadosAntes);
+
+    const reenviado = (await amb.req('POST', `/empresa/clientes/${HORIZONTE}/satisfacao/enviar`, { mes, reenviar: true }, helena)).corpo;
+    expect(reenviado.jaEnviado).toBe(false);
+    expect(reenviado.emails).toBeGreaterThanOrEqual(1);
+  });
+
+  // Conferir se o mês já foi e depois gravar são duas coisas: dois pedidos ao mesmo tempo (o vigia
+  // das 8h cruzando com o "enviar agora", ou dois cliques) não achavam nada e os dois mandavam. A
+  // correção é reservar o mês numa só instrução, como na régua de cobrança.
+  it('399: dois envios ao mesmo tempo não mandam o resumo duas vezes ao sócio', async () => {
+    // Sem informar o mês, a rota usa o mês anterior — que é o do vigia, e não o já enviado acima.
+    await amb.req('PUT', '/notificacoes/email', { host: '127.0.0.1', porta: amb.portaSmtp, remetente: 'SciAdv <avisos@demo.sciadv.test>', ativo: true }, helena);
+
+    const antes = amb.emails.length;
+    const respostas = await Promise.all([
+      amb.req('POST', `/empresa/clientes/${HORIZONTE}/satisfacao/enviar`, {}, helena),
+      amb.req('POST', `/empresa/clientes/${HORIZONTE}/satisfacao/enviar`, {}, helena),
+    ]);
+    expect(respostas.map((r) => r.status)).toEqual([201, 201]);
+    // Um reserva e manda; o outro encontra reservado e para.
+    expect(respostas.filter((r) => r.corpo.jaEnviado === true)).toHaveLength(1);
+    expect(respostas.filter((r) => r.corpo.jaEnviado === false)).toHaveLength(1);
+
+    await new Promise((ok) => setTimeout(ok, 500));
+    const mandados = respostas.find((r) => r.corpo.jaEnviado === false)!.corpo.emails as number;
+    expect(amb.emails.length - antes).toBe(mandados);
+  });
+
+  // Reservar não é entregar. A linha do mês nascia marcada como enviada, então um servidor de
+  // e-mail fora do ar no instante do envio fazia o resumo nunca sair e nunca ser tentado de novo —
+  // a rotina mensal pula qualquer mês que já tenha linha. O sócio ficava sem o e-mail, calado.
+  it('399: resumo que não saiu por falha de e-mail é tentado de novo', async () => {
+    const mes = `${new Date().getFullYear() - 1}-07`;
+
+    // Primeira tentativa com o e-mail apontando para uma porta onde não há ninguém.
+    await amb.req('PUT', '/notificacoes/email', { host: '127.0.0.1', porta: 1, remetente: 'SciAdv <avisos@demo.sciadv.test>', ativo: true }, helena);
+    const falhou = (await amb.req('POST', `/empresa/clientes/${HORIZONTE}/satisfacao/enviar`, { mes }, helena)).corpo;
+    expect(falhou.jaEnviado).toBe(false);
+    expect(falhou.emails).toBe(0);
+
+    // Com o e-mail de volta, a tentativa seguinte sai — sem ninguém pedir reenvio.
+    await amb.req('PUT', '/notificacoes/email', { host: '127.0.0.1', porta: amb.portaSmtp, remetente: 'SciAdv <avisos@demo.sciadv.test>', ativo: true }, helena);
+    const antes = amb.emails.length;
+    const saiu = (await amb.req('POST', `/empresa/clientes/${HORIZONTE}/satisfacao/enviar`, { mes }, helena)).corpo;
+    expect(saiu.jaEnviado).toBe(false);
+    expect(saiu.emails).toBeGreaterThanOrEqual(1);
+    await new Promise((ok) => setTimeout(ok, 300));
+    expect(amb.emails.length).toBeGreaterThan(antes);
+
+    // E depois de sair, não repete.
+    const repetido = (await amb.req('POST', `/empresa/clientes/${HORIZONTE}/satisfacao/enviar`, { mes }, helena)).corpo;
+    expect(repetido.jaEnviado).toBe(true);
+  });
+
+  it('o texto do e-mail diz o mês, a média e onde doeu, sem número inventado', () => {
+    const t = textoSatisfacao({ cliente: 'Empresa X', mes: '2026-11-01', respostas: 2, media: 7.5, nps: 0, piores: [{ numero: '0001', nota: 6, comentario: 'Demorou', responsavel: 'Helena' }] });
+    expect(t).toContain('Satisfação de Empresa X em novembro de 2026.');
+    expect(t).toContain('2 respostas, nota média 7,5 e NPS 0.');
+    expect(t).toContain('- Nota 6 no processo 0001 (responsável: Helena): "Demorou"');
+    expect(textoSatisfacao({ cliente: 'Y', mes: '2026-01-01', respostas: 0, media: null, nps: null, piores: [] })).toContain('Nenhuma pesquisa foi respondida no mês.');
   });
 });
 

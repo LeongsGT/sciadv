@@ -117,6 +117,43 @@ describe('resumo semanal, relatórios salvos e BI (267 a 269)', () => {
     expect(texto.split('\r\n').length).toBeGreaterThan(3);
     expect((await fetch(`${amb.api}/v1/bi/senhas.csv`, { headers: { authorization: `Bearer ${chave}` } })).status).toBe(404);
   });
+
+  it('BI: dicionário dos campos cobre exatamente as colunas de cada CSV (447)', async () => {
+    const k = (await amb.req('POST', '/integracoes/chaves', { nome: 'Analista externo' }, helena)).corpo;
+    const chave = k.chave as string;
+    const pegar = (caminho: string) => fetch(`${amb.api}/v1/bi/${caminho}`, { headers: { authorization: `Bearer ${chave}` } });
+
+    const dic = await pegar('dicionario');
+    expect(dic.status).toBe(200);
+    const corpo = await dic.json() as {
+      conjuntos: Record<string, { descricao: string; campos: { coluna: string; significa: string }[] }>;
+      avisos: string[];
+    };
+    expect(Object.keys(corpo.conjuntos).sort()).toEqual(['intimacoes', 'lancamentos', 'prazos', 'processos', 'tarefas']);
+    expect(corpo.avisos.length).toBeGreaterThan(3);
+    for (const d of Object.values(corpo.conjuntos)) {
+      expect(d.descricao.length).toBeGreaterThan(20);
+      for (const campo of d.campos) expect(campo.significa.length, campo.coluna).toBeGreaterThan(15);
+    }
+
+    // O dicionário tem de descrever as colunas que o arquivo realmente traz: coluna nova sem
+    // explicação, ou explicação de coluna que já não existe, engana mais do que dicionário nenhum.
+    let conferidos = 0;
+    for (const [nome, d] of Object.entries(corpo.conjuntos)) {
+      const texto = await (await pegar(`${nome}.csv`)).text();
+      const cabecalho = texto.replace(/^﻿/, '').split('\r\n')[0];
+      if (!cabecalho) continue;
+      expect(cabecalho.split(','), nome).toEqual(d.campos.map((c) => c.coluna));
+      conferidos++;
+    }
+    expect(conferidos, 'nenhum conjunto tinha linhas para conferir o cabeçalho').toBeGreaterThanOrEqual(4);
+
+    const csv = await pegar('dicionario?formato=csv');
+    expect(csv.headers.get('content-type')).toMatch(/text\/csv/);
+    const linhas = (await csv.text()).replace(/^﻿/, '').split('\r\n');
+    expect(linhas[0]).toBe('conjunto,arquivo,coluna,significa');
+    expect(linhas.some((l) => l.startsWith('lancamentos,lancamentos.csv,valor_pago,'))).toBe(true);
+  });
 });
 
 describe('portal do cliente (270)', () => {

@@ -124,7 +124,11 @@ export async function importarOutros(_: unknown, fd: FormData) {
   if (!(arquivo instanceof File) || arquivo.size === 0) return { erro: 'Escolha o arquivo.' };
   try {
     const r = await api.importarOutros({
-      tipo: txt(fd, 'tipo') ?? 'processos', arquivoNome: arquivo.name, arquivoBase64: Buffer.from(await arquivo.arrayBuffer()).toString('base64'),
+      tipo: txt(fd, 'tipo') ?? 'processos',
+      sistemaOrigem: txt(fd, 'sistemaOrigem') ?? 'outro',
+      coexistencia: fd.get('coexistencia') === 'sim',
+      arquivoNome: arquivo.name,
+      arquivoBase64: Buffer.from(await arquivo.arrayBuffer()).toString('base64'),
       confirmar: fd.get('confirmar') === 'sim',
     });
     if (r.importadas) refresh();
@@ -132,4 +136,44 @@ export async function importarOutros(_: unknown, fd: FormData) {
   } catch (erro) {
     return { erro: erro instanceof Error ? erro.message : 'Não foi possível importar.' };
   }
+}
+
+/** Conversa interna (backlog 349): nova mensagem no fio, respondendo ou não a uma anterior. */
+export async function escreverConversa(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    const corpo = txt(fd, 'corpo');
+    if (!corpo) return { erro: 'Escreva a mensagem.' };
+    await api.escreverConversa(txt(fd, 'tipo')!, txt(fd, 'id')!, { corpo, respondendoA: txt(fd, 'respondendoA') ?? undefined });
+    refresh();
+    return { ok: 'Mensagem enviada.' };
+  });
+}
+
+// --- Onboarding do novo colaborador (backlog 356) -------------------------------------------------
+
+export async function alternarAcessoOnboarding(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    await api.liberarAcesso(txt(fd, 'usuarioId')!, txt(fd, 'item')!, txt(fd, 'liberar') === 'sim');
+    refresh();
+    return { ok: 'Acesso atualizado.' };
+  });
+}
+
+export async function definirPrimeiroCaso(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    const processoId = txt(fd, 'processoId');
+    const mentorId = txt(fd, 'mentorId');
+    if (!processoId || !mentorId) return { erro: 'Escolha o processo e quem acompanha.' };
+    await api.definirPrimeiroCaso(txt(fd, 'usuarioId')!, { processoId, mentorId });
+    refresh();
+    return { ok: 'Primeiro caso definido. Quem acompanha recebeu um alerta.' };
+  });
+}
+
+export async function concluirPrimeiroCaso(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    await api.concluirPrimeiroCaso(txt(fd, 'usuarioId')!, txt(fd, 'nota') ?? undefined);
+    refresh();
+    return { ok: 'Primeiro caso confirmado.' };
+  });
 }

@@ -5,6 +5,7 @@ import type pg from 'pg';
 import type { ContextoRequisicao } from '../auth/contexto.js';
 import { BancoService } from '../banco/banco.service.js';
 import { EmailService } from '../notificacoes/email.service.js';
+import { dicionarioCsv } from './dicionario-bi.js';
 import { deveEnviar, htmlSimples, inicioDaSemana, paraCsv, type ResumoSemanal, textoResumoSemanal } from './indicadores.js';
 import { planilhaCarteira, relatorioCarteira } from './relatorios.controller.js';
 
@@ -222,6 +223,10 @@ export class IndicadoresService {
         renameSync(join(destino, `${nome}.csv.tmp`), join(destino, `${nome}.csv`));
         n++;
       }
+      // 447: o dicionário vai na mesma pasta dos CSVs. Quem recebe a pasta por rede não tem como
+      // pedir o dicionário a uma rota de API, e sem ele cada coluna é adivinhada.
+      writeFileSync(join(destino, 'dicionario.csv.tmp'), dicionarioCsv());
+      renameSync(join(destino, 'dicionario.csv.tmp'), join(destino, 'dicionario.csv'));
     }
     this.biFeitoEm = dia;
     return n;

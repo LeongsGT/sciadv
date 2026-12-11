@@ -29,9 +29,14 @@ const FILAS: Record<string, string> = {
 export default function Servidor({ searchParams }: { searchParams: Promise<{ nivel?: string; busca?: string }> }) {
   return (
     <div className="mx-auto flex max-w-4xl flex-col gap-5">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Servidor e dados</h1>
-        <p className="mt-1 text-sm text-texto-suave">Saúde do computador servidor, backups e onde ficam os dados do escritório. O que ainda falta conferir antes de usar de verdade está em <Link href="/implantacao" className="text-destaque underline">Implantação</Link>.</p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight">Servidor e dados</h1>
+          <p className="mt-1 text-sm text-texto-suave">Saúde do computador servidor, backups e onde ficam os dados do escritório. O que ainda falta conferir antes de usar de verdade está em <Link href="/implantacao" className="text-destaque underline">Implantação</Link>.</p>
+        </div>
+        <Link href="/servidor/ti" className="rounded-md border border-borda bg-superficie px-3 py-2 text-sm hover:bg-fundo">
+          TI, contingência e diagnóstico →
+        </Link>
       </div>
       <Suspense fallback={<Carregando />}>
         <Conteudo />

@@ -9,11 +9,11 @@ import { type Celula, planilhas } from './xlsx.js';
 const DATA = /^\d{4}-\d{2}-\d{2}$/;
 const UUID = /^[0-9a-f-]{36}$/i;
 
-const AREAS: Record<string, string> = {
+export const AREAS: Record<string, string> = {
   civel: 'Cível', trabalhista: 'Trabalhista', previdenciario: 'Previdenciário', tributario: 'Tributário', criminal: 'Criminal',
   familia: 'Família', consumidor: 'Consumidor', administrativo: 'Administrativo', empresarial: 'Empresarial', outra: 'Outra',
 };
-const RESULTADOS: Record<string, string> = {
+export const RESULTADOS: Record<string, string> = {
   procedente: 'Procedente', parcialmente_procedente: 'Parcialmente procedente', improcedente: 'Improcedente', acordo: 'Acordo',
   extinto_sem_merito: 'Extinto sem mérito', desistencia: 'Desistência', outro: 'Outro',
 };

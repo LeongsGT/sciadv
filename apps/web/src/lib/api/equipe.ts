@@ -1,6 +1,6 @@
 // Chamadas da API: Equipe, Meu dia, alertas, notificações, relatórios e sugestões.
 import { chamar, consulta } from './nucleo';
-import type { Alerta, AparelhoPush, Apresentacao, Ausencia, Cockpit, ConfigEmail, Exito, PaginaAuditoria, Painel, PessoaEquipe, PreferenciasNotificacao, Produtividade, RelatorioProcessos, SugestaoEnviada, SugestaoItem, Treinamento } from './tipos';
+import type { Alerta, AparelhoPush, Apresentacao, Ausencia, Cockpit, ConfigEmail, ConversaEquipe, FioConversa, OnboardingPessoa, Exito, PaginaAuditoria, Painel, PessoaEquipe, PreferenciasNotificacao, Produtividade, RelatorioProcessos, SugestaoEnviada, SugestaoItem, Treinamento } from './tipos';
 
 export const apiEquipe = {
   cockpit: () => chamar<Cockpit>('GET', '/cockpit'),
@@ -45,6 +45,19 @@ export const apiEquipe = {
   marcarTour: (refazer = false) => chamar<{ ok: true }>('POST', '/notificacoes/tour', { refazer }),
   auditoria: (filtro: Record<string, string | undefined>) => chamar<PaginaAuditoria>('GET', `/auditoria?${new URLSearchParams(Object.entries(filtro).filter((x): x is [string, string] => !!x[1]))}`),
   alertas: () => chamar<Alerta[]>('GET', '/alertas'),
+  // Conversa interna da equipe (backlog 349).
+  conversas: () => chamar<ConversaEquipe[]>('GET', '/conversas'),
+  resumoConversas: () => chamar<{ naoLidas: number }>('GET', '/conversas/resumo'),
+  fioConversa: (tipo: string, id: string) => chamar<FioConversa>('GET', `/conversas/${encodeURIComponent(tipo)}/${encodeURIComponent(id)}`),
+  escreverConversa: (tipo: string, id: string, corpo: { corpo: string; respondendoA?: string }) =>
+    chamar<{ id: string }>('POST', `/conversas/${encodeURIComponent(tipo)}/${encodeURIComponent(id)}`, corpo),
+  // Onboarding do novo colaborador (backlog 356).
+  onboardingEquipe: () => chamar<OnboardingPessoa[]>('GET', '/equipe/onboarding'),
+  onboardingAcompanho: () => chamar<OnboardingPessoa[]>('GET', '/equipe/onboarding/acompanho'),
+  onboardingDe: (usuarioId: string) => chamar<OnboardingPessoa>('GET', `/equipe/onboarding/${usuarioId}`),
+  liberarAcesso: (usuarioId: string, item: string, liberado: boolean) => chamar<OnboardingPessoa>('PUT', `/equipe/onboarding/${usuarioId}/acessos/${item}`, { liberado }),
+  definirPrimeiroCaso: (usuarioId: string, corpo: { processoId: string; mentorId: string }) => chamar<OnboardingPessoa>('PUT', `/equipe/onboarding/${usuarioId}/caso`, corpo),
+  concluirPrimeiroCaso: (usuarioId: string, nota?: string) => chamar<OnboardingPessoa>('POST', `/equipe/onboarding/${usuarioId}/caso/concluir`, { nota }),
   resumoAlertas: () => chamar<{ naoLidos: number; criticos: number }>('GET', '/alertas/resumo'),
   cienteAlerta: (id: string) => chamar<{ id: string }>('POST', `/alertas/${id}/ciente`, {}),
   marcarLidos: () => chamar<{ marcados: number }>('POST', '/alertas/lidos', {}),

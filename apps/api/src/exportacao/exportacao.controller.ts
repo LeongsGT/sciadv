@@ -7,9 +7,24 @@ import type pg from 'pg';
 import { lerArquivo } from '../arquivos.js';
 import { BancoService } from '../banco/banco.service.js';
 import { Contexto, ContextoGuard, type ContextoRequisicao, exigirGestor } from '../auth/contexto.js';
+import { gerarCsvDeLinhas } from '../equipe/importar-outros.js';
 import { ZipEmDisco } from './zip-em-disco.js';
 
 // Tabelas com segredo ou dado só técnico ficam fora da exportação.
+/**
+ * Colunas que não saem no arquivo, em tabelas que, no resto, são do escritório e devem sair.
+ *
+ * - `documentos.busca` é índice de texto: não é dado, é peso.
+ * - `licencas.chave_offline` é a chave de ativação, e uma chave emitida sem escritório vale em
+ *   qualquer um. O arquivo exportado sai do escritório por definição — quem o recebesse ativaria o
+ *   mesmo plano, com os mesmos assentos, até o vencimento. O plano, os assentos e a validade
+ *   continuam no arquivo, porque isso é informação do escritório; a chave que os concede, não.
+ */
+const COLUNAS_FORA: Record<string, Set<string>> = {
+  documentos: new Set(['busca']),
+  licencas: new Set(['chave_offline']),
+};
+
 const FORA = new Set(['config_email', 'config_cobranca', 'config_assinatura', 'login_externo', 'push_inscricoes', 'agenda_feeds', 'preferencias_usuario', 'config_whatsapp', 'config_caixa_intimacoes', 'config_atendimento', 'distribuicao_leads', 'config_equipe', 'config_ia',
   // Cliente empresa (backlog 388 e 398). O hash do endereço do canal não "entrega o canal" — um
   // sha-256 de token aleatório não se reverte, e a função sempre compara o hash do que foi digitado.
@@ -76,10 +91,27 @@ export class ExportacaoController {
         `select c.table_name tabela from information_schema.columns c
            join information_schema.tables t on t.table_schema = c.table_schema and t.table_name = c.table_name and t.table_type = 'BASE TABLE'
           where c.table_schema = 'app' and c.column_name = 'escritorio_id' order by 1`)).rows.map((r) => r.tabela).filter((t) => !FORA.has(t));
-      const conteudo: Record<string, unknown[]> = {};
+      const conteudo: Record<string, Record<string, unknown>[]> = {};
+      const dicionario: Record<string, { coluna: string; tipo: string; aceitaNulo: boolean }[]> = {};
       for (const t of tabelas) {
-        conteudo[t] = (await c.query(`select * from app.${t.replace(/[^a-z_]/g, '')} where escritorio_id = $1`, [ctx.escritorioId])).rows
-          .map((r: Record<string, unknown>) => (t === 'documentos' ? { ...r, busca: undefined } : r));
+        const nomeSeguro = t.replace(/[^a-z_]/g, '');
+        const semColunas = COLUNAS_FORA[t];
+        conteudo[t] = (await c.query(`select * from app.${nomeSeguro} where escritorio_id = $1`, [ctx.escritorioId])).rows
+          .map((r: Record<string, unknown>) => {
+            if (!semColunas) return r;
+            const limpa = { ...r };
+            for (const coluna of semColunas) delete limpa[coluna];
+            return limpa;
+          });
+        dicionario[t] = (await c.query<{ column_name: string; data_type: string; is_nullable: string }>(
+          `select column_name, data_type, is_nullable
+             from information_schema.columns
+            where table_schema = 'app' and table_name = $1
+            order by ordinal_position`,
+          [nomeSeguro],
+        )).rows
+          .filter((col) => !semColunas?.has(col.column_name))
+          .map((col) => ({ coluna: col.column_name, tipo: col.data_type, aceitaNulo: col.is_nullable === 'YES' }));
       }
       const escritorio = (await c.query('select id, nome, cnpj, cidade, uf, endereco, fuso_horario, criado_em from app.escritorios where id = $1', [ctx.escritorioId])).rows[0];
       const docs = (await c.query<Doc>(
@@ -87,7 +119,7 @@ export class ExportacaoController {
            from app.documentos d left join app.processos pr on pr.id = d.processo_id left join app.pessoas pe on pe.id = d.pessoa_id
           where d.escritorio_id = $1 and d.excluido_em is null order by d.criado_em`, [ctx.escritorioId])).rows;
       const data = (await c.query<{ hoje: string }>(`select to_char(now() at time zone 'America/Sao_Paulo', 'YYYY-MM-DD') hoje`)).rows[0]!.hoje;
-      return { tabelas: conteudo, escritorio, docs, data };
+      return { tabelas: conteudo, dicionario, escritorio, docs, data };
     });
     // A trilha de auditoria só é lida pela sessão de quem tem a permissão (o sócio tem).
     const auditoria = await this.banco.comEscritorio(ctx, async (c) => (await c.query('select * from audit.logs order by criado_em')).rows);
@@ -98,7 +130,27 @@ export class ExportacaoController {
     const avisos: string[] = [];
     try {
       zip.adicionar('escritorio.json', json(dados.escritorio));
-      for (const [t, linhas] of Object.entries(dados.tabelas)) zip.adicionar(`dados/${t}.json`, json(linhas));
+      for (const [t, linhas] of Object.entries(dados.tabelas)) {
+        zip.adicionar(`dados/${t}.json`, json(linhas));
+        zip.adicionar(`csv/${t}.csv`, Buffer.from(gerarCsvDeLinhas(linhas), 'utf8'));
+      }
+      // 476: dicionário dos campos para portabilidade real sem reféns.
+      zip.adicionar('dicionario.json', json(dados.dicionario));
+      const linhasDoc = [
+        `# Dicionário de dados do SciAdv (${dados.data})`,
+        '',
+        'Cada tabela foi exportada em dois formatos idênticos: JSON (`dados/<tabela>.json`) e CSV UTF-8 (`csv/<tabela>.csv`).',
+        'As chaves estrangeiras entre tabelas usam o campo `id` (UUID).',
+        '',
+      ];
+      for (const [t, cols] of Object.entries(dados.dicionario)) {
+        linhasDoc.push(`## ${t} (${dados.tabelas[t]?.length ?? 0} registro(s))`, '', '| Coluna | Tipo | Aceita vazio |', '|---|---|---|');
+        for (const col of cols) {
+          linhasDoc.push(`| \`${col.coluna}\` | ${col.tipo} | ${col.aceitaNulo ? 'sim' : 'não'} |`);
+        }
+        linhasDoc.push('');
+      }
+      zip.adicionar('DICIONARIO.md', Buffer.from(linhasDoc.join('\r\n'), 'utf8'));
       zip.adicionar('auditoria.json', json(auditoria));
       await anexar(zip, dados.docs, avisos);
       zip.adicionar('LEIA-ME.txt', Buffer.from([
@@ -106,6 +158,9 @@ export class ExportacaoController {
         '',
         'escritorio.json      dados do escritório',
         'dados/<tabela>.json  cada tabela do sistema (processos, prazos, clientes, financeiro...), em JSON',
+        'csv/<tabela>.csv     as mesmas tabelas em CSV (UTF-8 com BOM), prontas para Excel ou outro sistema',
+        'dicionario.json      esquema técnico de cada tabela e coluna exportada',
+        'DICIONARIO.md        guia legível dos campos para importar em outro sistema sem depender do SciAdv',
         'auditoria.json       quem fez o quê e quando',
         'documentos/          os arquivos anexados, já decifrados, por processo ou cliente',
         '',

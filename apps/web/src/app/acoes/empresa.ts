@@ -216,3 +216,37 @@ export async function decidirAprovacaoNoPortal(_: Estado, fd: FormData): Promise
     return { ok: r.recado };
   });
 }
+
+/** Satisfação do cliente empresa (399): manda agora ao sócio responsável o resumo do mês anterior. */
+export async function enviarSatisfacaoAgora(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    const reenviar = fd.get('reenviar') === 'sim';
+    const r = await api.enviarSatisfacao(txt(fd, 'id')!, txt(fd, 'mes') ?? undefined, reenviar);
+    // O resumo deste mês já tinha saído: dizer isso é mais útil que inventar um "enviado" falso.
+    if (r.jaEnviado) return { ok: r.aviso ?? `O resumo de ${r.mes} já foi enviado ao sócio responsável.` };
+    if (r.destinatarios === 0) return { ok: `Nenhum sócio ativo para receber o resumo de ${r.mes}.` };
+    return {
+      ok: `Resumo de ${r.mes} enviado a ${r.destinatarios} sócio(s)`
+        + (r.emails === 0
+          ? ' pelo SciAdv. O e-mail não saiu (não configurado ou fora do ar) e o SciAdv vai tentar de novo.'
+          : r.emails < r.destinatarios
+            ? `, no SciAdv; o e-mail saiu para ${r.emails} deles e o SciAdv vai tentar o resto.`
+            : ', no SciAdv e por e-mail.'),
+    };
+  });
+}
+
+/** Contrato do cliente (392): manda o PDF para assinar pelo SciAdv; quem tem e-mail recebe o link. */
+export async function enviarContratoParaAssinar(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    const contratoId = txt(fd, 'contratoId');
+    const documentoId = txt(fd, 'documentoId');
+    if (!contratoId || !documentoId) return { erro: 'Escolha o contrato e o PDF.' };
+    const nome = txt(fd, 'nome');
+    const email = txt(fd, 'email');
+    const r = await api.enviarContratoAssinatura(contratoId, { documentoId, ...(nome ? { signatarios: [{ nome, email: email ?? undefined }] } : {}) });
+    refresh();
+    const s = r.signatarios[0];
+    return { ok: s?.enviado ? `Enviado: ${s.nome} recebeu o link por e-mail.` : `Pronto para assinar. Mande este link a ${s?.nome ?? 'quem assina'}: ${s?.link ?? ''}` };
+  });
+}

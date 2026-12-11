@@ -1,3 +1,4 @@
+import { ExigirRecurso, RecursoGuard } from '../infra/recurso.guard.js';
 import { Body, Controller, HttpCode, Param, ParseUUIDPipe, Post, UseGuards } from '@nestjs/common';
 import { Contexto, ContextoGuard, type ContextoRequisicao } from '../auth/contexto.js';
 import { inteiro, texto } from '../validacao.js';
@@ -10,7 +11,8 @@ import { IaDocumentosService } from './ia-documentos.service.js';
  * a pessoa manda um texto, a IA devolve outro, e quem decide o que fazer com ele é sempre a pessoa.
  */
 @Controller('ia')
-@UseGuards(ContextoGuard)
+@UseGuards(ContextoGuard, RecursoGuard)
+@ExigirRecurso('ia')
 export class IaTextosController {
   constructor(private readonly ia: IaService, private readonly documentos: IaDocumentosService) {}
 

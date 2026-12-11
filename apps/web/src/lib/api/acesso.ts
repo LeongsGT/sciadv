@@ -37,4 +37,7 @@ export const apiAcesso = {
   permissoes: () => chamar<PermissaoPapel[]>('GET', '/seguranca/permissoes'),
   salvarPermissoes: (permitidas: string[]) => chamar<{ ok: true }>('PUT', '/seguranca/permissoes', { permitidas }),
   editarEscritorio: (corpo: object) => chamar<{ ok: true }>('PATCH', '/escritorio', corpo),
+  buscaGlobal: (q: string) => chamar<{
+    itens: { tipo: 'processo' | 'cliente' | 'pessoa' | 'prazo' | 'documento' | 'tarefa'; id: string; titulo: string; detalhe: string; href: string }[];
+  }>('GET', `/busca?q=${encodeURIComponent(q)}`),
 };

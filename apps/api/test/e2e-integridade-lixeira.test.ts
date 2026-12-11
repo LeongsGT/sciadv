@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { DEMO } from './ambiente.js';
@@ -11,8 +11,9 @@ prepararAmbiente('integridade-lixeira');
 
 describe('integridade, lixeira, duplicados, exportação de processo e link com senha (427-429, 433-434)', () => {
   it('427: conferência de integridade detecta arquivo corrompido em disco e avisa os sócios', async () => {
+    const nomeUnico = `integridade-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.txt`;
     const env = await amb.req('POST', '/documentos', {
-      processoId: DEMO.procHorizonte, tipo: 'peca', arquivoNome: 'integridade-ok.txt',
+      processoId: DEMO.procHorizonte, tipo: 'peca', arquivoNome: nomeUnico,
       mime: 'text/plain', arquivoBase64: Buffer.from('Texto íntegro para conferência').toString('base64'),
     }, helena);
     expect(env.status).toBe(201);
@@ -22,14 +23,12 @@ describe('integridade, lixeira, duplicados, exportação de processo e link com 
     expect(ok.corpo.ok).toBe(true);
     expect(ok.corpo.verificados).toBeGreaterThanOrEqual(1);
 
-    // Corrompe 1 byte do arquivo cifrado na pasta de anexos. O arquivo é achado pela pasta, e não
-    // por consulta ao banco: nenhum teste deste projeto fala com o banco direto, e abrir essa porta
-    // por comodidade faria o teste passar a depender do schema em vez do comportamento.
+    // Corrompe 1 byte do arquivo cifrado na pasta de anexos, filtrando pelo nome único deste teste
+    // para não tocar em arquivos criados por outros testes em paralelo.
     const pastaDoEscritorio = join(amb.pastaArquivos, DEMO.escritorio);
-    const maisNovo = readdirSync(pastaDoEscritorio)
-      .map((n) => ({ n, em: statSync(join(pastaDoEscritorio, n)).mtimeMs }))
-      .sort((a, b) => b.em - a.em)[0]!;
-    const caminho = join(pastaDoEscritorio, maisNovo.n);
+    const nomeNoDisco = readdirSync(pastaDoEscritorio).find((n) => n.endsWith(nomeUnico))!;
+    expect(nomeNoDisco).toBeTruthy();
+    const caminho = join(pastaDoEscritorio, nomeNoDisco);
     const bin = readFileSync(caminho);
     bin[bin.length - 1] = bin[bin.length - 1]! ^ 0xff;
     writeFileSync(caminho, bin);

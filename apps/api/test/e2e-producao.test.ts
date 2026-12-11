@@ -64,6 +64,27 @@ describe('peças (241, 244, 245 e 247)', () => {
     expect((await amb.req('GET', '/biblioteca?busca=sumula', undefined, helena)).corpo[0]).toMatchObject({ id: j.id, usos: 1 });
     expect((await amb.req('DELETE', `/biblioteca/${t.id}`, undefined, helena)).status).toBe(200);
   });
+
+  it('381: biblioteca por área, mantida por quem cuida da área', async () => {
+    expect((await amb.req('POST', '/biblioteca', { tipo: 'tese', titulo: 'Área inventada', texto: 'Texto com mais de dez letras.', area: 'astrologia' }, luisa)).status).toBe(400);
+    // Só a gestão diz quem cuida; quem passa a cuidar é avisado.
+    expect((await amb.req('PUT', '/biblioteca/areas/trabalhista', { curadorId: DEMO.luisa }, luisa)).status).toBe(403);
+    expect((await amb.req('PUT', '/biblioteca/areas/astrologia', { curadorId: DEMO.luisa }, helena)).status).toBe(404);
+    expect((await amb.req('PUT', '/biblioteca/areas/trabalhista', { curadorId: DEMO.luisa }, helena)).corpo).toEqual({ area: 'trabalhista', curadorId: DEMO.luisa });
+    expect((await alertasDe(luisa)).some((a) => a.tipo === 'biblioteca_curadoria' && a.titulo.includes('trabalhista'))).toBe(true);
+
+    // O que entra na área chega a quem cuida, que pode tirar mesmo sem ter criado.
+    const item = (await amb.req('POST', '/biblioteca', { tipo: 'tese', titulo: 'Horas extras habituais integram o DSR', texto: 'As horas extras habituais refletem no descanso semanal remunerado.', area: 'trabalhista' }, helena)).corpo;
+    expect((await alertasDe(luisa)).some((a) => a.tipo === 'biblioteca_curadoria' && a.titulo.includes('Horas extras'))).toBe(true);
+    const daArea = (await amb.req('GET', '/biblioteca?area=trabalhista', undefined, luisa)).corpo as { id: string; pode_remover: boolean }[];
+    expect(daArea.map((x) => x.id)).toEqual([item.id]);
+    expect(daArea[0]!.pode_remover).toBe(true);
+    const areas = (await amb.req('GET', '/biblioteca/areas', undefined, luisa)).corpo as { area: string; curador: string | null; itens: number }[];
+    expect(areas).toHaveLength(10);
+    expect(areas.find((a) => a.area === 'trabalhista')).toMatchObject({ itens: 1, curador: expect.stringContaining('Lu') });
+    expect((await amb.req('DELETE', `/biblioteca/${item.id}`, undefined, luisa)).status).toBe(200);
+    expect((await amb.req('PUT', '/biblioteca/areas/trabalhista', { curadorId: '' }, helena)).corpo.curadorId).toBeNull();
+  });
 });
 
 describe('protocolo (242, 246 e 248)', () => {

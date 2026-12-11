@@ -168,6 +168,14 @@ async function PainelTimbre() {
                 <input type="checkbox" name="nasPecas" value="sim" defaultChecked={marca?.nas_pecas ?? false} />
                 Peças processuais
               </label>
+              <label className="flex items-center gap-2">
+                <input type="checkbox" name="noPortal" value="sim" defaultChecked={marca?.no_portal ?? true} />
+                Portal do cliente
+              </label>
+              <label className="flex items-center gap-2">
+                <input type="checkbox" name="nosEmails" value="sim" defaultChecked={marca?.nos_emails ?? true} />
+                E-mails enviados pelo sistema
+              </label>
             </fieldset>
           </div>
         </FormAcao>

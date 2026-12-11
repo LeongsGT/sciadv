@@ -47,7 +47,7 @@ async function Quadro({ searchParams }: { searchParams: PageProps<"/tarefas">["s
       <details className="rounded-lg border border-borda bg-superficie px-4 py-3" open={nova === "1"}>
         <summary className="cursor-pointer text-sm font-medium text-destaque">+ Nova tarefa</summary>
         <div className="mt-3">
-          <FormAcao acao={criarTarefa} rotulo="Criar tarefa" limparAoSalvar className="grid gap-3 sm:grid-cols-6">
+          <FormAcao acao={criarTarefa} rotulo="Criar tarefa" limparAoSalvar rascunho="nova-tarefa" className="grid gap-3 sm:grid-cols-6">
             <div className="sm:col-span-6">
               <label className={rotuloCampo} htmlFor="titulo">O que precisa ser feito *</label>
               <input id="titulo" name="titulo" required className={campo} />

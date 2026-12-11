@@ -521,6 +521,20 @@ apenas no próprio computador.
     - **Integridade de arquivos** (`arquivos.ts` + rotina `integridade_arquivos`) distingue falha de tag
       AES-GCM (`ErroArquivoCorrompido`) de arquivo ausente (`ENOENT`) e de divergência de `sha256`.
     - **Link com prazo e senha** guarda só `sha256` do token e `scrypt` da senha, fora da exportação (`FORA`).
+  - **Jurimetria e painel do sócio** (`relatorios/jurimetria.ts`, `jurimetria.controller.ts`, `0073_jurimetria.sql`,
+    backlog 435–439 e 446):
+    - `dataAjuizamento` vinda do DataJud agora é gravada em `app.processos.data_ajuizamento` para que a
+      medição de tempo parta da distribuição real e não da data em que o escritório cadastrou o processo.
+    - A consulta externa ao DataJud (`buscarAmostraDatajud`) é separada da base própria do escritório:
+      nunca se apresenta a amostra interna como se fosse base externa.
+    - Chance de êxito usa intervalo de confiança de Wilson (95%) e **recusa** devolver número com menos
+      de `AMOSTRA_MINIMA` (5) casos julgados — evitando decisões tomadas sobre amostras mínimas.
+  - **Busca única e atalhos de teclado** (`cockpit/busca.controller.ts`, `apps/web/src/components/comando.tsx`,
+    `apps/web/src/lib/atalhos.ts`, backlog 449 e 450):
+    - `GET /busca?q=...` substitui o antigo `Promise.all` que baixava todas as tarefas no cliente; busca
+      os 6 tipos no servidor com `limit` por tipo, `tsvector` nos documentos e respeito à RLS/lixeira.
+    - Atalhos globais (`?` lista na tela, `G`+letra para navegar, `N`+letra para criar) verificam
+      `editandoTexto(e.target)` para nunca interferir em formulários.
 - **Lixeira, duplicados e links de documento** (backlog 427 a 429, 433 e 434):
   - **A lixeira é por coluna** (`excluido_em`/`excluido_por` em `documentos`, `processos`, `pessoas`
     e `lancamentos`), e não por tabela com a linha em `jsonb`: coluna mantém as chaves estrangeiras
@@ -651,6 +665,40 @@ As releases (`release.yml`) saem de tags `v*`. Antes de criar a tag:
 
 ## Armadilhas conhecidas
 
+- **Interface e uso diário (451 a 456)**:
+  - A personalização da tela inicial (`app.preferencias_usuario.tela_inicial`) e o último filtro por lista (`ultimos_filtros`) ficam no servidor em vez de só no navegador, para a pessoa encontrar a mesma tela em qualquer computador; `normalizarTelaInicial` completa automaticamente blocos novos que surgirem em versões futuras.
+  - A edição em massa (`POST /processos/em-massa`) separa simulação (`simular: true`) da aplicação real e devolve o retrato anterior (`desfazer`) para `POST /processos/em-massa/desfazer`: assim o desfazer restaura exatamente o que cada processo tinha antes, mesmo quando os processos selecionados tinham responsáveis, fases ou etiquetas diferentes entre si.
+  - As anotações de leitura em tela cheia (`app.anotacoes_leitura`) têm RLS por escritório **e** por usuário (`usuario_id = app.usuario_atual()`), porque são notas pessoais de estudo sobre documento ou peça e não comentários públicos do processo.
+  - O logo no portal do cliente sai por `portal.logo(hash)` (`security definer`) e rota de proxy `/portal/[token]/logo`, respeitando a chave `app.timbre.no_portal`, sem jamais expor a chave de armazenamento ou permitir acesso sem o token válido.
+- **Interface e uso diário — P2 (457 a 466)**:
+  - `app.historico_pessoal` usa `unique (usuario_id, caminho)` com RLS por escritório e usuário para que abrir o mesmo processo várias vezes apenas atualize `visto_em` sem poluir a lista de recentes.
+  - `app.presenca_processo` usa janela deslizante de 90 segundos (heartbeat a cada 25s só quando a aba está visível) e devolve o `atualizado_em` do processo para detectar sobrescrita sem precisar de WebSocket permanente nem bloquear a edição do colega.
+  - Rascunho automático no `FormAcao` nunca grava campos `password`, `file` ou `hidden` no `localStorage`, e limpa imediatamente quando a Server Action devolve `ok`.
+  - O idioma (`sciadv_idioma` em `localStorage` + cookie `samesite=lax`) traduz o menu principal e o portal do cliente (`?lang=pt-BR|es|en`), mantendo os institutos do direito brasileiro em português para não gerar tradução jurídica imprecisa.
+- **Migração e implantação (467 a 476)**:
+  - O ensaio de importação (`confirmar: false`) executa as mesmas validações e consultas da importação real dentro de `SAVEPOINT` e faz `ROLLBACK TO SAVEPOINT` em cada linha — garantindo que o ensaio não grava nada e reflete exatamente o que aconteceria na importação real.
+  - Para desfazer uma importação inteira (475) sem apagar dados que o escritório já criou manualmente depois, `app.importacoes.criados` guarda os UUIDs exatos inseridos naquele lote, e a reversão usa `SAVEPOINT` por registro em ordem segura de FKs.
+  - O dicionário de dados (`dicionario.json` + `DICIONARIO.md`) da exportação completa (476) é gerado dinamicamente de `information_schema.columns`, evitando que a documentação fique desatualizada quando novas migrações entram.
+- **Servidor, TI e operação (477 a 488)**:
+  - A autorização de suporte remoto (482) segue o mesmo modelo do portal e dos links de documento: o código `SUP-XXXX-XXXX` é exibido uma única vez ao sócio administrador e só o `sha256` fica em `app.suporte_autorizacoes`, com validade máxima de 240 minutos e revogação imediata auditada.
+  - O diagnóstico em um clique (`GET /servidor/diagnostico-pacote`, 488) nunca lê tabelas de clientes, processos ou documentos — apenas métricas do sistema operacional, disco, tamanho do banco e resumo das rotinas das últimas 24h — garantindo que o arquivo possa ser enviado ao suporte sem risco de vazamento de sigilo.
+- **Licença, telemetria e comunidade (489 a 500)**:
+  - A ativação offline (490) usa chaves assinadas `SCIA1.<payload-base64url>.<hmac-sha256>` verificadas com `timingSafeEqual` localmente, sem depender de servidor externo nem bloquear consulta aos dados se vencer.
+  - A publicação no acervo comunitário (499) passa por `detectarDadosPessoaisNoTexto`, que recusa automaticamente textos com CPF, CNPJ, número CNJ ou e-mail para impedir vazamento acidental de dados de clientes.
+- **Conversa da equipe (349) e cobertura de ausência (353)**:
+  - `/conversas` não cria tabela: usa `app.comentarios` (fio do processo e da tarefa) com `respondendo_a` e `lido_por`, que já existiam desde a 0065. Ler é gravar o próprio id em `lido_por` ao abrir o fio; a própria mensagem nasce lida por quem escreveu.
+  - Ausência com prazo aberto no período (mesma janela de `/ausencias/:id/pendencias`: até 2 dias depois do fim) exige substituto na API.
+- **Chegada do colaborador (356) e satisfação ao sócio (399)**:
+  - A verificação em duas etapas da lista de acessos vem de `auth.seguranca_da_equipe()` (só o código do celular; chave de acesso não entra, porque `auth.passkeys_de` exige a própria pessoa ou o sócio).
+  - `SatisfacaoEmpresaService` faz o envio mensal e o "mandar agora" pelo mesmo caminho; `app.satisfacao_envios` impede repetir o mês. Alerta sempre, e-mail se configurado.
+- **Biblioteca por área (381), contrato até a assinatura (392) e jurídico interno (397)**:
+  - A criação da assinatura própria saiu do controller para `documentos/assinatura-sciadv.ts`, usada pela tela do documento e pelo contrato do cliente; `finalizarAssinatura` passa a "vigente" o contrato que apontava para aquela assinatura.
+  - O vocabulário do jurídico interno é só de tela (`lib/vocabulario.ts`); nada muda no banco nem nas regras.
+- **OCR melhor (426)**:
+  - `ocr.ts` lê cada página com `rotateAuto` do tesseract.js: o Leptonica embutido mede a inclinação e gira antes de ler. As palavras ficam em `app.documentos.ocr_paginas` (jsonb compacto, `[texto, x0, y0, x1, y1]`) em pixels da página **já endireitada**; a página mostrada na tela é girada pelo mesmo ângulo guardado (`rotateRadians`), para as caixas caírem no lugar.
+  - Tabelas não são guardadas: `ocr-posicoes.ts` remonta na hora, a partir das posições (funções puras, testadas com palavras recortadas de uma imagem real).
+  - Limite medido do endireitamento: confiável até ~3,4°. Nada de rotação caseira em `Buffer`: o que passa disso fica como está.
+
 - **Versões de pacotes**: o pnpm 11 recusa versões com menos de 2 semanas (`minimumReleaseAge`).
   Pacote com script de instalação precisa entrar em `allowBuilds`, no `pnpm-workspace.yaml`.
 - **Build x servidor de desenvolvimento**:
@@ -674,3 +722,146 @@ As releases (`release.yml`) saem de tags `v*`. Antes de criar a tag:
 - **Valores com ponto**: "60.000" é lido como sessenta mil (milhar com ponto), "1.234,56" e "1234.56" como decimais.
 - **Testes de IA no e2e**: as rotinas do vigia também falam com a IA falsa. Para achar um pedido, procure pelo papel dado ao
   assistente (`system`), não pelo último pedido.
+- **CSV sempre pela `celulaCsv` (`src/csv.ts`)**: pôr aspas em volta do que tem separador não
+  impede que a planilha execute a célula. Qualquer célula de **texto** começando com `=`, `+`, `-`,
+  `@` ou tabulação é lida como fórmula ao abrir o arquivo, e o escritório exporta justamente texto
+  digitado por gente de fora (nome de parte, histórico, comentário). A neutralização olha o tipo do
+  valor, não o primeiro caractere do texto formatado: número negativo tem de continuar número, senão
+  a coluna de valores para de somar na planilha de quem recebe.
+- **Segredo que assina licença não tem valor de reserva**: `SCIADV_LICENCA_SEGREDO` sem valor
+  configurado faz a ativação offline recusar, e a tela explica por quê. Um segredo escrito no código
+  estaria no repositório, e aí qualquer pessoa emitiria para si uma chave de qualquer plano, com
+  quantos assentos quisesse. O ambiente de teste passa o segredo em `ambiente.ts`, como uma
+  instalação de verdade faria.
+- **Mostrar não é aplicar**: a tela dizer "bloqueado", "desligado" ou "ativo" não restringe nada por
+  si. Assentos da licença se aplicam em `exigirAssentoLivre`, e recursos do plano em `RecursoGuard`
+  com `@ExigirRecurso`. **A ordem importa**: `@UseGuards(ContextoGuard, RecursoGuard)`, porque é o
+  `ContextoGuard` que descobre de qual escritório é a requisição — como guarda global (`APP_GUARD`)
+  a `RecursoGuard` roda antes dele, não acha escritório nenhum e libera tudo em silêncio.
+- **Reservar não é entregar**: numa rotina que manda mensagem ao cliente, gravar "enviado" antes de
+  falar com o servidor de e-mail protege contra o envio duplicado, mas cria o contrário — se o
+  processo cai no meio, o lembrete fica marcado como enviado e nunca sai. Na régua de cobrança,
+  `reservado_em` diz desde quando alguém está tentando e `enviado_em` só é gravado depois que a
+  mensagem saiu; reserva abandonada volta a estar livre em 15 minutos.
+- **SVG servido por rota precisa de CSP, não só de `nosniff`**: `nosniff` impede o navegador de
+  adivinhar outro tipo, mas não desliga script dentro de um SVG aberto como documento de topo — ele
+  roda na origem do SciAdv. Toda rota que repassa imagem enviada pelo escritório (`/timbre-logo`,
+  `/portal/[token]/logo`) manda `default-src 'none'; style-src 'unsafe-inline'; sandbox`. No portal
+  a URL é pública: vale o link, sem entrar.
+- **Quem escolhe o próprio registro não gera registro confiável**: a prova de treinamento recebia o
+  papel no corpo do pedido, então qualquer pessoa ficava registrada como sócia aprovada sem fazer a
+  prova dela. O papel vem de `app.papel_atual()` pelo mapa `PROVA_DO_PAPEL`; ler as perguntas de
+  outro papel segue liberado, porque serve para estudar. Vale a regra geral: se o valor decide o que
+  fica gravado sobre a própria pessoa, ele não pode vir do corpo do pedido.
+- **Condição de "pode apagar" não se escreve à mão**: o desfazer da importação monta o `not exists`
+  a partir de `information_schema`, para cada tabela de `app` com `pessoa_id`. Uma lista escrita no
+  código desatualiza na primeira tabela nova — e aí o desfazer apaga o cliente de alguém que já
+  tinha contrato ou atendimento. Linha já na lixeira não conta.
+- **Descompactar é alocar: o limite do pedido não protege**: o corpo do pedido limita o arquivo
+  compactado (70 MB em `main.ts`), e um zip de zeros vira gigabytes ao abrir. `lerZip` tem teto por
+  entrada e para o conjunto, e passa o teto por entrada ao `inflateRawSync` (`maxOutputLength`), que
+  para no meio em vez de alocar tudo e só então falhar. O tamanho declarado no índice do zip serve
+  para recusar de graça, nunca como garantia: ele pode mentir.
+- **Pasta de dados do Electron quando roda como serviço**: o SciAdv como serviço roda em `SYSTEM`,
+  que tem o próprio perfil, então `app.getPath('userData')` aponta para uma pasta vazia e o app abre
+  a tela de primeiro uso sem servir nada — sem janela, ninguém vê. O argumento `--dados <caminho>`
+  (lido em `main.cjs` antes de qualquer leitura de configuração) aponta a pasta da máquina, e
+  `servico-windows.ps1` o passa na tarefa. Criar a pasta não a configura: sem `config.json` ali, o
+  serviço volta à tela de primeiro uso.
+- **Chave que concede acesso não entra em exportação**: `COLUNAS_FORA` em
+  `exportacao.controller.ts` tira colunas de tabelas que, no resto, devem sair. A chave de ativação
+  offline emitida sem escritório vale em qualquer um, e o arquivo exportado sai do escritório por
+  definição. Plano, assentos e validade ficam; a chave que os concede, não.
+- **`@ExigirRecurso` sem a `RecursoGuard` no `@UseGuards` não faz nada, e não avisa.** A rota segue
+  respondendo como se o recurso estivesse ligado. `rotas.test.ts` trava isso: toda rota com o
+  decorador precisa da guarda, e na ordem `ContextoGuard, RecursoGuard`.
+- **Conferir e depois agir não é reservar.** Em qualquer rotina onde dois pedidos podem se cruzar
+  (o vigia e um botão "fazer agora", dois cliques, dois cadastros), um `select` seguido de um
+  `insert` deixa a brecha entre os dois: ambos leem o mesmo estado e ambos agem. As três ocorrências
+  conhecidas no SciAdv e como ficaram resolvidas:
+  - régua de cobrança: `insert ... on conflict do nothing` reservando `(lancamento, dia, canal)`;
+  - resumo de satisfação ao sócio: o mesmo, reservando a linha do mês;
+  - assento da licença: `pg_advisory_xact_lock(hashtext('assentos:' || tenant))` antes de contar,
+    porque aqui o que limita é uma contagem e não uma chave única — a trava vale até o commit, que é
+    onde o cadastro acontece.
+- **Porta publicada em guia tem de ser a porta que escuta**: a interface na rede local é a 47800
+  (modo servidor, em todos os endereços); a 47801 é o acesso de fora e escuta só em 127.0.0.1, então
+  abri-la no firewall não dá acesso a ninguém. A API não tem porta fixa: uma livre a cada abertura,
+  sempre local. O teste de `/servidor/guia-ti` trava isso.
+- **Limite de processamento não pode virar perda de página**: o OCR trabalha com até
+  `OCR_MAX_PAGINAS` páginas, e o endireitamento montava o novo arquivo **atual** só com essas. O
+  documento atual saía truncado e podia ser protocolado assim. A rota agora recusa e manda separar.
+- **Campo que a tela compara precisa vir na resposta**: o aviso de "outra pessoa alterou este
+  processo" ficou mudo desde que nasceu porque a ficha não devolvia `atualizado_em` e a tela caía num
+  `?? ""`. Um molde forçado (`p as { campo?: T }`) sobre a resposta da API é sinal disso: o tipo vem
+  de `@sciadv/contratos`, e se o campo não está lá, provavelmente a API também não o manda.
+- **Teste não conta caixa compartilhada**: afirmar quantos avisos uma chamada manual criou, ou quantos
+  itens a caixa de alertas tem, afirma quem chegou primeiro — o vigia roda as mesmas rotinas, e outros
+  testes do mesmo arquivo põem itens na mesma caixa. Afirme sobre os itens do próprio teste (o título
+  do aviso nomeia o item) e sobre o efeito que a regra promete. Três testes já caíram por isso: a
+  régua de cobrança, o aviso de vencimento das procurações e, antes, a integridade dos anexos.
+- **Reservar não é entregar, e a coluna `default now()` apaga a diferença**: ao transformar um
+  registro em reserva, confira o padrão da coluna. Em `satisfacao_envios`, `enviado_em` tinha
+  `default now()`: reservar já dizia "enviado", e um servidor de e-mail fora do ar no instante do
+  envio fazia o resumo nunca sair e nunca ser tentado. Hoje `reservado_em` marca a tentativa,
+  `enviado_em` só é gravado depois do envio, e `tentativas` limita a insistência — sem o limite, um
+  escritório sem e-mail configurado tentaria para sempre.
+- **Zero por falta de permissão é número sem base**: a política de acesso esconde linhas, e uma soma
+  de linhas escondidas volta **zero**, não vazia. Rota que soma dinheiro exige a permissão de
+  financeiro (`gestaoFinanceira` na jurimetria) e recusa explicando; devolver zero faria o caso
+  parecer mais lucrativo do que é. O mesmo cuidado vale para ler o que foi importado: se importar
+  financeiro exige a permissão, o relatório do lote (que traz as linhas rejeitadas) exige também.
+- **Limite aplicado num caminho precisa valer no que o desfaz**: o teto de etiquetas estava na rota
+  que aplica a edição em massa e não na que a desfaz — e essa recebe as etiquetas prontas do
+  instantâneo, então um pedido montado à mão passava por cima.
+- **Desfazer não apaga trabalho de gente**: o desfazer da importação mantém fora da lixeira o
+  processo que ganhou prazo, documento, lançamento, compromisso, apontamento ou tarefa que não veio
+  da planilha, e devolve `mantidos` com o motivo. "Sobrou alguma ligação?" se responde pelo catálogo
+  (caso do cliente); "alguém trabalhou nisso?" é juízo sobre o que importa, e aí a lista é explícita.
+- **Cronômetro de ociosidade conta do fim do trabalho anterior**: ele não sabe que outro começou.
+  Quem pega o recurso cancela o prazo pendente, e o desligamento confere se a casa está vazia — duas
+  vezes, porque entre marcar e disparar pode ter entrado trabalho. E o contador sobe só depois de ter
+  o recurso em mão: contar antes do `await` o deixa preso se a criação falhar, porque quem chamou
+  recebe o erro sem passar pelo `finally`.
+- **Comparar com "o período anterior" é reconstruir aquele dia**, não filtrar os antigos pela
+  situação de hoje. A inadimplência anterior do painel do sócio exigia `pago_em is null` agora, então
+  quem venceu antes do corte e foi pago depois desaparecia: o sócio veria a inadimplência crescendo
+  no mês em que a equipe recebeu atrasado, com o sinal da variação invertido. A reconstrução olha a
+  data de corte em tudo que muda com o tempo — pagamento, cancelamento e exclusão.
+- **Montar PDF a partir das imagens extraídas só vale para escaneado simples**: `imagensDoPdf` tira
+  os objetos de imagem grandes numa lista plana, então página com duas imagens vira duas páginas,
+  página de texto ou vetor vira nenhuma, e o que está em cima do escaneado (texto selecionável,
+  assinatura visual, carimbo) não vai. Trocar o arquivo atual por esse PDF só é permitido com uma
+  imagem por página e nenhum texto (`lerPdf` informa os dois); fora disso, a rota recusa e aponta o
+  endireitamento página a página, que não troca arquivo.
+- **Fonte com data sem hora precisa reler o último dia**: o eSAJ informa só a data, e o tribunal
+  publica vários atos no mesmo dia. Filtrar com `<=` a última data conhecida descarta o segundo ato
+  para sempre. Usa-se `<` e confia-se na desduplicação por hash de cada movimento.
+- **Rotina que consulta a IA grava com condição**: entre escolher o que falta e gravar o resultado
+  existe a chamada ao modelo, que leva segundos — e nesse intervalo alguém da equipe pode ter feito
+  o trabalho à mão. A triagem do atendimento escolhia conversas com `triagem is null` e gravava sem
+  condição, trocando o que a pessoa conferiu por `por: 'ia'`, sem avisar. A gravação repete a
+  condição (`and triagem is null`), e o resultado da IA é descartado quando alguém chegou primeiro.
+  Vale para qualquer rotina com chamada externa no meio: a condição da escolha tem de valer também
+  na escrita.
+  O mesmo cuidado vale nos testes: achar o pedido feito à IA falsa por `amb.anthropic.at(-1)` é
+  frágil porque as rotinas do vigia também falam com ela — filtre pelo papel dado ao assistente.
+- **Rota com nome fixo vem antes da rota com parâmetro**: `GET /v1/bi/dicionario` precisa estar
+  declarada acima de `GET /v1/bi/:conjunto`, senão "dicionario" cai na rota genérica e a resposta é
+  "conjunto desconhecido". O Nest casa na ordem de declaração dentro do controlador.
+- **Dicionário de exportação é testado contra o cabeçalho real**: quem recebe `processos.csv` para
+  montar painel não sabe que `valor_pago` difere de `valor`, e inventa o significado — o painel
+  passa a decidir errado sem ninguém perceber. Por isso cada coluna tem explicação em
+  `DICIONARIO_BI`, e o teste compara a lista com o cabeçalho que a rota devolve de verdade: coluna
+  nova sem explicação derruba o teste. Dicionário desatualizado engana mais do que dicionário nenhum.
+- **Série semanal não inclui semana anterior ao escritório**: `generate_series` de semanas devolve
+  também as semanas antes da instalação, que entram como zero e puxam a mediana para baixo — a
+  equipe aparece folgada justamente no escritório que acabou de começar. A consulta corta em
+  `date_trunc('week', min(criado_em))` do escritório.
+- **Simulação de cenário entrega os dois extremos, não a média**: crescer a carteira com despesa
+  fixa e com despesa proporcional dá resultados opostos, e devolver um número do meio é escolher o
+  cenário pelo sócio sem ele saber. `simularCrescimento` devolve os dois com a explicação de cada um
+  e as premissas em `premissas`, para o número não circular como se fosse projeção.
+- **Texto gerado para ata afirma fato, nunca causa**: `montarRelatorioAnual` monta as frases por
+  composição dos números. "O recebimento somou X" é fato; "crescemos porque a equipe melhorou" é
+  invenção — e numa ata de reunião de sócios uma frase dessas vira decisão.

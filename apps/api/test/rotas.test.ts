@@ -1,7 +1,12 @@
 // Varredura das rotas (backlog 275): toda rota sem guarda precisa estar nesta lista revisada, com o
 // motivo. Rota nova sem guarda (esqueceram o @UseGuards) quebra o teste.
 import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { levantarRotas } from './rotas.js';
+
+const raizSrc = join(dirname(fileURLToPath(import.meta.url)), '..', 'src');
 
 const PUBLICAS: Record<string, string> = {
   'GET /saude': 'saúde do servidor para o app de desktop e o monitoramento',
@@ -18,6 +23,7 @@ const PUBLICAS: Record<string, string> = {
   'POST /onboarding/trazer': 'primeiro acesso: restaura a cópia (instalação vazia)',
   'GET /onboarding/trazer': 'primeiro acesso: andamento da restauração',
   'GET /portal/:token': 'portal do cliente pelo link (token em hash)',
+  'GET /portal/:token/logo': 'logo do escritório no portal do cliente (backlog 455, token em hash)',
   'GET /portal/:token/documentos/:id': 'portal do cliente pelo link',
   'GET /portal/:token/conversa': 'portal do cliente pelo link',
   'GET /portal/:token/pedidos': 'portal do cliente pelo link',
@@ -51,6 +57,9 @@ const PUBLICAS: Record<string, string> = {
   'GET /metricas': 'confere o token das métricas dentro da rota',
   'POST /servidor/manutencao/atualizacao': 'confere o segredo interno do app de desktop dentro da rota',
   'PUT /plataforma/escritorios/:id/limites': 'confere o segredo interno da plataforma dentro da rota',
+  'GET /plataforma/operador': 'painel do operador da plataforma (backlog 492): confere SCIADV_SEGREDO_INTERNO dentro da rota',
+  'GET /plataforma/comunidade/pendentes': 'curadoria do acervo (backlog 499): confere SCIADV_SEGREDO_INTERNO dentro da rota, porque quem revisa é a plataforma e não o escritório que publicou',
+  'PUT /plataforma/comunidade/:id/curadoria': 'curadoria do acervo (backlog 499): confere SCIADV_SEGREDO_INTERNO dentro da rota',
   'GET /assinar/:token': 'assinatura própria do SciAdv pelo link único do signatário (token em hash, com limite)',
   'GET /assinar/:token/arquivo': 'PDF da assinatura própria do SciAdv para o portador do link (token em hash, com limite)',
   'POST /assinar/:token/aceitar': 'aceite da assinatura própria do SciAdv com IP, agente e sha-256 (com limite)',
@@ -73,5 +82,28 @@ describe('varredura das rotas (275)', () => {
     const abertas = rotas.filter((r) => !r.protegida).map((r) => `${r.metodo} ${r.caminho}`).sort();
     expect(abertas.filter((r) => !PUBLICAS[r])).toEqual([]);
     expect(Object.keys(PUBLICAS).filter((r) => !abertas.includes(r))).toEqual([]);
+  });
+
+  // @ExigirRecurso sem a RecursoGuard no @UseGuards não faz nada, e não avisa: a rota segue
+  // respondendo como se o recurso estivesse ligado. Foi o que aconteceu na primeira tentativa de
+  // registrá-la como guarda global. Esta trava existe para esse engano não voltar calado.
+  it('toda rota que exige recurso de plano está com a RecursoGuard no @UseGuards', () => {
+    const semGuarda = rotas
+      .filter((r) => r.recurso && !r.comRecursoGuard)
+      .map((r) => `${r.metodo} ${r.caminho} (${r.arquivo})`);
+    expect(semGuarda).toEqual([]);
+  });
+
+  // A ordem também importa: é o ContextoGuard que descobre de qual escritório é a requisição, e sem
+  // isso a RecursoGuard não tem licença para consultar e libera tudo.
+  it('a RecursoGuard vem depois do ContextoGuard', () => {
+    const arquivos = [...new Set(rotas.filter((r) => r.recurso).map((r) => r.arquivo))];
+    expect(arquivos.length).toBeGreaterThan(0);
+    for (const arquivo of arquivos) {
+      const codigo = readFileSync(join(raizSrc, arquivo), 'utf8');
+      for (const uso of codigo.match(/@UseGuards\([^)]*RecursoGuard[^)]*\)/g) ?? []) {
+        expect(uso, arquivo).toMatch(/ContextoGuard\s*,\s*RecursoGuard/);
+      }
+    }
   });
 });

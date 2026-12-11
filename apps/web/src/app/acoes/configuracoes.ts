@@ -90,29 +90,19 @@ export async function marcarLidos(): Promise<Estado> {
 
 // --- Barra de comando ----------------------------------------------------------
 
-export interface ResultadoBusca { tipo: 'cliente' | 'processo' | 'tarefa'; titulo: string; detalhe: string; href: string }
+export interface ResultadoBusca {
+  tipo: 'cliente' | 'processo' | 'pessoa' | 'prazo' | 'documento' | 'tarefa' | 'tela';
+  titulo: string;
+  detalhe: string;
+  href: string;
+}
 
 export async function buscarGlobal(termo: string): Promise<ResultadoBusca[]> {
   const t = termo.trim();
   if (t.length < 2) return [];
   try {
-    const [clientes, processos, tarefas] = await Promise.all([api.clientes(t), api.processos(t), api.tarefas('todas')]);
-    const minusculo = t.toLowerCase();
-    return [
-      ...clientes.slice(0, 5).map((c) => ({
-        tipo: 'cliente' as const, titulo: c.nome,
-        detalhe: [c.processos_ativos ? `${c.processos_ativos} processo(s)` : null, c.cidade].filter(Boolean).join(' · '), href: `/clientes/${c.id}`,
-      })),
-      ...processos.slice(0, 6).map((p) => ({
-        tipo: 'processo' as const, titulo: p.numero_cnj,
-        detalhe: [p.clientes, p.classe, p.tribunal].filter(Boolean).join(' · '), href: `/processos/${p.id}`,
-      })),
-      ...tarefas.filter((x) => x.titulo.toLowerCase().includes(minusculo)).slice(0, 5).map((x) => ({
-        tipo: 'tarefa' as const, titulo: x.titulo,
-        detalhe: [x.responsavel, x.numero_cnj].filter(Boolean).join(' · '),
-        href: x.processo_id ? `/processos/${x.processo_id}` : '/tarefas',
-      })),
-    ];
+    const { itens } = await api.buscaGlobal(t);
+    return itens.map(({ tipo, titulo, detalhe, href }) => ({ tipo, titulo, detalhe, href }));
   } catch (erro) {
     if (erro instanceof ErroApi) return [];
     throw erro;

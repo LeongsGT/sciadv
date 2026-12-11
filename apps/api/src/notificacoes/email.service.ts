@@ -3,6 +3,7 @@ import nodemailer from 'nodemailer';
 import type pg from 'pg';
 import { BancoService } from '../banco/banco.service.js';
 import { decifrar } from '../cifra.js';
+import { envolverEmailComMarca } from '../cockpit/interface-uso.js';
 
 export { cifrar } from '../cifra.js';
 
@@ -18,10 +19,15 @@ export class EmailService {
 
   constructor(private readonly banco: BancoService) {}
 
-  /** Envia pelo servidor do escritório. A configuração é lida como sistema (a senha nunca passa pela tela). */
+  /** Envia pelo servidor do escritório, aplicando a marca cadastrada quando ativa (backlog 455). */
   async enviar(escritorioId: string, para: string, assunto: string, texto: string, html: string, anexos: { nome: string; conteudo: Buffer; tipo: string }[] = []) {
-    const cfg = await this.banco.comoSistema(async (c) => (await c.query<ConfigEmail>(
-      'select host, porta, seguro, usuario, senha_cifrada, remetente from app.config_email where escritorio_id = $1 and ativo', [escritorioId])).rows[0]);
+    const cfg = await this.banco.comoSistema(async (c) => (await c.query<ConfigEmail & { nome_escritorio: string; cor: string | null; cabecalho: string | null; rodape: string | null; nos_emails: boolean | null }>(
+      `select ce.host, ce.porta, ce.seguro, ce.usuario, ce.senha_cifrada, ce.remetente,
+              e.nome nome_escritorio, t.cor, t.cabecalho, t.rodape, t.nos_emails
+         from app.config_email ce
+         join app.escritorios e on e.id = ce.escritorio_id
+         left join app.timbre t on t.escritorio_id = e.id
+        where ce.escritorio_id = $1 and ce.ativo`, [escritorioId])).rows[0]);
     if (!cfg) throw new Error('O e-mail do escritório não está configurado (Configurações → E-mail).');
     let senha = '';
     try {
@@ -29,13 +35,16 @@ export class EmailService {
     } catch {
       throw new Error('Não foi possível ler a senha guardada do e-mail. Digite a senha de novo em Configurações → E-mail.');
     }
+    const htmlFinal = cfg.nos_emails !== false
+      ? envolverEmailComMarca(html, { nomeEscritorio: cfg.nome_escritorio, cor: cfg.cor, cabecalho: cfg.cabecalho, rodape: cfg.rodape })
+      : html;
     const transporte = nodemailer.createTransport({
       host: cfg.host, port: cfg.porta, secure: cfg.seguro,
       ...(cfg.usuario ? { auth: { user: cfg.usuario, pass: senha } } : {}),
       connectionTimeout: 15_000, greetingTimeout: 15_000, socketTimeout: 30_000,
       tls: { rejectUnauthorized: process.env.SCIADV_SMTP_IGNORAR_CERTIFICADO !== 'sim' },
     });
-    await transporte.sendMail({ from: cfg.remetente, to: para, subject: assunto, text: texto, html,
+    await transporte.sendMail({ from: cfg.remetente, to: para, subject: assunto, text: texto, html: htmlFinal,
       attachments: anexos.map((a) => ({ filename: a.nome, content: a.conteudo, contentType: a.tipo })) });
   }
 

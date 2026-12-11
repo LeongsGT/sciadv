@@ -1,6 +1,6 @@
 // Chamadas da API: Documentos, modelos, acervo, assinaturas e IA.
 import { chamar, consulta } from './nucleo';
-import type { Assinatura, BlocoModelo, CertificadoIcp, Comparacao, ConfigAssinatura, ConfigIa, DocumentoOrganizado, FichaDocumento, GrupoCampos, Modelo, ModeloGerado, ModeloResumo, PontoRevisado, RespostaAcervo, ResultadoBusca } from './tipos';
+import type { Assinatura, BlocoModelo, CertificadoIcp, Comparacao, ConfigAssinatura, ConfigIa, DocumentoOrganizado, FichaDocumento, GrupoCampos, Modelo, ModeloGerado, ModeloResumo, OcorrenciaOcr, PontoRevisado, RespostaAcervo, ResultadoBusca, ResumoOcr, TabelaOcr } from './tipos';
 
 export const apiDocumentos = {
   compartilharDocumento: (id: string, compartilhar: boolean) => chamar<{ id: string }>('PATCH', `/documentos/${id}/compartilhar`, { compartilhar }),
@@ -16,6 +16,12 @@ export const apiDocumentos = {
   excluirDocumento: (id: string) => chamar<{ id: string }>('DELETE', `/documentos/${id}`),
   fichaDocumento: (id: string) => chamar<FichaDocumento>('GET', `/documento/${id}`),
   organizarDocumento: (id: string, corpo: { pasta?: string; etiquetas?: string; descricao?: string }) => chamar<{ id: string }>('PATCH', `/documento/${id}`, corpo),
+  // OCR melhor (backlog 426): busca dentro da foto, tabelas e página endireitada.
+  resumoOcr: (id: string) => chamar<ResumoOcr>('GET', `/documento/${id}/ocr`),
+  buscarNaFoto: (id: string, q: string) => chamar<OcorrenciaOcr[]>('GET', `/documento/${id}/ocr/buscar?${new URLSearchParams({ q })}`),
+  tabelasOcr: (id: string) => chamar<TabelaOcr[]>('GET', `/documento/${id}/ocr/tabelas`),
+  salvarEndireitado: (id: string) => chamar<{ id: string; versao: number; paginasEndireitadas: number }>('POST', `/documento/${id}/ocr/endireitar`, {}),
+  refazerOcr: (id: string) => chamar<{ id: string; agendado: true }>('POST', `/documento/${id}/ocr/refazer`, {}),
   novaVersao: (id: string, corpo: object) => chamar<{ id: string; versao: number }>('POST', `/documento/${id}/versoes`, corpo),
   compararVersoes: (id: string, de?: string, para?: string) =>
     chamar<Comparacao>('GET', `/documento/${id}/comparar?${new URLSearchParams(Object.entries({ de, para }).filter((e): e is [string, string] => !!e[1]))}`),

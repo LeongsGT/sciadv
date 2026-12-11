@@ -9,6 +9,8 @@ export type PontoPeca = { ponto: string; situacao: 'ok' | 'atencao' | 'falta'; t
 export type ItemBiblioteca = {
   id: string; tipo: 'tese' | 'trecho' | 'julgado'; titulo: string; texto: string; area: string | null; etiquetas: string[]; tribunal: string | null;
   numero: string | null; relator: string | null; julgado_em: string | null; link: string | null; usos: number; criado_por: string;
+  /** 381: quem criou, quem cuida da área e a gestão podem tirar. */
+  pode_remover?: boolean;
 };
 export type Alvara = {
   id: string; processo_id: string; pessoa_id: string | null; cliente: string | null; descricao: string; valor_pedido: string | null; pedido_em: string;
@@ -31,8 +33,11 @@ export const apiProducao = {
   reabrirPeca: (id: string) => chamar<{ id: string }>('POST', `/pecas/${id}/reabrir`, {}),
   excluirPeca: (id: string) => chamar<{ id: string }>('DELETE', `/pecas/${id}`),
   revisarPeca: (id: string, ia: boolean) => chamar<{ pontos: PontoPeca[]; ia: { pontos: PontoPeca[]; erro: string | null } | null }>('POST', `/pecas/${id}/revisar`, { ia }),
-  biblioteca: (busca?: string, tipo?: string) =>
-    chamar<ItemBiblioteca[]>('GET', `/biblioteca?${new URLSearchParams(Object.entries({ busca, tipo }).filter((e): e is [string, string] => !!e[1]))}`),
+  biblioteca: (busca?: string, tipo?: string, area?: string) =>
+    chamar<ItemBiblioteca[]>('GET', `/biblioteca?${new URLSearchParams(Object.entries({ busca, tipo, area }).filter((e): e is [string, string] => !!e[1]))}`),
+  // 381: cada área com quem cuida dela; a gestão escolhe.
+  areasBiblioteca: () => chamar<{ area: string; curador_id: string | null; curador: string | null; itens: number; modelos: number; esteiras: number }[]>('GET', '/biblioteca/areas'),
+  definirCuradorArea: (area: string, curadorId: string | null) => chamar<{ area: string; curadorId: string | null }>('PUT', `/biblioteca/areas/${area}`, { curadorId }),
   guardarNaBiblioteca: (dados: object) => chamar<{ id: string }>('POST', '/biblioteca', dados),
   julgadoParaBiblioteca: (processoId: string, julgado: string) => chamar<{ id: string; jaExistia: boolean }>('POST', `/processos/${processoId}/jurisprudencia/${julgado}/biblioteca`, {}),
   apagarDaBiblioteca: (id: string) => chamar<{ id: string }>('DELETE', `/biblioteca/${id}`),

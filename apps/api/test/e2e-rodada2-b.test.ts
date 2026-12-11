@@ -1,6 +1,6 @@
 // Testes de ponta a ponta da API (rodada2-b): Segunda rodada: financeiro, clientes, equipe e validação; convite e primeiro acesso (sempre por último).
 // Sobem banco e API reais (ver ambiente.ts e apoio.ts); rodam em `pnpm test` e no CI.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { cnj, DEMO } from './ambiente.js';
 import { alertasDe, amb, helena, luisa, prepararAmbiente, rafael } from './apoio.js';
 import zlib from 'node:zlib';
@@ -86,20 +86,86 @@ describe('financeiro (segunda rodada)', () => {
   it('régua de cobrança: e-mail e WhatsApp 3 dias antes, uma vez só', async () => {
     await amb.req('PUT', '/notificacoes/email', { host: '127.0.0.1', porta: amb.portaSmtp, remetente: 'SciAdv <cobranca@demo.sciadv.test>', ativo: true }, helena);
     await amb.req('PUT', '/whatsapp/config', { telefoneId: '1234567890', modelo: 'aviso_prazo', token: 'token-whatsapp-teste' }, helena);
-    await amb.req('POST', '/financeiro/lancamentos', { natureza: 'receita', categoria: 'honorarios', descricao: 'Parcela régua E2E', valor: 800, vencimento: somar(hoje, 3), pessoaId: cliente }, helena);
+    // Descrição única e **sem acento**: é por ela que as mensagens deste lançamento são contadas (o
+    // cliente da demonstração pode ter outras cobranças), e o corpo do e-mail chega codificado, onde
+    // um "é" virou "=C3=A9" e nenhuma busca por texto acentuado casa.
+    const descricao = `Cobranca regua E2E ${Date.now().toString().slice(-6)}`;
+    await amb.req('POST', '/financeiro/lancamentos', { natureza: 'receita', categoria: 'honorarios', descricao, valor: 800, vencimento: somar(hoje, 3), pessoaId: cliente }, helena);
     expect((await amb.req('PUT', '/financeiro/regua', { ativa: true, dias: '-3, 0, 3', email: false, whatsapp: false }, helena)).status).toBe(400);
     expect((await amb.req('PUT', '/financeiro/regua', { ativa: true, dias: '0, -3, 3', email: true, whatsapp: true }, helena)).corpo).toMatchObject({ dias: [-3, 0, 3] });
-    const antesEmail = amb.emails.length;
-    const antesWhats = amb.whatsappMensagens.length;
-    expect((await amb.req('POST', '/financeiro/regua/executar', {}, helena)).corpo.enviados).toBeGreaterThanOrEqual(2);
-    const email = amb.emails.slice(antesEmail).find((e) => e.para.some((x) => x.includes('joaquim@cliente.test')))!;
-    expect(email.dados).toContain('Parcela r');
-    const whats = amb.whatsappMensagens.slice(antesWhats).find((w) => (w.corpo as { to: string }).to === '5534988881111')!;
-    expect(JSON.stringify(whats.corpo)).toContain('vence em 3 dias');
-    const depois = amb.emails.length;
+
+    // A régua é disparada pelo vigia a cada ciclo **e** por esta chamada. Quem dos dois manda a
+    // mensagem é indiferente — e contar o retorno da chamada manual era justamente o que tornava
+    // este teste instável: se o vigia reservou o e-mail primeiro, a chamada devolve só o WhatsApp.
+    // O que a regra quer dizer é sobre o efeito: o cliente é avisado nos dois canais, uma vez só.
+    const doLancamento = () => ({
+      emails: amb.emails.filter((e) => e.dados.includes('Cobranca regua E2E')),
+      whats: amb.whatsappMensagens.filter((w) => JSON.stringify(w.corpo).includes('vence em 3 dias')),
+    });
     await amb.req('POST', '/financeiro/regua/executar', {}, helena);
-    expect(amb.emails.slice(depois).filter((e) => e.para.some((x) => x.includes('joaquim@cliente.test')))).toHaveLength(0);
+    await vi.waitFor(() => {
+      const r = doLancamento();
+      expect(r.emails.length, 'e-mail da régua').toBeGreaterThanOrEqual(1);
+      expect(r.whats.length, 'WhatsApp da régua').toBeGreaterThanOrEqual(1);
+    }, { timeout: 10_000, interval: 250 });
+    expect(doLancamento().emails[0]!.para.some((x) => x.includes('joaquim@cliente.test'))).toBe(true);
+    expect((amb.whatsappMensagens.find((w) => JSON.stringify(w.corpo).includes('vence em 3 dias'))!.corpo as { to: string }).to).toBe('5534988881111');
+
+    // Executar de novo (e deixar o vigia passar mais uma vez) não cobra o cliente outra vez.
+    await amb.req('POST', '/financeiro/regua/executar', {}, helena);
+    await amb.req('POST', '/financeiro/regua/executar', {}, helena);
+    expect(doLancamento().emails).toHaveLength(1);
     expect((await amb.req('GET', '/financeiro/regua', undefined, helena)).corpo.enviados.some((e: { dia: number; canal: string }) => e.dia === -3 && e.canal === 'whatsapp')).toBe(true);
+    await amb.req('PUT', '/financeiro/regua', { ativa: false, dias: '-3,0,3', email: true }, helena);
+  });
+
+  // A régua é disparada pelo vigia a cada ciclo **e** pelo botão "executar agora". Se as duas
+  // execuções se cruzarem, ambas leem a lista de lembretes já enviados antes de qualquer gravação e
+  // ambas mandam a mensagem — o cliente recebe duas cobranças do mesmo valor no mesmo dia. É o que
+  // este teste prova que não acontece.
+  it('régua de cobrança: duas execuções ao mesmo tempo não cobram o cliente duas vezes', async () => {
+    await amb.req('PUT', '/notificacoes/email', { host: '127.0.0.1', porta: amb.portaSmtp, remetente: 'SciAdv <cobranca@demo.sciadv.test>', ativo: true }, helena);
+    await amb.req('POST', '/financeiro/lancamentos', { natureza: 'receita', categoria: 'honorarios', descricao: 'Parcela corrida E2E', valor: 900, vencimento: somar(hoje, 3), pessoaId: cliente }, helena);
+    expect((await amb.req('PUT', '/financeiro/regua', { ativa: true, dias: '-3', email: true, whatsapp: false }, helena)).status).toBe(200);
+
+    const antes = amb.emails.length;
+    // Em paralelo de propósito: é o cruzamento que produz a cobrança repetida.
+    await Promise.all([
+      amb.req('POST', '/financeiro/regua/executar', {}, helena),
+      amb.req('POST', '/financeiro/regua/executar', {}, helena),
+    ]);
+    const paraOCliente = amb.emails.slice(antes).filter((e) => e.dados.includes('Parcela corrida E2E'));
+    expect(paraOCliente).toHaveLength(1);
+
+    await amb.req('PUT', '/financeiro/regua', { ativa: false, dias: '-3,0,3', email: true }, helena);
+  });
+
+  // A reserva que evita a cobrança dobrada não pode virar o contrário: um lembrete reservado e não
+  // entregue (servidor de e-mail fora do ar, ou a API derrubada no meio) tem de ser tentado outra
+  // vez, senão o cliente simplesmente nunca é avisado e ninguém percebe.
+  it('régua de cobrança: lembrete que não saiu é tentado de novo na execução seguinte', async () => {
+    const descricao = `Cobranca retomada E2E ${Date.now().toString().slice(-6)}`;
+    await amb.req('POST', '/financeiro/lancamentos', { natureza: 'receita', categoria: 'honorarios', descricao, valor: 700, vencimento: somar(hoje, 3), pessoaId: cliente }, helena);
+    expect((await amb.req('PUT', '/financeiro/regua', { ativa: true, dias: '-3', email: true, whatsapp: false }, helena)).status).toBe(200);
+
+    // Primeira tentativa com o e-mail apontando para uma porta onde não há ninguém: falha.
+    await amb.req('PUT', '/notificacoes/email', { host: '127.0.0.1', porta: 1, remetente: 'SciAdv <cobranca@demo.sciadv.test>', ativo: true }, helena);
+    const antes = amb.emails.length;
+    await amb.req('POST', '/financeiro/regua/executar', {}, helena);
+    expect(amb.emails.slice(antes).filter((e) => e.dados.includes('Cobranca retomada E2E'))).toHaveLength(0);
+
+    // Com o e-mail de volta, a execução seguinte avisa o cliente: o lembrete não ficou perdido.
+    await amb.req('PUT', '/notificacoes/email', { host: '127.0.0.1', porta: amb.portaSmtp, remetente: 'SciAdv <cobranca@demo.sciadv.test>', ativo: true }, helena);
+    await amb.req('POST', '/financeiro/regua/executar', {}, helena);
+    await vi.waitFor(() => {
+      expect(amb.emails.filter((e) => e.dados.includes('Cobranca retomada E2E')).length).toBeGreaterThanOrEqual(1);
+    }, { timeout: 10_000, interval: 250 });
+
+    // E uma vez entregue, não é repetido.
+    await amb.req('POST', '/financeiro/regua/executar', {}, helena);
+    await new Promise((ok) => setTimeout(ok, 500));
+    expect(amb.emails.filter((e) => e.dados.includes('Cobranca retomada E2E'))).toHaveLength(1);
+
     await amb.req('PUT', '/financeiro/regua', { ativa: false, dias: '-3,0,3', email: true }, helena);
   });
 
@@ -423,6 +489,10 @@ describe('equipe e gestão (segunda rodada)', () => {
       unidade: 'dias_corridos', dataDisponibilizacao: hoje, responsavelId: bia }, helena)).corpo;
     expect(prazoAntes.id).toBeTruthy();
     expect((await amb.req('POST', '/ausencias', { usuarioId: bia, inicio: hoje, fim: somar(hoje, 10), motivo: 'ferias', substitutoId: caio }, luisa)).status).toBe(403);
+    // 353: com prazo vencendo no período, não entra sem quem cubra.
+    const semCobertura = await amb.req('POST', '/ausencias', { usuarioId: bia, inicio: hoje, fim: somar(hoje, 10), motivo: 'ferias' }, helena);
+    expect(semCobertura.status).toBe(400);
+    expect(semCobertura.corpo.message).toMatch(/Há 1 prazo aberto vencendo nesse período\. Escolha quem cobre/);
     const aus = (await amb.req('POST', '/ausencias', { usuarioId: bia, inicio: hoje, fim: somar(hoje, 10), motivo: 'ferias', substitutoId: caio }, helena)).corpo;
     expect((await amb.req('POST', '/ausencias', { usuarioId: bia, inicio: somar(hoje, 2), fim: somar(hoje, 3) }, helena)).corpo.message).toMatch(/Já há uma ausência/);
     const t = (await amb.req('POST', '/tarefas', { titulo: 'Tarefa durante as férias E2E', responsavelId: bia }, helena)).corpo;

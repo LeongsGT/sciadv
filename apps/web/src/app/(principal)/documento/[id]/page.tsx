@@ -7,6 +7,7 @@ import { AssinaturaSciadv } from "@/components/assinatura-sciadv";
 import { Carregando, ErroCarga, Secao } from "@/components/estado";
 import { FormAcao } from "@/components/formularios";
 import { LinkDocumento } from "@/components/link-documento";
+import { OcrDocumento } from "@/components/ocr-documento";
 import { api, ErroApi, type FichaDocumento } from "@/lib/api";
 import { campo, rotuloCampo } from "@/lib/estilos";
 import { dataBr, dataLocal, tamanhoArquivo, tipoDocumento } from "@/lib/formato";
@@ -45,6 +46,9 @@ async function Conteudo({ params, searchParams }: { params: PageProps<"/document
   }
   const ehPdf = d.mime_type === "application/pdf";
   const ehWord = d.mime_type === DOCX || /\.docx$/i.test(d.nome_arquivo);
+  const umTexto = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v)?.trim() ?? "";
+  const termoFoto = umTexto(sp.naFoto).slice(0, 120);
+  const paginaFoto = Number(umTexto(sp.pagina)) || null;
   const [verificacaoIcp, linksDoc] = await Promise.all([
     ehPdf ? api.verificarIcp(id).catch(() => null) : Promise.resolve(null),
     api.linksDocumento(id).catch(() => []),
@@ -66,6 +70,7 @@ async function Conteudo({ params, searchParams }: { params: PageProps<"/document
         </p>
         <div className="mt-3 flex flex-wrap gap-2">
           <a href={`/documentos/${d.id}`} target="_blank" rel="noreferrer" className="rounded-md bg-destaque px-3 py-2 text-sm font-medium text-superficie">Abrir o arquivo</a>
+          <Link href={`/ler/documento/${d.id}`} className="rounded-md border border-borda px-3 py-2 text-sm hover:bg-fundo">Ler em tela cheia</Link>
           <Link href={`/documento/${d.id}/assinar`} className="rounded-md border border-borda px-3 py-2 text-sm hover:bg-fundo">Cliente assina na tela</Link>
           {ehWord && (
             <FormAcao acao={converterParaPdf} rotulo="Converter para PDF" pendente="Convertendo…" variante="secundario" className="flex items-center gap-2">
@@ -107,6 +112,8 @@ async function Conteudo({ params, searchParams }: { params: PageProps<"/document
           </dl>
         </Secao>
       )}
+
+      {d.texto_status === "ocr" && <OcrDocumento id={d.id} termo={termoFoto} pagina={paginaFoto} />}
 
       <Secao titulo="Link compartilhável com prazo e senha">
         <LinkDocumento documentoId={d.id} links={linksDoc} />

@@ -8,6 +8,8 @@ export type { ConversaResumo, MensagemConversa, OpcaoProposta, Triagem } from '.
 export type { FonteCopiloto } from './ia2';
 export type { EtiquetaPasta, LocalArquivo, PastaFisica } from './arquivo-fisico';
 export type { Poder, Procuracao } from './procuracoes';
+export type { AnotacaoLeitura, BlocoInicioId, ConfigBlocoInicio, FiltroSalvo, ItemDesfazerMassa, ItemHistoricoPessoal, PreviaEdicaoMassa } from './interface-uso';
+export type { AcompanhamentoImplantacao } from './migracao';
 import { apiAcesso } from './acesso';
 import { apiProcessos } from './processos';
 import { apiIntimacoes } from './intimacoes';
@@ -32,6 +34,10 @@ import { apiFinanceiro4 } from './financeiro4';
 import { apiTimbre } from './timbre';
 import { apiArquivoFisico } from './arquivo-fisico';
 import { apiProcuracoes } from './procuracoes';
+import { apiInterfaceUso } from './interface-uso';
+import { apiMigracao } from './migracao';
+import { apiServidorOperacao } from './servidor-operacao';
+import { apiLicenca } from './licenca';
 
 export const api = {
   ...apiAcesso,
@@ -58,4 +64,8 @@ export const api = {
   ...apiTimbre,
   ...apiArquivoFisico,
   ...apiProcuracoes,
+  ...apiInterfaceUso,
+  ...apiMigracao,
+  ...apiServidorOperacao,
+  ...apiLicenca,
 };

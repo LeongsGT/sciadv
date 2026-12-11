@@ -187,6 +187,23 @@ export async function enviarNovaVersao(_: Estado, fd: FormData): Promise<Estado>
   });
 }
 
+/** OCR melhor (backlog 426): troca pela versão endireitada; a torta fica no histórico. */
+export async function salvarVersaoEndireitada(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    const r = await api.salvarEndireitado(txt(fd, 'id')!);
+    refresh();
+    return { ok: `Versão ${r.versao} guardada com ${r.paginasEndireitadas} página(s) endireitada(s). A torta continua nas versões.` };
+  });
+}
+
+export async function lerDeNovoOcr(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    await api.refazerOcr(txt(fd, 'id')!);
+    refresh();
+    return { ok: 'O documento será lido de novo em segundo plano, em alguns minutos.' };
+  });
+}
+
 export async function converterParaPdf(_: Estado, fd: FormData): Promise<Estado> {
   let novo = '';
   const r = await tentar(async () => {

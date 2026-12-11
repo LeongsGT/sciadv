@@ -1,3 +1,4 @@
+import { ExigirRecurso, RecursoGuard } from '../infra/recurso.guard.js';
 import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, UseGuards } from '@nestjs/common';
 import { BancoService } from '../banco/banco.service.js';
 import { Contexto, ContextoGuard, type ContextoRequisicao, exigirGestor } from '../auth/contexto.js';
@@ -16,7 +17,7 @@ export const amigavel = async <T>(fn: () => Promise<T>): Promise<T> => {
 
 /** Assistente de IA do escritório: chave da Anthropic, teste e resumo do processo (backlog 42 e 51). */
 @Controller()
-@UseGuards(ContextoGuard)
+@UseGuards(ContextoGuard, RecursoGuard)
 export class IaController {
   constructor(private readonly banco: BancoService, private readonly ia: IaService) {}
 
@@ -85,6 +86,9 @@ export class IaController {
     });
   }
 
+  // Uso da IA, e não configuração: ver a tela de Licença e plano é sempre possível, mas gastar
+  // com a IA depende de o plano incluir a IA.
+  @ExigirRecurso('ia')
   @Post('ia/testar')
   @HttpCode(200)
   async testar(@Contexto() ctx: ContextoRequisicao) {
@@ -95,6 +99,7 @@ export class IaController {
   }
 
   /** Resumo dos andamentos do processo pelo assistente; fica guardado na ficha. */
+  @ExigirRecurso('ia')
   @Post('processos/:id/resumo-ia')
   @HttpCode(200)
   async resumo(@Contexto() ctx: ContextoRequisicao, @Param('id', ParseUUIDPipe) id: string) {

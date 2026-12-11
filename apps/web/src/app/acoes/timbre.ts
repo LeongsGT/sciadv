@@ -19,9 +19,11 @@ export async function salvarTimbre(_: Estado, fd: FormData): Promise<Estado> {
       nasImpressoes: fd.get('nasImpressoes') === 'sim',
       nosRelatorios: fd.get('nosRelatorios') === 'sim',
       nasPecas: fd.get('nasPecas') === 'sim',
+      noPortal: fd.get('noPortal') === 'sim',
+      nosEmails: fd.get('nosEmails') === 'sim',
     });
     refresh();
-    return { ok: 'Timbre guardado. Recibo, fatura, pauta e relatório passam a sair com ele.' };
+    return { ok: 'Timbre guardado. Impressões, relatórios, portal e e-mails passam a sair com a marca.' };
   });
 }
 

@@ -409,6 +409,30 @@ describe('processos e tribunais (segunda rodada)', () => {
     expect((await amb.req('GET', `/processos/consulta-numero?numero=${tjsp}`, undefined, luisa)).corpo.jaCadastrado).toBe(processoSp);
   });
 
+  // O eSAJ informa só a data, sem hora, e o tribunal publica mais de um ato no mesmo dia. Descartar
+  // tudo daquela data na consulta seguinte fazia o segundo ato nunca chegar — e o advogado nunca
+  // ficava sabendo dele.
+  it('consulta pública: o segundo ato publicado no mesmo dia também entra', async () => {
+    const antes = (await amb.req('GET', `/processos/${processoSp}`, undefined, luisa)).corpo
+      .andamentos as { descricao: string }[];
+    expect(antes.some((a) => a.descricao === 'Recebidos os autos')).toBe(true);
+
+    // Mesma data do andamento que já temos, com um ato novo depois dele.
+    amb.esajPaginas.set(fmt(tjsp), `<html><span id="classeProcesso">Procedimento Comum Cível</span>
+      <tbody id="tabelaTodasMovimentacoes">
+      <tr><td class="dataMovimentacao">01/12/2026</td><td class="descricaoMovimentacao">Recebidos os autos</td></tr>
+      <tr><td class="dataMovimentacao">01/12/2026</td><td class="descricaoMovimentacao">Despacho do mesmo dia</td></tr>
+      </tbody></html>`);
+    expect((await amb.req('POST', `/processos/${processoSp}/andamentos`, undefined, luisa)).status).toBe(200);
+
+    const depois = await esperarAte(
+      async () => (await amb.req('GET', `/processos/${processoSp}`, undefined, luisa)).corpo.andamentos as { descricao: string }[],
+      (lista) => lista.some((a) => a.descricao === 'Despacho do mesmo dia'),
+    );
+    // E o que já estava lá não duplicou: a desduplicação é por hash de cada movimento.
+    expect(depois.filter((a) => a.descricao === 'Recebidos os autos')).toHaveLength(1);
+  });
+
   it('acompanhamento de processo de terceiros: sem cliente, fora da carteira e dos relatórios', async () => {
     const n = cnj(9952);
     expect((await amb.req('POST', '/processos', { numeroCnj: n }, luisa)).status).toBe(400);

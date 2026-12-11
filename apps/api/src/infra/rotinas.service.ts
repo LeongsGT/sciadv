@@ -42,6 +42,7 @@ export const ROTINAS: Record<string, string> = {
   equipe: 'Equipe (aceite da delegação, meta, jornada e carteira)',
   avisos_cliente: 'Avisos de andamento ao cliente (rascunhos)',
   datas_clientes: 'Aniversários e datas dos clientes',
+  satisfacao_empresa: 'Satisfação do cliente empresa ao sócio responsável',
   chat: 'Alertas no Teams e no Slack',
   sugestoes: 'Sugestões encaminhadas ao suporte',
   conferencia_captura: 'Conferência diária do DJEN e do DataJud',

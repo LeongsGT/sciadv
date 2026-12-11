@@ -35,6 +35,7 @@ import { EquipeService } from '../equipe/equipe.service.js';
 import { ChatService } from '../equipe/chat.service.js';
 import { SugestoesService } from '../infra/sugestoes.js';
 import { ConferenciaService } from '../infra/conferencia.js';
+import { SatisfacaoEmpresaService } from '../empresa/satisfacao.service.js';
 
 // Padrão 5 minutos; SCIADV_VIGIA_INTERVALO_MS permite outro valor (ex.: testes).
 // Escalonamentos encadeados acumulam quem não deu ciência, sem repetir o texto original.
@@ -61,6 +62,7 @@ export class VigiaService implements OnApplicationBootstrap, OnModuleDestroy {
   constructor(
     private readonly banco: BancoService,
     private readonly procuracoes: ProcuracoesService,
+    private readonly satisfacaoEmpresa: SatisfacaoEmpresaService,
     private readonly financeiroGestao: FinanceiroGestaoService,
     private readonly openFinance: OpenFinanceService,
     private readonly indicadores: IndicadoresService,
@@ -143,6 +145,8 @@ export class VigiaService implements OnApplicationBootstrap, OnModuleDestroy {
     r.disparar('equipe', () => this.equipe.rodar());
     r.disparar('avisos_cliente', () => this.relacionamento.prepararAvisos());
     r.disparar('datas_clientes', () => this.relacionamento.lembrarDatas());
+    // 399: a satisfação do mês anterior de cada cliente empresa vai ao sócio responsável.
+    r.disparar('satisfacao_empresa', () => this.satisfacaoEmpresa.mensal());
     r.disparar('chat', () => this.chat.enviarPendentes());
     r.disparar('sugestoes', () => this.sugestoes.encaminharPendentes());
     r.disparar('conferencia_captura', () => this.conferencia.conferir());

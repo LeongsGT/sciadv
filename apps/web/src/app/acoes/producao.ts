@@ -172,3 +172,12 @@ export async function cancelarPedidoDocumentos(_: Estado, fd: FormData): Promise
     return { ok: 'Pedido cancelado.' };
   });
 }
+
+/** Biblioteca por área (381): a gestão diz quem cuida da área (vazio tira). */
+export async function definirCuradorArea(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    await api.definirCuradorArea(txt(fd, 'area')!, txt(fd, 'curadorId') ?? null);
+    refresh();
+    return { ok: 'Pronto. Quem cuida da área foi avisado.' };
+  });
+}

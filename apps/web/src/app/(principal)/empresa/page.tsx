@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { criarOrcamentoCaso, fecharReuniaoCarteira, marcarReuniaoCarteira, moverOrcamentoCaso, pedirAprovacaoCliente, registrarDecisaoCliente } from "@/app/acoes";
+import { criarOrcamentoCaso, enviarContratoParaAssinar, enviarSatisfacaoAgora, fecharReuniaoCarteira, marcarReuniaoCarteira, moverOrcamentoCaso, pedirAprovacaoCliente, registrarDecisaoCliente } from "@/app/acoes";
 import { Carregando, ErroCarga, Vazio } from "@/components/estado";
 import { FormAcao } from "@/components/formularios";
 import { api, ErroApi } from "@/lib/api";
 import { Bloco } from "../areas/_bloco";
 import { campo, rotuloCampo } from "@/lib/estilos";
+import { termo as termoTela } from "@/lib/vocabulario";
 import { CadastroArea } from "../areas/_registro";
 
 export const metadata: Metadata = { title: "Cliente empresa" };
@@ -26,6 +27,7 @@ const ABAS = [
   { id: "contingencia", rotulo: "Contingência" },
   { id: "reunioes", rotulo: "Reunião de carteira" },
   { id: "satisfacao", rotulo: "Satisfação" },
+  { id: "contratos", rotulo: "Contratos" },
   { id: "diretrizes", rotulo: "Diretrizes" },
 ] as const;
 
@@ -33,11 +35,17 @@ const TIPO_APROVACAO = [
   ["recurso", "Recorrer"], ["acordo", "Fazer acordo"], ["despesa", "Gastar"], ["peca", "Enviar peça"], ["outro", "Outro"],
 ] as const;
 
+/** No modo jurídico interno (397) a mesma tela é a das áreas da empresa: aprovações, custos e externos. */
+async function TituloEmpresa() {
+  const eu = await api.eu().catch(() => null);
+  return <h1 className="text-2xl font-semibold tracking-tight">{termoTela("clienteEmpresa", eu?.juridicoInterno)}</h1>;
+}
+
 export default function Empresa({ searchParams }: PageProps<"/empresa">) {
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-4">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Cliente empresa</h1>
+        <Suspense fallback={<h1 className="text-2xl font-semibold tracking-tight">Cliente empresa</h1>}><TituloEmpresa /></Suspense>
         <p className="text-sm text-texto-suave">
           O cliente empresa quer dizer o que paga, aprovar antes, autorizar o que importa e cobrar prazo. É isto que fica aqui.
         </p>
@@ -129,6 +137,7 @@ async function Painel({ id, nome, aba }: { id: string; nome: string; aba: (typeo
   if (aba === "contingencia") return <Contingencia id={id} />;
   if (aba === "reunioes") return <Reunioes id={id} />;
   if (aba === "satisfacao") return <Satisfacao id={id} />;
+  if (aba === "contratos") return <Contratos id={id} />;
   return <Diretrizes id={id} />;
 }
 
@@ -538,6 +547,75 @@ async function Satisfacao({ id }: { id: string }) {
             )}
           </div>
         )}
+      <div className="mt-3 flex flex-col gap-2 border-t border-borda pt-3 text-sm">
+        <p className="text-xs text-texto-suave">
+          Todo começo de mês, o resumo do mês anterior vai sozinho ao sócio responsável pelos processos deste cliente, no SciAdv e por e-mail
+          (sem sócio responsável, a todos os sócios). Só sai se o cliente respondeu alguma pesquisa no mês.
+        </p>
+        <FormAcao acao={enviarSatisfacaoAgora} rotulo="Mandar o resumo agora" pendente="Enviando…" variante="secundario" className="flex flex-wrap items-end gap-2">
+          <input type="hidden" name="id" value={id} />
+          <div>
+            <label className={rotuloCampo} htmlFor="sat-mes">Mês (vazio: o anterior)</label>
+            <input id="sat-mes" name="mes" type="month" className={campo} />
+          </div>
+          <label className="flex items-center gap-2 text-xs">
+            <input type="checkbox" name="reenviar" value="sim" />
+            Mandar de novo, mesmo se o resumo deste mês já tiver saído
+          </label>
+        </FormAcao>
+      </div>
+    </Bloco>
+  );
+}
+
+/** Contratos do cliente (378 e 392), com o envio do PDF para assinar pelo próprio SciAdv. */
+async function Contratos({ id }: { id: string }) {
+  const [registros, linhas, ficha] = await Promise.all([
+    api.registros(), api.registroLinhas("contratos-cliente", { pessoaId: id }), api.cliente(id).catch(() => null),
+  ]);
+  const registro = registros.find((r) => r.chave === "contratos-cliente");
+  if (!registro) return <ErroCarga mensagem="Cadastro de contratos não encontrado." />;
+  const abertos = linhas.filter((l) => ["minuta", "negociacao"].includes(String(l.estado ?? "")));
+  const pdfs = (ficha?.documentos ?? []).filter((d) => d.mime_type === "application/pdf");
+  return (
+    <Bloco titulo="Contratos deste cliente" descricao="Vigência, reajuste e renovação, e o caminho da minuta até a assinatura.">
+      <CadastroArea registro={registro} linhas={linhas} filtros={{ pessoa_id: id }} />
+      <div className="mt-4 flex flex-col gap-2 border-t border-borda pt-3 text-sm">
+        <h3 className="font-medium">Mandar para assinar pelo SciAdv</h3>
+        {abertos.length === 0 || pdfs.length === 0 ? (
+          <p className="text-xs text-texto-suave">
+            Precisa de um contrato em minuta ou negociação e do PDF dele guardado nos documentos deste cliente.
+          </p>
+        ) : (
+          <FormAcao acao={enviarContratoParaAssinar} rotulo="Mandar para assinar" pendente="Enviando…" className="grid gap-2 sm:grid-cols-2">
+            <div>
+              <label className={rotuloCampo} htmlFor="ct-contrato">Contrato</label>
+              <select id="ct-contrato" name="contratoId" required defaultValue="" className={campo}>
+                <option value="" disabled>Escolha</option>
+                {abertos.map((l) => <option key={String(l.id)} value={String(l.id)}>{String(l.objeto ?? "Contrato")}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className={rotuloCampo} htmlFor="ct-pdf">PDF do contrato</label>
+              <select id="ct-pdf" name="documentoId" required defaultValue="" className={campo}>
+                <option value="" disabled>Escolha</option>
+                {pdfs.map((d) => <option key={d.id} value={d.id}>{d.descricao ?? d.nome_arquivo}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className={rotuloCampo} htmlFor="ct-nome">Quem assina (vazio: o cliente do cadastro)</label>
+              <input id="ct-nome" name="nome" maxLength={200} className={campo} />
+            </div>
+            <div>
+              <label className={rotuloCampo} htmlFor="ct-email">E-mail de quem assina</label>
+              <input id="ct-email" name="email" type="email" className={campo} />
+            </div>
+            <p className="text-xs text-texto-suave sm:col-span-2">
+              Quem tem e-mail recebe o link na hora. Quando todos assinam, o contrato passa a vigente com a data, e o PDF assinado fica nos documentos.
+            </p>
+          </FormAcao>
+        )}
+      </div>
     </Bloco>
   );
 }

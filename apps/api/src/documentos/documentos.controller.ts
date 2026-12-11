@@ -7,6 +7,8 @@ import { exigirPermissao } from '../seguranca/senha.js';
 import { texto, umDe, uuid } from '../validacao.js';
 import { DocumentosService } from './documentos.service.js';
 import { marcarPdf } from './marca-dagua.js';
+import type { PaginaOcr } from './ocr.js';
+import { acharNaFoto } from './ocr-posicoes.js';
 
 const TIPOS = ['peca', 'decisao', 'procuracao', 'contrato', 'documento_pessoal', 'documento_cliente', 'outro'] as const;
 // Abertos direto na janela (visualização); o resto vai como download.
@@ -49,6 +51,17 @@ export class DocumentosController {
           where d.excluido_em is null and d.busca @@ to_tsquery('simple', $1)
             and ($2::uuid is null or d.processo_id = $2) and ($3::uuid is null or d.pessoa_id = $3)
           order by relevancia desc, d.criado_em desc limit 50`, [consulta, processoId, pessoaId])).rows;
+      // Documento lido por OCR (426): diz em que página da foto o termo está, para abrir já marcado.
+      const lidos = rows.filter((r) => r.texto_status === 'ocr').map((r) => r.id as string);
+      if (lidos.length) {
+        const pos = (await c.query<{ id: string; ocr_paginas: PaginaOcr[] }>(
+          'select id, ocr_paginas from app.documentos where id = any($1) and ocr_paginas is not null', [lidos])).rows;
+        for (const p of pos) {
+          const achados = acharNaFoto(p.ocr_paginas, termo, 200);
+          const r = rows.find((x) => x.id === p.id)!;
+          if (achados.length) r.naFoto = { pagina: achados[0]!.pagina, ocorrencias: achados.length };
+        }
+      }
       const pendentes = (await c.query<{ n: number }>(
         "select count(*)::int n from app.documentos where texto_status is null and excluido_em is null")).rows[0]!.n;
       return { resultados: rows, pendentes };
