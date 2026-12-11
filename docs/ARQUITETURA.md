@@ -837,3 +837,12 @@ As releases (`release.yml`) saem de tags `v*`. Antes de criar a tag:
 - **Fonte com data sem hora precisa reler o último dia**: o eSAJ informa só a data, e o tribunal
   publica vários atos no mesmo dia. Filtrar com `<=` a última data conhecida descarta o segundo ato
   para sempre. Usa-se `<` e confia-se na desduplicação por hash de cada movimento.
+- **Rotina que consulta a IA grava com condição**: entre escolher o que falta e gravar o resultado
+  existe a chamada ao modelo, que leva segundos — e nesse intervalo alguém da equipe pode ter feito
+  o trabalho à mão. A triagem do atendimento escolhia conversas com `triagem is null` e gravava sem
+  condição, trocando o que a pessoa conferiu por `por: 'ia'`, sem avisar. A gravação repete a
+  condição (`and triagem is null`), e o resultado da IA é descartado quando alguém chegou primeiro.
+  Vale para qualquer rotina com chamada externa no meio: a condição da escolha tem de valer também
+  na escrita.
+  O mesmo cuidado vale nos testes: achar o pedido feito à IA falsa por `amb.anthropic.at(-1)` é
+  frágil porque as rotinas do vigia também falam com ela — filtre pelo papel dado ao assistente.

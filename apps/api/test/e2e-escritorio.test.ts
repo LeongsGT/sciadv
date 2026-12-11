@@ -486,7 +486,12 @@ describe('processos e prazos: ritos, horas, casos, classificação e IA', () => 
     amb.anthropic.length = 0;
     expect((await amb.req('POST', '/ia/testar', {}, luisa)).status).toBe(403);
     expect((await amb.req('POST', '/ia/testar', {}, helena)).status).toBe(200);
-    const pedido = amb.anthropic.at(-1)!;
+    // O pedido é achado pelo papel que ele dá ao assistente, e não por ser o último: as rotinas do
+    // vigia também falam com a IA falsa, então o último pedido pode ser de outra rotina (foi assim
+    // que este teste caiu, encontrando o modelo da triagem do atendimento em vez do do teste).
+    const pedido = amb.anthropic.filter((a) => String((a.corpo as { system?: string }).system ?? '')
+      .includes('Responda apenas com a palavra OK')).at(-1)!;
+    expect(pedido, 'o pedido do teste de conexão não apareceu na IA falsa').toBeDefined();
     expect(pedido.chave).toBe(chave);
     // O teste da chave usa o modelo rápido e barato (backlog 324: modelo por tarefa).
     expect(pedido.corpo).toMatchObject({ model: 'claude-haiku-5-5', output_config: { effort: 'low' } });

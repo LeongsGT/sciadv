@@ -163,8 +163,15 @@ export class AtendimentoService {
         this.log.warn(`Triagem da conversa ${p.id} falhou: ${(e as Error).message}`);
         triagem = { por: 'ia', em: new Date().toISOString(), erro: (e as Error).message.slice(0, 300) };
       }
-      await this.banco.comoSistema(async (c) => {
-        await c.query('update app.conversas set triagem = $2 where id = $1', [p.id, triagem]);
+      const gravou = await this.banco.comoSistema(async (c) => {
+        // `and triagem is null` na gravação, e não só na escolha.
+        //
+        // Entre escolher a conversa e gravar o resultado existe a chamada à IA, que leva segundos.
+        // Nesse intervalo alguém da equipe pode abrir a conversa e conferir a triagem — e a
+        // gravação sem condição apagava isso, trocando o que a pessoa decidiu por "por: ia". Quem
+        // conferiu não era avisado e não tinha como saber. A IA só preenche o que ninguém preencheu.
+        const r = await c.query('update app.conversas set triagem = $2 where id = $1 and triagem is null', [p.id, triagem]);
+        if (!r.rowCount) return false;
         // A área sugerida entra na oportunidade quando ela ainda não tem área.
         if (typeof triagem.area === 'string') {
           await c.query(
@@ -172,7 +179,12 @@ export class AtendimentoService {
               where id = (select oportunidade_id from app.conversas where id = $1) and area is null
                 and $2 in (select unnest(enum_range(null::app.area_direito))::text)`, [p.id, triagem.area]);
         }
+        return true;
       });
+      if (!gravou) {
+        this.log.log(`Triagem da conversa ${p.id} descartada: alguém da equipe conferiu primeiro.`);
+        continue;
+      }
       n++;
     }
     return n;

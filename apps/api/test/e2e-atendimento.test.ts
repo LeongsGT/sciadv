@@ -131,10 +131,17 @@ describe('triagem e distribuição (304, 310)', () => {
     await amb.req('PUT', '/atendimento/config', { triagemIa: false, distribuicao: 'manual', horaInicio: '09:00', horaFim: '18:00' }, helena);
   });
 
-  it('a triagem conferida por gente entra na conversa e na oportunidade', async () => {
+  it('a triagem conferida por gente entra na conversa e na oportunidade, e a IA não a apaga', async () => {
     expect((await amb.req('PUT', `/atendimento/${conversa}/triagem`, { area: 'trabalhista', urgencia: 'alta', comarca: 'Belo Horizonte', resumo: 'Demissão sem justa causa', doEscritorio: true }, luisa)).status).toBe(200);
     const aberta = (await amb.req('GET', `/atendimento/${conversa}`, undefined, helena)).corpo;
     expect(aberta.conversa.triagem).toMatchObject({ area: 'trabalhista', urgencia: 'alta', comarca: 'Belo Horizonte', por: 'pessoa', do_escritorio: true });
+
+    // O que a pessoa conferiu fica. A rotina da IA roda a cada ciclo do vigia e pode ter escolhido
+    // esta conversa antes de alguém abri-la: ao voltar da IA, ela não pode trocar o que a pessoa
+    // decidiu por "por: ia" — quem conferiu não seria avisado e não teria como saber.
+    await new Promise((ok) => setTimeout(ok, 3500));
+    const depois = (await amb.req('GET', `/atendimento/${conversa}`, undefined, helena)).corpo;
+    expect(depois.conversa.triagem).toMatchObject({ comarca: 'Belo Horizonte', por: 'pessoa' });
     expect(aberta.conversa.area).toBe('trabalhista');
     // Guardar a triagem já calcula o score do caso (312).
     expect(Number(aberta.conversa.score)).toBeGreaterThan(0);
