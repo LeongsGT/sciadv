@@ -32,6 +32,24 @@ export class JurimetriaController {
     });
   }
 
+  /**
+   * Para os números que somam dinheiro (estimativa, perdas e painel do sócio).
+   *
+   * Sem a permissão de financeiro, a política de acesso do banco esconde app.lancamentos de quem
+   * consulta — e as somas voltam **zero**, não vazias. Honorário, despesa e recebimento zerados
+   * fazem a margem do caso parecer melhor do que é, e alguém decide se vale a pena acordar com base
+   * num número sem base. Melhor recusar e dizer por quê do que entregar o número errado.
+   */
+  private gestaoFinanceira<T>(ctx: ContextoRequisicao, fn: (c: pg.PoolClient) => Promise<T>) {
+    return this.banco.comEscritorio(ctx, async (c) => {
+      await exigirPermissao(c, 'relatorios', 'Você não tem permissão para ver os relatórios da gestão.');
+      await exigirPermissao(c, 'financeiro',
+        'Este número soma honorários, despesas e recebimentos, e sem a permissão de financeiro ele sairia zerado — '
+        + 'o que faria o caso parecer mais lucrativo do que é. Peça a permissão de financeiro ao sócio administrador.');
+      return fn(c);
+    });
+  }
+
   // --- 435: Tempo esperado por vara × classe × fase + amostra externa do DataJud --------------
 
   @Get('tempo-esperado')
@@ -235,7 +253,7 @@ export class JurimetriaController {
     @Query('pontos') pontosQ?: string,
     @Query('custo') custoQ?: string,
   ) {
-    return this.gestao(ctx, async (c) => {
+    return this.gestaoFinanceira(ctx, async (c) => {
       const historico = (await c.query<{
         area: string | null; classe: string | null; vara: string | null; resultado: string; polo: string;
       }>(
@@ -283,7 +301,7 @@ export class JurimetriaController {
   @Get('perdas')
   async perdas(@Contexto() ctx: ContextoRequisicao, @Query('dias') diasQ?: string) {
     const dias = Math.min(730, Math.max(30, Number(diasQ) || 180));
-    return this.gestao(ctx, async (c) => {
+    return this.gestaoFinanceira(ctx, async (c) => {
       const cppRow = (await c.query<{ despesas: string; pontos: number }>(
         `select coalesce((select sum(l.valor_pago) from app.lancamentos l
                            where l.natureza = 'despesa' and l.cancelado_em is null and l.excluido_em is null
@@ -325,7 +343,7 @@ export class JurimetriaController {
 
   @Get('painel-socio')
   async painelSocio(@Contexto() ctx: ContextoRequisicao) {
-    return this.gestao(ctx, async (c) => {
+    return this.gestaoFinanceira(ctx, async (c) => {
       const r = (await c.query<{
         carteira_ativa: number; entradas_mes: number; encerrados_mes: number;
         prazos_cumpridos_mes: number; prazos_no_prazo_mes: number;

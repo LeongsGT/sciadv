@@ -173,6 +173,61 @@ describe('migração e implantação (backlog 467 a 476)', () => {
     expect(await naCarteira('Construtora Horizonte Ltda.')).toBe(true);
   });
 
+  // Desfazer a planilha tira o que a planilha trouxe. Mas um processo que já ganhou trabalho de
+  // gente deixou de ser linha de planilha: mandá-lo para a lixeira esconderia esse trabalho sem
+  // avisar — e prazo que desaparece da lista é o pior dano que este sistema pode causar.
+  it('475: desfazer não manda para a lixeira o processo que já tem trabalho', async () => {
+    const csv = ['Numero,Cliente,Responsavel',
+      `${cnj(920001)},Construtora Horizonte Ltda.,Helena Andrade`,
+      `${cnj(920002)},Construtora Horizonte Ltda.,Helena Andrade`].join('\n');
+    const r = await amb.req('POST', '/importar/outros', {
+      tipo: 'processos', sistemaOrigem: 'astrea', arquivoNome: 'processos.csv',
+      arquivoBase64: Buffer.from(csv, 'utf8').toString('base64'),
+      mapeamento: { Numero: 'numero', Cliente: 'cliente', Responsavel: 'responsavel' }, confirmar: true,
+    }, helena);
+    expect(r.status, JSON.stringify(r.corpo)).toBe(200);
+    expect(r.corpo.importadas).toBe(2);
+
+    // Num dos dois, alguém abre uma tarefa depois da importação.
+    const lista = (await amb.req('GET', '/processos', undefined, helena)).corpo as { id: string; numero_cnj: string }[];
+    const comTrabalho = lista.find((x) => x.numero_cnj.replace(/\D/g, '') === cnj(920001))!;
+    const semTrabalho = lista.find((x) => x.numero_cnj.replace(/\D/g, '') === cnj(920002))!;
+    expect((await amb.req('POST', '/tarefas', {
+      processoId: comTrabalho.id, titulo: 'Ligar para o cliente depois da importação',
+    }, helena)).status).toBe(201);
+
+    const des = await amb.req('POST', `/importar/lotes/${r.corpo.importacaoId}/desfazer`, {}, helena);
+    expect(des.status, JSON.stringify(des.corpo)).toBe(200);
+
+    // O que não tinha nada foi para a lixeira; o que tem tarefa ficou, e o desfazer diz isso.
+    const depois = (await amb.req('GET', '/processos', undefined, helena)).corpo as { id: string }[];
+    expect(depois.some((x) => x.id === semTrabalho.id)).toBe(false);
+    expect(depois.some((x) => x.id === comTrabalho.id)).toBe(true);
+    const mantidos = des.corpo.mantidos as { numero: string; porque: string }[];
+    expect(mantidos).toHaveLength(1);
+    expect(mantidos[0]!.porque).toContain('tarefa');
+  });
+
+  // O relatório do lote traz `rejeitadas`, e nelas vai o conteúdo da linha que não entrou. Num lote
+  // de financeiro isso é valor e descrição de honorário: ler tem de exigir a mesma permissão que
+  // importar exige, senão o relatório vira a porta de entrada para o que as telas de financeiro
+  // escondem.
+  it('470: relatório de lote de financeiro exige a permissão de financeiro', async () => {
+    const csv = 'Descricao,Valor,Vencimento\nSem data valida,abc,xx/xx/xxxx\n';
+    const lote = await amb.req('POST', '/importar/outros', {
+      tipo: 'financeiro', sistemaOrigem: 'excel', arquivoNome: 'financeiro.csv',
+      arquivoBase64: Buffer.from(csv, 'utf8').toString('base64'),
+      mapeamento: { Descricao: 'descricao', Valor: 'valor', Vencimento: 'vencimento' }, confirmar: true,
+    }, helena);
+    expect(lote.status, JSON.stringify(lote.corpo)).toBe(200);
+
+    // A sócia lê (tem financeiro); a associada, não.
+    expect((await amb.req('GET', `/importar/lotes/${lote.corpo.importacaoId}/relatorio`, undefined, helena)).status).toBe(200);
+    const negado = await amb.req('GET', `/importar/lotes/${lote.corpo.importacaoId}/relatorio`, undefined, luisa);
+    expect(negado.status).toBe(403);
+    expect(String(negado.corpo.message)).toContain('financeiro');
+  });
+
   it('476: exportação completa inclui dicionario.json, DICIONARIO.md e CSVs legíveis fora do SciAdv', async () => {
     const r = await fetch(`${amb.api}/exportacao`, { headers: { authorization: `Bearer ${helena}` } });
     expect(r.status).toBe(200);

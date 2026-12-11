@@ -124,7 +124,13 @@ function pastaIdioma(): string {
   return join(dirname(req.resolve('@tesseract.js-data/por/package.json')), '4.0.0_best_int');
 }
 
+/** Quantos trabalhos estão em andamento agora. Ver o comentário de agendarFim. */
+let emAndamento = 0;
+
 async function obterTrabalhador(): Promise<Trabalhador> {
+  // Pegar o trabalhador cancela o prazo de ociosidade pendente: o cronômetro foi marcado quando o
+  // trabalho ANTERIOR acabou, e não sabe que começou outro.
+  if (ocioso) { clearTimeout(ocioso); ocioso = null; }
   if (!trabalhador) {
     trabalhador = (async () => {
       const { createWorker } = await import('tesseract.js');
@@ -133,13 +139,30 @@ async function obterTrabalhador(): Promise<Trabalhador> {
     })();
     trabalhador.catch(() => { trabalhador = null; });
   }
-  return trabalhador;
+  // O contador sobe só depois de ter o trabalhador em mão. Se a criação falhar, quem chamou recebe
+  // o erro sem entrar no try/finally do trabalho — contar antes deixaria o contador preso em 1 para
+  // sempre, e aí o trabalhador nunca mais seria desligado por ociosidade.
+  const w = await trabalhador;
+  emAndamento++;
+  return w;
 }
 
-/** Libera a memória do OCR depois de 2 minutos sem uso. */
+/**
+ * Libera a memória do OCR depois de 2 minutos sem uso.
+ *
+ * O cronômetro é marcado quando um trabalho termina, então ele não sabe que outro começou: um OCR
+ * que entrasse perto do fim do prazo era interrompido no meio, e o documento ficava marcado como
+ * "já passou pelo OCR" sem texto nenhum — ou seja, nunca mais era tentado. Por isso quem pega o
+ * trabalhador cancela o prazo pendente, e aqui o desligamento só acontece com a casa vazia.
+ */
 function agendarFim() {
+  emAndamento = Math.max(0, emAndamento - 1);
+  if (emAndamento > 0) return;
   if (ocioso) clearTimeout(ocioso);
   ocioso = setTimeout(() => {
+    ocioso = null;
+    // Segunda conferência: entre marcar e disparar, outro trabalho pode ter começado.
+    if (emAndamento > 0) return;
     const t = trabalhador;
     trabalhador = null;
     void t?.then((w) => w.terminate()).catch(() => undefined);

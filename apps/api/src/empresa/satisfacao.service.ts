@@ -4,6 +4,9 @@ import { BancoService } from '../banco/banco.service.js';
 import { EmailService } from '../notificacoes/email.service.js';
 import { nomeMes, type SatisfacaoMes, textoSatisfacao } from './satisfacao-texto.js';
 
+/** Quantas vezes o SciAdv tenta o e-mail do resumo antes de desistir (o aviso na tela já chegou). */
+const TENTATIVAS_EMAIL = 3;
+
 /**
  * Satisfação do cliente empresa ao sócio responsável (backlog 399): todo começo de mês, a partir
  * das 8h, cada cliente empresa que respondeu pesquisa no mês anterior vira um resumo por e-mail e
@@ -56,14 +59,23 @@ export class SatisfacaoEmpresaService {
       await c.query(`select set_config('app.tenant_id', $1, true)`, [escritorioId]);
       const resumo = await this.montar(c, pessoaId, mes);
 
-      // Reserva o mês antes de montar o aviso, numa só instrução: quem gravou a linha é quem manda.
+      // Reserva o mês numa só instrução: quem gravou a linha é quem manda.
       //
       // Conferir se já existe e depois gravar são duas coisas, e entre elas cabe outro pedido — o
       // vigia das 8h cruzando com o "enviar agora" fazia os dois não acharem nada e os dois
       // mandarem. É a mesma lição da régua de cobrança: reservar, não conferir.
+      //
+      // E reservar não é entregar: enviado_em só é gravado depois que o e-mail sai. Uma reserva
+      // abandonada (a API caiu no meio) ou que falhou no e-mail volta a estar livre, até o limite de
+      // tentativas — sem ele, um escritório sem e-mail configurado ficaria tentando para sempre.
       const reservado = await c.query(
-        `insert into app.satisfacao_envios (escritorio_id, pessoa_id, mes, destinatarios) values ($1, $2, $3, 0)
-         on conflict (escritorio_id, pessoa_id, mes) do nothing`,
+        `insert into app.satisfacao_envios (escritorio_id, pessoa_id, mes, destinatarios, reservado_em)
+         values ($1, $2, $3, 0, now())
+         on conflict (escritorio_id, pessoa_id, mes) do update set reservado_em = now()
+           where app.satisfacao_envios.enviado_em is null
+             and app.satisfacao_envios.tentativas < ${TENTATIVAS_EMAIL}
+             and (app.satisfacao_envios.reservado_em is null
+                  or app.satisfacao_envios.reservado_em < now() - interval '15 minutes')`,
         [escritorioId, pessoaId, mes]);
       // Reenvio pedido de propósito passa por cima da reserva; sem ele, quem não reservou não manda.
       if (!reservado.rowCount && !opcoes.reenviar) {
@@ -78,9 +90,10 @@ export class SatisfacaoEmpresaService {
           [escritorioId, s.id, resumo.piores.length ? 'alto' : 'informativo', `Satisfação de ${resumo.cliente} em ${nomeMes(mes)}`.slice(0, 200),
             texto.slice(0, 1000), `satisfacao:${pessoaId}:${mes}`]);
       }
-      // A reserva já existe; aqui ela só passa a dizer quantos sócios receberam.
+      // A reserva já existe; aqui ela só passa a dizer quantos sócios vão receber. O enviado_em
+      // fica para depois do e-mail — e, sem ninguém para receber, não há e-mail a esperar.
       await c.query(
-        `update app.satisfacao_envios set enviado_em = now(), destinatarios = $4
+        `update app.satisfacao_envios set destinatarios = $4, enviado_em = case when $4 = 0 then now() else enviado_em end
           where escritorio_id = $1 and pessoa_id = $2 and mes = $3::date`,
         [escritorioId, pessoaId, mes, socios.length]);
       return { resumo, socios, jaEnviado: false };
@@ -89,15 +102,35 @@ export class SatisfacaoEmpresaService {
     const texto = textoSatisfacao(resumo);
     const html = `<p>${texto.replace(/&/g, '&amp;').replace(/</g, '&lt;').split('\n\n').join('</p><p>').replace(/\n/g, '<br>')}</p>`;
     let emails = 0;
+    let ultimoErro: string | null = null;
     for (const s of socios) {
       try {
         await this.email.enviar(escritorioId, s.email, `Satisfação de ${resumo.cliente} em ${nomeMes(mes)}`, texto, html);
         emails++;
       } catch (erro) {
-        // Sem e-mail configurado, o alerta no SciAdv já chegou: o envio não falha por isso.
+        ultimoErro = `${s.email}: ${(erro as Error).message}`.slice(0, 500);
         this.log.warn(`Satisfação para ${s.email}: ${(erro as Error).message}`);
       }
     }
+
+    // Só agora o mês conta como enviado. Falhou em todos, e a reserva volta a estar livre para a
+    // próxima volta do vigia — até o limite de tentativas, porque um escritório sem e-mail
+    // configurado não pode ficar tentando para sempre. O aviso dentro do SciAdv já chegou ao sócio
+    // na transação da reserva, então desistir do e-mail não deixa ninguém sem a informação.
+    await this.banco.comoSistema(async (c) => {
+      await c.query(`select set_config('app.tenant_id', $1, true)`, [escritorioId]);
+      if (emails > 0) {
+        await c.query(
+          `update app.satisfacao_envios set enviado_em = now(), ultimo_erro = null
+            where escritorio_id = $1 and pessoa_id = $2 and mes = $3::date`,
+          [escritorioId, pessoaId, mes]);
+      } else if (socios.length > 0) {
+        await c.query(
+          `update app.satisfacao_envios set reservado_em = null, tentativas = tentativas + 1, ultimo_erro = $4
+            where escritorio_id = $1 and pessoa_id = $2 and mes = $3::date`,
+          [escritorioId, pessoaId, mes, ultimoErro]);
+      }
+    });
     return { destinatarios: socios.length, emails, resumo, jaEnviado: false };
   }
 
@@ -112,7 +145,10 @@ export class SatisfacaoEmpresaService {
           and date_trunc('month', n.respondida_em at time zone e.fuso_horario) = date_trunc('month', now() at time zone e.fuso_horario) - interval '1 month'
         where extract(hour from now() at time zone e.fuso_horario) >= 8
           and not exists (select 1 from app.satisfacao_envios s where s.escritorio_id = e.id and s.pessoa_id = p.id
-                            and s.mes = (date_trunc('month', now() at time zone e.fuso_horario) - interval '1 month')::date)`)).rows);
+                            and s.mes = (date_trunc('month', now() at time zone e.fuso_horario) - interval '1 month')::date
+                            -- Linha que existe mas nunca saiu, e ainda tem tentativa, continua
+                            -- pendente: era aqui que o resumo se perdia quando o e-mail falhava.
+                            and (s.enviado_em is not null or s.tentativas >= ${TENTATIVAS_EMAIL}))`)).rows);
     let n = 0;
     for (const x of pendentes) {
       try {

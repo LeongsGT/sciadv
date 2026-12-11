@@ -549,6 +549,10 @@ async function Satisfacao({ id }: { id: string }) {
             <label className={rotuloCampo} htmlFor="sat-mes">Mês (vazio: o anterior)</label>
             <input id="sat-mes" name="mes" type="month" className={campo} />
           </div>
+          <label className="flex items-center gap-2 text-xs">
+            <input type="checkbox" name="reenviar" value="sim" />
+            Mandar de novo, mesmo se o resumo deste mês já tiver saído
+          </label>
         </FormAcao>
       </div>
     </Bloco>

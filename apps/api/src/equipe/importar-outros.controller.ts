@@ -178,6 +178,13 @@ export class ImportarOutrosController {
         [id],
       )).rows[0];
       if (!r) throw new NotFoundException('Lote de importação não encontrado.');
+      // O relatório traz `rejeitadas`, e nelas vai o conteúdo da linha que não entrou — num lote de
+      // financeiro, isso é valor e descrição de honorário. Importar financeiro já exige a permissão
+      // (ver acima); ler o que foi importado tem de exigir a mesma, senão o relatório do lote vira
+      // a porta de entrada para o que as telas de financeiro escondem.
+      if (r.tipo === 'financeiro') {
+        await exigirPermissao(c, 'financeiro', 'Este lote é de financeiro: para ver o relatório dele você precisa da permissão de financeiro.');
+      }
       return r;
     });
   }
@@ -243,6 +250,40 @@ export class ImportarOutrosController {
       await removerIds('andamentos', 'delete from app.andamentos where id = $1');
       await removerIds('prazos', `update app.prazos set status = 'cancelado', observacoes = coalesce(observacoes, '') || ' [Importação desfeita]' where id = $1 and status = 'aberto'`);
       await removerIds('lancamentos', 'update app.lancamentos set excluido_em = now(), excluido_por = app.usuario_atual() where id = $1 and excluido_em is null');
+      // Processo que ganhou trabalho depois da importação não vai para a lixeira.
+      //
+      // Desfazer a planilha tira o que a planilha trouxe. Mas se alguém já lançou um prazo, juntou
+      // um documento, marcou audiência, apontou hora ou abriu tarefa nesse processo, ele deixou de
+      // ser "linha de planilha" e passou a ser caso do escritório. Mandá-lo para a lixeira esconde
+      // esse trabalho de quem o fez, sem avisar — e um prazo que desaparece da lista é o pior tipo
+      // de dano que este sistema pode causar. Então o desfazer mantém esses processos e diz quais.
+      //
+      // O que a própria importação criou não conta: só trabalho que veio depois, de gente.
+      const mantidos: { numero: string; porque: string }[] = [];
+      const idsProcessos = Array.isArray(cr.processos) ? cr.processos : [];
+      const emUso = new Set<string>();
+      // Array vazio em `= any(...)` não casa com nada, mas `any('{}')` precisa de um array válido:
+      // uma lista com null serve, porque `id = null` nunca é verdadeiro.
+      const ouNulo = (lista: string[] | undefined) => (Array.isArray(lista) && lista.length ? lista : [null]);
+      for (const procId of idsProcessos) {
+        const uso = (await c.query<{ o_que: string }>(
+          // Cada ramo entre parênteses: `limit` antes de `union` não é aceito sem eles.
+          `(select 'prazo' o_que from app.prazos where processo_id = $1 and not (id = any($2::uuid[])) limit 1)
+           union all (select 'documento' from app.documentos where processo_id = $1 and excluido_em is null and not (id = any($3::uuid[])) limit 1)
+           union all (select 'lançamento' from app.lancamentos where processo_id = $1 and excluido_em is null and not (id = any($4::uuid[])) limit 1)
+           union all (select 'compromisso na agenda' from app.eventos where processo_id = $1 limit 1)
+           union all (select 'apontamento de horas' from app.apontamentos where processo_id = $1 limit 1)
+           union all (select 'tarefa' from app.tarefas where processo_id = $1 limit 1)`,
+          [procId, ouNulo(cr.prazos), ouNulo(cr.documentos), ouNulo(cr.lancamentos)],
+        )).rows;
+        if (!uso.length) continue;
+        emUso.add(procId);
+        const numero = (await c.query<{ n: string }>(
+          'select app.cnj_formatar(numero_cnj) n from app.processos where id = $1', [procId])).rows[0]?.n ?? procId;
+        mantidos.push({ numero, porque: `tem ${[...new Set(uso.map((u) => u.o_que))].join(', ')} que não veio da importação` });
+      }
+      cr.processos = idsProcessos.filter((procId) => !emUso.has(procId));
+
       await removerIds('processos', 'update app.processos set excluido_em = now(), excluido_por = app.usuario_atual() where id = $1 and excluido_em is null');
       // Por último o cliente, e só se ele ficou sem nada ligado.
       //
@@ -277,9 +318,12 @@ export class ImportarOutrosController {
         [id],
       );
       await c.query('select audit.evento($1, $2, $3, $4::jsonb)', [
-        ctx.escritorioId, ctx.usuarioId, 'importacao_desfeita', JSON.stringify({ importacaoId: id, tipo: lote.tipo, removidos }),
+        ctx.escritorioId, ctx.usuarioId, 'importacao_desfeita',
+        JSON.stringify({ importacaoId: id, tipo: lote.tipo, removidos, mantidos: mantidos.length }),
       ]);
-      return { id, desfeita: true, removidos };
+      // `mantidos` vai para a tela: desfazer em silêncio o que foi mantido deixaria a pessoa
+      // achando que o processo sumiu, quando ele está lá — com o trabalho dela dentro.
+      return { id, desfeita: true, removidos, mantidos };
     });
   }
 

@@ -7,7 +7,7 @@ import { BadRequestException, Body, Controller, Delete, Get, HttpCode, NotFoundE
 import { Contexto, ContextoGuard, type ContextoRequisicao } from '../auth/contexto.js';
 import { BancoService } from '../banco/banco.service.js';
 import { texto, umDe, uuid } from '../validacao.js';
-import { calcularNovasEtiquetasOuRecusar, ErroEtiquetas, normalizarEtiquetasMassa, normalizarTelaInicial } from './interface-uso.js';
+import { calcularNovasEtiquetasOuRecusar, ErroEtiquetas, MAXIMO_ETIQUETAS, normalizarEtiquetasMassa, normalizarTelaInicial } from './interface-uso.js';
 
 const ALVOS_LEITURA = ['documento', 'peca'] as const;
 const TIPOS_HISTORICO = ['processo', 'cliente', 'documento', 'peca', 'prazo', 'tela'] as const;
@@ -205,7 +205,13 @@ export class InterfaceUsoController {
           ? item.responsavel_id
           : null;
         const fase = typeof item.fase === 'string' ? item.fase.slice(0, 80) : null;
+        // O limite vale aqui também. Esta rota recebe as etiquetas prontas, do instantâneo que a
+        // tela guardou antes de aplicar — mas um pedido montado à mão pode mandar o que quiser, e
+        // sem o limite o processo terminaria com um estado que a tela do processo recusa salvar.
         const tags = normalizarEtiquetasMassa(item.tags);
+        if (tags.length > MAXIMO_ETIQUETAS) {
+          throw new BadRequestException(`Um dos processos voltaria com ${tags.length} etiquetas, e o limite é ${MAXIMO_ETIQUETAS}.`);
+        }
         const r = await c.query(
           `update app.processos
               set responsavel_id = $2,

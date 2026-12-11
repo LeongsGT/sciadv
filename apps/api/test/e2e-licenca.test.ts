@@ -219,4 +219,34 @@ describe('licença e lado comercial (backlog 489 a 499)', () => {
     // Religa, para não atrapalhar quem rodar depois neste mesmo ambiente.
     expect((await amb.req('PUT', '/licenca/recursos', { jurimetria: true, ia: true }, helena)).status).toBe(200);
   });
+
+  // Quem não tem a permissão de financeiro não pode receber número de dinheiro zerado como se fosse
+  // o número verdadeiro: a política de acesso esconde os lançamentos, as somas voltam zero, e a
+  // margem do caso parece melhor do que é. Recusar é mais honesto que entregar o número errado.
+  it('435 e 439: número de jurimetria que soma dinheiro exige a permissão de financeiro', async () => {
+    // As permissões são por papel. Luísa é associada e não tem financeiro por padrão; dou a ela os
+    // relatórios, que é exatamente a combinação do achado: relatórios sim, financeiro não.
+    const matriz = (await amb.req('GET', '/seguranca/permissoes', undefined, helena))
+      .corpo as { papel: string; permissao: string; permitido: boolean }[];
+    const original = matriz.filter((x) => x.permitido).map((x) => `${x.papel}:${x.permissao}`);
+    const comRelatorios = [...new Set([...original, 'associado:relatorios'])].filter((x) => x !== 'associado:financeiro');
+    expect((await amb.req('PUT', '/seguranca/permissoes', { permitidas: comRelatorios }, helena)).status).toBe(200);
+
+    // O que não soma dinheiro continua acessível.
+    expect((await amb.req('GET', '/jurimetria/tempo-esperado', undefined, luisa)).status).not.toBe(403);
+
+    // Os três que somam, não — e a recusa explica por quê, em vez de devolver zero.
+    for (const rota of ['/jurimetria/estimativa', '/jurimetria/perdas', '/jurimetria/painel-socio']) {
+      const r = await amb.req('GET', rota, undefined, luisa);
+      expect(r.status, `${rota}: ${JSON.stringify(r.corpo)}`).toBe(403);
+      expect(String(r.corpo.message)).toContain('zerado');
+    }
+
+    // Com o financeiro junto, os mesmos números respondem.
+    expect((await amb.req('PUT', '/seguranca/permissoes', { permitidas: [...comRelatorios, 'associado:financeiro'] }, helena)).status).toBe(200);
+    expect((await amb.req('GET', '/jurimetria/painel-socio', undefined, luisa)).status).toBe(200);
+
+    // Devolve a matriz como estava, para o resto do arquivo não herdar permissão trocada.
+    expect((await amb.req('PUT', '/seguranca/permissoes', { permitidas: original }, helena)).status).toBe(200);
+  });
 });

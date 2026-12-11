@@ -797,3 +797,26 @@ As releases (`release.yml`) saem de tags `v*`. Antes de criar a tag:
   testes do mesmo arquivo põem itens na mesma caixa. Afirme sobre os itens do próprio teste (o título
   do aviso nomeia o item) e sobre o efeito que a regra promete. Três testes já caíram por isso: a
   régua de cobrança, o aviso de vencimento das procurações e, antes, a integridade dos anexos.
+- **Reservar não é entregar, e a coluna `default now()` apaga a diferença**: ao transformar um
+  registro em reserva, confira o padrão da coluna. Em `satisfacao_envios`, `enviado_em` tinha
+  `default now()`: reservar já dizia "enviado", e um servidor de e-mail fora do ar no instante do
+  envio fazia o resumo nunca sair e nunca ser tentado. Hoje `reservado_em` marca a tentativa,
+  `enviado_em` só é gravado depois do envio, e `tentativas` limita a insistência — sem o limite, um
+  escritório sem e-mail configurado tentaria para sempre.
+- **Zero por falta de permissão é número sem base**: a política de acesso esconde linhas, e uma soma
+  de linhas escondidas volta **zero**, não vazia. Rota que soma dinheiro exige a permissão de
+  financeiro (`gestaoFinanceira` na jurimetria) e recusa explicando; devolver zero faria o caso
+  parecer mais lucrativo do que é. O mesmo cuidado vale para ler o que foi importado: se importar
+  financeiro exige a permissão, o relatório do lote (que traz as linhas rejeitadas) exige também.
+- **Limite aplicado num caminho precisa valer no que o desfaz**: o teto de etiquetas estava na rota
+  que aplica a edição em massa e não na que a desfaz — e essa recebe as etiquetas prontas do
+  instantâneo, então um pedido montado à mão passava por cima.
+- **Desfazer não apaga trabalho de gente**: o desfazer da importação mantém fora da lixeira o
+  processo que ganhou prazo, documento, lançamento, compromisso, apontamento ou tarefa que não veio
+  da planilha, e devolve `mantidos` com o motivo. "Sobrou alguma ligação?" se responde pelo catálogo
+  (caso do cliente); "alguém trabalhou nisso?" é juízo sobre o que importa, e aí a lista é explícita.
+- **Cronômetro de ociosidade conta do fim do trabalho anterior**: ele não sabe que outro começou.
+  Quem pega o recurso cancela o prazo pendente, e o desligamento confere se a casa está vazia — duas
+  vezes, porque entre marcar e disparar pode ter entrado trabalho. E o contador sobe só depois de ter
+  o recurso em mão: contar antes do `await` o deixa preso se a criação falhar, porque quem chamou
+  recebe o erro sem passar pelo `finally`.

@@ -589,6 +589,32 @@ describe('satisfação do cliente empresa (399)', () => {
     expect(amb.emails.length - antes).toBe(mandados);
   });
 
+  // Reservar não é entregar. A linha do mês nascia marcada como enviada, então um servidor de
+  // e-mail fora do ar no instante do envio fazia o resumo nunca sair e nunca ser tentado de novo —
+  // a rotina mensal pula qualquer mês que já tenha linha. O sócio ficava sem o e-mail, calado.
+  it('399: resumo que não saiu por falha de e-mail é tentado de novo', async () => {
+    const mes = `${new Date().getFullYear() - 1}-07`;
+
+    // Primeira tentativa com o e-mail apontando para uma porta onde não há ninguém.
+    await amb.req('PUT', '/notificacoes/email', { host: '127.0.0.1', porta: 1, remetente: 'SciAdv <avisos@demo.sciadv.test>', ativo: true }, helena);
+    const falhou = (await amb.req('POST', `/empresa/clientes/${HORIZONTE}/satisfacao/enviar`, { mes }, helena)).corpo;
+    expect(falhou.jaEnviado).toBe(false);
+    expect(falhou.emails).toBe(0);
+
+    // Com o e-mail de volta, a tentativa seguinte sai — sem ninguém pedir reenvio.
+    await amb.req('PUT', '/notificacoes/email', { host: '127.0.0.1', porta: amb.portaSmtp, remetente: 'SciAdv <avisos@demo.sciadv.test>', ativo: true }, helena);
+    const antes = amb.emails.length;
+    const saiu = (await amb.req('POST', `/empresa/clientes/${HORIZONTE}/satisfacao/enviar`, { mes }, helena)).corpo;
+    expect(saiu.jaEnviado).toBe(false);
+    expect(saiu.emails).toBeGreaterThanOrEqual(1);
+    await new Promise((ok) => setTimeout(ok, 300));
+    expect(amb.emails.length).toBeGreaterThan(antes);
+
+    // E depois de sair, não repete.
+    const repetido = (await amb.req('POST', `/empresa/clientes/${HORIZONTE}/satisfacao/enviar`, { mes }, helena)).corpo;
+    expect(repetido.jaEnviado).toBe(true);
+  });
+
   it('o texto do e-mail diz o mês, a média e onde doeu, sem número inventado', () => {
     const t = textoSatisfacao({ cliente: 'Empresa X', mes: '2026-11-01', respostas: 2, media: 7.5, nps: 0, piores: [{ numero: '0001', nota: 6, comentario: 'Demorou', responsavel: 'Helena' }] });
     expect(t).toContain('Satisfação de Empresa X em novembro de 2026.');

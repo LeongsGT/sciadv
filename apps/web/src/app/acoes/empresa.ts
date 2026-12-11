@@ -220,7 +220,18 @@ export async function decidirAprovacaoNoPortal(_: Estado, fd: FormData): Promise
 /** Satisfação do cliente empresa (399): manda agora ao sócio responsável o resumo do mês anterior. */
 export async function enviarSatisfacaoAgora(_: Estado, fd: FormData): Promise<Estado> {
   return tentar(async () => {
-    const r = await api.enviarSatisfacao(txt(fd, 'id')!, txt(fd, 'mes') ?? undefined);
-    return { ok: `Resumo de ${r.mes} enviado a ${r.destinatarios} sócio(s)${r.emails < r.destinatarios ? ' (pelo SciAdv; o e-mail do escritório não está configurado ou falhou)' : ', no SciAdv e por e-mail'}.` };
+    const reenviar = fd.get('reenviar') === 'sim';
+    const r = await api.enviarSatisfacao(txt(fd, 'id')!, txt(fd, 'mes') ?? undefined, reenviar);
+    // O resumo deste mês já tinha saído: dizer isso é mais útil que inventar um "enviado" falso.
+    if (r.jaEnviado) return { ok: r.aviso ?? `O resumo de ${r.mes} já foi enviado ao sócio responsável.` };
+    if (r.destinatarios === 0) return { ok: `Nenhum sócio ativo para receber o resumo de ${r.mes}.` };
+    return {
+      ok: `Resumo de ${r.mes} enviado a ${r.destinatarios} sócio(s)`
+        + (r.emails === 0
+          ? ' pelo SciAdv. O e-mail não saiu (não configurado ou fora do ar) e o SciAdv vai tentar de novo.'
+          : r.emails < r.destinatarios
+            ? `, no SciAdv; o e-mail saiu para ${r.emails} deles e o SciAdv vai tentar o resto.`
+            : ', no SciAdv e por e-mail.'),
+    };
   });
 }
