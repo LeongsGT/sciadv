@@ -182,5 +182,21 @@ describe('migração e implantação (backlog 467 a 476)', () => {
     expect(zip.has('DICIONARIO.md')).toBe(true);
     expect(zip.has('csv/processos.csv')).toBe(true);
     expect(zip.get('DICIONARIO.md')!.toString('utf8')).toContain('## processos');
+
+    // A chave de ativação não sai no arquivo. Uma chave emitida sem escritório vale em qualquer um,
+    // e o arquivo exportado sai do escritório por definição: quem o recebesse ativaria o mesmo
+    // plano, com os mesmos assentos, até o vencimento. Plano, assentos e validade continuam lá,
+    // porque isso é informação do escritório; a chave que os concede, não.
+    const licencas = zip.get('dados/licencas.json');
+    if (licencas) {
+      const linhas = JSON.parse(licencas.toString('utf8')) as Record<string, unknown>[];
+      for (const l of linhas) expect(Object.keys(l)).not.toContain('chave_offline');
+      expect(zip.get('csv/licencas.csv')!.toString('utf8')).not.toContain('SCIA1.');
+      expect(JSON.stringify(JSON.parse(zip.get('dicionario.json')!.toString('utf8')))).not.toContain('chave_offline');
+    }
+    // Nenhum arquivo do pacote carrega uma chave, em qualquer formato.
+    for (const [caminho, conteudo] of zip) {
+      expect(conteudo.toString('utf8').includes('SCIA1.'), caminho).toBe(false);
+    }
   });
 });

@@ -5,7 +5,7 @@ import { gravarArquivo, novaChaveArquivo } from '../arquivos.js';
 import { Contexto, ContextoGuard, type ContextoRequisicao, exigirGestor } from '../auth/contexto.js';
 import { BancoService } from '../banco/banco.service.js';
 import { lerTabela } from '../clientes/importacao.js';
-import { lerZip } from '../documentos/texto.js';
+import { ErroZipGrande, lerZip } from '../documentos/texto.js';
 import { inserirProcesso, lerProcesso } from '../processos/processos.controller.js';
 import { exigirPermissao } from '../seguranca/senha.js';
 import { texto, umDe } from '../validacao.js';
@@ -397,7 +397,10 @@ export class ImportarOutrosController {
     let zip: Map<string, Buffer>;
     try {
       zip = lerZip(dados);
-    } catch {
+    } catch (erro) {
+      // Pacote grande demais tem explicação própria: "não consegui abrir" mandaria a pessoa procurar
+      // um arquivo corrompido que não existe, quando o que ela precisa é separar em pacotes menores.
+      if (erro instanceof ErroZipGrande) throw new BadRequestException(erro.message);
       throw new BadRequestException('Não consegui abrir o .zip.');
     }
     const arquivos = [...zip.entries()].filter(([caminho, b]) => !caminho.endsWith('/') && b.length > 0 && !/(^|\/)(__MACOSX|\.DS_Store|Thumbs\.db)/.test(caminho));

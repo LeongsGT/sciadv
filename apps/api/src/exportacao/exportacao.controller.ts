@@ -11,6 +11,20 @@ import { gerarCsvDeLinhas } from '../equipe/importar-outros.js';
 import { ZipEmDisco } from './zip-em-disco.js';
 
 // Tabelas com segredo ou dado só técnico ficam fora da exportação.
+/**
+ * Colunas que não saem no arquivo, em tabelas que, no resto, são do escritório e devem sair.
+ *
+ * - `documentos.busca` é índice de texto: não é dado, é peso.
+ * - `licencas.chave_offline` é a chave de ativação, e uma chave emitida sem escritório vale em
+ *   qualquer um. O arquivo exportado sai do escritório por definição — quem o recebesse ativaria o
+ *   mesmo plano, com os mesmos assentos, até o vencimento. O plano, os assentos e a validade
+ *   continuam no arquivo, porque isso é informação do escritório; a chave que os concede, não.
+ */
+const COLUNAS_FORA: Record<string, Set<string>> = {
+  documentos: new Set(['busca']),
+  licencas: new Set(['chave_offline']),
+};
+
 const FORA = new Set(['config_email', 'config_cobranca', 'config_assinatura', 'login_externo', 'push_inscricoes', 'agenda_feeds', 'preferencias_usuario', 'config_whatsapp', 'config_caixa_intimacoes', 'config_atendimento', 'distribuicao_leads', 'config_equipe', 'config_ia',
   // Cliente empresa (backlog 388 e 398). O hash do endereço do canal não "entrega o canal" — um
   // sha-256 de token aleatório não se reverte, e a função sempre compara o hash do que foi digitado.
@@ -81,8 +95,14 @@ export class ExportacaoController {
       const dicionario: Record<string, { coluna: string; tipo: string; aceitaNulo: boolean }[]> = {};
       for (const t of tabelas) {
         const nomeSeguro = t.replace(/[^a-z_]/g, '');
+        const semColunas = COLUNAS_FORA[t];
         conteudo[t] = (await c.query(`select * from app.${nomeSeguro} where escritorio_id = $1`, [ctx.escritorioId])).rows
-          .map((r: Record<string, unknown>) => (t === 'documentos' ? { ...r, busca: undefined } : r));
+          .map((r: Record<string, unknown>) => {
+            if (!semColunas) return r;
+            const limpa = { ...r };
+            for (const coluna of semColunas) delete limpa[coluna];
+            return limpa;
+          });
         dicionario[t] = (await c.query<{ column_name: string; data_type: string; is_nullable: string }>(
           `select column_name, data_type, is_nullable
              from information_schema.columns
@@ -90,7 +110,7 @@ export class ExportacaoController {
             order by ordinal_position`,
           [nomeSeguro],
         )).rows
-          .filter((col) => !(t === 'documentos' && col.column_name === 'busca'))
+          .filter((col) => !semColunas?.has(col.column_name))
           .map((col) => ({ coluna: col.column_name, tipo: col.data_type, aceitaNulo: col.is_nullable === 'YES' }));
       }
       const escritorio = (await c.query('select id, nome, cnpj, cidade, uf, endereco, fuso_horario, criado_em from app.escritorios where id = $1', [ctx.escritorioId])).rows[0];

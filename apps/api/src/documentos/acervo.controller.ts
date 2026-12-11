@@ -1,3 +1,4 @@
+import { ExigirRecurso, RecursoGuard } from '../infra/recurso.guard.js';
 import { createHash } from 'node:crypto';
 import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpCode, NotFoundException, Param, ParseIntPipe, ParseUUIDPipe, Patch, Post, Put, Query, Res, UseGuards } from '@nestjs/common';
 import type { Response } from 'express';
@@ -39,7 +40,7 @@ interface Doc {
  * Prefixos "documento" e "acervo" para não colidir com /documentos/busca e /documentos/:id/arquivo.
  */
 @Controller()
-@UseGuards(ContextoGuard)
+@UseGuards(ContextoGuard, RecursoGuard)
 export class AcervoController {
   constructor(private readonly banco: BancoService, private readonly docs: DocumentosService, private readonly ia: IaDocumentosService) {}
 
@@ -294,6 +295,7 @@ export class AcervoController {
 
   // --- IA: 161, 162, 166 e 167 ------------------------------------------------------------------------
 
+  @ExigirRecurso('ia')
   @Post('documento/:id/resumo-ia')
   @HttpCode(200)
   async resumo(@Contexto() ctx: ContextoRequisicao, @Param('id', ParseUUIDPipe) id: string) {

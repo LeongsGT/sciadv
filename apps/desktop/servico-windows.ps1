@@ -55,16 +55,32 @@ if (-not $app) {
 }
 $raiz = Split-Path $app -Parent
 
-$acaoTarefa = New-ScheduledTaskAction -Execute $app -Argument '--oculto' -WorkingDirectory $raiz
+# --dados aponta a pasta de dados da máquina. Sem isso a tarefa sobe como SYSTEM, que tem o seu
+# próprio perfil de usuário: o SciAdv não acharia a configuração nem o banco do escritório e abriria
+# a tela de primeiro uso, sem servir nada.
+$acaoTarefa = New-ScheduledTaskAction -Execute $app -Argument "--oculto --dados=`"$PastaDados`"" -WorkingDirectory $raiz
 $gatilho = New-ScheduledTaskTrigger -AtStartup
 $principal = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest
 $config = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1)
 
 Register-ScheduledTask -TaskName $NomeTarefa -Action $acaoTarefa -Trigger $gatilho -Principal $principal -Settings $config -Force | Out-Null
 Write-Output "Serviço '$NomeTarefa' registrado para iniciar no boot do Windows."
-Write-Output "  SciAdv:        $app --oculto"
+Write-Output "  SciAdv:         $app --oculto --dados=`"$PastaDados`""
 Write-Output "  Pasta de dados: $PastaDados"
 Write-Output ""
+
+# A pasta de dados precisa já estar configurada: é no config.json que fica a escolha "servidor do
+# escritório", a porta e o banco. Uma pasta vazia faz o serviço subir na tela de primeiro uso, sem
+# servir nada — e ninguém veria, porque o serviço roda sem janela.
+if (-not (Test-Path (Join-Path $PastaDados 'config.json'))) {
+  Write-Warning ("Esta pasta de dados ainda nao esta configurada (nao ha config.json em $PastaDados).")
+  Write-Output "Antes de contar com o servico, abra o SciAdv uma vez apontando para ela e escolha"
+  Write-Output "'Servidor do escritorio':"
+  Write-Output ""
+  Write-Output "  & `"$app`" --dados=`"$PastaDados`""
+  Write-Output ""
+}
+
 Write-Output "Confira agora, sem reiniciar: Start-ScheduledTask -TaskName '$NomeTarefa' e depois abra"
 Write-Output "http://localhost:47800 neste computador. Se a tela não abrir, veja os registros em"
 Write-Output "$PastaDados\logs e chame o suporte antes de contar com o serviço." 

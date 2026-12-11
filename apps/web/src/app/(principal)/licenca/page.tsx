@@ -155,6 +155,11 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/licenca">[
       {aba === "telemetria" && (
         <div className="flex flex-col gap-5">
           <Secao titulo="Telemetria opcional e explicada">
+            <p className="mx-4 mt-3 rounded-md border border-borda bg-fundo px-3 py-2 text-xs text-texto-suave">
+              Hoje o SciAdv não envia telemetria nenhuma: não existe envio implementado, nem com esta
+              autorização ligada. A preferência fica guardada (e registrada na auditoria) para valer quando o
+              envio existir — e aí será só o que está listado abaixo.
+            </p>
             <div className="grid gap-4 px-4 py-3 text-sm sm:grid-cols-2">
               <div>
                 <p className="font-medium">O que pode ser enviado (quando ligada)</p>
@@ -173,7 +178,7 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/licenca">[
               <FormAcao acao={salvarTelemetriaAcao} rotulo="Salvar preferência" className="flex flex-col gap-2 border-t border-borda px-4 py-3 text-sm">
                 <label className="flex items-center gap-2">
                   <input type="checkbox" name="ativa" value="sim" defaultChecked={lic.telemetria.ativa} />
-                  Autorizar envio de telemetria técnica anônima para melhorar o SciAdv
+                  Autorizar, desde já, o envio de telemetria técnica anônima para melhorar o SciAdv
                 </label>
               </FormAcao>
             )}

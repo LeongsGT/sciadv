@@ -178,7 +178,16 @@ describe('licença e lado comercial (backlog 489 a 499)', () => {
     expect(recusado.status).toBe(403);
     expect(String(recusado.corpo.message)).toContain('Jurimetria');
 
+    // A IA também: o plano essencial não inclui, e desligá-la tem de calar as rotas que gastam com
+    // ela, não só esconder o botão.
+    expect((await amb.req('PUT', '/licenca/recursos', { ia: false }, helena)).status).toBe(200);
+    const semIa = await amb.req('POST', '/ia/linguagem-simples', { texto: 'Trata-se de ação de cobrança.' }, helena);
+    expect(semIa.status).toBe(403);
+    expect(String(semIa.corpo.message)).toContain('Inteligência artificial');
+    // Ver a configuração da IA continua possível: o sócio precisa saber o que está configurado.
+    expect((await amb.req('GET', '/ia/config', undefined, helena)).status).toBe(200);
+
     // Religa, para não atrapalhar quem rodar depois neste mesmo ambiente.
-    expect((await amb.req('PUT', '/licenca/recursos', { jurimetria: true }, helena)).status).toBe(200);
+    expect((await amb.req('PUT', '/licenca/recursos', { jurimetria: true, ia: true }, helena)).status).toBe(200);
   });
 });

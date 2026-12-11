@@ -754,3 +754,21 @@ As releases (`release.yml`) saem de tags `v*`. Antes de criar a tag:
   a partir de `information_schema`, para cada tabela de `app` com `pessoa_id`. Uma lista escrita no
   código desatualiza na primeira tabela nova — e aí o desfazer apaga o cliente de alguém que já
   tinha contrato ou atendimento. Linha já na lixeira não conta.
+- **Descompactar é alocar: o limite do pedido não protege**: o corpo do pedido limita o arquivo
+  compactado (70 MB em `main.ts`), e um zip de zeros vira gigabytes ao abrir. `lerZip` tem teto por
+  entrada e para o conjunto, e passa o teto por entrada ao `inflateRawSync` (`maxOutputLength`), que
+  para no meio em vez de alocar tudo e só então falhar. O tamanho declarado no índice do zip serve
+  para recusar de graça, nunca como garantia: ele pode mentir.
+- **Pasta de dados do Electron quando roda como serviço**: o SciAdv como serviço roda em `SYSTEM`,
+  que tem o próprio perfil, então `app.getPath('userData')` aponta para uma pasta vazia e o app abre
+  a tela de primeiro uso sem servir nada — sem janela, ninguém vê. O argumento `--dados <caminho>`
+  (lido em `main.cjs` antes de qualquer leitura de configuração) aponta a pasta da máquina, e
+  `servico-windows.ps1` o passa na tarefa. Criar a pasta não a configura: sem `config.json` ali, o
+  serviço volta à tela de primeiro uso.
+- **Chave que concede acesso não entra em exportação**: `COLUNAS_FORA` em
+  `exportacao.controller.ts` tira colunas de tabelas que, no resto, devem sair. A chave de ativação
+  offline emitida sem escritório vale em qualquer um, e o arquivo exportado sai do escritório por
+  definição. Plano, assentos e validade ficam; a chave que os concede, não.
+- **`@ExigirRecurso` sem a `RecursoGuard` no `@UseGuards` não faz nada, e não avisa.** A rota segue
+  respondendo como se o recurso estivesse ligado. `rotas.test.ts` trava isso: toda rota com o
+  decorador precisa da guarda, e na ordem `ContextoGuard, RecursoGuard`.

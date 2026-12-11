@@ -34,6 +34,20 @@ if (process.env.SCIADV_PERFIL) {
   app.setPath('userData', `${app.getPath('userData')}-${process.env.SCIADV_PERFIL.replace(/[^\w-]/g, '')}`);
 }
 
+// Pasta de dados escolhida de fora: --dados "C:\ProgramData\SciAdv" (ou --dados=...).
+//
+// Serve ao SciAdv rodando como serviço do Windows (backlog 479). O serviço roda como SYSTEM, e o
+// SYSTEM tem o seu próprio perfil: sem isto, o Electron procuraria a configuração e o banco na
+// pasta de dados do SYSTEM, que está vazia, e o SciAdv abriria a tela de primeiro uso em vez de
+// subir os serviços do escritório. A pasta precisa ser a mesma que a pessoa configurou.
+const dadosDoArgumento = (() => {
+  const i = process.argv.findIndex((a) => a === '--dados' || a.startsWith('--dados='));
+  if (i < 0) return null;
+  const valor = process.argv[i].startsWith('--dados=') ? process.argv[i].slice('--dados='.length) : process.argv[i + 1];
+  return valor && !valor.startsWith('--') ? valor : null;
+})();
+if (dadosDoArgumento) app.setPath('userData', path.resolve(dadosDoArgumento));
+
 const recursos = app.isPackaged
   ? process.resourcesPath
   : path.join(__dirname, '..', '..', '..', 'build', 'desktop');
