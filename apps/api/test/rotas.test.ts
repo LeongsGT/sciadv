@@ -53,6 +53,8 @@ const PUBLICAS: Record<string, string> = {
   'POST /servidor/manutencao/atualizacao': 'confere o segredo interno do app de desktop dentro da rota',
   'PUT /plataforma/escritorios/:id/limites': 'confere o segredo interno da plataforma dentro da rota',
   'GET /plataforma/operador': 'painel do operador da plataforma (backlog 492): confere SCIADV_SEGREDO_INTERNO dentro da rota',
+  'GET /plataforma/comunidade/pendentes': 'curadoria do acervo (backlog 499): confere SCIADV_SEGREDO_INTERNO dentro da rota, porque quem revisa é a plataforma e não o escritório que publicou',
+  'PUT /plataforma/comunidade/:id/curadoria': 'curadoria do acervo (backlog 499): confere SCIADV_SEGREDO_INTERNO dentro da rota',
   'GET /assinar/:token': 'assinatura própria do SciAdv pelo link único do signatário (token em hash, com limite)',
   'GET /assinar/:token/arquivo': 'PDF da assinatura própria do SciAdv para o portador do link (token em hash, com limite)',
   'POST /assinar/:token/aceitar': 'aceite da assinatura própria do SciAdv com IP, agente e sha-256 (com limite)',

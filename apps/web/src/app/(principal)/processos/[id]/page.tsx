@@ -67,8 +67,12 @@ async function Conteudo({ params }: { params: PageProps<"/processos/[id]">["para
       }))} />
       <header>
         <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <p className="font-mono text-lg">{p.numero_cnj}</p>
+          {/* min-w-0 e break-all: o número CNJ é uma palavra só de 25 caracteres. Com a letra em
+              200% (quem aumenta a fonte do celular) ele fica mais largo que a tela, e sem poder
+              encolher nem quebrar empurra a página toda para o lado — a pessoa passa a ter de rolar
+              na horizontal para ler qualquer coisa. Quebrar o número em duas linhas é bem melhor. */}
+          <div className="min-w-0">
+            <p className="font-mono text-lg break-all">{p.numero_cnj}</p>
             <h1 className="text-2xl font-semibold tracking-tight">
               {clientes.length ? clientes.map((c, i) => (
                 <span key={c.id}>{i > 0 && ", "}{c.pessoa_id ? <Link href={`/clientes/${c.pessoa_id}`} className="hover:underline">{c.nome}</Link> : c.nome}</span>

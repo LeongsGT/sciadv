@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { DEMO } from './ambiente.js';
 import { alertasDe, amb, helena, luisa, prepararAmbiente } from './apoio.js';
 
@@ -218,11 +218,16 @@ describe('aviso antes de vencer (421 e 432)', () => {
 
     const primeira = await amb.req('POST', '/procuracoes/avisar-vencimentos', {}, helena);
     expect(primeira.status, JSON.stringify(primeira.corpo)).toBe(201);
-    expect(primeira.corpo.alertas).toBeGreaterThanOrEqual(2);
 
-    const caixa = await alertasDe(helena);
-    const meus = caixa.filter((a) => ['procuracao_vencendo', 'documento_vencendo'].includes(a.tipo));
-    expect(meus.map((a) => a.tipo)).toEqual(expect.arrayContaining(['procuracao_vencendo', 'documento_vencendo']));
+    // O que importa é o efeito: os dois avisos estão na caixa da sócia. Quantos a chamada manual
+    // criou não diz nada, porque o vigia roda a mesma rotina a cada ciclo e pode ter criado algum
+    // antes — e, graças à chave de não repetição, quem chega depois cria zero. Afirmar o número
+    // devolvido é afirmar quem chegou primeiro, que é corrida, não comportamento.
+    let meus: { tipo: string; nivel: string }[] = [];
+    await vi.waitFor(async () => {
+      meus = (await alertasDe(helena)).filter((a) => ['procuracao_vencendo', 'documento_vencendo'].includes(a.tipo));
+      expect(meus.map((a) => a.tipo)).toEqual(expect.arrayContaining(['procuracao_vencendo', 'documento_vencendo']));
+    }, { timeout: 10_000, interval: 250 });
     // A 7 dias ou menos o aviso é alto: é o que faz alguém olhar hoje.
     expect(meus.every((a) => a.nivel === 'alto')).toBe(true);
 

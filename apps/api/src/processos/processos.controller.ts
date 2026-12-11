@@ -88,7 +88,12 @@ function lerEtiquetas(v: unknown): string[] {
 }
 
 /** Grava processo, cliente (cadastrado ou novo), parte contrária e liga as intimações que já chegaram. */
-export async function inserirProcesso(c: pg.PoolClient, d: DadosProcesso, origem: 'manual' | 'csv' | 'oab'): Promise<{ id: string }> {
+/**
+ * Cadastra o processo e, quando o cliente ainda não existe, cadastra o cliente também. Devolve
+ * clienteCriadoId nesse caso: quem importa em lote precisa saber disso para o "desfazer" não
+ * deixar atrás um cliente que só nasceu por causa da importação.
+ */
+export async function inserirProcesso(c: pg.PoolClient, d: DadosProcesso, origem: 'manual' | 'csv' | 'oab'): Promise<{ id: string; clienteCriadoId?: string }> {
   if (d.tipoCaso !== 'judicial') {
     if (!d.classe && !d.assunto) throw new BadRequestException('Descreva o caso (assunto ou tipo de serviço).');
     const ano = (await c.query<{ ano: string }>(
@@ -116,12 +121,13 @@ export async function inserirProcesso(c: pg.PoolClient, d: DadosProcesso, origem
     ? (await c.query<{ id: string; nome: string }>('select id, nome from app.pessoas where id = $1 and eh_cliente', [d.clienteId])).rows[0]
     : undefined;
   if (d.clienteId && !cadastrado) throw new NotFoundException('Cliente não encontrado.');
-  const pessoa = cadastrado ? { rows: [cadastrado] } : await c.query<{ id: string }>(
-    `with existente as (select id from app.pessoas where lower(nome) = lower($1) and eh_cliente limit 1),
+  const pessoa = cadastrado ? { rows: [{ ...cadastrado, nasceu_aqui: false }] } : await c.query<{ id: string; nasceu_aqui: boolean }>(
+    `with existente as (select id from app.pessoas where lower(nome) = lower($1) and eh_cliente and excluido_em is null limit 1),
           nova as (insert into app.pessoas (tipo, nome, eh_cliente)
                    select $2, $1, true where not exists (select 1 from existente) returning id)
-     select id from existente union all select id from nova`,
+     select id, false nasceu_aqui from existente union all select id, true nasceu_aqui from nova`,
     [d.cliente, /\b(ltda|s\.?a\.?|eireli|me|epp)\b/i.test(d.cliente!) ? 'juridica' : 'fisica']);
+  const clienteCriadoId = pessoa.rows[0]!.nasceu_aqui ? pessoa.rows[0]!.id : undefined;
   await c.query(
     'insert into app.processo_partes (processo_id, pessoa_id, nome, polo, eh_cliente) values ($1, $2, $3, $4, true)',
     [id, pessoa.rows[0]!.id, cadastrado?.nome ?? d.cliente, d.polo]);
@@ -134,7 +140,7 @@ export async function inserirProcesso(c: pg.PoolClient, d: DadosProcesso, origem
     await c.query('insert into app.processo_partes (processo_id, nome, polo, eh_cliente) values ($1, $2, $3, false)',
       [id, d.contraria, d.polo === 'ativo' ? 'passivo' : 'ativo']);
   }
-  return { id };
+  return clienteCriadoId ? { id, clienteCriadoId } : { id };
 }
 
 @Controller('processos')

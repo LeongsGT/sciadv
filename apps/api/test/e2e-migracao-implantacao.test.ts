@@ -3,6 +3,7 @@ import { lerZip } from '../src/documentos/texto.js';
 import { gerarCsvDeLinhas, mapearColunas } from '../src/equipe/importar-outros.js';
 import { DEMO } from './ambiente.js';
 import { amb, helena, luisa, prepararAmbiente } from './apoio.js';
+import { cnj } from './ambiente.js';
 
 // Testes do Pacote G: importadores, ensaio, conferência, coexistência, acompanhamento, prova,
 // desfazer importação inteira e exportação documentada (backlog 467 a 476).
@@ -130,6 +131,36 @@ describe('migração e implantação (backlog 467 a 476)', () => {
 
     const depois = await amb.req('GET', '/treinamento-prova?papel=advogado', undefined, helena);
     expect((depois.corpo.registros as { aprovado: boolean }[]).some((r) => r.aprovado)).toBe(true);
+  });
+
+  // Importar processo cadastra também o cliente que ainda não estava na carteira. Desfazer o lote
+  // tem de levar esse cliente embora: senão o escritório fica com um cliente que nunca existiu,
+  // vindo de uma planilha que ele mandou descartar. O que já estava na carteira, porém, fica.
+  it('475: desfazer a importação leva o cliente que ela mesma cadastrou, e só ele', async () => {
+    const novo = `Cliente Nascido na Planilha ${Date.now().toString().slice(-6)}`;
+    const csv = ['Numero,Cliente,Responsavel',
+      `${cnj(910001)},${novo},Helena Andrade`,
+      `${cnj(910002)},Construtora Horizonte Ltda.,Helena Andrade`].join('\n');
+    const mapa = { Numero: 'numero', Cliente: 'cliente', Responsavel: 'responsavel' };
+
+    const r = await amb.req('POST', '/importar/outros', {
+      tipo: 'processos', sistemaOrigem: 'astrea', arquivoNome: 'processos.csv',
+      arquivoBase64: Buffer.from(csv, 'utf8').toString('base64'), mapeamento: mapa, confirmar: true,
+    }, helena);
+    expect(r.status).toBe(200);
+    expect(r.corpo.importadas).toBe(2);
+
+    const naCarteira = async (nome: string) => (await amb.req('GET', '/clientes', undefined, helena))
+      .corpo.some((c: { nome: string }) => c.nome === nome);
+    expect(await naCarteira(novo)).toBe(true);
+
+    const des = await amb.req('POST', `/importar/lotes/${r.corpo.importacaoId}/desfazer`, {}, helena);
+    expect(des.status).toBe(200);
+    expect((des.corpo.removidos as Record<string, number>).clientes).toBe(1);
+    expect(await naCarteira(novo)).toBe(false);
+    // A Construtora Horizonte Ltda. é cliente de verdade do escritório, de antes da planilha, e a
+    // planilha só apontou para ela: continua na carteira depois do desfazer.
+    expect(await naCarteira('Construtora Horizonte Ltda.')).toBe(true);
   });
 
   it('476: exportação completa inclui dicionario.json, DICIONARIO.md e CSVs legíveis fora do SciAdv', async () => {

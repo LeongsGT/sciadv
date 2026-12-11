@@ -28,6 +28,8 @@ interface CriadosLote {
   prazos: string[];
   lancamentos: string[];
   documentos: string[];
+  /** Clientes que só existem porque a importação os cadastrou; somem junto no "desfazer". */
+  clientes: string[];
 }
 
 /**
@@ -87,7 +89,7 @@ export class ImportarOutrosController {
             : this.lancamento.bind(this);
       const hoje = (await c.query<{ d: string }>('select (now() at time zone fuso_horario)::date::text d from app.escritorios where id = app.tenant_atual()')).rows[0]!.d;
       const vistos = new Set<string>();
-      const criados: CriadosLote = { processos: [], andamentos: [], prazos: [], lancamentos: [], documentos: [] };
+      const criados: CriadosLote = { processos: [], andamentos: [], prazos: [], lancamentos: [], documentos: [], clientes: [] };
       const saida: Linha[] = [];
 
       for (const [i, l] of linhas.entries()) {
@@ -242,6 +244,14 @@ export class ImportarOutrosController {
       await removerIds('prazos', `update app.prazos set status = 'cancelado', observacoes = coalesce(observacoes, '') || ' [Importação desfeita]' where id = $1 and status = 'aberto'`);
       await removerIds('lancamentos', 'update app.lancamentos set excluido_em = now(), excluido_por = app.usuario_atual() where id = $1 and excluido_em is null');
       await removerIds('processos', 'update app.processos set excluido_em = now(), excluido_por = app.usuario_atual() where id = $1 and excluido_em is null');
+      // Por último o cliente, e só se ele ficou sem nada: processo vivo, lançamento, atendimento ou
+      // contrato que tenha chegado depois da importação significa que o escritório passou a usá-lo,
+      // e aí ele fica. É o mesmo cuidado do processo: desfazer uma planilha não apaga trabalho real.
+      await removerIds('clientes', `update app.pessoas p set excluido_em = now(), excluido_por = app.usuario_atual()
+         where p.id = $1 and p.excluido_em is null
+           and not exists (select 1 from app.processo_partes pp join app.processos pr on pr.id = pp.processo_id
+                            where pp.pessoa_id = p.id and pr.excluido_em is null)
+           and not exists (select 1 from app.lancamentos l where l.pessoa_id = p.id and l.excluido_em is null)`);
 
       await c.query(
         'update app.importacoes set desfeita_em = now(), desfeita_por = app.usuario_atual() where id = $1',
@@ -271,13 +281,18 @@ export class ImportarOutrosController {
     const valor = l.valor ? valorImportado(l.valor) : null;
     const dados = lerProcesso({ numeroCnj: numero, cliente: l.cliente.slice(0, 200), parteContraria: l.contraria?.slice(0, 200) || undefined, area: areaImportada(l.area ?? '') ?? undefined,
       valorCausa: valor?.valor, classe: l.classe?.slice(0, 200) || undefined, responsavelId: resp.id }, o.usuario);
-    const { id } = await inserirProcesso(c, dados, 'csv');
+    const { id, clienteCriadoId } = await inserirProcesso(c, dados, 'csv');
     await c.query('update app.processos set status = $2, orgao_julgador = coalesce($3, orgao_julgador) where id = $1',
       [id, statusImportado(l.status ?? ''), l.vara?.slice(0, 200) || null]);
     if (l.observacoes) {
       await c.query('insert into app.comentarios (processo_id, autor_id, corpo) values ($1, app.usuario_atual(), $2)', [id, `Importado: ${l.observacoes.slice(0, 2000)}`]);
     }
-    if (o.confirmar) o.criados.processos.push(id);
+    if (o.confirmar) {
+      o.criados.processos.push(id);
+      // O cliente entra na lista só quando foi esta importação que o cadastrou: um cliente que já
+      // estava na carteira não pode desaparecer porque alguém desfez uma planilha.
+      if (clienteCriadoId) o.criados.clientes.push(clienteCriadoId);
+    }
     return { resumo: `${l.numero} · ${l.cliente}` };
   }
 
@@ -370,7 +385,7 @@ export class ImportarOutrosController {
     if (arquivos.length > 2000) throw new BadRequestException('No máximo 2000 arquivos por vez.');
     const { res, importacaoId } = await this.banco.comEscritorio(ctx, async (c) => {
       const saida: Linha[] = [];
-      const criados: CriadosLote = { processos: [], andamentos: [], prazos: [], lancamentos: [], documentos: [] };
+      const criados: CriadosLote = { processos: [], andamentos: [], prazos: [], lancamentos: [], documentos: [], clientes: [] };
       for (const [i, [caminho, conteudo]] of arquivos.entries()) {
         const partes = caminho.split('/');
         const nomeArq = partes.pop()!.slice(0, 200);

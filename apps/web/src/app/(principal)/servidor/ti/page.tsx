@@ -171,6 +171,11 @@ async function Conteudo() {
         <div className="grid gap-5 lg:grid-cols-2">
           <Secao titulo="Segunda cópia externa (outro provedor)">
             <FormAcao acao={salvarCopiaSecundariaAcao} rotulo="Salvar segunda cópia" className="flex flex-col gap-3 px-4 py-3 text-sm">
+              <p className="rounded-md border border-atencao/40 bg-atencao-fundo px-3 py-2 text-xs text-atencao">
+                Ainda não está funcionando: o que você preencher aqui fica guardado, mas nenhuma cópia é
+                enviada a este segundo provedor. Por enquanto, quem protege o escritório é a cópia externa
+                da tela Servidor — confira ali se ela está em dia.
+              </p>
               <label className="flex items-center gap-2">
                 <input type="checkbox" name="ativa" value="sim" defaultChecked={copia2.ativa} />
                 Ativar segunda cópia externa
@@ -201,6 +206,11 @@ async function Conteudo() {
 
           <Secao titulo="Janela de atualização do escritório">
             <FormAcao acao={salvarJanelaAtualizacaoAcao} rotulo="Salvar janela" className="flex flex-col gap-3 px-4 py-3 text-sm">
+              <p className="rounded-md border border-atencao/40 bg-atencao-fundo px-3 py-2 text-xs text-atencao">
+                Ainda não está funcionando: a janela fica guardada, mas o SciAdv continua baixando a
+                atualização sozinho e instalando quando o programa é fechado, inclusive no expediente, e
+                não avisa a equipe antes.
+              </p>
               <p className="text-xs text-texto-suave">
                 Situação agora: <strong>{janela.agoraDentroDaJanela ? "dentro da janela permitida" : "fora da janela (expediente protegido)"}</strong>.
               </p>

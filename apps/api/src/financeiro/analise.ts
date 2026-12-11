@@ -2,6 +2,7 @@
 // fluxo de caixa projetado, rateio por centro de custo e exportação para o contador.
 // Testado em financeiro2.test.ts.
 
+import { celulaCsv, montarCsv } from '../csv.js';
 import { txidDoLancamento } from './pix.js';
 
 const sem = (t: string) => t.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/[^a-z0-9]+/g, ' ').trim();
@@ -178,7 +179,7 @@ export interface LancamentoContabil {
   pessoa: string | null; documento: string | null; id: string;
 }
 
-const campoCsv = (v: string) => (/[;"\n\r]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
+const campoCsv = (v: string) => celulaCsv(v, ';');
 
 /**
  * Lançamentos pagos no formato de importação mais comum dos sistemas contábeis: data; conta de
@@ -194,5 +195,5 @@ export function csvContabil(lancamentos: LancamentoContabil[], plano: Record<str
     linhas.push([data, deb, cre, l.valor_pago.toFixed(2).replace('.', ','), campoCsv(l.descricao), l.id.slice(0, 8),
       campoCsv(l.pessoa ?? ''), l.documento ?? ''].join(';'));
   }
-  return `﻿${linhas.join('\r\n')}\r\n`;
+  return montarCsv(linhas);
 }

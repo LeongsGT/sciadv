@@ -35,7 +35,7 @@ describe('licença e lado comercial (backlog 489 a 499)', () => {
   it('489, 490, 493, 494 e 498: ativa chave offline, alterna recursos e telemetria e gera indicação', async () => {
     const chave = emitirChaveOffline(
       { plano: 'profissional', assentos: 20, validaAte: '2027-12-31' },
-      process.env.SCIADV_LICENCA_SEGREDO || 'sciadv-licenca-dev-local',
+      'segredo-de-licenca-de-teste', // o mesmo que ambiente.ts dá à API
     );
 
     // Associado não pode ativar licença.
@@ -104,5 +104,70 @@ describe('licença e lado comercial (backlog 489 a 499)', () => {
   it('492: painel do operador recusa sem segredo interno', async () => {
     const sem = await amb.req('GET', '/plataforma/operador');
     expect(sem.status).toBe(404);
+  });
+
+  it('499: o acervo só chega a outro escritório depois da curadoria', async () => {
+    const interno = { 'x-sciadv-interno': amb.segredoInterno };
+    const publicado = await amb.req('POST', '/comunidade/acervo', {
+      tipo: 'tese', area: 'trabalhista',
+      titulo: 'Tese de horas in itinere para curadoria',
+      conteudo: 'Fundamento aplicável ao caso de {{cliente.nome}}, sem nenhum dado real de ninguém.',
+    }, helena);
+    expect(publicado.status).toBe(201);
+    // A resposta não finge que já está compartilhado.
+    expect(publicado.corpo.curado).toBe(false);
+    expect(String(publicado.corpo.aviso)).toContain('revisar');
+
+    // Sem o segredo do operador, a curadoria não existe nem para ser tentada.
+    const semSegredo = await amb.req('PUT', `/plataforma/comunidade/${publicado.corpo.id}/curadoria`, { curado: true }, helena);
+    expect(semSegredo.status).toBe(404);
+
+    const pendentes = await amb.req('GET', '/plataforma/comunidade/pendentes', undefined, undefined, interno);
+    expect(pendentes.status).toBe(200);
+    expect((pendentes.corpo.itens as { id: string; curado: boolean }[]).some((i) => i.id === publicado.corpo.id && !i.curado)).toBe(true);
+
+    const curado = await amb.req('PUT', `/plataforma/comunidade/${publicado.corpo.id}/curadoria`, { curado: true }, undefined, interno);
+    expect(curado.status).toBe(200);
+    expect(curado.corpo.curado).toBe(true);
+  });
+
+  it('489: o plano não deixa entrar mais gente do que os assentos contratados', async () => {
+    // Uma licença de um assento só: o escritório da demonstração já tem gente, então nem o primeiro
+    // cadastro cabe. O importante é a recusa vir do servidor, e não apenas do aviso na tela.
+    const chave = emitirChaveOffline(
+      { plano: 'essencial', assentos: 1, validaAte: '2027-12-31' }, 'segredo-de-licenca-de-teste');
+    expect((await amb.req('POST', '/licenca/ativar-offline', { chave }, helena)).status).toBe(200);
+
+    const barrado = await amb.req('POST', '/usuarios', {
+      nome: 'Pessoa Além do Plano', email: `alem-${Date.now()}@teste.com`, papel: 'associado',
+    }, helena);
+    expect(barrado.status).toBe(400);
+    expect(String(barrado.corpo.message)).toContain('assento');
+
+    // Com assentos de sobra, o mesmo cadastro passa.
+    const folgada = emitirChaveOffline(
+      { plano: 'completo', assentos: 50, validaAte: '2027-12-31' }, 'segredo-de-licenca-de-teste');
+    expect((await amb.req('POST', '/licenca/ativar-offline', { chave: folgada }, helena)).status).toBe(200);
+    const aceito = await amb.req('POST', '/usuarios', {
+      nome: 'Pessoa Dentro do Plano', email: `dentro-${Date.now()}@teste.com`, papel: 'associado',
+    }, helena);
+    expect(aceito.status).toBe(201);
+  });
+
+  it('494: recurso desligado no plano deixa de responder, e não apenas de aparecer', async () => {
+    const chave = emitirChaveOffline(
+      { plano: 'completo', assentos: 50, validaAte: '2027-12-31' }, 'segredo-de-licenca-de-teste');
+    expect((await amb.req('POST', '/licenca/ativar-offline', { chave }, helena)).status).toBe(200);
+
+    expect((await amb.req('PUT', '/licenca/recursos', { jurimetria: true }, helena)).status).toBe(200);
+    expect((await amb.req('GET', '/jurimetria/tempo-esperado', undefined, helena)).status).not.toBe(403);
+
+    expect((await amb.req('PUT', '/licenca/recursos', { jurimetria: false }, helena)).status).toBe(200);
+    const recusado = await amb.req('GET', '/jurimetria/tempo-esperado', undefined, helena);
+    expect(recusado.status).toBe(403);
+    expect(String(recusado.corpo.message)).toContain('Jurimetria');
+
+    // Religa, para não atrapalhar quem rodar depois neste mesmo ambiente.
+    expect((await amb.req('PUT', '/licenca/recursos', { jurimetria: true }, helena)).status).toBe(200);
   });
 });

@@ -1,3 +1,4 @@
+import { ExigirRecurso, RecursoGuard } from '../infra/recurso.guard.js';
 import { BadRequestException, Body, Controller, Get, NotFoundException, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import type pg from 'pg';
 import { Contexto, ContextoGuard, type ContextoRequisicao, exigirGestor } from '../auth/contexto.js';
@@ -42,7 +43,8 @@ async function expedienteDo(c: pg.PoolClient): Promise<Expediente> {
  * de carteira e a satisfação por caso.
  */
 @Controller('empresa')
-@UseGuards(ContextoGuard)
+@UseGuards(ContextoGuard, RecursoGuard)
+@ExigirRecurso('empresa')
 export class EmpresaController {
   constructor(private readonly banco: BancoService, private readonly satisfacaoEmpresa: SatisfacaoEmpresaService) {}
 
@@ -445,8 +447,13 @@ export class EmpresaController {
       return mesInformado ? `${mesInformado}-01`
         : (await c.query<{ m: string }>(`select (date_trunc('month', now() at time zone fuso_horario) - interval '1 month')::date::text m from app.escritorios where id = app.tenant_atual()`)).rows[0]!.m;
     });
-    const r = await this.satisfacaoEmpresa.enviar(ctx.escritorioId, pessoaId, mes);
-    return { mes: mes.slice(0, 7), destinatarios: r.destinatarios, emails: r.emails, respostas: r.resumo.respostas, media: r.resumo.media, nps: r.resumo.nps };
+    const reenviar = b.reenviar === true || b.reenviar === 'true' || b.reenviar === 'sim';
+    const r = await this.satisfacaoEmpresa.enviar(ctx.escritorioId, pessoaId, mes, { reenviar });
+    return {
+      mes: mes.slice(0, 7), destinatarios: r.destinatarios, emails: r.emails, jaEnviado: r.jaEnviado,
+      respostas: r.resumo.respostas, media: r.resumo.media, nps: r.resumo.nps,
+      ...(r.jaEnviado ? { aviso: 'O resumo deste mês já foi enviado ao sócio responsável. Para mandar outra vez, marque o reenvio.' } : {}),
+    };
   }
 
   // --- Jurídico interno (397) -------------------------------------------------------------------

@@ -1,5 +1,8 @@
-// Regras puras de licença, ativação offline, planos/recursos, telemetria, loja de integrações e
-// curadoria da comunidade sem dados de cliente (backlog 489 a 499).
+// Regras de licença, ativação offline, planos/recursos, telemetria, loja de integrações e
+// curadoria da comunidade sem dados de cliente (backlog 489 a 499). Quase tudo aqui é cálculo
+// puro, testado sem subir nada; a exceção é exigirAssentoLivre, que precisa consultar quantas
+// pessoas estão ativas e por isso recebe a conexão de quem chama.
+import type pg from 'pg';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 
 export type PlanoLicenca = 'teste' | 'essencial' | 'profissional' | 'completo';
@@ -73,6 +76,36 @@ export function verificarChaveOffline(chave: string, segredo: string): PayloadCh
     return null;
   }
 }
+
+/**
+ * Barra a entrada de mais uma pessoa quando os assentos contratados acabaram (backlog 489).
+ *
+ * A tela de licença já mostrava "novos convites bloqueados", mas quem mostra não é quem decide: sem
+ * esta conferência no servidor, o cadastro entrava do mesmo jeito e o escritório passava do plano
+ * sem perceber. Chamar antes de criar alguém ou de reativar quem estava desligado. Sem licença
+ * gravada, não há limite a aplicar e a função deixa passar.
+ */
+export async function exigirAssentoLivre(c: pg.PoolClient): Promise<void> {
+  const lic = (await c.query<{
+    plano: PlanoLicenca; assentos: number; valida_ate: string | null; situacao: string; recursos: Record<string, boolean> | null;
+  }>('select plano, assentos, valida_ate::text valida_ate, situacao, recursos from app.licencas limit 1')).rows[0];
+  if (!lic) return;
+  const ativos = (await c.query<{ n: number }>('select count(*)::int n from app.usuarios where ativo')).rows[0]!.n;
+  const hoje = (await c.query<{ d: string }>(
+    'select (now() at time zone fuso_horario)::date::text d from app.escritorios where id = app.tenant_atual()')).rows[0]!.d;
+  const av = avaliarLicenca(lic, ativos, hoje);
+  if (!av.podeConvidar) {
+    throw new ErroAssentos(
+      av.situacao === 'expirada'
+        ? 'A licença está vencida, então não dá para incluir mais ninguém na equipe. Renove em Licença e plano; os dados seguem acessíveis para consulta.'
+        : `O plano contratado tem ${lic.assentos} assento(s) e o escritório já usa ${ativos}. `
+          + 'Para incluir mais alguém, aumente o plano em Licença e plano ou desligue quem não usa mais o SciAdv.',
+    );
+  }
+}
+
+/** Assentos esgotados: quem chama transforma em resposta para a tela. */
+export class ErroAssentos extends Error {}
 
 /** Avalia licença, assentos, validade e recursos efetivos do plano (backlog 489 e 494). */
 export function avaliarLicenca(

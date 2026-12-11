@@ -2,7 +2,7 @@
 // loja de integrações, pedidos de recurso, indicação e comunidade (backlog 489 a 499).
 
 import { randomBytes } from 'node:crypto';
-import { BadRequestException, Body, Controller, ForbiddenException, Get, Headers, HttpCode, NotFoundException, Post, Put, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, ForbiddenException, Get, Headers, HttpCode, NotFoundException, Param, ParseUUIDPipe, Post, Put, UseGuards } from '@nestjs/common';
 import { Contexto, ContextoGuard, type ContextoRequisicao, exigirGestor } from '../auth/contexto.js';
 import { BancoService } from '../banco/banco.service.js';
 import { texto, umDe } from '../validacao.js';
@@ -11,8 +11,20 @@ import {
   type PlanoLicenca, RECURSOS_PLANO, verificarChaveOffline,
 } from './licenca.js';
 
-const segredoLicenca = () =>
-  process.env.SCIADV_LICENCA_SEGREDO || 'sciadv-licenca-dev-local';
+// O segredo que assina a chave de ativação offline. Não tem valor de reserva de propósito: um
+// segredo escrito aqui estaria no código-fonte, e aí qualquer pessoa emitiria para si uma chave de
+// qualquer plano, com quantos assentos quisesse. Sem ele configurado, a ativação offline não existe
+// nesta instalação, e a tela diz isso em vez de aceitar uma chave que não dá para conferir.
+const segredoLicenca = () => {
+  const segredo = process.env.SCIADV_LICENCA_SEGREDO?.trim();
+  if (!segredo) {
+    throw new BadRequestException(
+      'A ativação por chave não está configurada neste servidor, então não há como conferir se a chave é verdadeira. '
+      + 'Fale com quem cuida da instalação (a configuração é SCIADV_LICENCA_SEGREDO) ou ative pela internet.',
+    );
+  }
+  return segredo;
+};
 
 @Controller()
 export class LicencaController {
@@ -188,8 +200,7 @@ export class LicencaController {
 
   @Get('plataforma/operador')
   async painelOperador(@Headers('x-sciadv-interno') segredo?: string) {
-    const esperado = process.env.SCIADV_SEGREDO_INTERNO;
-    if (!esperado || segredo !== esperado) throw new NotFoundException();
+    this.exigirOperador(segredo);
 
     return this.banco.comoSistema(async (c) => {
       const escritorios = (await c.query<{
@@ -321,7 +332,57 @@ export class LicencaController {
          returning id`,
         [tipo, area, titulo, conteudo, autorExibicao],
       )).rows[0]!;
+      return {
+        ...r,
+        curado: false,
+        aviso: 'Publicado. Já aparece aqui para o seu escritório; para os outros escritórios, aparece'
+          + ' depois que a equipe do SciAdv revisar (a revisão existe para nenhum dado de cliente escapar).',
+      };
+    });
+  }
+
+  /**
+   * Curadoria do acervo (499), pelo painel do operador.
+   *
+   * A política de acesso do banco só mostra a um escritório o que é dele ou o que está curado, e
+   * nada marcava como curado: sem esta porta, o acervo "compartilhado" nunca compartilhava nada.
+   * A revisão fica com quem opera a plataforma, e não com quem publica, justamente para ninguém
+   * publicar direto para os outros escritórios.
+   */
+  @Get('plataforma/comunidade/pendentes')
+  async pendentesCuradoria(@Headers('x-sciadv-interno') segredo?: string) {
+    this.exigirOperador(segredo);
+    return this.banco.comoSistema(async (c) => ({
+      itens: (await c.query(
+        `select id, tipo, area, titulo, conteudo, autor_exibicao, curado, criado_em
+           from app.comunidade_acervo
+          order by curado, criado_em
+          limit 200`,
+      )).rows,
+    }));
+  }
+
+  @Put('plataforma/comunidade/:id/curadoria')
+  async curar(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() b: Record<string, unknown>,
+    @Headers('x-sciadv-interno') segredo?: string,
+  ) {
+    this.exigirOperador(segredo);
+    const curado = b.curado === true || b.curado === 'true' || b.curado === 'sim';
+    return this.banco.comoSistema(async (c) => {
+      const r = (await c.query<{ id: string; curado: boolean }>(
+        'update app.comunidade_acervo set curado = $2 where id = $1 returning id, curado',
+        [id, curado],
+      )).rows[0];
+      if (!r) throw new NotFoundException('Item do acervo não encontrado.');
       return r;
     });
+  }
+
+  /** O painel do operador não é do escritório: quem não tem o segredo não descobre que ele existe. */
+  private exigirOperador(segredo?: string) {
+    const esperado = process.env.SCIADV_SEGREDO_INTERNO;
+    if (!esperado || segredo !== esperado) throw new NotFoundException();
   }
 }

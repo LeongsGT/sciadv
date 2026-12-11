@@ -552,6 +552,19 @@ describe('satisfação do cliente empresa (399)', () => {
     expect(alertas[0]!.titulo).toContain('Construtora Horizonte');
     await new Promise((ok) => setTimeout(ok, 300));
     expect(amb.emails.length).toBe(r.emails);
+
+    // Clicar duas vezes em "enviar agora" não manda o mesmo resumo duas vezes ao sócio: o registro
+    // do mês existe justamente para isso. Quem quiser mandar de novo pede o reenvio.
+    const enviadosAntes = amb.emails.length;
+    const repetido = (await amb.req('POST', `/empresa/clientes/${HORIZONTE}/satisfacao/enviar`, { mes }, helena)).corpo;
+    expect(repetido.jaEnviado).toBe(true);
+    expect(repetido.emails).toBe(0);
+    await new Promise((ok) => setTimeout(ok, 300));
+    expect(amb.emails.length).toBe(enviadosAntes);
+
+    const reenviado = (await amb.req('POST', `/empresa/clientes/${HORIZONTE}/satisfacao/enviar`, { mes, reenviar: true }, helena)).corpo;
+    expect(reenviado.jaEnviado).toBe(false);
+    expect(reenviado.emails).toBeGreaterThanOrEqual(1);
   });
 
   it('o texto do e-mail diz o mês, a média e onde doeu, sem número inventado', () => {

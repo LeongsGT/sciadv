@@ -100,7 +100,10 @@ export class FinanceiroRotinasService {
               l.id, l.descricao, l.valor::text valor, l.vencimento::text vencimento, pe.nome cliente, pe.email, coalesce(pe.whatsapp, pe.telefone) telefone,
               cb.link, cb.pix_copia_cola pix_cobranca, cb.linha_digitavel linha,
               cc.pix_chave, cc.pix_nome, cc.pix_cidade, w.token_cifrado whats_token, w.telefone_id, w.modelo, w.idioma,
-              coalesce((select array_agg(lc.dia || ':' || lc.canal) from app.lembretes_cobranca lc where lc.lancamento_id = l.id), '{}') enviados
+              coalesce((select array_agg(lc.dia || ':' || lc.canal) from app.lembretes_cobranca lc
+                           where lc.lancamento_id = l.id
+                             and (lc.enviado_em is not null
+                                  or lc.reservado_em > now() - interval '15 minutes')), '{}') enviados
          from app.lancamentos l
          join app.escritorios e on e.id = l.escritorio_id and (e.regua_cobranca->>'ativa')::boolean
          join app.pessoas pe on pe.id = l.pessoa_id
@@ -161,21 +164,33 @@ export class FinanceiroRotinasService {
       }
       for (const k of canais) {
         if (l.enviados.includes(`${dia}:${k.canal}`)) continue;
-        // Reserva o envio antes de chamar SMTP/WhatsApp para evitar cobrança duplicada em execuções paralelas.
+        // Reserva o par (lançamento, dia, canal) antes de falar com o e-mail ou o WhatsApp: quem
+        // reservou é quem manda, então o vigia e o "executar agora" juntos não cobram duas vezes.
+        // A reserva não diz que a mensagem saiu — isso é enviado_em, gravado depois. Uma reserva de
+        // mais de 15 minutos sem envio é de alguém que caiu no meio, e pode ser tomada de novo.
         const reservado = await this.banco.comoSistema((c) => c.query(
-          `insert into app.lembretes_cobranca (escritorio_id, lancamento_id, dia, canal, enviado_em)
+          `insert into app.lembretes_cobranca (escritorio_id, lancamento_id, dia, canal, reservado_em)
            values ($1, $2, $3, $4, now())
-           on conflict (lancamento_id, dia, canal) do nothing`,
+           on conflict (lancamento_id, dia, canal) do update set reservado_em = now(), erro = null
+             where app.lembretes_cobranca.enviado_em is null
+               and (app.lembretes_cobranca.reservado_em is null
+                    or app.lembretes_cobranca.reservado_em < now() - interval '15 minutes')`,
           [l.escritorio_id, l.id, dia, k.canal]));
         if (!reservado.rowCount) continue;
         try {
           await k.enviar();
+          // Só agora o lembrete conta como enviado; antes disso ele é retomável.
+          await this.banco.comoSistema((c) => c.query(
+            `update app.lembretes_cobranca set enviado_em = now(), erro = null
+              where lancamento_id = $1 and dia = $2 and canal = $3`,
+            [l.id, dia, k.canal]));
           enviados++;
         } catch (e) {
           const erro = (e as Error).message.slice(0, 500);
           this.log.warn(`Régua de cobrança (${k.canal}): ${erro}`);
+          // Erro conhecido: libera na hora, para a próxima execução tentar de novo.
           await this.banco.comoSistema((c) => c.query(
-            `update app.lembretes_cobranca set enviado_em = null, erro = $4
+            `update app.lembretes_cobranca set enviado_em = null, reservado_em = null, erro = $4
               where lancamento_id = $1 and dia = $2 and canal = $3`,
             [l.id, dia, k.canal, erro]));
         }

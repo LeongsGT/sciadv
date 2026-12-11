@@ -42,11 +42,22 @@ export class SatisfacaoEmpresaService {
     return (await c.query<{ id: string; email: string }>(`select id, email from app.usuarios where ativo and papel = 'socio_admin'`)).rows;
   }
 
-  /** Envia o resumo de um mês de um cliente; registra para não repetir. Devolve quem recebeu. */
-  async enviar(escritorioId: string, pessoaId: string, mes: string): Promise<{ destinatarios: number; emails: number; resumo: SatisfacaoMes }> {
-    const { resumo, socios } = await this.banco.comoSistema(async (c) => {
+  /**
+   * Envia o resumo de um mês de um cliente e registra para não repetir. Devolve quem recebeu.
+   *
+   * O registro em satisfacao_envios existe justamente para o sócio não receber duas vezes o mesmo
+   * resumo: se o mês já foi enviado, a função não manda de novo e devolve jaEnviado. Quem quiser o
+   * reenvio (porque o e-mail se perdeu, por exemplo) pede explicitamente com reenviar: true.
+   */
+  async enviar(escritorioId: string, pessoaId: string, mes: string, opcoes: { reenviar?: boolean } = {}):
+  Promise<{ destinatarios: number; emails: number; resumo: SatisfacaoMes; jaEnviado: boolean }> {
+    const { resumo, socios, jaEnviado } = await this.banco.comoSistema(async (c) => {
       await c.query(`select set_config('app.tenant_id', $1, true)`, [escritorioId]);
       const resumo = await this.montar(c, pessoaId, mes);
+      const antes = (await c.query(
+        'select 1 from app.satisfacao_envios where escritorio_id = $1 and pessoa_id = $2 and mes = $3::date',
+        [escritorioId, pessoaId, mes])).rowCount ?? 0;
+      if (antes && !opcoes.reenviar) return { resumo, socios: [] as { id: string; email: string }[], jaEnviado: true };
       const socios = await this.socios(c, pessoaId);
       const texto = textoSatisfacao(resumo);
       for (const s of socios) {
@@ -60,8 +71,9 @@ export class SatisfacaoEmpresaService {
         `insert into app.satisfacao_envios (escritorio_id, pessoa_id, mes, destinatarios) values ($1, $2, $3, $4)
          on conflict (escritorio_id, pessoa_id, mes) do update set enviado_em = now(), destinatarios = excluded.destinatarios`,
         [escritorioId, pessoaId, mes, socios.length]);
-      return { resumo, socios };
+      return { resumo, socios, jaEnviado: false };
     });
+    if (jaEnviado) return { destinatarios: 0, emails: 0, resumo, jaEnviado: true };
     const texto = textoSatisfacao(resumo);
     const html = `<p>${texto.replace(/&/g, '&amp;').replace(/</g, '&lt;').split('\n\n').join('</p><p>').replace(/\n/g, '<br>')}</p>`;
     let emails = 0;
@@ -74,7 +86,7 @@ export class SatisfacaoEmpresaService {
         this.log.warn(`Satisfação para ${s.email}: ${(erro as Error).message}`);
       }
     }
-    return { destinatarios: socios.length, emails, resumo };
+    return { destinatarios: socios.length, emails, resumo, jaEnviado: false };
   }
 
   /** Rotina do vigia: o mês anterior de cada cliente empresa que respondeu pesquisa. */

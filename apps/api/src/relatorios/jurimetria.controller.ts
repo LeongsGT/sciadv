@@ -1,3 +1,4 @@
+import { ExigirRecurso, RecursoGuard } from '../infra/recurso.guard.js';
 import { Controller, Get, Query, UseGuards } from '@nestjs/common';
 import type pg from 'pg';
 import { buscarAmostraDatajud } from '../andamentos/datajud.js';
@@ -19,7 +20,8 @@ const SENTENCA = `(a.codigo_tpu in (193, 219, 220, 221, 466)
  * casos que custaram mais em pontos do que o honorário recebido, e painel do sócio com 6 números.
  */
 @Controller('jurimetria')
-@UseGuards(ContextoGuard)
+@UseGuards(ContextoGuard, RecursoGuard)
+@ExigirRecurso('jurimetria')
 export class JurimetriaController {
   constructor(private readonly banco: BancoService) {}
 

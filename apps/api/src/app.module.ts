@@ -1,4 +1,5 @@
 import { APP_GUARD } from '@nestjs/core';
+import { RecursoGuard } from './infra/recurso.guard.js';
 import { Module } from '@nestjs/common';
 import { AgendaController } from './agenda/agenda.controller.js';
 import { IcalController } from './agenda/ical.controller.js';
@@ -150,7 +151,7 @@ import { LicencaController } from './infra/licenca.controller.js';
     PecasController, ProtocoloPecasController, AlvarasController, PedidosDocumentosController, FinanceiroGestaoController, IndicadoresController, Seguranca3Controller, Integracoes3Controller, OpenApiController, CelularController, AtendimentoController, CaptacaoController, CopilotoController, IaGestaoController, IaTextosController, PontosController, Equipe2Controller, AreasController, AcordosController, MassificadoController, TriagemController, RegistrosController, EmpresaController, DemandasController, FaturaController, DenunciasController, Financeiro4Controller, ContasController, CaixaController,
     ArquivoFisicoController, ProcuracoesController, TimbreController, AssinaturaPropriaController, LixeiraDuplicadosController, LinkDocumentoController, JurimetriaController, BuscaController, InterfaceUsoController, MigracaoImplantacaoController, ServidorOperacaoController, LicencaController,
   ],
-  providers: [{ provide: APP_GUARD, useClass: ManutencaoGuard }, SatisfacaoEmpresaService, OpenFinanceService, FinanceiroGestaoService, IndicadoresService, Integracoes3Service, OperacaoService, LembretesAudienciaService, CalendarioService, PrazosCalculoService, FeriadosService, PlantaoService, WhatsappService, CaixaEmailService, IndicesService, VigiaService, CapturaService, AndamentosService, EmailService, DocumentosService, IaService, IaDocumentosService, FinanceiroRotinasService, RelacionamentoService, AtendimentoService, CopilotoService, RegrasService, ResumosService, EquipeService, ChatService, ChaveApiGuard, SugestoesService, ConferenciaService, CobrancasService, DiariosService, AgendasExternasService, InteiroTeorService, AssinaturasService, PushService,
+  providers: [{ provide: APP_GUARD, useClass: ManutencaoGuard }, RecursoGuard, SatisfacaoEmpresaService, OpenFinanceService, FinanceiroGestaoService, IndicadoresService, Integracoes3Service, OperacaoService, LembretesAudienciaService, CalendarioService, PrazosCalculoService, FeriadosService, PlantaoService, WhatsappService, CaixaEmailService, IndicesService, VigiaService, CapturaService, AndamentosService, EmailService, DocumentosService, IaService, IaDocumentosService, FinanceiroRotinasService, RelacionamentoService, AtendimentoService, CopilotoService, RegrasService, ResumosService, EquipeService, ChatService, ChaveApiGuard, SugestoesService, ConferenciaService, CobrancasService, DiariosService, AgendasExternasService, InteiroTeorService, AssinaturasService, PushService,
     EstadoService, RotinasService, InfraService, AnexosNuvemService, CopiaExternaService, EliminacaoService,
     ProcuracoesService],
 })

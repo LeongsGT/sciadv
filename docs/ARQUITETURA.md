@@ -719,3 +719,24 @@ As releases (`release.yml`) saem de tags `v*`. Antes de criar a tag:
 - **Valores com ponto**: "60.000" é lido como sessenta mil (milhar com ponto), "1.234,56" e "1234.56" como decimais.
 - **Testes de IA no e2e**: as rotinas do vigia também falam com a IA falsa. Para achar um pedido, procure pelo papel dado ao
   assistente (`system`), não pelo último pedido.
+- **CSV sempre pela `celulaCsv` (`src/csv.ts`)**: pôr aspas em volta do que tem separador não
+  impede que a planilha execute a célula. Qualquer célula de **texto** começando com `=`, `+`, `-`,
+  `@` ou tabulação é lida como fórmula ao abrir o arquivo, e o escritório exporta justamente texto
+  digitado por gente de fora (nome de parte, histórico, comentário). A neutralização olha o tipo do
+  valor, não o primeiro caractere do texto formatado: número negativo tem de continuar número, senão
+  a coluna de valores para de somar na planilha de quem recebe.
+- **Segredo que assina licença não tem valor de reserva**: `SCIADV_LICENCA_SEGREDO` sem valor
+  configurado faz a ativação offline recusar, e a tela explica por quê. Um segredo escrito no código
+  estaria no repositório, e aí qualquer pessoa emitiria para si uma chave de qualquer plano, com
+  quantos assentos quisesse. O ambiente de teste passa o segredo em `ambiente.ts`, como uma
+  instalação de verdade faria.
+- **Mostrar não é aplicar**: a tela dizer "bloqueado", "desligado" ou "ativo" não restringe nada por
+  si. Assentos da licença se aplicam em `exigirAssentoLivre`, e recursos do plano em `RecursoGuard`
+  com `@ExigirRecurso`. **A ordem importa**: `@UseGuards(ContextoGuard, RecursoGuard)`, porque é o
+  `ContextoGuard` que descobre de qual escritório é a requisição — como guarda global (`APP_GUARD`)
+  a `RecursoGuard` roda antes dele, não acha escritório nenhum e libera tudo em silêncio.
+- **Reservar não é entregar**: numa rotina que manda mensagem ao cliente, gravar "enviado" antes de
+  falar com o servidor de e-mail protege contra o envio duplicado, mas cria o contrário — se o
+  processo cai no meio, o lembrete fica marcado como enviado e nunca sai. Na régua de cobrança,
+  `reservado_em` diz desde quando alguém está tentando e `enviado_em` só é gravado depois que a
+  mensagem saiu; reserva abandonada volta a estar livre em 15 minutos.

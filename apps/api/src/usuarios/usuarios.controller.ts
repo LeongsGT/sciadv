@@ -7,6 +7,7 @@ import { Contexto, ContextoGuard, type ContextoRequisicao, esquecerSessao } from
 import { abrirSessao } from '../auth/sessoes.js';
 import { conferirSenha, gerarHashSenha } from '../auth/token.js';
 import { politicaDoEscritorio, type PoliticaSenha, validarSenha } from '../seguranca/senha.js';
+import { ErroAssentos, exigirAssentoLivre } from '../infra/licenca.js';
 import { emSequencia } from '../sequencia.js';
 import { data, inteiro, texto, umDe } from '../validacao.js';
 
@@ -60,6 +61,16 @@ export class UsuariosController {
     );
   }
 
+  /** Assentos do plano: a recusa chega à tela como pedido inválido, com o que fazer. */
+  private async conferirAssento(c: pg.PoolClient) {
+    try {
+      await exigirAssentoLivre(c);
+    } catch (erro) {
+      if (erro instanceof ErroAssentos) throw new BadRequestException(erro.message);
+      throw erro;
+    }
+  }
+
   /**
    * Cadastro de pessoa da equipe (sócio administrador). Com senha inicial, já entra;
    * sem senha, recebe um código de convite (7 dias) e define a própria senha no primeiro acesso.
@@ -75,6 +86,7 @@ export class UsuariosController {
     const codigo = comSenha ? null : novoCodigoConvite();
     return this.banco.comEscritorio(ctx, async (c) => {
       await exigirSocio(c);
+      await this.conferirAssento(c);
       const { rows } = await c.query<{ id: string }>(
         `insert into app.usuarios (nome, email, papel, convidado_por) values ($1, $2, $3, app.usuario_atual()) returning id`,
         [nome, email, papel]);
@@ -136,6 +148,8 @@ export class UsuariosController {
       }
       if ('ativo' in b) {
         const ativo = b.ativo === true || b.ativo === 'true';
+        // Religar quem estava desligado ocupa assento igual a um cadastro novo.
+        if (ativo) await this.conferirAssento(c);
         await c.query('update app.usuarios set ativo = $2 where id = $1', [id, ativo]);
         esquecerSessao(id);
         if (!ativo) {

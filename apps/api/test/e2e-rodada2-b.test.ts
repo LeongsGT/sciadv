@@ -140,6 +140,35 @@ describe('financeiro (segunda rodada)', () => {
     await amb.req('PUT', '/financeiro/regua', { ativa: false, dias: '-3,0,3', email: true }, helena);
   });
 
+  // A reserva que evita a cobrança dobrada não pode virar o contrário: um lembrete reservado e não
+  // entregue (servidor de e-mail fora do ar, ou a API derrubada no meio) tem de ser tentado outra
+  // vez, senão o cliente simplesmente nunca é avisado e ninguém percebe.
+  it('régua de cobrança: lembrete que não saiu é tentado de novo na execução seguinte', async () => {
+    const descricao = `Cobranca retomada E2E ${Date.now().toString().slice(-6)}`;
+    await amb.req('POST', '/financeiro/lancamentos', { natureza: 'receita', categoria: 'honorarios', descricao, valor: 700, vencimento: somar(hoje, 3), pessoaId: cliente }, helena);
+    expect((await amb.req('PUT', '/financeiro/regua', { ativa: true, dias: '-3', email: true, whatsapp: false }, helena)).status).toBe(200);
+
+    // Primeira tentativa com o e-mail apontando para uma porta onde não há ninguém: falha.
+    await amb.req('PUT', '/notificacoes/email', { host: '127.0.0.1', porta: 1, remetente: 'SciAdv <cobranca@demo.sciadv.test>', ativo: true }, helena);
+    const antes = amb.emails.length;
+    await amb.req('POST', '/financeiro/regua/executar', {}, helena);
+    expect(amb.emails.slice(antes).filter((e) => e.dados.includes('Cobranca retomada E2E'))).toHaveLength(0);
+
+    // Com o e-mail de volta, a execução seguinte avisa o cliente: o lembrete não ficou perdido.
+    await amb.req('PUT', '/notificacoes/email', { host: '127.0.0.1', porta: amb.portaSmtp, remetente: 'SciAdv <cobranca@demo.sciadv.test>', ativo: true }, helena);
+    await amb.req('POST', '/financeiro/regua/executar', {}, helena);
+    await vi.waitFor(() => {
+      expect(amb.emails.filter((e) => e.dados.includes('Cobranca retomada E2E')).length).toBeGreaterThanOrEqual(1);
+    }, { timeout: 10_000, interval: 250 });
+
+    // E uma vez entregue, não é repetido.
+    await amb.req('POST', '/financeiro/regua/executar', {}, helena);
+    await new Promise((ok) => setTimeout(ok, 500));
+    expect(amb.emails.filter((e) => e.dados.includes('Cobranca retomada E2E'))).toHaveLength(1);
+
+    await amb.req('PUT', '/financeiro/regua', { ativa: false, dias: '-3,0,3', email: true }, helena);
+  });
+
   it('faturamento por horas: cobra o mês do cliente pelo valor de cada pessoa; cancelar libera as horas', async () => {
     const mes = hoje.slice(0, 7);
     await amb.req('POST', '/timesheet', { data: hoje, tempo: '1:30', processoId: processo, descricao: 'Reunião com o cliente E2E' }, helena);

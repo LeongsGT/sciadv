@@ -2,6 +2,8 @@
 // ou feitas à mão. Os títulos das colunas variam; cada tipo tem os nomes mais comuns. Sem banco:
 // testado em equipe2.test.ts.
 
+import { celulaCsv, montarCsv } from '../csv.js';
+
 export type TipoImportacao = 'processos' | 'andamentos' | 'prazos' | 'financeiro';
 
 export const SISTEMAS_ORIGEM = ['astrea', 'projuris', 'advbox', 'cpj', 'saj_adv', 'excel', 'outro'] as const;
@@ -81,17 +83,10 @@ export function mapearColunas(cabecalho: string[], tipo: TipoImportacao, mapeame
 export function gerarCsvDeLinhas(linhas: Record<string, unknown>[]): string {
   if (linhas.length === 0) return '\uFEFF';
   const colunas = [...new Set(linhas.flatMap((l) => Object.keys(l)))];
-  const escaparCelula = (v: unknown) => {
-    if (v === null || v === undefined) return '';
-    const txt = typeof v === 'object' ? JSON.stringify(v) : String(v);
-    if (/[",\r\n]/.test(txt)) return `"${txt.replace(/"/g, '""')}"`;
-    return txt;
-  };
-  const linhasCsv = [
-    colunas.map(escaparCelula).join(','),
-    ...linhas.map((l) => colunas.map((c) => escaparCelula(l[c])).join(',')),
-  ];
-  return `\uFEFF${linhasCsv.join('\r\n')}\r\n`;
+  return montarCsv([
+    colunas.map((c) => celulaCsv(c)).join(','),
+    ...linhas.map((l) => colunas.map((c) => celulaCsv(l[c])).join(',')),
+  ]);
 }
 
 /** Número CNJ com os dígitos verificadores conferidos (20 dígitos, com ou sem pontuação). */
