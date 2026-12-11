@@ -11,6 +11,9 @@ export const NOVIDADES: Novidade[] = [
       { area: 'Implantação', itens: [
         'Tela "Implantação" com os primeiros passos do escritório, acompanhamento diário das 2 primeiras semanas (10 dias úteis) com link direto ao suporte e o que falta conferir antes de confiar no sistema.',
         'Painel de TI e operação (/servidor/ti): situação interna das últimas 24h, diagnóstico em 1 clique sem dados pessoais, suporte remoto autorizado pelo sócio por tempo limitado, troca de servidor guiada, segunda cópia externa, janela de atualização e guia de antivírus/firewall.',
+        'Biblioteca por área: cada área com quem cuida dela, que recebe o que entra e mantém o acervo em ordem.',
+        'Contrato do cliente vai para assinar pelo SciAdv direto da tela: o link sai por e-mail e o contrato fica vigente quando todos assinam.',
+        'Modo jurídico interno com o vocabulário certo: áreas da empresa no lugar de clientes.',
         'Chegada de quem é novo (Equipe → Chegada): acessos a liberar, com o que o SciAdv confere sozinho, e o primeiro caso acompanhado por um colega, que confirma quando terminar.',
         'Satisfação do cliente empresa: o resumo do mês vai sozinho ao sócio responsável, no SciAdv e por e-mail.',
         'Conversas da equipe (/conversas): todas as conversas dos seus processos e tarefas num lugar, com o que você ainda não leu, quem já leu cada mensagem e resposta a uma mensagem específica.',

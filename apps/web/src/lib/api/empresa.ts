@@ -89,6 +89,9 @@ export const apiEmpresa = {
   enviarSatisfacao: (pessoaId: string, mes?: string, reenviar = false) =>
     chamar<{ mes: string; destinatarios: number; emails: number; jaEnviado: boolean; aviso?: string; respostas: number; media: number | null; nps: number | null }>(
       'POST', `/empresa/clientes/${pessoaId}/satisfacao/enviar`, { ...(mes ? { mes } : {}), ...(reenviar ? { reenviar: true } : {}) }),
+  enviarContratoAssinatura: (contratoId: string, corpo: { documentoId: string; signatarios?: { nome: string; email?: string }[] }) =>
+    chamar<{ contratoId: string; assinaturaId: string; estado: string; signatarios: { nome: string; link: string; email: string | null; enviado: boolean; expiraEm: string }[] }>(
+      'POST', `/contratos-cliente/${contratoId}/assinatura`, corpo),
   pautaCarteira: (pessoaId: string) => chamar<Pauta>('GET', `/empresa/clientes/${pessoaId}/pauta`),
   reunioesCarteira: (pessoaId: string) =>
     chamar<{ id: string; data_hora: string; participantes: string | null; pauta: Pauta; ata: string | null; realizada_em: string | null; compromissos: number; abertos: number }[]>(

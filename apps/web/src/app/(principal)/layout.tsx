@@ -15,6 +15,7 @@ import { BarraComando } from "@/components/comando";
 import { NavLink } from "@/components/nav";
 import { api } from "@/lib/api";
 import { NAV_IDIOMA, normalizarIdioma } from "@/lib/i18n";
+import { rotuloMenu } from "@/lib/vocabulario";
 import { papelCurto } from "@/lib/formato";
 
 const navegacao = [
@@ -120,10 +121,12 @@ async function LinksMenu() {
   const c = await cookies();
   const idioma = normalizarIdioma(c.get("sciadv_idioma")?.value);
   const trad = NAV_IDIOMA[idioma];
+  // 397: no modo jurídico interno, o menu fala em áreas da empresa, não em clientes.
+  const interno = (await api.eu().catch(() => null))?.juridicoInterno;
   return (
     <>
       {navegacao.map((item) => (
-        <NavLink key={item.href} href={item.href}>{trad[item.href] ?? item.rotulo}</NavLink>
+        <NavLink key={item.href} href={item.href}>{rotuloMenu(item.href, item.rotulo, trad, interno)}</NavLink>
       ))}
     </>
   );

@@ -51,6 +51,8 @@ export interface Eu {
   termosPendentes?: boolean;
   /** Chaves de segurança cadastradas; somente leitura e fim do acesso temporário (backlog 139 e 140). */
   passkeys?: number; somenteLeitura?: boolean; acessoAte?: string | null; whatsapp?: string | null;
+  /** Modo jurídico interno do escritório (backlog 397): a tela fala em áreas da empresa, não em clientes. */
+  juridicoInterno?: boolean;
 }
 export interface RelatorioTitular {
   pessoa: { id: string; nome: string; eliminada: boolean };

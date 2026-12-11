@@ -235,3 +235,18 @@ export async function enviarSatisfacaoAgora(_: Estado, fd: FormData): Promise<Es
     };
   });
 }
+
+/** Contrato do cliente (392): manda o PDF para assinar pelo SciAdv; quem tem e-mail recebe o link. */
+export async function enviarContratoParaAssinar(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    const contratoId = txt(fd, 'contratoId');
+    const documentoId = txt(fd, 'documentoId');
+    if (!contratoId || !documentoId) return { erro: 'Escolha o contrato e o PDF.' };
+    const nome = txt(fd, 'nome');
+    const email = txt(fd, 'email');
+    const r = await api.enviarContratoAssinatura(contratoId, { documentoId, ...(nome ? { signatarios: [{ nome, email: email ?? undefined }] } : {}) });
+    refresh();
+    const s = r.signatarios[0];
+    return { ok: s?.enviado ? `Enviado: ${s.nome} recebeu o link por e-mail.` : `Pronto para assinar. Mande este link a ${s?.nome ?? 'quem assina'}: ${s?.link ?? ''}` };
+  });
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEMO } from './ambiente.js';
+import { DEMO, pdfComTexto } from './ambiente.js';
 import { alertasDe, amb, helena, luisa, prepararAmbiente, rafael } from './apoio.js';
 import { textoSatisfacao } from '../src/empresa/satisfacao-texto.js';
 
@@ -351,6 +351,35 @@ describe('contrato do cliente de ponta a ponta (392)', () => {
     expect((await amb.req('PATCH', `/areas/registros/contratos-cliente/${contrato.id}`,
       { estado: 'vigente', assinado_em: '2026-01-05' }, helena)).corpo.estado).toBe('vigente');
   });
+
+  it('o PDF do contrato vai para assinar pelo SciAdv, o link sai por e-mail e o contrato fica vigente quando assinam', async () => {
+    const contrato = await criar('contratos-cliente', {
+      pessoa_id: HORIZONTE, tipo: 'prestacao_servico', objeto: 'Assessoria contenciosa', inicio: '2026-02-01', estado: 'minuta', renovacao: 'nenhuma', aviso_dias: 30,
+    });
+    const pdf = pdfComTexto([['Contrato de assessoria contenciosa']]);
+    const doc = (await amb.req('POST', '/documentos', { pessoaId: HORIZONTE, tipo: 'contrato', arquivoNome: 'assessoria.pdf', mime: 'application/pdf', arquivoBase64: pdf.toString('base64') }, helena)).corpo.id;
+    await amb.req('PUT', '/notificacoes/email', { host: '127.0.0.1', porta: amb.portaSmtp, remetente: 'SciAdv <contratos@demo.sciadv.test>', ativo: true }, helena);
+    amb.emails.length = 0;
+
+    const r = await amb.req('POST', `/contratos-cliente/${contrato.id}/assinatura`, {
+      documentoId: doc, signatarios: [{ nome: 'Diretora da Horizonte', email: 'diretoria@horizonte.test' }],
+    }, helena);
+    expect(r.status).toBe(201);
+    expect(r.corpo.signatarios).toHaveLength(1);
+    expect(r.corpo.signatarios[0]).toMatchObject({ email: 'diretoria@horizonte.test', enviado: true });
+    const token = String(r.corpo.signatarios[0].link).split('/assinar/')[1]!;
+    await new Promise((ok) => setTimeout(ok, 300));
+    expect(amb.emails.some((e) => e.para.includes('<diretoria@horizonte.test>') && e.dados.includes(token.slice(0, 20)))).toBe(true);
+    const aguardando = (await amb.req('GET', `/areas/registros/contratos-cliente?pessoaId=${HORIZONTE}`, undefined, helena)).corpo.find((x: { id: string }) => x.id === contrato.id);
+    expect(aguardando.estado).toBe('assinatura');
+    expect((await amb.req('POST', `/contratos-cliente/${contrato.id}/assinatura`, { documentoId: doc }, helena)).status).toBe(400);
+
+    expect((await amb.req('POST', `/assinar/${token}/aceitar`, {})).corpo.concluida).toBe(true);
+    const assinado = (await amb.req('GET', `/areas/registros/contratos-cliente?pessoaId=${HORIZONTE}`, undefined, helena)).corpo.find((x: { id: string }) => x.id === contrato.id);
+    expect(assinado.estado).toBe('vigente');
+    expect(assinado.assinado_em).toBeTruthy();
+    expect((await amb.req('POST', `/contratos-cliente/${contrato.id}/assinatura`, { documentoId: doc }, helena)).status).toBe(400);
+  });
 });
 
 describe('parceiros no caso e jurídico interno (396 e 397)', () => {
@@ -382,7 +411,10 @@ describe('parceiros no caso e jurídico interno (396 e 397)', () => {
     const r = (await amb.req('PATCH', '/empresa/modo-juridico-interno', { ligado: true }, helena)).corpo;
     expect(r.ligado).toBe(true);
     expect(r.recado).toContain('escritórios externos');
+    // 397: a tela troca o vocabulário a partir do /auth/eu de qualquer pessoa do escritório.
+    expect((await amb.req('GET', '/auth/eu', undefined, luisa)).corpo.juridicoInterno).toBe(true);
     await amb.req('PATCH', '/empresa/modo-juridico-interno', { ligado: false }, helena);
+    expect((await amb.req('GET', '/auth/eu', undefined, luisa)).corpo.juridicoInterno).toBe(false);
   });
 });
 

@@ -45,3 +45,16 @@ describe('interface P2: idiomas, tours por área e consistência de texto (464, 
     }
   });
 });
+
+describe('modo jurídico interno: vocabulário da tela (397)', () => {
+  it('troca cliente por área da empresa só no modo interno, e a tradução do idioma vem antes', async () => {
+    const { MENU_INTERNO, rotuloMenu, termo } = await import('../src/lib/vocabulario');
+    expect(termo('clientes', false)).toBe('Clientes');
+    expect(termo('clientes', true)).toBe('Áreas da empresa');
+    expect(termo('novoCliente', undefined)).toBe('Novo cliente');
+    expect(rotuloMenu('/clientes', 'Clientes', {}, true)).toBe(MENU_INTERNO['/clientes']);
+    expect(rotuloMenu('/clientes', 'Clientes', {}, false)).toBe('Clientes');
+    expect(rotuloMenu('/clientes', 'Clientes', { '/clientes': 'Clients' }, true)).toBe('Clients');
+    expect(rotuloMenu('/prazos', 'Prazos', {}, true)).toBe('Prazos');
+  });
+});

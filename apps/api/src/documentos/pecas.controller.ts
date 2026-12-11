@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
-import { BadRequestException, Body, Controller, Delete, Get, HttpCode, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Query, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, HttpCode, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Put, Query, UseGuards } from '@nestjs/common';
+import { alertar, quemSouEu } from '../alertas/alertar.js';
 import { gravarArquivo, novaChaveArquivo } from '../arquivos.js';
 import { Contexto, ContextoGuard, type ContextoRequisicao } from '../auth/contexto.js';
 import { BancoService } from '../banco/banco.service.js';
@@ -15,6 +16,9 @@ import { conferirPeca, type PontoPeca } from './conferir-peca.js';
 
 export const TIPOS_PECA = ['peticao_inicial', 'contestacao', 'replica', 'recurso', 'contrarrazoes', 'manifestacao', 'outra'] as const;
 const TIPOS_BIBLIOTECA = ['tese', 'trecho', 'julgado'] as const;
+const AREAS = ['civel', 'trabalhista', 'previdenciario', 'tributario', 'criminal', 'familia', 'consumidor', 'administrativo', 'empresarial', 'outra'] as const;
+/** A área guardada como texto livre (antes de 381) casa com a chave sem acento e sem maiúscula. */
+const AREA_DO_ITEM = "app.sem_acento(lower(trim(b.area)))";
 const LIMITE_IA = 120_000;
 
 @Controller()
@@ -190,16 +194,65 @@ export class PecasController {
   // --- 244 e 247: biblioteca de teses, trechos e julgados -------------------------------------
 
   @Get('biblioteca')
-  async buscar(@Contexto() ctx: ContextoRequisicao, @Query('busca') busca?: string, @Query('tipo') tipo?: string) {
+  async buscar(@Contexto() ctx: ContextoRequisicao, @Query('busca') busca?: string, @Query('tipo') tipo?: string, @Query('area') areaQ?: string) {
     const t = (TIPOS_BIBLIOTECA as readonly string[]).includes(tipo ?? '') ? tipo! : null;
+    const area = (AREAS as readonly string[]).includes(areaQ ?? '') ? areaQ! : null;
     const palavras = (busca ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().split(/[^a-z0-9]+/).filter((p) => p.length > 1).slice(0, 8);
     return this.banco.comEscritorio(ctx, async (c) => (await c.query(
-      `select b.id, b.tipo, b.titulo, b.texto, b.area, b.etiquetas, b.tribunal, b.numero, b.relator, b.julgado_em::text julgado_em, b.link, b.usos, u.nome criado_por
+      `select b.id, b.tipo, b.titulo, b.texto, b.area, b.etiquetas, b.tribunal, b.numero, b.relator, b.julgado_em::text julgado_em, b.link, b.usos, u.nome criado_por,
+              b.criado_por = app.usuario_atual() or app.papel_atual() in ('socio_admin', 'coordenador')
+                or exists (select 1 from app.biblioteca_curadores bc where bc.area::text = ${AREA_DO_ITEM} and bc.curador_id = app.usuario_atual()) pode_remover
          from app.biblioteca b join app.usuarios u on u.id = b.criado_por
-        where ($1::text is null or b.tipo = $1)
+        where ($1::text is null or b.tipo = $1) and ($4::text is null or ${AREA_DO_ITEM} = $4)
           and ($2::text = '' or b.busca @@ to_tsquery('simple', $2) or exists (select 1 from unnest(b.etiquetas) e where app.sem_acento(lower(e)) = any($3::text[])))
         order by case when $2::text = '' then 0 else ts_rank(b.busca, to_tsquery('simple', $2)) end desc, b.usos desc, b.criado_em desc limit 50`,
-      [t, palavras.map((p) => `${p}:*`).join(' & '), palavras])).rows);
+      [t, palavras.map((p) => `${p}:*`).join(' & '), palavras, area])).rows);
+  }
+
+  // --- 381: biblioteca por área, mantida por quem é da área ----------------------------------
+
+  /** Cada área com quem cuida dela, quantos itens da biblioteca, modelos e esteiras tem. */
+  @Get('biblioteca/areas')
+  async areas(@Contexto() ctx: ContextoRequisicao) {
+    return this.banco.comEscritorio(ctx, async (c) => (await c.query(
+      `select a.area, bc.curador_id, u.nome curador,
+              (select count(*)::int from app.biblioteca b where ${AREA_DO_ITEM} = a.area) itens,
+              (select count(*)::int from app.modelos m where app.sem_acento(lower(trim(m.area))) = a.area) modelos,
+              (select count(*)::int from app.esteira_modelos e where e.area::text = a.area) esteiras
+         from unnest($1::text[]) with ordinality a(area, ordem)
+         left join app.biblioteca_curadores bc on bc.area::text = a.area
+         left join app.usuarios u on u.id = bc.curador_id
+        order by a.ordem`, [AREAS])).rows);
+  }
+
+  /** A gestão diz quem cuida de cada área (ou tira, com curadorId vazio); quem passa a cuidar é avisado. */
+  @Put('biblioteca/areas/:area')
+  @HttpCode(200)
+  async definirCurador(@Contexto() ctx: ContextoRequisicao, @Param('area') area: string, @Body() b: Record<string, unknown>) {
+    if (!(AREAS as readonly string[]).includes(area)) throw new NotFoundException('Área não encontrada.');
+    const curadorId = uuid(b.curadorId, 'quem cuida', { obrigatorio: false });
+    return this.banco.comEscritorio(ctx, async (c) => {
+      if (!(await c.query<{ ok: boolean }>(`select app.papel_atual() in ('socio_admin', 'coordenador') ok`)).rows[0]!.ok) {
+        throw new ForbiddenException('Quem cuida de cada área é decisão do sócio ou da coordenação.');
+      }
+      if (!curadorId) {
+        await c.query('delete from app.biblioteca_curadores where area = $1::app.area_direito', [area]);
+        return { area, curadorId: null };
+      }
+      if (!(await c.query('select 1 from app.usuarios where id = $1 and ativo', [curadorId])).rowCount) throw new NotFoundException('Pessoa não encontrada na equipe.');
+      await c.query(
+        `insert into app.biblioteca_curadores (area, curador_id) values ($1::app.area_direito, $2)
+         on conflict (escritorio_id, area) do update set curador_id = excluded.curador_id, definido_por = app.usuario_atual(), definido_em = now()`,
+        [area, curadorId]);
+      if (curadorId !== ctx.usuarioId) {
+        await alertar(c, {
+          destinatarioId: curadorId, nivel: 'informativo', tipo: 'biblioteca_curadoria',
+          titulo: `Você cuida da biblioteca da área ${area}`, corpo: `${await quemSouEu(c)} passou a área para você: o que entrar nela chega como aviso, e você pode tirar o que estiver errado.`,
+          chave: `curadoria:${area}:${curadorId}`,
+        });
+      }
+      return { area, curadorId };
+    });
   }
 
   @Post('biblioteca')
@@ -209,15 +262,29 @@ export class PecasController {
       .map((e) => String(e).trim().toLowerCase()).filter(Boolean).slice(0, 10);
     const dados = {
       titulo: texto(b.titulo, 'o título', { max: 300 })!, texto: texto(b.texto, tipo === 'julgado' ? 'a ementa' : 'o texto', { max: 50_000 })!,
-      area: texto(b.area, 'a área', { max: 40, obrigatorio: false }), tribunal: texto(b.tribunal, 'o tribunal', { max: 40, obrigatorio: tipo === 'julgado' }),
+      area: b.area === undefined || b.area === null || b.area === '' ? null : umDe(b.area, 'a área', AREAS)!, tribunal: texto(b.tribunal, 'o tribunal', { max: 40, obrigatorio: tipo === 'julgado' }),
       numero: texto(b.numero, 'o número', { max: 120, obrigatorio: false }), relator: texto(b.relator, 'o relator', { max: 200, obrigatorio: false }),
       julgadoEm: typeof b.julgadoEm === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(b.julgadoEm) ? b.julgadoEm : null,
       link: typeof b.link === 'string' && /^https?:\/\//.test(b.link.trim()) ? b.link.trim().slice(0, 1000) : null,
     };
-    return this.banco.comEscritorio(ctx, async (c) => (await c.query<{ id: string }>(
-      `insert into app.biblioteca (tipo, titulo, texto, area, etiquetas, tribunal, numero, relator, julgado_em, link)
-       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) returning id`,
-      [tipo, dados.titulo, dados.texto, dados.area, etiquetas, dados.tribunal, dados.numero, dados.relator, dados.julgadoEm, dados.link])).rows[0]);
+    return this.banco.comEscritorio(ctx, async (c) => {
+      const novo = (await c.query<{ id: string }>(
+        `insert into app.biblioteca (tipo, titulo, texto, area, etiquetas, tribunal, numero, relator, julgado_em, link)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) returning id`,
+        [tipo, dados.titulo, dados.texto, dados.area, etiquetas, dados.tribunal, dados.numero, dados.relator, dados.julgadoEm, dados.link])).rows[0]!;
+      // 381: o que entra numa área com quem cuide dela chega a essa pessoa, para conferir.
+      if (dados.area) {
+        const curador = (await c.query<{ curador_id: string }>('select curador_id from app.biblioteca_curadores where area = $1::app.area_direito', [dados.area])).rows[0]?.curador_id;
+        if (curador && curador !== ctx.usuarioId) {
+          await alertar(c, {
+            destinatarioId: curador, nivel: 'informativo', tipo: 'biblioteca_curadoria',
+            titulo: `Novo na biblioteca (${dados.area}): ${dados.titulo}`.slice(0, 200), corpo: `${await quemSouEu(c)} guardou um item na área que você cuida. Confira e tire se estiver errado.`,
+            chave: `biblioteca:${novo.id}`,
+          });
+        }
+      }
+      return novo;
+    });
   }
 
   /** Julgado guardado num processo (156) vai para a biblioteca, para ser citado em outras peças. */
@@ -238,8 +305,10 @@ export class PecasController {
   @Delete('biblioteca/:id')
   async apagar(@Contexto() ctx: ContextoRequisicao, @Param('id', ParseUUIDPipe) id: string) {
     return this.banco.comEscritorio(ctx, async (c) => {
-      const r = await c.query('delete from app.biblioteca where id = $1 and (criado_por = app.usuario_atual() or app.papel_atual() in (\'socio_admin\', \'coordenador\'))', [id]);
-      if (!r.rowCount) throw new NotFoundException('Item não encontrado, ou só quem criou e a gestão apagam.');
+      const r = await c.query(
+        `delete from app.biblioteca b where b.id = $1 and (b.criado_por = app.usuario_atual() or app.papel_atual() in ('socio_admin', 'coordenador')
+           or exists (select 1 from app.biblioteca_curadores bc where bc.area::text = ${AREA_DO_ITEM} and bc.curador_id = app.usuario_atual()))`, [id]);
+      if (!r.rowCount) throw new NotFoundException('Item não encontrado, ou só quem criou, quem cuida da área e a gestão apagam.');
       return { id };
     });
   }

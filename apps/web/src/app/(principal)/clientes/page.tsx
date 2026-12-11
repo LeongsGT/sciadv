@@ -5,6 +5,7 @@ import { BarraFiltros } from "@/components/barra-filtros";
 import { Carregando, ErroCarga, Vazio } from "@/components/estado";
 import { api, type ClienteResumo, ErroApi, type FiltroSalvo } from "@/lib/api";
 import { documentoBr, telefoneBr } from "@/lib/formato";
+import { termo as termoTela } from "@/lib/vocabulario";
 
 export const metadata: Metadata = { title: "Clientes" };
 
@@ -12,12 +13,12 @@ export default function Clientes({ searchParams }: PageProps<"/clientes">) {
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold tracking-tight">Clientes</h1>
+        <Suspense fallback={<h1 className="text-2xl font-semibold tracking-tight">Clientes</h1>}><Titulo /></Suspense>
         <div className="flex flex-wrap gap-2">
           <Link href="/captacao" className="rounded-md border border-borda px-3 py-2 text-sm hover:bg-fundo">Captação</Link>
           <Link href="/contatos" className="rounded-md border border-borda px-3 py-2 text-sm hover:bg-fundo">Contatos</Link>
           <Link href="/clientes/importar" className="rounded-md border border-borda px-3 py-2 text-sm hover:bg-fundo">Importar planilha</Link>
-          <Link href="/clientes/novo" className="rounded-md bg-destaque px-3 py-2 text-sm font-medium text-superficie">Novo cliente</Link>
+          <Link href="/clientes/novo" className="rounded-md bg-destaque px-3 py-2 text-sm font-medium text-superficie"><Suspense fallback="Novo cliente"><Termo chave="novoCliente" /></Suspense></Link>
         </div>
       </div>
       <Suspense fallback={<Carregando />}>
@@ -25,6 +26,17 @@ export default function Clientes({ searchParams }: PageProps<"/clientes">) {
       </Suspense>
     </div>
   );
+}
+
+/** Título conforme o modo do escritório: "Clientes", ou "Áreas da empresa" no jurídico interno (397). */
+async function Titulo() {
+  const eu = await api.eu().catch(() => null);
+  return <h1 className="text-2xl font-semibold tracking-tight">{termoTela("clientes", eu?.juridicoInterno)}</h1>;
+}
+
+async function Termo({ chave }: { chave: Parameters<typeof termoTela>[0] }) {
+  const eu = await api.eu().catch(() => null);
+  return <>{termoTela(chave, eu?.juridicoInterno)}</>;
 }
 
 async function Lista({ searchParams }: { searchParams: PageProps<"/clientes">["searchParams"] }) {

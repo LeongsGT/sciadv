@@ -142,7 +142,7 @@ export class AuthController {
   async eu(@Contexto() ctx: ContextoRequisicao) {
     return this.banco.comEscritorio(ctx, async (c) => {
       const { rows } = await c.query(
-        `select u.id, u.nome, u.email, u.papel, u.whatsapp, e.nome escritorio,
+        `select u.id, u.nome, u.email, u.papel, u.whatsapp, e.nome escritorio, e.modo_juridico_interno "juridicoInterno",
                 array(select p from unnest($1::text[]) p where app.pode(p)) permissoes,
                 s.totp_ativo "totpAtivo", s.senha_vencida "senhaVencida", s.precisa_2fa "precisa2fa",
                 s.inatividade_minutos "inatividadeMinutos", s.passkeys, s.somente_leitura "somenteLeitura", s.acesso_ate "acessoAte",
