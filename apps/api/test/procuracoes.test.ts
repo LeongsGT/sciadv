@@ -226,8 +226,11 @@ describe('aviso antes de vencer (421 e 432)', () => {
     // testes deste arquivo criaram. Os dois números dependem de quem chegou primeiro, que é corrida
     // e não comportamento. Já o título nomeia o item, então dá para afirmar o que a regra promete:
     // este documento e esta procuração geram um aviso cada, uma vez só.
-    const doMeuDocumento = (lista: { titulo: string }[]) => lista.filter((a) => a.titulo.includes('RG do cliente'));
-    const daMinhaProcuracao = (lista: { titulo: string }[]) => lista.filter((a) => a.titulo.startsWith('Procuração de Marcos Pereira'));
+    // Genéricos de propósito: o filtro só precisa do título, mas quem chama ainda quer os outros
+    // campos do alerta (o nível, logo abaixo). Tipar o parâmetro como `{ titulo: string }[]`
+    // achataria o retorno e perderia o resto.
+    const doMeuDocumento = <T extends { titulo: string }>(lista: T[]) => lista.filter((a) => a.titulo.includes('RG do cliente'));
+    const daMinhaProcuracao = <T extends { titulo: string }>(lista: T[]) => lista.filter((a) => a.titulo.startsWith('Procuração de Marcos Pereira'));
 
     let caixa: { tipo: string; titulo: string; nivel: string }[] = [];
     await vi.waitFor(async () => {
