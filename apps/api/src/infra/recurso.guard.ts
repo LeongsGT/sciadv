@@ -8,6 +8,7 @@
 
 import { CanActivate, type ExecutionContext, ForbiddenException, Injectable, SetMetadata } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
+import type pg from 'pg';
 import { BancoService } from '../banco/banco.service.js';
 import type { ContextoRequisicao } from '../auth/contexto.js';
 import { avaliarLicenca, type PlanoLicenca, type RecursoPlano } from './licenca.js';
@@ -28,6 +29,28 @@ const NOME: Record<RecursoPlano, string> = {
   assinatura_propria: 'Assinatura própria',
 };
 
+/**
+ * Diz se um recurso do plano está valendo para um escritório.
+ *
+ * Fica fora da guarda porque não é só a requisição do advogado que precisa respeitar o plano: a
+ * rotina que puxa extrato pelo Open Finance roda sozinha, de madrugada, sem requisição nenhuma, e
+ * continuaria puxando num escritório com o recurso desligado. Recebe a conexão de quem chama e o
+ * escritório explícito, então serve tanto na conexão do escritório (com RLS) quanto na do sistema.
+ */
+export async function recursoAtivo(c: pg.PoolClient, escritorioId: string, recurso: RecursoPlano): Promise<boolean> {
+  const lic = (await c.query<{
+    plano: PlanoLicenca; assentos: number; valida_ate: string | null; situacao: string; recursos: Record<string, boolean> | null;
+  }>(`select plano, assentos, valida_ate::text valida_ate, situacao, recursos
+        from app.licencas where escritorio_id = $1`, [escritorioId])).rows[0];
+  // Instalação sem licença gravada (uso local, demonstração): nada a restringir.
+  if (!lic) return true;
+  const usuarios = (await c.query<{ n: number }>(
+    'select count(*)::int n from app.usuarios where ativo and escritorio_id = $1', [escritorioId])).rows[0]!.n;
+  const hoje = (await c.query<{ d: string }>(
+    'select (now() at time zone fuso_horario)::date::text d from app.escritorios where id = $1', [escritorioId])).rows[0]!.d;
+  return avaliarLicenca(lic, usuarios, hoje).recursosAtivos[recurso] === true;
+}
+
 @Injectable()
 export class RecursoGuard implements CanActivate {
   constructor(private readonly reflector: Reflector, private readonly banco: BancoService) {}
@@ -44,17 +67,7 @@ export class RecursoGuard implements CanActivate {
     const ctx = req.contexto;
     if (!ctx) return true; // sem sessão, a recusa é da guarda de sessão e não desta.
 
-    const ativo = await this.banco.comEscritorio(ctx, async (c) => {
-      const lic = (await c.query<{
-        plano: PlanoLicenca; assentos: number; valida_ate: string | null; situacao: string; recursos: Record<string, boolean> | null;
-      }>('select plano, assentos, valida_ate::text valida_ate, situacao, recursos from app.licencas limit 1')).rows[0];
-      // Instalação sem licença gravada (uso local, demonstração): nada a restringir.
-      if (!lic) return true;
-      const usuarios = (await c.query<{ n: number }>('select count(*)::int n from app.usuarios where ativo')).rows[0]!.n;
-      const hoje = (await c.query<{ d: string }>(
-        'select (now() at time zone fuso_horario)::date::text d from app.escritorios where id = app.tenant_atual()')).rows[0]!.d;
-      return avaliarLicenca(lic, usuarios, hoje).recursosAtivos[recurso] === true;
-    });
+    const ativo = await this.banco.comEscritorio(ctx, (c) => recursoAtivo(c, ctx.escritorioId, recurso));
 
     if (!ativo) {
       throw new ForbiddenException(

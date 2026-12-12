@@ -1,3 +1,4 @@
+import { ExigirRecurso, RecursoGuard } from '../infra/recurso.guard.js';
 import { createHash, timingSafeEqual } from 'node:crypto';
 import {
   BadRequestException, Body, type CanActivate, Controller, type ExecutionContext, ForbiddenException, Get, HttpException, HttpStatus, Injectable,
@@ -66,7 +67,10 @@ const pagina = (q: Record<string, string | undefined>) => {
 
 /** Rotas da API pública (versão 1). Respostas estáveis: campos novos podem entrar, os atuais não mudam. */
 @Controller('v1')
-@UseGuards(ChaveApiGuard)
+// Toda a /v1 e a API publica: aqui o controlador inteiro e o recurso, sem rota de fora dele.
+// A guarda vem depois da ChaveApiGuard porque e ela que descobre de qual escritorio e a chave.
+@UseGuards(ChaveApiGuard, RecursoGuard)
+@ExigirRecurso('api_publica')
 export class ApiPublicaController {
   constructor(private readonly banco: BancoService) {}
 

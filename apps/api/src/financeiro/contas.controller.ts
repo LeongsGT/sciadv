@@ -1,3 +1,4 @@
+import { ExigirRecurso, RecursoGuard, recursoAtivo } from '../infra/recurso.guard.js';
 import { BadRequestException, Body, Controller, Delete, Get, Injectable, Logger, NotFoundException, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import type pg from 'pg';
 import { Contexto, ContextoGuard, type ContextoRequisicao } from '../auth/contexto.js';
@@ -44,8 +45,21 @@ export class OpenFinanceService {
           and ($1::uuid is null or escritorio_id = $1)
         limit 50`, [opcoes.escritorioId ?? null, opcoes.agora === true])).rows);
 
-    let novos = 0;
+    // A rotina do vigia roda sem requisicao e sem guarda nenhuma: sem este filtro, um escritorio
+    // com Open Finance desligado continuaria tendo o extrato puxado de madrugada. Consultamos uma
+    // vez por escritorio, nao por conta.
+    const porEscritorio = new Map<string, boolean>();
+    const permitidas: typeof contas = [];
     for (const conta of contas) {
+      if (!porEscritorio.has(conta.escritorio_id)) {
+        porEscritorio.set(conta.escritorio_id, await this.banco.comoSistema(
+          (c) => recursoAtivo(c, conta.escritorio_id, 'open_finance')));
+      }
+      if (porEscritorio.get(conta.escritorio_id)) permitidas.push(conta);
+    }
+
+    let novos = 0;
+    for (const conta of permitidas) {
       // De onde puxar: do dia seguinte ao último extrato, ou dos últimos 30 dias na primeira vez.
       const de = conta.ultimo_extrato ?? new Date(Date.now() - 30 * 86_400_000).toISOString().slice(0, 10);
       try {
@@ -92,7 +106,10 @@ export class OpenFinanceService {
  * cadastrada e na mesma conciliação.
  */
 @Controller('financeiro/contas')
-@UseGuards(ContextoGuard)
+// O recurso de plano e o Open Finance, nao a conta bancaria: cadastrar conta, importar OFX e
+// conciliar continuam valendo em qualquer plano. Por isso a marca fica nas duas rotas que sao do
+// Open Finance mesmo (o consentimento e o puxar), e nao no controlador todo.
+@UseGuards(ContextoGuard, RecursoGuard)
 export class ContasController {
   constructor(private readonly banco: BancoService, private readonly openFinance: OpenFinanceService) {}
 
@@ -141,6 +158,7 @@ export class ContasController {
    * escritório usa) e é guardado cifrado, como as outras credenciais do sistema.
    */
   @Patch(':id/consentimento')
+  @ExigirRecurso('open_finance')
   async consentimento(@Contexto() ctx: ContextoRequisicao, @Param('id') id: string, @Body() b: Record<string, unknown>) {
     const consentimentoId = texto(b.consentimentoId, 'o identificador do consentimento', { max: 160 })!;
     const token = texto(b.token, 'o token de acesso', { max: 4000 })!;
@@ -164,6 +182,7 @@ export class ContasController {
 
   /** Puxa agora, para quem não quer esperar a volta do vigia. */
   @Post('puxar')
+  @ExigirRecurso('open_finance')
   async puxarAgora(@Contexto() ctx: ContextoRequisicao) {
     if (!openFinanceConfigurado()) {
       throw new BadRequestException('Esta instalação não tem Open Finance configurado. O extrato entra por arquivo OFX.');

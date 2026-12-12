@@ -865,3 +865,9 @@ As releases (`release.yml`) saem de tags `v*`. Antes de criar a tag:
 - **Texto gerado para ata afirma fato, nunca causa**: `montarRelatorioAnual` monta as frases por
   composição dos números. "O recebimento somou X" é fato; "crescemos porque a equipe melhorou" é
   invenção — e numa ata de reunião de sócios uma frase dessas vira decisão.
+- Recurso de plano desligado tem de parar o que roda sozinho, não só a requisição: guarda de rota não
+  alcança rotina de fundo. A regra de `recursoAtivo` fica fora da guarda, recebe a conexão e o escritório
+  explícitos, e por isso serve tanto na conexão do escritório (com RLS) quanto na do sistema (worker).
+- Ao marcar um recurso pago, marque a rota e não o controlador quando o controlador tem vizinhas que não são
+  do recurso — e nunca marque o que já foi entregue a quem está fora do escritório (um link de assinatura já
+  enviado, uma validação pública): mudança de plano não pode invalidar o passado.
