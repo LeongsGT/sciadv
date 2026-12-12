@@ -56,6 +56,7 @@ const PUBLICAS: Record<string, string> = {
   'POST /diagnostico/erro': 'erros da tela (sem dados, com limite)',
   'GET /metricas': 'confere o token das métricas dentro da rota',
   'POST /servidor/manutencao/atualizacao': 'confere o segredo interno do app de desktop dentro da rota',
+  'POST /servidor/manutencao/atualizacao/janela': 'o app de desktop pergunta a janela de atualização; confere o segredo interno dentro da rota',
   'PUT /plataforma/escritorios/:id/limites': 'confere o segredo interno da plataforma dentro da rota',
   'GET /plataforma/operador': 'painel do operador da plataforma (backlog 492): confere SCIADV_SEGREDO_INTERNO dentro da rota',
   'GET /plataforma/comunidade/pendentes': 'curadoria do acervo (backlog 499): confere SCIADV_SEGREDO_INTERNO dentro da rota, porque quem revisa é a plataforma e não o escritório que publicou',

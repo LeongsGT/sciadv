@@ -191,6 +191,25 @@ describe('regras do escritório (326 e 327)', () => {
     expect(criada.corpo.frase).toContain('criar a tarefa "Protocolar a peça"');
   });
 
+  // Cada gatilho tem a sua consulta de fatos, e consulta só quebra quando roda. Dois gatilhos
+  // estavam lendo `limite_em` em `app.prazos`, coluna que é de `app.prazo_marcos` — e ninguém
+  // percebia, porque a rotina que as usa roda sozinha e engole o erro no registro. Aqui todas
+  // rodam de verdade contra o banco.
+  it('326: a consulta de fatos de todo gatilho roda contra o banco', async () => {
+    const gatilhos = [
+      'intimacao_nova', 'prazo_criado', 'prazo_vencendo', 'fase_mudou',
+      'tarefa_concluida', 'processo_encerrado', 'cliente_novo', 'mensagem_recebida',
+    ];
+    for (const gatilho of gatilhos) {
+      const r = await amb.req('POST', '/regras/testar', {
+        nome: `Teste de ${gatilho}`, gatilho, condicoes: [],
+        acoes: [{ tipo: 'avisar', quem: 'responsavel', titulo: 'oi' }], dias: 60,
+      }, helena);
+      expect(r.status, `${gatilho}: ${JSON.stringify(r.corpo)}`).toBe(200);
+      expect(r.corpo.achados, gatilho).toEqual(expect.any(Number));
+    }
+  });
+
   it('a regra só liga depois de ser testada contra o passado', async () => {
     expect((await amb.req('PATCH', `/regras/${regra}`, { ativa: true }, helena)).status).toBe(400);
     const teste = (await amb.req('GET', `/regras/${regra}/teste?dias=30`, undefined, helena)).corpo;

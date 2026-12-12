@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  classificarSituacao24h, dentroDaJanelaAtualizacao, gerarCodigoSuporte,
+  classificarSituacao24h, decidirAtualizacao, dentroDaJanelaAtualizacao, gerarCodigoSuporte,
+  proximaAberturaDaJanela,
 } from '../src/infra/servidor-operacao.js';
 import { amb, helena, luisa, prepararAmbiente } from './apoio.js';
 
@@ -29,6 +30,116 @@ describe('servidor e operação (backlog 477 a 488)', () => {
       { nome: 'c', rotulo: 'C', ok: false, duracao_ms: 100, falhas24h: 2, erro: 'erro teste' },
     ]);
     expect(sit.map((x) => x.estado)).toEqual(['funcionando', 'lento', 'falhou']);
+  });
+
+  // O que o atualizador do app de desktop pergunta antes de baixar e antes de instalar. Esta é a
+  // regra que faltava para a janela sair do papel: antes ela era só configuração guardada.
+  it('484: a decisão do atualizador respeita a janela e o aviso prévio', () => {
+    const janela = { ativa: true, diasSemana: [6, 7], horaInicio: '20:00', horaFim: '06:00', avisarEquipeAntesMin: 30 };
+    const nada = { baixada: false, avisadaEm: null };
+
+    // Segunda às 14:00, no meio do expediente: não baixa nem instala, e diz quando pode.
+    const expediente = decidirAtualizacao(janela, new Date(2026, 11, 14, 14, 0), { baixada: true, avisadaEm: null });
+    expect(expediente.podeBaixar).toBe(false);
+    expect(expediente.podeInstalar).toBe(false);
+    expect(expediente.avisarEquipe).toBe(false);
+    expect(expediente.motivo).toContain('sábado às 20:00');
+    expect(new Date(expediente.proximaJanela!)).toEqual(new Date(2026, 11, 19, 20, 0));
+
+    // Sábado às 22:00, sem nada baixado: pode baixar, nada a instalar nem a avisar.
+    const podeBaixar = decidirAtualizacao(janela, new Date(2026, 11, 12, 22, 0), nada);
+    expect(podeBaixar).toMatchObject({ podeBaixar: true, podeInstalar: false, avisarEquipe: false });
+
+    // Baixada e dentro da janela, ninguém avisado ainda: avisa agora e marca a hora da instalação.
+    const avisa = decidirAtualizacao(janela, new Date(2026, 11, 12, 22, 0), { baixada: true, avisadaEm: null });
+    expect(avisa.avisarEquipe).toBe(true);
+    expect(avisa.podeInstalar).toBe(false);
+    expect(new Date(avisa.instalaEm!)).toEqual(new Date(2026, 11, 12, 22, 30));
+
+    // Avisada há 10 minutos: ainda espera, e não avisa de novo (a contagem não reinicia).
+    const esperando = decidirAtualizacao(janela, new Date(2026, 11, 12, 22, 10),
+      { baixada: true, avisadaEm: new Date(2026, 11, 12, 22, 0).toISOString() });
+    expect(esperando).toMatchObject({ podeInstalar: false, avisarEquipe: false });
+    expect(esperando.motivo).toContain('22:30');
+
+    // Avisada há 30 minutos: instala.
+    const instala = decidirAtualizacao(janela, new Date(2026, 11, 12, 22, 30),
+      { baixada: true, avisadaEm: new Date(2026, 11, 12, 22, 0).toISOString() });
+    expect(instala.podeInstalar).toBe(true);
+
+    // Janela desligada: volta a ser o de antes, e o motivo diz isso em voz alta.
+    const semJanela = decidirAtualizacao({ ...janela, ativa: false }, new Date(2026, 11, 14, 14, 0),
+      { baixada: true, avisadaEm: null });
+    expect(semJanela).toMatchObject({ podeBaixar: true, podeInstalar: true });
+    expect(semJanela.motivo).toContain('qualquer hora');
+    expect(proximaAberturaDaJanela({ ...janela, ativa: false }, new Date())).toBeNull();
+
+    // Dentro da janela, perto do fim dela: a decisão não finge que cabe. Quem decide se cabe é a
+    // própria janela na próxima pergunta, de minuto em minuto — aqui só não se instala fora dela.
+    expect(decidirAtualizacao(janela, new Date(2026, 11, 13, 6, 30), { baixada: true, avisadaEm: null }).podeInstalar)
+      .toBe(false);
+  });
+
+  // A rota que o app de desktop consulta. É aqui que a janela deixa de ser configuração guardada:
+  // o atualizador pergunta, obedece, e é a API que avisa a equipe no tempo configurado.
+  it('484: o atualizador consulta a janela pela rota interna, e a equipe é avisada de verdade', async () => {
+    const interno = { 'x-sciadv-interno': amb.segredoInterno };
+    const perguntar = (corpo: unknown) =>
+      amb.req('POST', '/servidor/manutencao/atualizacao/janela', corpo, undefined, interno);
+
+    // Sem o segredo da instalação a rota não existe: não é rota de usuário.
+    expect((await amb.req('POST', '/servidor/manutencao/atualizacao/janela', {}, undefined,
+      { 'x-sciadv-interno': 'errado' })).status).toBe(404);
+    expect((await amb.req('POST', '/servidor/manutencao/atualizacao/janela', {}, helena)).status).toBe(404);
+
+    // Janela que exclui hoje: não baixa nem instala, e diz quando abre.
+    const hojeIso = new Date().getDay() === 0 ? 7 : new Date().getDay();
+    const outroDia = hojeIso === 1 ? 2 : 1;
+    expect((await amb.req('PUT', '/servidor/janela-atualizacao',
+      { ativa: true, diasSemana: [outroDia], horaInicio: '20:00', horaFim: '06:00', avisarEquipeAntesMin: 30 },
+      helena)).status).toBe(200);
+    const fora = await perguntar({ baixada: true, versao: '9.9.9' });
+    expect(fora.status).toBe(200);
+    expect(fora.corpo.podeBaixar).toBe(false);
+    expect(fora.corpo.podeInstalar).toBe(false);
+    expect(String(fora.corpo.motivo)).toContain('Fora da janela');
+    // Fora da janela, ninguém é avisado: aviso de madrugada que não vai acontecer é só susto.
+    expect((await amb.req('GET', '/servidor/manutencao', undefined, helena)).corpo.aviso).toBe(null);
+
+    // Janela que vale agora, com aviso prévio curto.
+    expect((await amb.req('PUT', '/servidor/janela-atualizacao',
+      { ativa: true, diasSemana: [1, 2, 3, 4, 5, 6, 7], horaInicio: '00:00', horaFim: '23:59', avisarEquipeAntesMin: 5 },
+      helena)).status).toBe(200);
+
+    // Nada baixado: libera o download e não avisa ninguém.
+    const baixar = await perguntar({ baixada: false, versao: '9.9.9' });
+    expect(baixar.corpo).toMatchObject({ podeBaixar: true, podeInstalar: false, avisarEquipe: false });
+    expect((await amb.req('GET', '/servidor/manutencao', undefined, helena)).corpo.aviso).toBe(null);
+
+    // Baixada: avisa a equipe agora, e o aviso aparece para todo o escritório.
+    const avisa = await perguntar({ baixada: true, versao: '9.9.9' });
+    expect(avisa.corpo.avisarEquipe).toBe(true);
+    expect(avisa.corpo.podeInstalar).toBe(false);
+    const comAviso = await amb.req('GET', '/servidor/manutencao', undefined, luisa);
+    expect(String(comAviso.corpo.aviso?.mensagem)).toContain('5 minuto(s)');
+    expect(String(comAviso.corpo.aviso?.mensagem)).toContain('9.9.9');
+    // Gravação continua liberada: avisar não é bloquear.
+    expect(comAviso.corpo.bloqueada).toBe(false);
+
+    // Perguntar de novo não reinicia a contagem nem avisa duas vezes.
+    const denovo = await perguntar({ baixada: true, versao: '9.9.9' });
+    expect(denovo.corpo.avisarEquipe).toBe(false);
+    expect(denovo.corpo.instalaEm).toBe(avisa.corpo.instalaEm);
+
+    // Versão diferente: o aviso da anterior não serve, e a equipe é avisada outra vez.
+    const outraVersao = await perguntar({ baixada: true, versao: '9.9.10' });
+    expect(outraVersao.corpo.avisarEquipe).toBe(true);
+
+    // Desliga a janela: volta a valer o de antes, dito em voz alta.
+    expect((await amb.req('PUT', '/servidor/janela-atualizacao',
+      { ativa: false, diasSemana: [6, 7], horaInicio: '20:00', horaFim: '06:00' }, helena)).status).toBe(200);
+    const livre = await perguntar({ baixada: true, versao: '9.9.11' });
+    expect(livre.corpo).toMatchObject({ podeBaixar: true, podeInstalar: true, avisarEquipe: false });
   });
 
   it('480, 483 e 484: configura segunda cópia externa (cifrando credencial), contingência e janela (só sócio)', async () => {
@@ -116,6 +227,20 @@ describe('servidor e operação (backlog 477 a 488)', () => {
     const sit = await amb.req('GET', '/servidor/situacao-24h', undefined, helena);
     expect(sit.status).toBe(200);
     expect(sit.corpo.resumo).toBeDefined();
+
+    // As rotinas rodam sozinhas e engolem o erro no registro: uma consulta com coluna errada fica
+    // meses quebrada sem ninguém notar (foi o que aconteceu com os resumos da IA, que liam
+    // `limite_em` numa tabela que não tem essa coluna). Aqui as que já rodaram neste ambiente são
+    // conferidas: falhar por serviço externo é esperado, falhar por SQL errado não é.
+    let itens = sit.corpo.itens as { nome: string; erro: string | null }[];
+    for (let i = 0; i < 20 && itens.length === 0; i += 1) {
+      await new Promise((ok) => { setTimeout(ok, 1000); });
+      itens = (await amb.req('GET', '/servidor/situacao-24h', undefined, helena)).corpo.itens;
+    }
+    expect(itens.length, 'nenhuma rotina rodou: este teste não estaria conferindo nada').toBeGreaterThan(4);
+    const erroDeProgramacao = /does not exist|syntax error|relation .* does not|operator does not exist/i;
+    expect(itens.filter((x) => x.erro && erroDeProgramacao.test(x.erro)).map((x) => `${x.nome}: ${x.erro}`))
+      .toEqual([]);
 
     const diag = await amb.req('GET', '/servidor/diagnostico-pacote', undefined, helena);
     expect(diag.status).toBe(200);

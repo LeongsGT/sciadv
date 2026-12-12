@@ -206,10 +206,13 @@ async function Conteudo() {
 
           <Secao titulo="Janela de atualização do escritório">
             <FormAcao acao={salvarJanelaAtualizacaoAcao} rotulo="Salvar janela" className="flex flex-col gap-3 px-4 py-3 text-sm">
-              <p className="rounded-md border border-atencao/40 bg-atencao-fundo px-3 py-2 text-xs text-atencao">
-                Ainda não está funcionando: a janela fica guardada, mas o SciAdv continua baixando a
-                atualização sozinho e instalando quando o programa é fechado, inclusive no expediente, e
-                não avisa a equipe antes.
+              <p className="text-xs text-texto-suave">
+                O atualizador do SciAdv pergunta esta janela antes de baixar e antes de instalar: fora dela não
+                faz nem uma coisa nem outra. Quando a janela abre e a atualização está pronta, a equipe recebe o
+                aviso no alto da tela e o programa fecha e abre sozinho depois do tempo escolhido aqui. Baixar
+                também espera a janela, porque o download usa a mesma internet do peticionamento. Em um
+                computador que só usa o SciAdv (não é o servidor), não há como perguntar a janela: ali a
+                atualização entra ao fechar o programa, como antes.
               </p>
               <p className="text-xs text-texto-suave">
                 Situação agora: <strong>{janela.agoraDentroDaJanela ? "dentro da janela permitida" : "fora da janela (expediente protegido)"}</strong>.

@@ -218,6 +218,31 @@ function bloquearParaAtualizar() {
   });
 }
 
+/**
+ * Pergunta à API o que a janela de atualização do escritório permite agora (backlog 484).
+ * Devolve null quando não há como perguntar: computador cliente, API ainda subindo, ou a rota
+ * recusando. Quem chama sabe que sem resposta vale o comportamento antigo.
+ */
+function consultarJanelaAtualizacao({ baixada, versao }) {
+  if (!portaApiAtual) return Promise.resolve(null);
+  return new Promise((ok) => {
+    const corpo = JSON.stringify({ baixada: baixada === true, versao: versao ?? undefined });
+    const req = http.request({ host: '127.0.0.1', port: portaApiAtual, path: '/servidor/manutencao/atualizacao/janela', method: 'POST',
+      headers: { 'x-sciadv-interno': segredoInterno, 'content-type': 'application/json', 'content-length': Buffer.byteLength(corpo) } }, (res) => {
+      let txt = '';
+      res.setEncoding('utf8');
+      res.on('data', (p) => { txt += p; });
+      res.on('end', () => {
+        if (res.statusCode !== 200) return ok(null);
+        try { ok(JSON.parse(txt)); } catch { ok(null); }
+      });
+    });
+    req.on('error', () => ok(null));
+    req.setTimeout(3000, () => { req.destroy(); ok(null); });
+    req.end(corpo);
+  });
+}
+
 function esperarPorta(porta, limiteMs) {
   const fim = Date.now() + limiteMs;
   return new Promise((resolve, reject) => {
@@ -625,11 +650,14 @@ async function iniciar() {
 
   atualizador = manutencao.criarAtualizador({
     config, registro,
+    consultarJanela: consultarJanelaAtualizacao,
+    // Instalar pela janela passa pelo mesmo caminho do botão "instalar agora": a API bloqueia as
+    // gravações antes, para ninguém gravar durante a troca de versão (backlog 226).
+    aoInstalar: () => { bloqueioFeito = true; void bloquearParaAtualizar().finally(() => atualizador.instalar()); },
     aoBaixar: (versao) => bandeja?.displayBalloon?.({
       title: `SciAdv ${versao} pronto para instalar`,
-      content: config.modo === 'servidor'
-        ? 'A atualização entra na próxima vez que este computador servidor fechar e abrir o SciAdv.'
-        : 'A atualização entra quando você fechar e abrir o SciAdv.',
+      content: 'A atualização entra na próxima janela de atualização do escritório, depois do aviso à equipe '
+        + '(ou ao fechar o SciAdv, se o escritório não definiu janela).',
     }),
   });
   manutencao.registrarPonte({

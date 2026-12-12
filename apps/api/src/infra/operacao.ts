@@ -12,6 +12,9 @@ import { EmailService } from '../notificacoes/email.service.js';
 import { texto } from '../validacao.js';
 import { disco, hospedado, lerJson, pastaBackups, type SituacaoBackupLocal, type TesteRestauracao } from './infra.service.js';
 import { lerRegistro, type Nivel, pastaRegistro } from './registro.js';
+import {
+  decidirAtualizacao, type EstadoAtualizacao, type JanelaAtualizacao, JANELA_PADRAO,
+} from './servidor-operacao.js';
 import { ROTINAS } from './rotinas.service.js';
 
 // Operação e confiabilidade (backlog 221 a 230): registro, reinícios automáticos, histórico das
@@ -74,6 +77,20 @@ export class OperacaoService implements OnApplicationBootstrap {
        on conflict (chave) do update set valor = excluded.valor, atualizado_em = now(), atualizado_por = excluded.atualizado_por`,
       [JSON.stringify(v), usuario]));
     this.cache = { em: Date.now(), v };
+  }
+
+  /** Lê uma configuração da instalação (não é de escritório: é da máquina onde o SciAdv roda). */
+  async configInstalacao<T>(chave: string, padrao: T): Promise<T> {
+    const r = await this.banco.comoSistema(async (c) =>
+      (await c.query<{ valor: T }>('select valor from app.config_instalacao where chave = $1', [chave])).rows[0]);
+    return r ? r.valor : padrao;
+  }
+
+  async salvarConfigInstalacao(chave: string, valor: unknown) {
+    await this.banco.comoSistema((c) => c.query(
+      `insert into app.config_instalacao (chave, valor, atualizado_em) values ($1, $2::jsonb, now())
+       on conflict (chave) do update set valor = $2::jsonb, atualizado_em = now()`,
+      [chave, JSON.stringify(valor)]));
   }
 
   /** Bloqueia gravações durante a manutenção (leituras, login e a própria manutenção seguem). */
@@ -477,6 +494,58 @@ export class OperacaoController {
     const v: Manutencao = { ...atual, bloqueada: true, origem: 'atualizacao', desde: new Date().toISOString() };
     await this.servico.gravarManutencao(v);
     return v;
+  }
+
+  /**
+   * O app de desktop pergunta, antes de baixar e antes de instalar, o que a janela de atualização
+   * do escritório permite agora (backlog 484).
+   *
+   * A decisão fica aqui porque é regra de escritório — se testa sem subir Electron nenhum — e
+   * porque o processo principal do app de desktop é JavaScript puro, que não importa estes módulos.
+   * Quando chega a hora, esta rota também é que avisa a equipe: grava o aviso de manutenção, que
+   * todo mundo vê no alto da tela, e anota o instante do aviso para a contagem não reiniciar a cada
+   * pergunta.
+   */
+  @Post('servidor/manutencao/atualizacao/janela')
+  @HttpCode(200)
+  async janelaDeAtualizacao(
+    @Headers('x-sciadv-interno') segredo?: string,
+    @Body() b: Record<string, unknown> = {},
+  ) {
+    const esperado = process.env.SCIADV_SEGREDO_INTERNO;
+    if (!esperado || segredo !== esperado) throw new NotFoundException();
+
+    const janela = await this.servico.configInstalacao<JanelaAtualizacao>('janela_atualizacao', JANELA_PADRAO);
+    const baixada = b.baixada === true || b.baixada === 'true';
+    const versao = typeof b.versao === 'string' && b.versao.trim() ? b.versao.trim().slice(0, 40) : null;
+
+    const anotado = await this.servico.configInstalacao<{ versao: string | null; avisadaEm: string | null }>(
+      'atualizacao_aviso', { versao: null, avisadaEm: null });
+    // Versão nova: o aviso da anterior não conta. Se contasse, uma atualização que chegasse depois
+    // de um aviso antigo instalaria sem aviso nenhum.
+    const estado: EstadoAtualizacao = {
+      baixada,
+      avisadaEm: anotado.versao && anotado.versao === versao ? anotado.avisadaEm : null,
+    };
+
+    const agora = new Date();
+    const decisao = decidirAtualizacao(janela, agora, estado);
+
+    if (decisao.avisarEquipe) {
+      const minutos = janela.avisarEquipeAntesMin;
+      const atual = await this.servico.manutencao();
+      await this.servico.gravarManutencao({
+        ...atual,
+        aviso: {
+          em: agora.toISOString(),
+          mensagem: `O SciAdv vai fechar e abrir em ${minutos} minuto(s) para instalar a atualização`
+            + `${versao ? ` (versão ${versao})` : ''}. Salve o que estiver fazendo.`,
+        },
+      });
+      await this.servico.salvarConfigInstalacao('atualizacao_aviso', { versao, avisadaEm: agora.toISOString() });
+    }
+
+    return { ...decisao, janela };
   }
 
   /**
