@@ -100,9 +100,19 @@ function zip(arquivos) {
 
 /**
  * Atualizações pelo electron-updater. O endereço vem de config.json ("atualizacoes") ou do
- * publish do instalador (latest.yml). Baixa em segundo plano e instala ao fechar o app.
+ * publish do instalador (latest.yml).
+ *
+ * A janela de atualização do escritório (backlog 484) manda aqui: nada é baixado nem instalado
+ * fora dela, e a equipe é avisada antes. Quem decide é a API (`/servidor/manutencao/atualizacao/
+ * janela`), porque a regra é de escritório e se testa sem subir Electron. Este processo pergunta
+ * e obedece.
+ *
+ * `consultarJanela({ baixada, versao })` devolve a decisão, ou null quando não foi possível
+ * perguntar (API no ar ainda não, computador cliente sem a API local). Sem resposta, o
+ * comportamento é o antigo — baixa e instala ao fechar — porque travar a atualização para sempre
+ * por não conseguir perguntar seria pior do que atualizar fora de hora.
  */
-function criarAtualizador({ config, registro, aoBaixar }) {
+function criarAtualizador({ config, registro, aoBaixar, consultarJanela, aoInstalar }) {
   const estado = { estado: 'inativo', mensagem: 'Atualização automática desligada nesta versão de desenvolvimento.' };
   if (!app.isPackaged) return { estado, verificar: async () => estado, instalar: () => {} };
   let autoUpdater;
@@ -113,22 +123,79 @@ function criarAtualizador({ config, registro, aoBaixar }) {
     estado.mensagem = 'Atualização automática indisponível nesta instalação.';
     return { estado, verificar: async () => estado, instalar: () => {} };
   }
-  autoUpdater.autoDownload = true;
+  // Baixar deixa de ser automático: primeiro perguntamos à janela. O download pesa na mesma
+  // internet que o escritório usa para peticionar, então ele também espera a janela.
+  autoUpdater.autoDownload = false;
   autoUpdater.autoInstallOnAppQuit = true;
   autoUpdater.logger = { info: (t) => registro.info(`[atualização] ${t}`), warn: (t) => registro.info(`[atualização] ${t}`), error: (t) => registro.erro(`[atualização] ${t}`), debug: () => {} };
   if (config.atualizacoes) autoUpdater.setFeedURL({ provider: 'generic', url: String(config.atualizacoes) });
   Object.assign(estado, { estado: 'pronto', mensagem: `Versão ${app.getVersion()}. Ainda não verificou atualizações nesta sessão.` });
+
+  const perguntar = async (baixada) => {
+    if (typeof consultarJanela !== 'function') return null;
+    try {
+      return await consultarJanela({ baixada, versao: estado.versaoNova ?? null });
+    } catch (e) {
+      registro.info(`[atualização] não foi possível consultar a janela: ${e.message}`);
+      return null;
+    }
+  };
+
   autoUpdater.on('checking-for-update', () => Object.assign(estado, { estado: 'verificando', mensagem: 'Procurando atualizações…' }));
   autoUpdater.on('update-not-available', () => Object.assign(estado, { estado: 'atualizado', mensagem: `Você está na versão mais recente (${app.getVersion()}).` }));
-  autoUpdater.on('update-available', (i) => Object.assign(estado, { estado: 'baixando', versaoNova: i.version, mensagem: `Baixando a versão ${i.version}…` }));
+  autoUpdater.on('update-available', (i) => {
+    Object.assign(estado, { estado: 'encontrada', versaoNova: i.version, mensagem: `Versão ${i.version} disponível.` });
+    void (async () => {
+      const d = await perguntar(false);
+      if (d && !d.podeBaixar) {
+        Object.assign(estado, { estado: 'aguardando_janela', mensagem: `Versão ${i.version} disponível. ${d.motivo}` });
+        registro.info(`[atualização] ${d.motivo}`);
+        return;
+      }
+      Object.assign(estado, { estado: 'baixando', mensagem: `Baixando a versão ${i.version}…` });
+      try {
+        await autoUpdater.downloadUpdate();
+      } catch (e) {
+        registro.erro(`[atualização] falha ao baixar: ${e?.message ?? e}`);
+      }
+    })();
+  });
   autoUpdater.on('update-downloaded', (i) => {
-    Object.assign(estado, { estado: 'baixada', versaoNova: i.version, mensagem: `A versão ${i.version} está pronta. Ela entra quando o SciAdv for fechado e aberto de novo.` });
+    Object.assign(estado, { estado: 'baixada', versaoNova: i.version, mensagem: `A versão ${i.version} está pronta. Ela entra na próxima janela de atualização.` });
     aoBaixar(i.version);
+    void passoDaInstalacao();
   });
   autoUpdater.on('error', (e) => {
     registro.erro(`[atualização] ${e?.message ?? e}`);
     Object.assign(estado, { estado: 'erro', mensagem: 'Não foi possível verificar atualizações agora (sem internet ou endereço de atualizações indisponível).' });
   });
+
+  const instalar = () => (typeof aoInstalar === 'function' ? aoInstalar() : autoUpdater.quitAndInstall(true, true));
+
+  /**
+   * Com a atualização baixada, pergunta de minuto em minuto. É a própria API que avisa a equipe
+   * quando chega a hora; aqui só esperamos o aviso prévio terminar para fechar e instalar.
+   */
+  let relogio = null;
+  async function passoDaInstalacao() {
+    if (estado.estado !== 'baixada') return;
+    const d = await perguntar(true);
+    // Sem resposta: fica o de antes, a atualização entra quando alguém fechar o SciAdv.
+    if (!d) return;
+    autoUpdater.autoInstallOnAppQuit = d.podeInstalar || !d.janela?.ativa;
+    estado.mensagem = `A versão ${estado.versaoNova} está pronta. ${d.motivo}`;
+    if (d.podeInstalar) {
+      if (relogio) { clearInterval(relogio); relogio = null; }
+      registro.info('[atualização] dentro da janela e com aviso cumprido: instalando');
+      instalar();
+      return;
+    }
+    if (!relogio) {
+      relogio = setInterval(() => void passoDaInstalacao(), 60_000);
+      relogio.unref?.();
+    }
+  }
+
   const verificar = async () => {
     try {
       await autoUpdater.checkForUpdates();
