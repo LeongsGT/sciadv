@@ -1,3 +1,4 @@
+import { ExigirRecurso, RecursoGuard } from '../infra/recurso.guard.js';
 import { createHash, randomBytes } from 'node:crypto';
 import { BadRequestException, Body, Controller, Get, HttpCode, HttpException, HttpStatus, NotFoundException, Param, ParseUUIDPipe, Post, Req, Res, UseGuards } from '@nestjs/common';
 import type { Request, Response } from 'express';
@@ -25,8 +26,12 @@ export class AssinaturaPropriaController {
 
   // --- Do lado do escritório (com autenticação) ----------------------------------------------
 
+  // So criar assinatura depende do recurso. O link que o signatario ja recebeu, a folha de
+  // assinaturas e a validacao publica continuam funcionando mesmo se o recurso for desligado
+  // depois: documento assinado nao se desassina por mudanca de plano.
   @Post('documentos/:id/assinatura/sciadv')
-  @UseGuards(ContextoGuard)
+  @UseGuards(ContextoGuard, RecursoGuard)
+  @ExigirRecurso('assinatura_propria')
   async criar(@Contexto() ctx: ContextoRequisicao, @Param('id', ParseUUIDPipe) id: string, @Body() b: Record<string, unknown>) {
     return criarAssinaturaSciadv(this.banco, ctx, id, b);
   }

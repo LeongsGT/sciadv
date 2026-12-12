@@ -94,15 +94,17 @@ describe('varredura das rotas (275)', () => {
     expect(semGuarda).toEqual([]);
   });
 
-  // A ordem também importa: é o ContextoGuard que descobre de qual escritório é a requisição, e sem
-  // isso a RecursoGuard não tem licença para consultar e libera tudo.
-  it('a RecursoGuard vem depois do ContextoGuard', () => {
+  // A ordem também importa: a RecursoGuard precisa saber de qual escritório é a requisição para
+  // consultar a licença, e quem descobre isso é a guarda de sessão. Se ela vier depois, a
+  // RecursoGuard não encontra contexto nenhum e libera tudo. Duas guardas descobrem o escritório:
+  // a ContextoGuard (sessão do advogado) e a ChaveApiGuard (chave da API pública).
+  it('a RecursoGuard vem depois da guarda que descobre o escritório', () => {
     const arquivos = [...new Set(rotas.filter((r) => r.recurso).map((r) => r.arquivo))];
     expect(arquivos.length).toBeGreaterThan(0);
     for (const arquivo of arquivos) {
       const codigo = readFileSync(join(raizSrc, arquivo), 'utf8');
       for (const uso of codigo.match(/@UseGuards\([^)]*RecursoGuard[^)]*\)/g) ?? []) {
-        expect(uso, arquivo).toMatch(/ContextoGuard\s*,\s*RecursoGuard/);
+        expect(uso, arquivo).toMatch(/(ContextoGuard|ChaveApiGuard)\s*,\s*RecursoGuard/);
       }
     }
   });

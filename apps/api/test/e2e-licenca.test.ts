@@ -220,6 +220,60 @@ describe('licença e lado comercial (backlog 489 a 499)', () => {
     expect((await amb.req('PUT', '/licenca/recursos', { jurimetria: true, ia: true }, helena)).status).toBe(200);
   });
 
+  // Os quatro que faltavam: Open Finance, API pública, filiais e assinatura própria. Nenhum deles
+  // tem um controlador só seu, então a marca ficou na rota certa — e o que não é do recurso
+  // continua respondendo, que é a outra metade do acerto.
+  it('494: Open Finance, API pública, filiais e assinatura própria também deixam de responder', async () => {
+    const chave = emitirChaveOffline(
+      { plano: 'completo', assentos: 50, validaAte: '2027-12-31' }, 'segredo-de-licenca-de-teste');
+    expect((await amb.req('POST', '/licenca/ativar-offline', { chave }, helena)).status).toBe(200);
+
+    const chaveApi = (await amb.req('POST', '/integracoes/chaves', { nome: 'Integrador do teste' }, helena))
+      .corpo.chave as string;
+    const porChave = (caminho: string) => fetch(`${amb.api}${caminho}`, { headers: { authorization: `Bearer ${chaveApi}` } });
+    const umUuid = '00000000-0000-4000-8000-000000000001';
+
+    // Com tudo ligado, nenhuma das quatro responde 403.
+    expect((await amb.req('PUT', '/licenca/recursos',
+      { open_finance: true, api_publica: true, filiais: true, assinatura_propria: true }, helena)).status).toBe(200);
+    expect((await amb.req('POST', '/financeiro/contas/puxar', {}, helena)).status).not.toBe(403);
+    expect((await porChave('/v1/processos')).status).toBe(200);
+    expect((await amb.req('GET', '/grupo/consolidado', undefined, helena)).status).not.toBe(403);
+    expect((await amb.req('POST', `/documentos/${umUuid}/assinatura/sciadv`,
+      { signatarios: [] }, helena)).status).not.toBe(403);
+
+    // Desligados, as quatro recusam explicando qual recurso falta.
+    expect((await amb.req('PUT', '/licenca/recursos',
+      { open_finance: false, api_publica: false, filiais: false, assinatura_propria: false }, helena)).status).toBe(200);
+
+    const semOf = await amb.req('POST', '/financeiro/contas/puxar', {}, helena);
+    expect(semOf.status).toBe(403);
+    expect(String(semOf.corpo.message)).toContain('Open Finance');
+
+    const semApi = await porChave('/v1/processos');
+    expect(semApi.status).toBe(403);
+    expect(String(((await semApi.json()) as { message?: string }).message)).toContain('API pública');
+
+    const semFiliais = await amb.req('GET', '/grupo/consolidado', undefined, helena);
+    expect(semFiliais.status).toBe(403);
+    expect(String(semFiliais.corpo.message)).toContain('Filiais');
+
+    const semAssinatura = await amb.req('POST', `/documentos/${umUuid}/assinatura/sciadv`, { signatarios: [] }, helena);
+    expect(semAssinatura.status).toBe(403);
+    expect(String(semAssinatura.corpo.message)).toContain('Assinatura própria');
+
+    // O que não é do recurso continua valendo: cadastrar conta bancária e conciliar não são Open
+    // Finance, e a validação pública de um documento já assinado não depende de plano nenhum.
+    expect((await amb.req('GET', '/financeiro/contas', undefined, helena)).status).toBe(200);
+    expect((await amb.req('GET', '/financeiro/contas/conciliacao/config', undefined, helena)).status).toBe(200);
+    expect((await amb.req('GET', '/equipe/produtividade', undefined, helena)).status).not.toBe(403);
+    expect([200, 404]).toContain((await amb.req('GET', `/validar/SEM-CODIGO-ALGUM`, undefined, helena)).status);
+
+    // Religa, para não atrapalhar quem rodar depois neste mesmo ambiente.
+    expect((await amb.req('PUT', '/licenca/recursos',
+      { open_finance: true, api_publica: true, filiais: true, assinatura_propria: true }, helena)).status).toBe(200);
+  });
+
   // Quem não tem a permissão de financeiro não pode receber número de dinheiro zerado como se fosse
   // o número verdadeiro: a política de acesso esconde os lançamentos, as somas voltam zero, e a
   // margem do caso parece melhor do que é. Recusar é mais honesto que entregar o número errado.
