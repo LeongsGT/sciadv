@@ -9,8 +9,8 @@
     "dev": "node scripts/servidor-dev.mjs"
   },
   "dependencies": {
-    "@electric-sql/pglite": "0.5.17",
-    "@electric-sql/pglite-socket": "0.2.20",
+    "@electric-sql/pglite": "0.6.1",
+    "@electric-sql/pglite-socket": "0.3.1",
     "pg": "8.23.1"
   }
 }
