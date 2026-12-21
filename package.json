@@ -17,6 +17,6 @@
     "db:dev": "pnpm --filter @sciadv/db run dev"
   },
   "devDependencies": {
-    "knip": "^6.51.0"
+    "knip": "^6.53.0"
   }
 }
