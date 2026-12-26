@@ -8,7 +8,7 @@ coisa listada como faltando está faltando mesmo, com o motivo.
 em três níveis: o que impede um escritório de trocar de sistema, o que falta para empatar com o
 mercado, e o que viraria vantagem de verdade. A terceira é a ordem em que eu faria.
 
-**Números de hoje:** 427 tarefas do backlog concluídas, 61 ainda abertas (8 delas marcadas como
+**Números de hoje:** 426 tarefas do backlog concluídas, 59 ainda abertas (7 delas marcadas como
 P0, ou seja, bloqueiam o uso real). 974 rotas na API, 92 telas, 1011 testes automáticos passando
 com 93,2% das linhas cobertas.
 
@@ -34,8 +34,9 @@ Isso é uma escolha, com dois lados:
 ## 2. O que ele já faz
 
 ### Intimações e publicações
-Captura automática no **DJEN** (Diário de Justiça Eletrônico Nacional) pelas OABs cadastradas, de
-hora em hora, com o PDF guardado junto. Classificação automática do tipo de ato. Distribuição
+Captura automática no **DJEN** (Diário de Justiça Eletrônico Nacional) pelas OABs cadastradas —
+cada OAB é consultada a cada 6 horas —, com o PDF guardado junto. Classificação automática do
+tipo de ato. Distribuição
 para o responsável do processo. Conferência diária que compara o que entrou com o que o diário
 publicou e avisa se faltou alguma coisa. Diários estaduais por endereço de PDF. Ciência
 automática no portal, quando o tribunal permite. Caixa de e-mail lida direto, para intimações que
@@ -105,7 +106,8 @@ escritório (nada se instala no meio do expediente), modo manutenção.
 ### Celular, API e integrações
 Acesso pelo celular, avisos push, digitalização pela câmera. API pública versionada com chave,
 webhooks, dicionário dos campos, exportação para BI. Agenda externa (Google/Microsoft), Slack e
-Teams, Correios, telefonia.
+Teams. Rastreio dos Correios e registro de ligações da central telefônica estão escritos e
+testados contra serviço simulado, mas ainda não foram ligados a uma conta real.
 
 ---
 
@@ -175,7 +177,7 @@ funcionalidades a mais:
 
 ## 5. A parte honesta: o que não depende de escrever código
 
-Das 61 tarefas abertas, boa parte está marcada **[ext]**: o código está pronto e testado contra
+Das 59 tarefas abertas, boa parte está marcada **[ext]**: o código está pronto e testado contra
 serviço simulado, e o que falta é uma credencial, um contrato, uma conta ou uma máquina. São
 estas:
 

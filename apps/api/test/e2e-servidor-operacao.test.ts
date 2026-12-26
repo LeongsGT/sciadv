@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   classificarSituacao24h, decidirAtualizacao, dentroDaJanelaAtualizacao, gerarCodigoSuporte,
@@ -223,6 +225,14 @@ describe('servidor e operação (backlog 477 a 488)', () => {
 
     // E não manda configurar coisa que não existe: SCIADV_DADOS nunca foi lido por lugar nenhum.
     expect(JSON.stringify(guia.corpo)).not.toContain('SCIADV_DADOS');
+
+    // O guia de TI em papel (docs/TI-INSTALACAO.md) dizia o contrário do guia da tela: mandava
+    // abrir a 47801 no firewall e dava esse endereço à equipe. Quem seguisse ficaria sem acesso
+    // pela rede e com uma porta aberta à toa. As duas fontes têm de dizer a mesma coisa.
+    const doc = readFileSync(join(process.cwd(), '..', '..', 'docs', 'TI-INSTALACAO.md'), 'utf8');
+    expect(doc).toContain('-LocalPort 47800');
+    expect(doc).not.toContain('-LocalPort 47801');
+    expect(doc).not.toMatch(/<ip-do-servidor>:47801/);
 
     const sit = await amb.req('GET', '/servidor/situacao-24h', undefined, helena);
     expect(sit.status).toBe(200);
