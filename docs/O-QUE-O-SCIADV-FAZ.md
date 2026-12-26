@@ -22,9 +22,8 @@ de dados, os documentos e os PDFs das intimações ficam na máquina do escritó
 
 Isso é uma escolha, com dois lados:
 
-- **A favor:** o dado do cliente não sai do escritório, não há mensalidade por usuário cobrada
-  por fora, e o escritório continua funcionando se a internet cair (menos a captura de
-  intimações, que depende dela).
+- **A favor:** o dado do cliente não sai do escritório, e o escritório continua funcionando se a
+  internet cair (menos a captura de intimações, que depende dela).
 - **Contra:** alguém precisa cuidar do computador servidor, do backup e de deixá-lo ligado. O
   SciAdv ajuda nisso (tem painel de saúde, cópia automática, guia de TI e troca de servidor
   guiada), mas não elimina.
@@ -116,8 +115,8 @@ testados contra serviço simulado, mas ainda não foram ligados a uma conta real
 Estas são as coisas que eu defenderia numa comparação, porque são escolhas de projeto, não
 funcionalidades a mais:
 
-1. **O dado é do escritório, na máquina do escritório.** A maior parte do mercado é nuvem com
-   mensalidade por usuário.
+1. **O dado é do escritório, na máquina do escritório.** Os sistemas mais conhecidos do mercado
+   são serviços em nuvem: o acervo fica no servidor do fornecedor.
 2. **O cálculo de prazo mostra a conta.** Não é "o sistema disse 15 dias": é qual regra, que dias
    foram excluídos e por quê. Isso é o que permite conferir antes de confiar.
 3. **Número sem base é recusado, não maquiado.** Jurimetria, taxa de êxito, previsão: abaixo da
@@ -126,7 +125,8 @@ funcionalidades a mais:
 4. **A IA tem preço na tela.** Cada chamada registrada, com custo por modelo e limite mensal.
 5. **O que não funciona está escrito na própria tela.** Onde uma função está só pela metade, a
    tela diz o que falta em vez de fingir.
-6. **Custo de IA e de nuvem não são repassados por usuário.**
+6. **O custo da IA é o do escritório, direto no provedor**, sem margem no meio — e visível na
+   tela, chamada por chamada.
 
 ---
 
