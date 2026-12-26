@@ -488,12 +488,23 @@ describe('equipe e gestão (segunda rodada)', () => {
     const prazoAntes = (await amb.req('POST', '/prazos', { processoId: DEMO.procHorizonte, tipoPrazoId: tipo.id, descricao: 'Prazo antes das férias E2E', quantidade: 2,
       unidade: 'dias_corridos', dataDisponibilizacao: hoje, responsavelId: bia }, helena)).corpo;
     expect(prazoAntes.id).toBeTruthy();
-    expect((await amb.req('POST', '/ausencias', { usuarioId: bia, inicio: hoje, fim: somar(hoje, 10), motivo: 'ferias', substitutoId: caio }, luisa)).status).toBe(403);
+
+    // A ausência tem de cobrir o vencimento de verdade deste prazo, e não "hoje mais dez dias":
+    // no recesso (20/12 a 20/01) um prazo aberto hoje só vence depois da volta, e o teste passava
+    // a dizer que não havia prazo nenhum no período — reprovando em dezembro e janeiro todo ano.
+    const prazos = (await amb.req('GET', '/prazos?status=todos', undefined, helena)).corpo as
+      { id: string; data_vencimento: string }[] | { itens: { id: string; data_vencimento: string }[] };
+    const lista0 = Array.isArray(prazos) ? prazos : prazos.itens;
+    const vencimento = lista0.find((x) => x.id === prazoAntes.id)?.data_vencimento;
+    expect(vencimento, 'o prazo recém-criado tem de aparecer na lista com vencimento').toBeTruthy();
+    const fimAusencia = somar(vencimento!.slice(0, 10), 1);
+
+    expect((await amb.req('POST', '/ausencias', { usuarioId: bia, inicio: hoje, fim: fimAusencia, motivo: 'ferias', substitutoId: caio }, luisa)).status).toBe(403);
     // 353: com prazo vencendo no período, não entra sem quem cubra.
-    const semCobertura = await amb.req('POST', '/ausencias', { usuarioId: bia, inicio: hoje, fim: somar(hoje, 10), motivo: 'ferias' }, helena);
+    const semCobertura = await amb.req('POST', '/ausencias', { usuarioId: bia, inicio: hoje, fim: fimAusencia, motivo: 'ferias' }, helena);
     expect(semCobertura.status).toBe(400);
     expect(semCobertura.corpo.message).toMatch(/Há 1 prazo aberto vencendo nesse período\. Escolha quem cobre/);
-    const aus = (await amb.req('POST', '/ausencias', { usuarioId: bia, inicio: hoje, fim: somar(hoje, 10), motivo: 'ferias', substitutoId: caio }, helena)).corpo;
+    const aus = (await amb.req('POST', '/ausencias', { usuarioId: bia, inicio: hoje, fim: fimAusencia, motivo: 'ferias', substitutoId: caio }, helena)).corpo;
     expect((await amb.req('POST', '/ausencias', { usuarioId: bia, inicio: somar(hoje, 2), fim: somar(hoje, 3) }, helena)).corpo.message).toMatch(/Já há uma ausência/);
     const t = (await amb.req('POST', '/tarefas', { titulo: 'Tarefa durante as férias E2E', responsavelId: bia }, helena)).corpo;
     const tarefa = ((await amb.req('GET', '/tarefas?escopo=todas', undefined, helena)).corpo as { id: string; responsavel_id: string }[]).find((x) => x.id === t.id);
