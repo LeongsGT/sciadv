@@ -178,7 +178,7 @@ async function reiniciarServico(nome, motivo) {
   }
   iniciarServico(nome, s.script, s.cwd, s.env, { novaExecucao: false });
   const alvo = nome === 'api' ? `http://127.0.0.1:${s.env.API_PORT}/saude` : `http://127.0.0.1:${s.env.PORT}/entrar`;
-  await esperarHttp(alvo, 60_000);
+  await esperarHttp(alvo, nome === 'api' ? LIMITE_API_MS : LIMITE_WEB_MS);
 }
 
 function ligarVigia(portaApi, urlWeb) {
@@ -273,12 +273,21 @@ function obter(url, timeoutMs = 5000) {
   });
 }
 
+// Quanto esperar cada serviço responder na primeira abertura. Eram 60 s, e isso estourava em
+// computador ocupado ou com antivírus examinando os arquivos do SciAdv pela primeira vez: a API
+// tem quase mil rotas para montar. O relógio aqui não custa nada quando o serviço sobe rápido —
+// a espera termina na primeira resposta.
+const LIMITE_API_MS = 240_000;
+const LIMITE_WEB_MS = 120_000;
+
 function esperarHttp(url, limiteMs) {
   const fim = Date.now() + limiteMs;
   return new Promise((resolve, reject) => {
     const tentar = () => obter(url).then((r) => (r.status < 500 ? resolve() : repetir()), repetir);
     const repetir = () => {
-      if (Date.now() > fim) reject(new Error(`tempo esgotado aguardando ${url}`));
+      if (Date.now() > fim) {
+        reject(new Error(`tempo esgotado aguardando ${url} por ${Math.round(limiteMs / 1000)} segundos`));
+      }
       else setTimeout(tentar, 300);
     };
     tentar();
@@ -316,7 +325,10 @@ function falhar(mensagem) {
   pararServicos();
   dialog.showErrorBox(
     'O SciAdv não conseguiu iniciar',
-    `${mensagem}\n\nOs registros estão em:\n${pastaLogs}\n\nFeche e abra o SciAdv de novo. Se continuar, envie essa pasta para o suporte.`,
+    `${mensagem}\n\nQuando é "tempo esgotado", quase sempre é o computador ocupado demais (outro `
+      + `programa pesado rodando, ou o antivírus examinando o SciAdv logo depois de instalar). `
+      + `Espere terminar e abra de novo.\n\nOs registros estão em:\n${pastaLogs}\n\nSe continuar `
+      + `acontecendo com o computador livre, envie essa pasta para o suporte.`,
   );
   app.quit();
 }
@@ -368,7 +380,7 @@ async function subirServicos(modo) {
     SCIADV_SEGREDO_INTERNO: segredoInterno,
     SCIADV_VERSAO: app.getVersion(),
   });
-  await esperarHttp(`http://127.0.0.1:${portaApi}/saude`, 60_000);
+  await esperarHttp(`http://127.0.0.1:${portaApi}/saude`, LIMITE_API_MS);
   portaApiAtual = portaApi;
 
   etapa('Preparando a interface…');
@@ -384,7 +396,7 @@ async function subirServicos(modo) {
     SCIADV_VERSAO: app.getVersion(),
   });
   const url = `http://127.0.0.1:${portaWeb}`;
-  await esperarHttp(url, 60_000);
+  await esperarHttp(url, LIMITE_WEB_MS);
   ligarVigia(portaApi, url);
   if (servidor) {
     rede.anunciar(portaWeb, () => 'SciAdv');
