@@ -66,7 +66,7 @@ Isso não é defeito da instalação, é a falta do certificado.
 
 ### Deixar o arquivo disponível para baixar
 
-O instalador tem cerca de 170 MB. Três caminhos, do mais simples ao mais completo:
+O instalador tem cerca de 186 MB. Três caminhos, do mais simples ao mais completo:
 
 1. **Pasta compartilhada da rede ou pendrive.** Serve quando todos os computadores são do mesmo
    escritório. Não atualiza sozinho: cada máquina reinstala por cima quando você avisar.
