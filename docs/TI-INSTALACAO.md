@@ -60,6 +60,27 @@ O mesmo `.exe` serve para todos. Na primeira abertura o SciAdv pergunta o que aq
 - **Cliente** — usa o servidor pela rede. Quem não quiser instalar nada pode simplesmente abrir
   `http://<ip-do-servidor>:47800` no navegador: é a mesma tela.
 
+### Instalar por cima de uma versão anterior
+
+O instalador substitui a versão que já estiver no computador: ele fecha o SciAdv (inclusive os
+processos de banco, API e interface, e a tarefa `SciAdvServidor` quando o servidor roda como
+serviço), apaga a pasta da instalação antiga e instala a nova. **Não é preciso desinstalar antes.**
+Os dados do escritório ficam em outra pasta e não são tocados.
+
+Isso é feito pelo `build/instalador.nsh`, não pelo instalador pronto do electron-builder, e a razão
+está escrita lá: o caminho padrão renomeia os quase 18 mil arquivos da instalação antiga um a um
+para uma pasta temporária e, se **um** deles estiver em uso, desfaz tudo e tenta mais quatro vezes
+antes de mostrar "Falha ao desinstalar os arquivos do aplicativo antigo: 2". Era o que acontecia
+aqui: ou falhava, ou demorava demais.
+
+Mesmo assim, instalar o SciAdv escreve cerca de 780 MB em quase 18 mil arquivos, e o antivírus
+examina cada um: conte alguns minutos, e mais em disco mecânico. Reduzir essa contagem de arquivos
+é outra conversa (empacotar as bibliotecas da API e da interface), ainda não feita.
+
+Quem instala à mão vê um aviso antes, dizendo qual versão será substituída, porque a remoção
+começa antes das telas do instalador — cancelar nesse aviso não remove nada. Na atualização
+automática não há aviso: ela roda em silêncio, dentro da janela de atualização do escritório.
+
 Enquanto o instalador não for assinado (ver `docs/ASSINATURA-DE-CODIGO.md`), o Windows mostra o
 aviso de "editor desconhecido" e é preciso clicar em **Mais informações → Executar assim mesmo**.
 Isso não é defeito da instalação, é a falta do certificado.

@@ -175,3 +175,38 @@ test('vigia: reinício que não volta cai no erro de sempre', async () => {
   assert.equal(await vigia.servicoParou('web', 3), false);
   assert.match(falhas[0], /"web" parou \(código 3\) e não voltou: porta ocupada/);
 });
+
+// Instalar por cima da versão anterior (reclamação do escritório: "não sobrepõe, ou demora demais").
+// O instalador pronto do electron-builder renomeia os quase 18 mil arquivos da instalação antiga um
+// a um e desiste se um deles estiver em uso. Estes testes guardam o desvio escrito em
+// apps/desktop/instalador.nsh, que remove a versão anterior de uma vez, sem chamar o
+// desinstalador dela.
+test('instalador: remove a versão anterior sem o desinstalador antigo e sem o vai-e-volta de renomear', () => {
+  const nsh = fs.readFileSync(path.join(__dirname, '..', 'instalador.nsh'), 'utf8');
+
+  // Apaga a pasta da versão anterior e tira a chave do registro, para o electron-builder não
+  // chamar o desinstalador antigo (é ele que falha com "Falha ao desinstalar ...: 2").
+  assert.match(nsh, /!macro sciadvRemoverAnterior/);
+  assert.match(nsh, /RMDir \/r "\$3"/);
+  assert.match(nsh, /DeleteRegKey \$\{HIVE\}/);
+  // Só apaga se a pasta for mesmo a do SciAdv.
+  assert.match(nsh, /\$\{AndIf\} \$\{FileExists\} "\$3\\\$\{APP_EXECUTABLE_FILENAME\}"/);
+
+  // Quem instala à mão é avisado antes, porque a remoção acontece antes das telas do instalador;
+  // na atualização automática (silenciosa) não há ninguém para avisar.
+  assert.match(nsh, /\$\{IfNot\} \$\{Silent\}/);
+  assert.match(nsh, /MB_OKCANCEL[\s\S]*?será substituída/);
+
+  // Desinstalar também vira uma passada só.
+  assert.match(nsh, /!macro customRemoveFiles[\s\S]*?RMDir \/r \$INSTDIR[\s\S]*?!macroend/);
+
+  // O SciAdv (e os processos filhos) é fechado antes, e a tarefa do serviço parada, senão ela o
+  // levanta de novo no meio da instalação.
+  assert.match(nsh, /schtasks \/End \/TN "SciAdvServidor"/);
+  assert.match(nsh, /taskkill \/F \/T \/IM "\$\{APP_EXECUTABLE_FILENAME\}"/);
+});
+
+test('instalador: o electron-builder continua incluindo o nosso arquivo', () => {
+  const yml = fs.readFileSync(path.join(__dirname, '..', 'electron-builder.yml'), 'utf8');
+  assert.match(yml, /include: instalador\.nsh/);
+});
