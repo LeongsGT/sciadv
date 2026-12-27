@@ -26,7 +26,7 @@ export async function criarOab(_: Estado, fd: FormData): Promise<Estado> {
   return tentar(async () => {
     await api.criarOab({ numero: txt(fd, 'numero'), uf: txt(fd, 'uf'), nomeAdvogado: txt(fd, 'nomeAdvogado'), usuarioId: txt(fd, 'usuarioId') });
     refresh();
-    return { ok: 'OAB cadastrada. Use "Buscar agora" para trazer as publicações dos últimos 7 dias.' };
+    return { ok: 'OAB cadastrada. Use "Buscar agora" para trazer as publicações dos últimos 30 dias.' };
   });
 }
 
@@ -60,7 +60,7 @@ export async function criarNomeMonitorado(_: Estado, fd: FormData): Promise<Esta
   return tentar(async () => {
     await api.criarNomeMonitorado({ tipo: txt(fd, 'tipo'), nome: txt(fd, 'nome') });
     refresh();
-    return { ok: 'Nome cadastrado. Use "Buscar agora" para trazer as publicações dos últimos 7 dias.' };
+    return { ok: 'Nome cadastrado. Use "Buscar agora" para trazer as publicações dos últimos 30 dias.' };
   });
 }
 

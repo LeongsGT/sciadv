@@ -65,7 +65,7 @@ const portaAberta = (porta: number) => new Promise<boolean>((resolve) => {
   s.once('error', () => { s.destroy(); resolve(false); });
 });
 
-export interface ItemDjenFalso { id: number; numero_processo: string; texto: string; data_disponibilizacao: string; link?: string }
+export interface ItemDjenFalso { id: number; numero_processo: string; texto: string; data_disponibilizacao: string; link?: string; ativo?: boolean; data_cancelamento?: string | null; motivo_cancelamento?: string | null }
 
 export class Ambiente {
   api = '';

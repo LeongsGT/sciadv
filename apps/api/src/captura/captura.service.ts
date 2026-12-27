@@ -12,6 +12,12 @@ const POR_PAGINA = 100;
 const MAX_PAGINAS = 10;
 const PAUSA_MS = Number(process.env.SCIADV_DJEN_PAUSA_MS ?? 3500);
 const DIAS_PARA_TRAS = 7;
+// A busca começa de onde a última busca bem-sucedida parou, com 2 dias de folga, e nunca olha
+// menos que os últimos 7 dias nem mais que 60. Uma OAB ou um nome recém-cadastrado olha 30 dias:
+// uma intimação de 10 dias atrás com prazo de 15 dias úteis ainda está correndo.
+const DIAS_PRIMEIRA_BUSCA = 30;
+const DIAS_NO_MAXIMO = 60;
+const PAGINAS_JANELA_LONGA = 30;
 const INTERVALO_AUTOMATICO_H = 6;
 const FALHAS_PARA_AVISAR = 3;
 
@@ -27,6 +33,18 @@ export interface ItemDjen {
   hash?: string;
   destinatarioadvogados?: { advogado?: { numero_oab?: string | number; uf_oab?: string; nome?: string }; numero_oab?: string; uf_oab?: string }[];
   destinatarios?: { nome?: string; polo?: string }[];
+  /** O Diário marca assim a publicação que o tribunal cancelou depois de publicar. */
+  ativo?: boolean;
+  data_cancelamento?: string | null;
+  motivo_cancelamento?: string | null;
+}
+
+/**
+ * Publicação cancelada pelo tribunal: não pode virar intimação nem prazo. O Diário manda o campo
+ * `ativo` (falso quando cancelada) e a data e o motivo do cancelamento; basta um deles.
+ */
+export function publicacaoCancelada(item: ItemDjen): boolean {
+  return item.ativo === false || !!item.data_cancelamento || !!item.motivo_cancelamento;
 }
 
 export interface ResultadoCaptura { recebidas: number; novas: number; mensagem: string }
@@ -42,6 +60,17 @@ interface Alvo {
   de: string;
   ate: string;
 }
+
+/**
+ * Primeiro dia da busca, em SQL ($2 = dias da janela fixa, $3 = começar da última busca boa).
+ * Com $3, vale o mais antigo entre "hoje menos 7" e "dois dias antes da última busca boa" (ou
+ * "hoje menos 30" se nunca houve), limitado a 60 dias. Sem $3 (carteira pela OAB), a janela fixa.
+ */
+const JANELA = (t: string) => `(case when $3::boolean then greatest(
+    (now() at time zone e.fuso_horario)::date - ${DIAS_NO_MAXIMO},
+    least((now() at time zone e.fuso_horario)::date - $2::int,
+          coalesce((${t}.ultima_captura_ok_em at time zone e.fuso_horario)::date - 2, (now() at time zone e.fuso_horario)::date - ${DIAS_PRIMEIRA_BUSCA})))
+  else (now() at time zone e.fuso_horario)::date - $2::int end)::text`;
 
 const esperar = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const br = (d: string) => d.split('-').reverse().join('/');
@@ -82,13 +111,13 @@ export class CapturaService {
     return itens;
   }
 
-  private async alvoOab(oabId: string, dias = DIAS_PARA_TRAS): Promise<Alvo | null> {
+  private async alvoOab(oabId: string, dias = DIAS_PARA_TRAS, desdeUltima = true): Promise<Alvo | null> {
     const o = await this.banco.comoSistema(async (c) => (await c.query<{
       id: string; escritorio_id: string; numero: string; uf: string; usuario_id: string | null; de: string; ate: string;
     }>(
       `select o.id, o.escritorio_id, o.numero, o.uf, o.usuario_id,
-              ((now() at time zone e.fuso_horario)::date - $2::int)::text de, (now() at time zone e.fuso_horario)::date::text ate
-         from app.oabs o join app.escritorios e on e.id = o.escritorio_id where o.id = $1`, [oabId, dias])).rows[0]);
+              ${JANELA('o')} de, (now() at time zone e.fuso_horario)::date::text ate
+         from app.oabs o join app.escritorios e on e.id = o.escritorio_id where o.id = $1`, [oabId, dias, desdeUltima])).rows[0]);
     return o ? { tipo: 'oab', id: o.id, escritorio_id: o.escritorio_id, usuario_id: o.usuario_id, rotulo: `${o.numero}/${o.uf}`,
       parametros: { numeroOab: o.numero, ufOab: o.uf }, de: o.de, ate: o.ate } : null;
   }
@@ -98,8 +127,8 @@ export class CapturaService {
       id: string; escritorio_id: string; tipo: string; nome: string; de: string; ate: string;
     }>(
       `select n.id, n.escritorio_id, n.tipo, n.nome,
-              ((now() at time zone e.fuso_horario)::date - $2::int)::text de, (now() at time zone e.fuso_horario)::date::text ate
-         from app.nomes_monitorados n join app.escritorios e on e.id = n.escritorio_id where n.id = $1`, [nomeId, DIAS_PARA_TRAS])).rows[0]);
+              ${JANELA('n')} de, (now() at time zone e.fuso_horario)::date::text ate
+         from app.nomes_monitorados n join app.escritorios e on e.id = n.escritorio_id where n.id = $1`, [nomeId, DIAS_PARA_TRAS, true])).rows[0]);
     return n ? { tipo: 'nome', id: n.id, escritorio_id: n.escritorio_id, usuario_id: null, rotulo: n.nome,
       parametros: n.tipo === 'advogado' ? { nomeAdvogado: n.nome } : { nomeParte: n.nome }, de: n.de, ate: n.ate } : null;
   }
@@ -122,7 +151,8 @@ export class CapturaService {
 
       let itens: ItemDjen[];
       try {
-        itens = await this.buscarDjen(alvo.parametros, alvo.de, alvo.ate);
+        const dias = (Date.parse(alvo.ate) - Date.parse(alvo.de)) / 86_400_000;
+        itens = await this.buscarDjen(alvo.parametros, alvo.de, alvo.ate, dias > DIAS_PARA_TRAS ? PAGINAS_JANELA_LONGA : MAX_PAGINAS);
       } catch (erro) {
         const mensagem = `Falha ao consultar o DJEN: ${(erro as Error).message}`;
         await this.banco.comoSistema(async (c) => {
@@ -139,7 +169,7 @@ export class CapturaService {
         ? `Nenhuma publicação para ${alvo.rotulo} entre ${br(alvo.de)} e ${br(alvo.ate)}.`
         : `${itens.length} publicação(ões) de ${br(alvo.de)} a ${br(alvo.ate)}; ${novas} nova(s) na Central de Intimações.`;
       await this.banco.comoSistema((c) => c.query(
-        `update ${tabela} set ultima_captura_em = now(), ultima_captura_resultado = $2, falhas_seguidas = 0 where id = $1`, [alvo.id, mensagem]));
+        `update ${tabela} set ultima_captura_em = now(), ultima_captura_ok_em = now(), ultima_captura_resultado = $2, falhas_seguidas = 0 where id = $1`, [alvo.id, mensagem]));
       if (novas) this.log.log(`${alvo.rotulo}: ${novas} nova(s)`);
       return { recebidas: itens.length, novas, mensagem };
     } finally {
@@ -168,6 +198,10 @@ export class CapturaService {
       `select numero || '/' || uf chave from app.oabs where escritorio_id = $1`, [alvo.escritorio_id])).rows.map((r) => r.chave));
     let novas = 0;
     for (const item of itens) {
+      if (publicacaoCancelada(item)) {
+        this.log.log(`Publicação ${item.id} (${item.numero_processo ?? 'sem número'}) foi cancelada pelo tribunal: ignorada.`);
+        continue;
+      }
       await c.query(
         `insert into ingest.capturas_brutas (fonte, provedor, id_externo, payload, status, processado_em)
          values ('djen', 'cnj-comunica', $1, $2, 'processada', now()) on conflict (provedor, id_externo) do nothing`,
@@ -246,7 +280,7 @@ export class CapturaService {
    * partes citadas, para o escritório escolher o que cadastrar. Não grava nada.
    */
   async carteiraPorOab(oabId: string, escritorioId: string) {
-    const alvo = await this.alvoOab(oabId, 90);
+    const alvo = await this.alvoOab(oabId, 90, false);
     if (!alvo || alvo.escritorio_id !== escritorioId) return null;
     const itens = await this.buscarDjen(alvo.parametros, alvo.de, alvo.ate);
     const jaTem = new Set(await this.banco.comoSistema(async (c) => (await c.query<{ numero_cnj: string }>(

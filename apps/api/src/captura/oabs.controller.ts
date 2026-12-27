@@ -69,7 +69,7 @@ export class OabsController {
     }
   }
 
-  /** "Buscar agora": consulta o DJEN para esta OAB (últimos 7 dias). */
+  /** "Buscar agora": consulta o DJEN para esta OAB, desde a última busca que deu certo (30 dias na primeira). */
   @Post(':id/capturar')
   @HttpCode(200)
   async capturar(@Contexto() ctx: ContextoRequisicao, @Param('id', ParseUUIDPipe) id: string) {

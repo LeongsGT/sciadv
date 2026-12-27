@@ -205,6 +205,39 @@ describe('intimações e captura do DJEN', () => {
     expect(depois.processo_id).not.toBeNull();
   });
 
+  // O Diário marca a publicação que o tribunal cancelou depois de publicar (ativo falso, com data e
+  // motivo do cancelamento). Ela não pode virar intimação nem prazo.
+  it('publicação cancelada pelo tribunal não vira intimação', async () => {
+    const valida = cnj(7101);
+    const cancelada = cnj(7102);
+    amb.djenItens = [
+      { id: 990011, numero_processo: valida, data_disponibilizacao: '2026-11-27', texto: '<p>Intimação válida para contrarrazões.</p>' },
+      { id: 990012, numero_processo: cancelada, data_disponibilizacao: '2026-11-27', texto: '<p>Intimação publicada por engano.</p>',
+        ativo: false, data_cancelamento: '2026-11-28', motivo_cancelamento: 'Publicada por equívoco' },
+    ];
+    const oab = await amb.req('POST', '/oabs', { numero: '99998', uf: 'MG', nomeAdvogado: 'OAB Cancelada E2E', usuarioId: DEMO.luisa }, helena);
+    expect(oab.status).toBe(201);
+    const r = await amb.req('POST', `/oabs/${oab.corpo.id}/capturar`, {}, helena);
+    expect(r.corpo).toMatchObject({ novas: 1 });
+    const caixa = (await amb.req('GET', '/intimacoes', undefined, helena)).corpo as { numero_cnj: string }[];
+    const numeros = caixa.map((i) => i.numero_cnj?.replace(/\D/g, ''));
+    expect(numeros).toContain(valida);
+    expect(numeros).not.toContain(cancelada);
+  });
+
+  // A busca começa de onde a última busca boa parou. OAB nova: 30 dias (uma intimação de 10 dias
+  // atrás com prazo de 15 dias úteis ainda corre). Depois de uma busca boa hoje: os últimos 7 dias.
+  it('OAB nova busca 30 dias; depois, continua de onde parou', async () => {
+    const dia = (menos: number) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date(Date.now() - menos * 86_400_000));
+    amb.djenItens = [];
+    const oab = await amb.req('POST', '/oabs', { numero: '99997', uf: 'MG', nomeAdvogado: 'OAB Janela E2E' }, helena);
+    expect(oab.status).toBe(201);
+    await amb.req('POST', `/oabs/${oab.corpo.id}/capturar`, {}, helena);
+    expect(new URL(amb.djenUltimaUrl, 'http://x').searchParams.get('dataDisponibilizacaoInicio')).toBe(dia(30));
+    await amb.req('POST', `/oabs/${oab.corpo.id}/capturar`, {}, helena);
+    expect(new URL(amb.djenUltimaUrl, 'http://x').searchParams.get('dataDisponibilizacaoInicio')).toBe(dia(7));
+  });
+
   it('triagem arquiva e registra quem triou', async () => {
     const caixa = (await amb.req('GET', '/intimacoes', undefined, helena)).corpo as { id: string }[];
     const r = await amb.req('POST', `/intimacoes/${caixa[0]!.id}/triar`, { acao: 'ciencia' }, helena);
