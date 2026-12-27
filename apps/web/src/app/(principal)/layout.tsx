@@ -12,44 +12,79 @@ import { TourAreaBanner } from "@/components/tour-area";
 import { Suspense } from "react";
 import { sair } from "@/app/acoes";
 import { BarraComando } from "@/components/comando";
-import { NavLink } from "@/components/nav";
+import { GrupoMenu, Icone, MenuUsuario, NavLink } from "@/components/nav";
 import { api } from "@/lib/api";
 import { NAV_IDIOMA, normalizarIdioma } from "@/lib/i18n";
 import { rotuloMenu } from "@/lib/vocabulario";
 import { papelCurto } from "@/lib/formato";
 
-const navegacao = [
-  { href: "/", rotulo: "Meu dia" },
-  { href: "/historico", rotulo: "Recentes" },
-  { href: "/intimacoes", rotulo: "Intimações" },
-  { href: "/clientes", rotulo: "Clientes" },
-  { href: "/atendimento", rotulo: "Atendimento" },
-  { href: "/processos", rotulo: "Processos" },
-  { href: "/prazos", rotulo: "Prazos" },
-  { href: "/tarefas", rotulo: "Tarefas" },
-  { href: "/conversas", rotulo: "Conversas" },
-  { href: "/agenda", rotulo: "Agenda" },
-  { href: "/documentos", rotulo: "Documentos" },
-  { href: "/biblioteca", rotulo: "Biblioteca" },
-  { href: "/copiloto", rotulo: "Copiloto" },
-  { href: "/areas", rotulo: "Áreas do direito" },
-  { href: "/arquivo-fisico", rotulo: "Arquivo físico" },
-  { href: "/procuracoes", rotulo: "Procurações" },
-  { href: "/timbre", rotulo: "Timbre e carimbo" },
-  { href: "/empresa", rotulo: "Cliente empresa" },
-  { href: "/consultivo", rotulo: "Consultivo" },
-  { href: "/faturamento", rotulo: "Faturamento" },
-  { href: "/compliance", rotulo: "Compliance" },
-  { href: "/acordos", rotulo: "Acordos" },
-  { href: "/lotes", rotulo: "Ação em lote" },
-  { href: "/timesheet", rotulo: "Horas" },
-  { href: "/pontos", rotulo: "Produtividade" },
-  { href: "/relatorios", rotulo: "Relatórios" },
-  { href: "/equipe", rotulo: "Equipe" },
-  { href: "/regras", rotulo: "Regras" },
-  { href: "/configuracoes", rotulo: "Configurações" },
-  { href: "/licenca", rotulo: "Licença e plano" },
-  { href: "/sugestao", rotulo: "Enviar sugestão" },
+type Eu = NonNullable<Awaited<ReturnType<typeof api.eu>>>;
+type Item = { href: string; rotulo: string; icone?: string; mostrar?: (eu: Eu) => boolean };
+
+const gestor = (eu: Eu) => eu.papel === "socio_admin" || eu.papel === "coordenador";
+
+/** O que se usa todo dia: sempre à vista, com ícone. */
+const principais: Item[] = [
+  { href: "/", rotulo: "Meu dia", icone: "casa" },
+  { href: "/intimacoes", rotulo: "Intimações", icone: "caixa" },
+  { href: "/prazos", rotulo: "Prazos", icone: "relogio" },
+  { href: "/processos", rotulo: "Processos", icone: "pasta" },
+  { href: "/clientes", rotulo: "Clientes", icone: "pessoas" },
+  { href: "/agenda", rotulo: "Agenda", icone: "calendario" },
+  { href: "/tarefas", rotulo: "Tarefas", icone: "check" },
+  { href: "/documentos", rotulo: "Documentos", icone: "documento" },
+];
+
+/** O resto, agrupado por assunto e fechado até alguém abrir. */
+const grupos: { id: string; titulo: string; itens: Item[] }[] = [
+  {
+    id: "comunicacao", titulo: "Atendimento", itens: [
+      { href: "/atendimento", rotulo: "Atendimento" },
+      { href: "/conversas", rotulo: "Conversas" },
+      { href: "/copiloto", rotulo: "Copiloto" },
+    ],
+  },
+  {
+    id: "juridico", titulo: "Trabalho jurídico", itens: [
+      { href: "/biblioteca", rotulo: "Biblioteca" },
+      { href: "/areas", rotulo: "Áreas do direito" },
+      { href: "/consultivo", rotulo: "Consultivo" },
+      { href: "/acordos", rotulo: "Acordos" },
+      { href: "/procuracoes", rotulo: "Procurações" },
+      { href: "/arquivo-fisico", rotulo: "Arquivo físico" },
+      { href: "/lotes", rotulo: "Ação em lote" },
+      { href: "/timbre", rotulo: "Timbre e carimbo" },
+    ],
+  },
+  {
+    id: "empresas", titulo: "Empresas", itens: [
+      { href: "/empresa", rotulo: "Cliente empresa" },
+      { href: "/compliance", rotulo: "Compliance" },
+      { href: "/faturamento", rotulo: "Faturamento" },
+    ],
+  },
+  {
+    id: "gestao", titulo: "Gestão", itens: [
+      { href: "/financeiro", rotulo: "Financeiro", mostrar: (eu) => eu.permissoes.includes("financeiro") },
+      { href: "/financeiro-avancado", rotulo: "Caixa e imposto", mostrar: (eu) => eu.permissoes.includes("financeiro") },
+      { href: "/timesheet", rotulo: "Horas" },
+      { href: "/pontos", rotulo: "Produtividade" },
+      { href: "/relatorios", rotulo: "Relatórios" },
+      { href: "/equipe", rotulo: "Equipe" },
+      { href: "/auditoria", rotulo: "Auditoria", mostrar: (eu) => eu.permissoes.includes("auditoria") },
+    ],
+  },
+  {
+    id: "escritorio", titulo: "Escritório", itens: [
+      { href: "/regras", rotulo: "Regras" },
+      { href: "/licenca", rotulo: "Licença e plano" },
+      { href: "/servidor", rotulo: "Servidor", mostrar: (eu) => gestor(eu) && process.env.SCIADV_HOSPEDADO !== "sim" },
+      { href: "/seguranca/escritorio", rotulo: "Segurança do escritório", mostrar: gestor },
+      { href: "/lgpd", rotulo: "LGPD", mostrar: gestor },
+      { href: "/boletim", rotulo: "Boletim", mostrar: gestor },
+      { href: "/implantacao", rotulo: "Implantação", mostrar: gestor },
+    ],
+  },
 ];
 
 export default function LayoutPrincipal({ children }: { children: React.ReactNode }) {
@@ -61,8 +96,8 @@ export default function LayoutPrincipal({ children }: { children: React.ReactNod
       >
         Pular para o conteúdo principal
       </a>
-      <aside className="flex flex-col border-b border-borda bg-superficie md:min-h-screen md:w-56 md:shrink-0 md:border-r md:border-b-0 print:hidden">
-        <div className="flex items-center justify-between px-4 py-4">
+      <aside className="flex flex-col border-b border-borda bg-superficie md:sticky md:top-0 md:h-screen md:w-60 md:shrink-0 md:border-r md:border-b-0 print:hidden">
+        <div className="flex items-center justify-between px-4 pt-4 pb-3">
           <span className="text-[15px] font-semibold tracking-tight">SciAdv</span>
           <Suspense fallback={null}>
             <Sino />
@@ -72,20 +107,22 @@ export default function LayoutPrincipal({ children }: { children: React.ReactNod
         <Suspense fallback={null}>
           <Cronometro />
         </Suspense>
-        <nav className="flex gap-1 overflow-x-auto px-2 pb-3 md:flex-col md:pb-0" aria-label="Menu principal">
+        <nav className="flex min-h-0 flex-1 gap-0.5 overflow-x-auto px-2 pt-2 pb-3 md:flex-col md:overflow-x-visible md:overflow-y-auto [scrollbar-width:thin] [scrollbar-color:var(--borda)_transparent]" aria-label="Menu principal">
           <Suspense
-            fallback={navegacao.map((item) => (
-              <Link key={item.href} href={item.href} className="whitespace-nowrap rounded-md px-3 py-1.5 text-sm hover:bg-fundo">{item.rotulo}</Link>
+            // O esqueleto não pode ler o endereço da página (o Next monta ele antes de saber qual é),
+            // então aqui vão links simples, sem marcar a tela atual.
+            fallback={principais.map((item) => (
+              <Link key={item.href} href={item.href} className="flex items-center gap-2.5 whitespace-nowrap rounded-md px-3 py-1.5 text-sm text-texto/85 hover:bg-fundo">
+                <Icone nome={item.icone!} />
+                {item.rotulo}
+              </Link>
             ))}
           >
-            <LinksMenu />
-          </Suspense>
-          <Suspense fallback={null}>
-            <LinksPorPermissao />
+            <Menu />
           </Suspense>
         </nav>
-        <div className="mt-auto hidden border-t border-borda p-3 md:block">
-          <Suspense fallback={<p className="text-xs text-texto-suave">…</p>}>
+        <div className="hidden border-t border-borda p-2 md:block">
+          <Suspense fallback={<p className="px-2 text-xs text-texto-suave">…</p>}>
             <UsuarioAtual />
           </Suspense>
         </div>
@@ -116,18 +153,32 @@ export default function LayoutPrincipal({ children }: { children: React.ReactNod
   );
 }
 
-/** Rótulos do menu traduzidos conforme o idioma escolhido em Configurações → Aparência (466). */
-async function LinksMenu() {
+/** Menu montado para a pessoa: rótulos no idioma escolhido (466) e só o que ela pode abrir. */
+async function Menu() {
   const c = await cookies();
   const idioma = normalizarIdioma(c.get("sciadv_idioma")?.value);
   const trad = NAV_IDIOMA[idioma];
+  const eu = await api.eu().catch(() => null);
   // 397: no modo jurídico interno, o menu fala em áreas da empresa, não em clientes.
-  const interno = (await api.eu().catch(() => null))?.juridicoInterno;
+  const rotulo = (i: Item) => rotuloMenu(i.href, i.rotulo, trad, eu?.juridicoInterno);
+  const visivel = (i: Item) => !i.mostrar || (eu !== null && i.mostrar(eu));
   return (
     <>
-      {navegacao.map((item) => (
-        <NavLink key={item.href} href={item.href}>{rotuloMenu(item.href, item.rotulo, trad, interno)}</NavLink>
+      {principais.map((item) => (
+        <NavLink key={item.href} href={item.href} icone={item.icone}>{rotulo(item)}</NavLink>
       ))}
+      <div className="my-2 hidden border-t border-borda md:block" />
+      {grupos.map((g) => {
+        const itens = g.itens.filter(visivel);
+        if (!itens.length) return null;
+        return (
+          <GrupoMenu key={g.id} id={g.id} titulo={g.titulo} hrefs={itens.map((i) => i.href)}>
+            {itens.map((item) => (
+              <NavLink key={item.href} href={item.href}>{rotulo(item)}</NavLink>
+            ))}
+          </GrupoMenu>
+        );
+      })}
     </>
   );
 }
@@ -151,19 +202,6 @@ async function CabecalhoImpressao() {
   );
 }
 
-/** Financeiro e Auditoria só aparecem para quem tem a permissão (perfis em Configurações). */
-async function LinksPorPermissao() {
-  const eu = await api.eu().catch(() => null);
-  if (!eu) return null;
-  return (
-    <>
-      {eu.permissoes.includes("financeiro") && <NavLink href="/financeiro">Financeiro</NavLink>}
-      {eu.permissoes.includes("financeiro") && <NavLink href="/financeiro-avancado">Caixa e imposto</NavLink>}
-      {eu.permissoes.includes("auditoria") && <NavLink href="/auditoria">Auditoria</NavLink>}
-    </>
-  );
-}
-
 /** Bloqueio por inatividade e pendências da política do escritório (senha vencida, 2FA obrigatório). */
 async function Seguranca() {
   const eu = await api.eu().catch(() => null);
@@ -179,33 +217,36 @@ async function Seguranca() {
   );
 }
 
+const linkRodape = "rounded-md px-2 py-1 text-xs text-texto-suave hover:bg-fundo hover:text-texto";
+
+/** Rodapé do menu: configurações e sair sempre à vista; o resto dentro do nome da pessoa. */
 async function UsuarioAtual() {
   const eu = await api.eu().catch(() => null);
   if (!eu) return null;
+  const ate = eu.acessoAte ? eu.acessoAte.split("-").reverse().join("/") : null;
   return (
-    <div className="flex flex-col gap-2">
-      <div>
-        <p className="truncate text-sm font-medium">{eu.nome}</p>
-        <p className="truncate text-xs text-texto-suave">{papelCurto(eu.papel)} · {eu.escritorio}</p>
-        {eu.somenteLeitura && <p className="text-xs font-medium text-atencao">Acesso somente leitura{eu.acessoAte ? ` até ${eu.acessoAte.split("-").reverse().join("/")}` : ""}</p>}
-        {!eu.somenteLeitura && eu.acessoAte && <p className="text-xs text-atencao">Acesso até {eu.acessoAte.split("-").reverse().join("/")}</p>}
-        <span className="flex flex-wrap gap-x-3 gap-y-0.5 whitespace-nowrap">
-          <Link href="/seguranca" className="text-xs text-destaque hover:underline">Minha segurança</Link>
-          {(eu.papel === "socio_admin" || eu.papel === "coordenador") && process.env.SCIADV_HOSPEDADO !== "sim" && (
-            <Link href="/servidor" className="text-xs text-destaque hover:underline">Servidor</Link>
-          )}
-          {(eu.papel === "socio_admin" || eu.papel === "coordenador") && <Link href="/lgpd" className="text-xs text-destaque hover:underline">LGPD</Link>}
-          {(eu.papel === "socio_admin" || eu.papel === "coordenador") && <Link href="/seguranca/escritorio" className="text-xs text-destaque hover:underline">Segurança do escritório</Link>}
-          <Link href="/cofre" className="text-xs text-destaque hover:underline">Cofre</Link>
-          {(eu.papel === "socio_admin" || eu.papel === "coordenador") && <Link href="/boletim" className="text-xs text-destaque hover:underline">Boletim</Link>}
-          {(eu.papel === "socio_admin" || eu.papel === "coordenador") && <Link href="/implantacao" className="text-xs text-destaque hover:underline">Implantação</Link>}
-          <Link href="/ajuda" className="text-xs text-destaque hover:underline">Central de ajuda</Link>
-          <Link href="/sobre" className="text-xs text-destaque hover:underline">Sobre</Link>
-          <BotaoAjuda />
-        </span>
-      </div>
+    <div className="flex flex-col gap-1">
+      <MenuUsuario
+        resumo={
+          <>
+            <span className="block truncate text-sm font-medium">{eu.nome}</span>
+            <span className="block truncate text-xs text-texto-suave">{papelCurto(eu.papel)} · {eu.escritorio}</span>
+            {eu.somenteLeitura && <span className="block text-xs font-medium text-atencao">Somente leitura{ate ? ` até ${ate}` : ""}</span>}
+            {!eu.somenteLeitura && ate && <span className="block text-xs text-atencao">Acesso até {ate}</span>}
+          </>
+        }
+      >
+        <Link href="/seguranca" className={linkRodape}>Minha segurança</Link>
+        <Link href="/cofre" className={linkRodape}>Cofre de senhas</Link>
+        <Link href="/historico" className={linkRodape}>Vistos recentemente</Link>
+        <Link href="/ajuda" className={linkRodape}>Central de ajuda</Link>
+        <Link href="/sugestao" className={linkRodape}>Enviar sugestão</Link>
+        <Link href="/sobre" className={linkRodape}>Sobre o SciAdv</Link>
+        <span className="px-2 py-1"><BotaoAjuda /></span>
+      </MenuUsuario>
+      <NavLink href="/configuracoes" icone="engrenagem">Configurações</NavLink>
       <form action={sair}>
-        <button className="w-full rounded-md border border-borda px-2 py-1.5 text-xs hover:bg-fundo">Sair / trocar usuário</button>
+        <button className="w-full rounded-md px-3 py-1.5 text-left text-xs text-texto-suave hover:bg-fundo hover:text-texto">Sair / trocar usuário</button>
       </form>
     </div>
   );
