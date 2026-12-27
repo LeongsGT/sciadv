@@ -34,7 +34,7 @@ Isso é uma escolha, com dois lados:
 
 ### Intimações e publicações
 Captura automática no **DJEN** (Diário de Justiça Eletrônico Nacional) pelas OABs cadastradas —
-cada OAB é consultada a cada 6 horas —, com o PDF guardado junto. Classificação automática do
+cada OAB é consultada a cada 6 horas, a partir de onde a última busca parou (computador desligado por dias não perde nada, até 60 dias) —, com o PDF guardado junto. O passo a passo, e o que foi conferido contra o Diário e o DataJud reais, está em `docs/ACOMPANHAMENTO.md`. Classificação automática do
 tipo de ato. Distribuição
 para o responsável do processo. Conferência diária que compara o que entrou com o que o diário
 publicou e avisa se faltou alguma coisa. Diários estaduais por endereço de PDF. Ciência
