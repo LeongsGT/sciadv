@@ -172,7 +172,9 @@ export function SelectSalva({ acao, id, nome, valor, opcoes, rotulo, vazio }: {
   const [estado, formAcao] = useActionState(acao, null);
   const [pendente, iniciar] = useTransition();
   return (
-    <form action={formAcao} className="flex flex-col gap-1">
+    // max-w-full e min-w-0: sem eles a caixa fica da largura do nome mais comprido da lista, e no
+    // celular com letra grande passa da tela (achado pelo teste de celular, com 200% de letra).
+    <form action={formAcao} className="flex min-w-0 max-w-full flex-col gap-1">
       <input type="hidden" name="id" value={id} />
       <label className="sr-only" htmlFor={`${nome}-${id}`}>{rotulo}</label>
       <select
@@ -184,7 +186,7 @@ export function SelectSalva({ acao, id, nome, valor, opcoes, rotulo, vazio }: {
           const fd = new FormData(e.currentTarget.form!);
           iniciar(() => formAcao(fd));
         }}
-        className="rounded-md border border-borda bg-superficie px-2 py-1 text-xs outline-none focus:border-destaque"
+        className="w-full min-w-0 max-w-full truncate rounded-md border border-borda bg-superficie px-2 py-1 text-xs outline-none focus:border-destaque"
       >
         {vazio !== undefined && <option value="">{vazio}</option>}
         {opcoes.map((o) => <option key={o.valor} value={o.valor}>{o.rotulo}</option>)}
