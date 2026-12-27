@@ -364,8 +364,9 @@ async function subirServicos(modo) {
   await esperarPorta(portaDb, 120_000);
 
   etapa('Iniciando os serviços…');
+  // A API inteira é um arquivo só (scripts/empacotar-api.mjs na raiz do projeto).
   const pastaApi = path.join(recursos, 'api');
-  iniciarServico('api', path.join(pastaApi, 'dist', 'main.js'), pastaApi, {
+  iniciarServico('api', path.join(pastaApi, 'main.mjs'), pastaApi, {
     DATABASE_URL: postgres ?? `postgres://postgres:postgres@127.0.0.1:${portaDb}/postgres`,
     DB_ROLE: 'sciadv_app',
     PG_POOL_MAX: postgres ? '10' : '1',
@@ -384,9 +385,9 @@ async function subirServicos(modo) {
   portaApiAtual = portaApi;
 
   etapa('Preparando a interface…');
-  const pastaWeb = path.join(recursos, 'web', 'apps', 'web');
+  // A interface fica no pacote web.asar; iniciar-web.cjs, ao lado dele, é quem a sobe.
   const enderecos = servidor ? rede.enderecosLocais().map((e) => `http://${e.endereco}:${portaWeb}`) : [];
-  iniciarServico('web', path.join(pastaWeb, 'server.js'), pastaWeb, {
+  iniciarServico('web', path.join(recursos, 'iniciar-web.cjs'), recursos, {
     NODE_ENV: 'production',
     PORT: String(portaWeb),
     HOSTNAME: servidor ? '0.0.0.0' : '127.0.0.1',

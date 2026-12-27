@@ -192,10 +192,10 @@ test('instalador: remove a versão anterior sem o desinstalador antigo e sem o v
   // Só apaga se a pasta for mesmo a do SciAdv.
   assert.match(nsh, /\$\{AndIf\} \$\{FileExists\} "\$3\\\$\{APP_EXECUTABLE_FILENAME\}"/);
 
-  // Quem instala à mão é avisado antes, porque a remoção acontece antes das telas do instalador;
-  // na atualização automática (silenciosa) não há ninguém para avisar.
-  assert.match(nsh, /\$\{IfNot\} \$\{Silent\}/);
-  assert.match(nsh, /MB_OKCANCEL[\s\S]*?será substituída/);
+  // A remoção acontece na tela de progresso, depois do clique em "Instalar" (dentro de
+  // customCheckAppRunning, só no instalador), e não antes das telas.
+  const verificacao = nsh.match(/!macro customCheckAppRunning([\s\S]*?)!macroend/)[1];
+  assert.match(verificacao, /!ifndef BUILD_UNINSTALLER[\s\S]*?!insertmacro sciadvRemoverAnterior HKCU/);
 
   // Desinstalar também vira uma passada só.
   assert.match(nsh, /!macro customRemoveFiles[\s\S]*?!insertmacro sciadvApagarPasta "\$INSTDIR"[\s\S]*?!macroend/);
@@ -204,6 +204,20 @@ test('instalador: remove a versão anterior sem o desinstalador antigo e sem o v
   // levanta de novo no meio da instalação.
   assert.match(nsh, /schtasks \/End \/TN "SciAdvServidor"/);
   assert.match(nsh, /taskkill \/F \/T \/IM "\$\{APP_EXECUTABLE_FILENAME\}"/);
+});
+
+// Até a 0.8.5, um aviso "OK / Cancelar" abria antes da janela do instalador. Sem botão na barra
+// de tarefas, ele podia ficar escondido atrás das outras janelas, e o instalador esperava horas por
+// um clique que ninguém via. Nenhum aviso pode abrir antes das telas sem ficar por cima de tudo.
+test('instalador: nenhum aviso escondido antes das telas', () => {
+  const nsh = fs.readFileSync(path.join(__dirname, '..', 'instalador.nsh'), 'utf8');
+  const semComentarios = nsh.split('\n').filter((l) => !l.trim().startsWith(';')).join('\n');
+  const inicio = semComentarios.match(/!macro customInit([\s\S]*?)!macroend/)[1];
+  assert.doesNotMatch(inicio, /será substituída/);
+  for (const aviso of inicio.match(/MessageBox [^\n]*/g) ?? []) {
+    assert.match(aviso, /MB_TOPMOST/, `aviso sem MB_TOPMOST: ${aviso.slice(0, 80)}`);
+    assert.match(aviso, /MB_SETFOREGROUND/, `aviso sem MB_SETFOREGROUND: ${aviso.slice(0, 80)}`);
+  }
 });
 
 // A 0.7.0 gravava arquivos de cache da interface em caminhos de 260 caracteres, o limite antigo do

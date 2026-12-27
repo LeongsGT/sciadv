@@ -68,7 +68,7 @@ serviço), apaga a pasta da instalação antiga e instala a nova. **Não é prec
 Os dados do escritório ficam em outra pasta e não são tocados.
 
 Isso é feito pelo `apps/desktop/instalador.nsh`, não pelo instalador pronto do electron-builder, e a
-razão está escrita lá: o caminho padrão renomeia os quase 18 mil arquivos da instalação antiga um a
+razão está escrita lá: o caminho padrão renomeia todos os arquivos da instalação antiga (eram quase 18 mil até a 0.8.5) um a
 um para uma pasta temporária e, se **um** deles estiver em uso, desfaz tudo e tenta mais quatro
 vezes antes de mostrar "Falha ao desinstalar os arquivos do aplicativo antigo: 2". Era o que
 acontecia aqui: ou falhava, ou demorava demais.
@@ -107,13 +107,48 @@ PowerShell esteja lento ou bloqueado por política da empresa.
 > fora do versionamento, então lá não pode existir `instalador.nsh`; há um teste em
 > `apps/desktop/test/modulos.test.cjs` que falha se um aparecer.
 
-Mesmo assim, instalar o SciAdv escreve cerca de 780 MB em quase 18 mil arquivos, e o antivírus
-examina cada um: conte alguns minutos, e mais em disco mecânico. Reduzir essa contagem de arquivos
-é outra conversa (empacotar as bibliotecas da API e da interface), ainda não feita.
+#### Aviso escondido atrás das janelas (até a 0.8.5)
 
-Quem instala à mão vê um aviso antes, dizendo qual versão será substituída, porque a remoção
-começa antes das telas do instalador — cancelar nesse aviso não remove nada. Na atualização
-automática não há aviso: ela roda em silêncio, dentro da janela de atualização do escritório.
+Até a 0.8.5, quem instalava por cima via primeiro um aviso "A versão X já está instalada… OK /
+Cancelar". Esse aviso abria **antes** da janela do instalador, sem botão na barra de tarefas, e
+podia ficar escondido atrás das outras janelas: o instalador esperava horas por um clique que
+ninguém via. Aconteceu de verdade, numa instalação por cima da própria 0.8.5.
+
+Desde a 0.9.0 não há aviso nenhum antes das telas. A versão anterior é removida na tela de
+progresso, depois do clique em **Instalar** — quem desistir antes disso não perde nada. O único
+aviso que sobrou (versões até a 0.3, instaladas "para todos os usuários") abre por cima de todas
+as janelas. Um teste em `apps/desktop/test/modulos.test.cjs` falha se voltar a existir aviso antes
+das telas sem ficar por cima.
+
+#### Poucos arquivos (desde a 0.9.0)
+
+Até a 0.8.5 o SciAdv instalava cerca de 780 MB em quase 18 mil arquivos, e o antivírus examina um
+por um: era isso que fazia a instalação levar mais de dez minutos. Boa parte nem precisava estar
+lá — só os relatórios de teste da API (`coverage/`) eram 196 MB, mais o código-fonte e os testes,
+e a interface levava as próprias bibliotecas em dobro.
+
+Agora o `scripts/montar-desktop.mjs` monta:
+
+| Parte | Como vai (0.9.0) | Agora | Antes (0.8.5) |
+|---|---|---|---|
+| API | um arquivo só, `api/main.mjs` (`scripts/empacotar-api.mjs`), mais os pacotes de OCR e PDF, que leem arquivos próprios do disco | 228 arquivos, 38 MB | ~8.600 arquivos, 293 MB |
+| Interface | um pacote só, `web.asar`, que o `iniciar-web.cjs` ao lado sobe | 1 arquivo, 67 MB | ~8.200 arquivos, 142 MB |
+| Banco | pasta `db`, sem os testes | 419 arquivos, 21 MB | 427 arquivos, 21 MB |
+
+No total, com o Electron: **723 arquivos e 485 MB instalados** (eram 17.794 arquivos e 780 MB), e
+um instalador de **144 MB** (era 195 MB). Medido nesta máquina, instalando a 0.9.0 por cima da
+0.8.5: **88 segundos** (a 0.8.5 por cima da 0.7.0 levava 715), e a primeira abertura em 12
+segundos. Dos 485 MB, cerca de 357 MB são o próprio Electron (o navegador embutido); diminuir isso
+exigiria trocar o Electron pelo componente de páginas que já vem no Windows (WebView2).
+
+Por que pacote e não pasta: o Electron, rodando como Node, lê de dentro de um `.asar` tudo o que um
+programa pedir, mas não **começa** um programa de dentro dele — por isso o `iniciar-web.cjs` fica
+do lado de fora. E a API não vai num `.asar` porque é escrita em módulos ES, que o Electron não
+carrega de dentro do pacote; por isso ela é juntada num arquivo só.
+
+Para conferir que juntar a API num arquivo não quebrou nada, a bateria de testes da API roda
+contra o arquivo único com `SCIADV_TESTE_API_SCRIPT=<caminho>/main.mjs`. Na 0.9.0 o resultado foi
+o mesmo da API solta.
 
 Enquanto o instalador não for assinado (ver `docs/ASSINATURA-DE-CODIGO.md`), o Windows mostra o
 aviso de "editor desconhecido" e é preciso clicar em **Mais informações → Executar assim mesmo**.
@@ -121,7 +156,7 @@ Isso não é defeito da instalação, é a falta do certificado.
 
 ### Deixar o arquivo disponível para baixar
 
-O instalador tem cerca de 186 MB. Três caminhos, do mais simples ao mais completo:
+O instalador tem cerca de 144 MB. Três caminhos, do mais simples ao mais completo:
 
 1. **Pasta compartilhada da rede ou pendrive.** Serve quando todos os computadores são do mesmo
    escritório. Não atualiza sozinho: cada máquina reinstala por cima quando você avisar.

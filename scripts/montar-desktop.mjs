@@ -1,14 +1,19 @@
 // Monta build/desktop com tudo o que o app de desktop embute:
-//   build/desktop/db   banco (PGlite) com migrações, seeds e demonstração
-//   build/desktop/api  API NestJS compilada, com node_modules próprio
-//   build/desktop/web  servidor standalone do Next.js
+//   build/desktop/db              banco (PGlite) com migrações, seeds e demonstração
+//   build/desktop/api/main.mjs    a API inteira num arquivo só (scripts/empacotar-api.mjs)
+//   build/desktop/web.asar        a interface (Next.js) num pacote único
+//   build/desktop/iniciar-web.cjs quem sobe a interface de dentro do pacote
 // Depois rode o empacotamento em apps/desktop (pnpm --filter @sciadv/desktop empacotar).
 //
-// Tudo é copiado sem links simbólicos, para a pasta funcionar em qualquer computador.
+// Antes eram cerca de 17 mil arquivos soltos. Instalar milhares de arquivos pequenos é o que
+// deixava a instalação lenta (o antivírus examina um por um) e criava caminhos compridos demais
+// para o Windows. Agora são algumas centenas, quase todos do banco.
 import { execSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createPackage } from '@electron/asar';
+import { empacotarApi } from './empacotar-api.mjs';
 
 const raiz = join(dirname(fileURLToPath(import.meta.url)), '..');
 const destino = join(raiz, 'build', 'desktop');
@@ -92,12 +97,18 @@ rodar('pnpm --filter @sciadv/prazos build');
 rodar('pnpm --filter @sciadv/api build');
 rodar('pnpm --filter @sciadv/web build');
 
-// 2. API e banco: pacotes isolados com dependências de produção em node_modules plano.
-for (const [pacote, pasta] of [['@sciadv/api', 'api'], ['@sciadv/db', 'db']]) {
-  const saida = join(tmp, pasta);
-  rodar(`pnpm --filter ${pacote} --config.node-linker=hoisted deploy --prod --legacy "${saida}"`);
-  copiar(saida, join(destino, pasta));
-  console.log(`${pasta}: ${enxugar(join(destino, pasta))} MB a menos no pacote`);
+// 2. API: um arquivo só, mais os pacotes de OCR e PDF que leem arquivos próprios do disco.
+await empacotarApi(join(destino, 'api'));
+console.log(`api: ${enxugar(join(destino, 'api'))} MB a menos no pacote`);
+
+// 2b. Banco: pacote isolado com dependências de produção em node_modules plano. Os testes do
+// banco não vão para o computador do escritório.
+{
+  const saida = join(tmp, 'db');
+  rodar(`pnpm --filter @sciadv/db --config.node-linker=hoisted deploy --prod --legacy "${saida}"`);
+  copiar(saida, join(destino, 'db'));
+  for (const sobra of ['tests', 'README.md']) rmSync(join(destino, 'db', sobra), { recursive: true, force: true });
+  console.log(`db: ${enxugar(join(destino, 'db'))} MB a menos no pacote`);
 }
 
 // 3. Web: servidor standalone + arquivos estáticos.
@@ -114,14 +125,20 @@ const standalone = join(web, '.next', 'standalone');
 if (!existsSync(join(standalone, 'apps', 'web', 'server.js'))) {
   throw new Error('Saída standalone do Next não encontrada. Confira output: "standalone" em next.config.ts.');
 }
-copiar(standalone, join(destino, 'web'));
-console.log(`web: ${achatarPnpm(join(destino, 'web'))} pacotes achatados no node_modules principal`);
-console.log(`web: ${enxugar(join(destino, 'web'))} MB a menos no pacote`);
-copiar(join(web, '.next', 'static'), join(destino, 'web', 'apps', 'web', '.next', 'static'));
-if (existsSync(join(web, 'public'))) copiar(join(web, 'public'), join(destino, 'web', 'apps', 'web', 'public'));
+const montagemWeb = join(tmp, 'web');
+copiar(standalone, montagemWeb);
+console.log(`web: ${achatarPnpm(montagemWeb)} pacotes achatados no node_modules principal`);
+// Depois de achatado, o .pnpm e a cópia do next dentro de apps/web são repetidos: saem.
+rmSync(join(montagemWeb, 'node_modules', '.pnpm'), { recursive: true, force: true });
+rmSync(join(montagemWeb, 'apps', 'web', 'node_modules'), { recursive: true, force: true });
+console.log(`web: ${enxugar(montagemWeb)} MB a menos no pacote`);
+copiar(join(web, '.next', 'static'), join(montagemWeb, 'apps', 'web', '.next', 'static'));
+if (existsSync(join(web, 'public'))) copiar(join(web, 'public'), join(montagemWeb, 'apps', 'web', 'public'));
 // Configuração local de desenvolvimento não vai para o app.
-rmSync(join(destino, 'web', 'apps', 'web', '.env.local'), { force: true });
-rmSync(join(destino, 'api', '.env'), { force: true });
+rmSync(join(montagemWeb, 'apps', 'web', '.env.local'), { force: true });
+await createPackage(montagemWeb, join(destino, 'web.asar'));
+cpSync(join(raiz, 'scripts', 'iniciar-web.cjs'), join(destino, 'iniciar-web.cjs'));
+console.log(`web: web.asar com ${(statSync(join(destino, 'web.asar')).size / 1048576).toFixed(0)} MB`);
 
 rmSync(tmp, { recursive: true, force: true });
 // O pnpm deploy --prod deixa a instalação da raiz marcada como desatualizada; restaura.

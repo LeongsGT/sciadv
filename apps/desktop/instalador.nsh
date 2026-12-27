@@ -70,6 +70,16 @@
 ; política da empresa, não só para este.
 !macro customCheckAppRunning
   !insertmacro sciadvFecharTudo
+  !ifndef BUILD_UNINSTALLER
+    ; No instalador, este é também o momento de tirar a versão anterior: o electron-builder chama
+    ; este macro já na tela de progresso, depois do clique em "Instalar" e antes de copiar os
+    ; arquivos novos. Ver o comentário de customInit.
+    ReadRegStr $4 HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${UNINSTALL_APP_KEY}" "DisplayVersion"
+    ${If} $4 != ""
+      DetailPrint "Substituindo a versão $4 do SciAdv pela ${VERSION} (os dados do escritório ficam)"
+      !insertmacro sciadvRemoverAnterior HKCU
+    ${EndIf}
+  !endif
 !macroend
 
 ; Remove a instalação anterior registrada em ${HIVE}, sem usar o desinstalador dela.
@@ -88,19 +98,14 @@
 !macroend
 
 !macro customInit
-  ; A instalação deste usuário (o caso normal): removida aqui mesmo, sem o desinstalador antigo.
-  ; Como isso acontece antes das telas do instalador, quem for seguir é avisado primeiro: se
-  ; cancelar agora, nada é removido. Numa atualização automática (instalação silenciosa) não há
-  ; ninguém para avisar, e ela segue direto.
-  ReadRegStr $4 HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${UNINSTALL_APP_KEY}" "DisplayVersion"
-  ${If} $4 != ""
-    ${IfNot} ${Silent}
-      MessageBox MB_OKCANCEL|MB_ICONINFORMATION "A versão $4 do SciAdv já está instalada neste computador e será substituída pela ${VERSION}.$\r$\n$\r$\nOs dados do escritório (processos, prazos, documentos) não são apagados.$\r$\n$\r$\nA remoção da versão anterior começa agora: se quiser desistir, cancele antes de continuar." IDOK +2
-      Quit
-    ${EndIf}
-    !insertmacro sciadvFecharTudo
-    !insertmacro sciadvRemoverAnterior HKCU
-  ${EndIf}
+  ; A remoção da versão anterior NÃO acontece aqui. Até a 0.8.5 acontecia, precedida de um aviso
+  ; "OK / Cancelar" — e esse aviso, por aparecer antes da janela do instalador, não tem botão na
+  ; barra de tarefas e pode abrir escondido atrás das outras janelas. Foi o que aconteceu: o
+  ; instalador ficou horas esperando um clique num aviso que a pessoa nunca viu.
+  ;
+  ; Agora a versão anterior sai em customCheckAppRunning, que o electron-builder chama já na tela
+  ; de progresso, depois de a pessoa clicar em "Instalar". Quem desistir antes disso não perde nada,
+  ; e não há aviso nenhum a esconder.
 
   ; Versões antigas (até a 0.3) eram instaladas "para todos os usuários", em Arquivos de Programas.
   ; Essa é removida pelo desinstalador dela mesma, porque apagar a pasta exige administrador.
@@ -112,13 +117,11 @@
   SetRegView lastused
   StrCmp $1 "" fimAntigo 0
     !insertmacro sciadvFecharTudo
-    MessageBox MB_OKCANCEL|MB_ICONINFORMATION "Há uma versão antiga do SciAdv instalada para todos os usuários deste computador.$\r$\n$\r$\nEla será removida antes de instalar a nova (o Windows vai pedir permissão). Os dados do escritório não são apagados." IDCANCEL fimAntigo
+    MessageBox MB_OKCANCEL|MB_ICONINFORMATION|MB_TOPMOST|MB_SETFOREGROUND "Há uma versão antiga do SciAdv instalada para todos os usuários deste computador.$\r$\n$\r$\nEla será removida antes de instalar a nova (o Windows vai pedir permissão). Os dados do escritório não são apagados." IDCANCEL fimAntigo
     ExecShellWait "runas" "$SYSDIR\cmd.exe" '/c "$1"' SW_HIDE
     Sleep 1000
   fimAntigo:
 
-  ; Fecha de novo: entre o aviso e aqui o usuário pode ter reaberto o SciAdv.
-  !insertmacro sciadvFecharTudo
 !macroend
 
 !macro customUnInit

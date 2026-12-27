@@ -17,6 +17,8 @@
     "db:dev": "pnpm --filter @sciadv/db run dev"
   },
   "devDependencies": {
-    "knip": "^6.51.0"
+    "@electron/asar": "3.4.1",
+    "knip": "^6.51.0",
+    "rolldown": "1.3.4"
   }
 }
