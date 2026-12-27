@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useState, useSyncExternalStore } from 'react';
+import { createContext, useContext, useState, useSyncExternalStore } from 'react';
 
 function estaAtivo(caminho: string, href: string) {
   return href === '/' ? caminho === '/' : caminho === href || caminho.startsWith(`${href}/`);
@@ -19,7 +19,64 @@ const ICONES: Record<string, React.ReactNode> = {
   check: <><rect x="3" y="3" width="18" height="18" rx="2" /><path d="m8 12 3 3 5-6" /></>,
   documento: <><path d="M6 3h8l5 5v12a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z" /><path d="M14 3v5h5M9 13h6M9 17h6" /></>,
   engrenagem: <><circle cx="12" cy="12" r="3" /><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1" /></>,
+  balao: <path d="M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1h-9l-5 4v-4H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z" />,
+  balanca: <><path d="M12 3v18M7 21h10M5 7h14" /><path d="m5 7-3 7a3 3 0 0 0 6 0zM19 7l-3 7a3 3 0 0 0 6 0z" /></>,
+  predio: <><rect x="4" y="3" width="16" height="18" rx="1" /><path d="M9 7h2M13 7h2M9 11h2M13 11h2M9 15h2M13 15h2M10 21v-3h4v3" /></>,
+  grafico: <><path d="M4 20V4M4 20h16" /><path d="M8 16v-5M12 16V8M16 16v-3" /></>,
+  maleta: <><rect x="3" y="7" width="18" height="13" rx="1" /><path d="M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M3 13h18" /></>,
+  sair: <><path d="M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4" /><path d="M10 17l-5-5 5-5M5 12h11" /></>,
+  recolher: <path d="m15 6-6 6 6 6" />,
+  expandir: <path d="m9 6 6 6-6 6" />,
 };
+
+// --- Barra recolhida ---------------------------------------------------------------------------
+// A pessoa pode encolher o menu para uma faixa só com os ícones (botão no topo da barra). A escolha
+// fica guardada neste computador. Só vale em tela larga: no celular o menu já é uma faixa no topo.
+
+const CHAVE_RECOLHIDO = 'sciadv_menu_recolhido';
+const ContextoMenu = createContext<{ recolhido: boolean; definir: (r: boolean) => void }>({ recolhido: false, definir: () => {} });
+export const useMenuRecolhido = () => useContext(ContextoMenu);
+
+const assinarArmazenamento = (avisar: () => void) => {
+  window.addEventListener('storage', avisar);
+  return () => window.removeEventListener('storage', avisar);
+};
+
+/** A barra lateral, com o estado aberta/recolhida para tudo o que está dentro dela. */
+export function BarraLateral({ className, children }: { className: string; children: React.ReactNode }) {
+  const salvo = useSyncExternalStore(assinarArmazenamento, () => localStorage.getItem(CHAVE_RECOLHIDO), () => null);
+  const [escolha, setEscolha] = useState<boolean | null>(null);
+  const recolhido = escolha ?? salvo === '1';
+  const definir = (r: boolean) => {
+    setEscolha(r);
+    localStorage.setItem(CHAVE_RECOLHIDO, r ? '1' : '0');
+  };
+  return (
+    <ContextoMenu.Provider value={{ recolhido, definir }}>
+      <aside data-recolhido={recolhido ? 'sim' : 'nao'} className={`group/menu ${className} ${recolhido ? 'md:w-16' : 'md:w-60'}`}>
+        {children}
+      </aside>
+    </ContextoMenu.Provider>
+  );
+}
+
+/** Botão de recolher / abrir a barra (só em tela larga). */
+export function BotaoRecolher() {
+  const { recolhido, definir } = useMenuRecolhido();
+  const rotulo = recolhido ? 'Abrir o menu' : 'Recolher o menu';
+  return (
+    <button type="button" onClick={() => definir(!recolhido)} aria-label={rotulo} title={rotulo} aria-expanded={!recolhido}
+            className="hidden rounded-md p-1.5 text-texto-suave hover:bg-fundo hover:text-texto md:block">
+      <Icone nome={recolhido ? 'expandir' : 'recolher'} />
+    </button>
+  );
+}
+
+/** Mostra o conteúdo só com a barra aberta (em tela larga). */
+export function SoComBarraAberta({ children }: { children: React.ReactNode }) {
+  const { recolhido } = useMenuRecolhido();
+  return <div className={recolhido ? 'md:hidden' : undefined}>{children}</div>;
+}
 
 export function Icone({ nome }: { nome: string }) {
   return (
@@ -31,15 +88,18 @@ export function Icone({ nome }: { nome: string }) {
 
 export function NavLink({ href, children, icone }: { href: string; children: React.ReactNode; icone?: string }) {
   const caminho = usePathname();
+  const { recolhido } = useMenuRecolhido();
   const ativo = estaAtivo(caminho, href);
+  const soIcone = recolhido && !!icone;
   return (
     <Link
       href={href}
       aria-current={ativo ? 'page' : undefined}
-      className={`flex items-center gap-2.5 whitespace-nowrap rounded-md px-3 py-1.5 text-sm ${ativo ? 'bg-fundo font-medium text-texto' : 'text-texto/85 hover:bg-fundo'}`}
+      title={soIcone && typeof children === 'string' ? children : undefined}
+      className={`flex items-center gap-2.5 whitespace-nowrap rounded-md px-3 py-1.5 text-sm ${soIcone ? 'md:justify-center md:px-0 md:py-2' : ''} ${ativo ? 'bg-fundo font-medium text-texto' : 'text-texto/85 hover:bg-fundo'}`}
     >
       {icone && <Icone nome={icone} />}
-      {children}
+      {soIcone ? <span className="md:sr-only">{children}</span> : children}
     </Link>
   );
 }
@@ -48,8 +108,9 @@ export function NavLink({ href, children, icone }: { href: string; children: Rea
  * Grupo do menu que abre e fecha. Começa aberto quando a tela atual é dele, e lembra o que a
  * pessoa abriu ou fechou neste computador — assim o menu mostra só o que ela usa.
  */
-export function GrupoMenu({ id, titulo, hrefs, children }: { id: string; titulo: string; hrefs: string[]; children: React.ReactNode }) {
+export function GrupoMenu({ id, titulo, icone, hrefs, children }: { id: string; titulo: string; icone: string; hrefs: string[]; children: React.ReactNode }) {
   const caminho = usePathname();
+  const barra = useMenuRecolhido();
   const contemAtual = hrefs.some((h) => estaAtivo(caminho, h));
   const chave = `sciadv_menu_${id}`;
   // O que a pessoa escolheu da última vez, guardado neste computador (null: nunca mexeu).
@@ -65,6 +126,20 @@ export function GrupoMenu({ id, titulo, hrefs, children }: { id: string; titulo:
     const novo = !aberto;
     setEscolha(novo);
     localStorage.setItem(chave, novo ? '1' : '0');
+  }
+
+  if (barra.recolhido) {
+    // Recolhida: o ícone do grupo abre a barra já com o grupo aberto.
+    return (
+      <>
+        <button type="button" title={titulo} aria-label={titulo}
+                onClick={() => { setEscolha(true); localStorage.setItem(chave, '1'); barra.definir(false); }}
+                className={`hidden items-center justify-center rounded-md py-2 hover:bg-fundo md:flex ${contemAtual ? 'bg-fundo text-texto' : 'text-texto/85'}`}>
+          <Icone nome={icone} />
+        </button>
+        <div className="md:hidden">{children}</div>
+      </>
+    );
   }
 
   return (
@@ -86,11 +161,20 @@ export function GrupoMenu({ id, titulo, hrefs, children }: { id: string; titulo:
 }
 
 /** Nome da pessoa no rodapé do menu; ao clicar, abre os atalhos pessoais e do escritório. */
-export function MenuUsuario({ resumo, children }: { resumo: React.ReactNode; children: React.ReactNode }) {
+export function MenuUsuario({ resumo, iniciais, nome, children }: { resumo: React.ReactNode; iniciais: string; nome: string; children: React.ReactNode }) {
   const caminho = usePathname();
+  const barra = useMenuRecolhido();
   // Aberto só na tela em que foi aberto: ao ir para outra tela, fecha sozinho.
   const [abertoEm, setAbertoEm] = useState<string | null>(null);
   const aberto = abertoEm === caminho;
+  if (barra.recolhido) {
+    return (
+      <button type="button" title={nome} aria-label={`${nome}: abrir o menu`} onClick={() => { setAbertoEm(caminho); barra.definir(false); }}
+              className="mx-auto hidden size-8 items-center justify-center rounded-full bg-fundo text-xs font-semibold text-texto hover:ring-1 hover:ring-borda md:flex">
+        {iniciais}
+      </button>
+    );
+  }
   return (
     <div className="flex flex-col gap-2">
       <button

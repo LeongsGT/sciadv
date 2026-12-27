@@ -12,7 +12,7 @@ import { TourAreaBanner } from "@/components/tour-area";
 import { Suspense } from "react";
 import { sair } from "@/app/acoes";
 import { BarraComando } from "@/components/comando";
-import { GrupoMenu, Icone, MenuUsuario, NavLink } from "@/components/nav";
+import { BarraLateral, BotaoRecolher, GrupoMenu, Icone, MenuUsuario, NavLink, SoComBarraAberta } from "@/components/nav";
 import { api } from "@/lib/api";
 import { NAV_IDIOMA, normalizarIdioma } from "@/lib/i18n";
 import { rotuloMenu } from "@/lib/vocabulario";
@@ -36,16 +36,16 @@ const principais: Item[] = [
 ];
 
 /** O resto, agrupado por assunto e fechado até alguém abrir. */
-const grupos: { id: string; titulo: string; itens: Item[] }[] = [
+const grupos: { id: string; titulo: string; icone: string; itens: Item[] }[] = [
   {
-    id: "comunicacao", titulo: "Atendimento", itens: [
+    id: "comunicacao", icone: "balao", titulo: "Atendimento", itens: [
       { href: "/atendimento", rotulo: "Atendimento" },
       { href: "/conversas", rotulo: "Conversas" },
       { href: "/copiloto", rotulo: "Copiloto" },
     ],
   },
   {
-    id: "juridico", titulo: "Trabalho jurídico", itens: [
+    id: "juridico", icone: "balanca", titulo: "Trabalho jurídico", itens: [
       { href: "/biblioteca", rotulo: "Biblioteca" },
       { href: "/areas", rotulo: "Áreas do direito" },
       { href: "/consultivo", rotulo: "Consultivo" },
@@ -57,14 +57,14 @@ const grupos: { id: string; titulo: string; itens: Item[] }[] = [
     ],
   },
   {
-    id: "empresas", titulo: "Empresas", itens: [
+    id: "empresas", icone: "predio", titulo: "Empresas", itens: [
       { href: "/empresa", rotulo: "Cliente empresa" },
       { href: "/compliance", rotulo: "Compliance" },
       { href: "/faturamento", rotulo: "Faturamento" },
     ],
   },
   {
-    id: "gestao", titulo: "Gestão", itens: [
+    id: "gestao", icone: "grafico", titulo: "Gestão", itens: [
       { href: "/financeiro", rotulo: "Financeiro", mostrar: (eu) => eu.permissoes.includes("financeiro") },
       { href: "/financeiro-avancado", rotulo: "Caixa e imposto", mostrar: (eu) => eu.permissoes.includes("financeiro") },
       { href: "/timesheet", rotulo: "Horas" },
@@ -75,7 +75,7 @@ const grupos: { id: string; titulo: string; itens: Item[] }[] = [
     ],
   },
   {
-    id: "escritorio", titulo: "Escritório", itens: [
+    id: "escritorio", icone: "maleta", titulo: "Escritório", itens: [
       { href: "/regras", rotulo: "Regras" },
       { href: "/licenca", rotulo: "Licença e plano" },
       { href: "/servidor", rotulo: "Servidor", mostrar: (eu) => gestor(eu) && process.env.SCIADV_HOSPEDADO !== "sim" },
@@ -96,17 +96,24 @@ export default function LayoutPrincipal({ children }: { children: React.ReactNod
       >
         Pular para o conteúdo principal
       </a>
-      <aside className="flex flex-col border-b border-borda bg-superficie md:sticky md:top-0 md:h-screen md:w-60 md:shrink-0 md:border-r md:border-b-0 print:hidden">
-        <div className="flex items-center justify-between px-4 pt-4 pb-3">
-          <span className="text-[15px] font-semibold tracking-tight">SciAdv</span>
-          <Suspense fallback={null}>
-            <Sino />
-          </Suspense>
+      <BarraLateral className="flex flex-col border-b border-borda bg-superficie transition-[width] duration-150 md:sticky md:top-0 md:h-screen md:shrink-0 md:border-r md:border-b-0 print:hidden">
+        <div className="flex items-center justify-between px-4 pt-4 pb-3 md:group-data-[recolhido=sim]/menu:flex-col md:group-data-[recolhido=sim]/menu:gap-2 md:group-data-[recolhido=sim]/menu:px-2">
+          <SoComBarraAberta>
+            <span className="text-[15px] font-semibold tracking-tight">SciAdv</span>
+          </SoComBarraAberta>
+          <div className="flex items-center gap-1 md:group-data-[recolhido=sim]/menu:flex-col">
+            <Suspense fallback={null}>
+              <Sino />
+            </Suspense>
+            <BotaoRecolher />
+          </div>
         </div>
         <BarraComando />
-        <Suspense fallback={null}>
-          <Cronometro />
-        </Suspense>
+        <SoComBarraAberta>
+          <Suspense fallback={null}>
+            <Cronometro />
+          </Suspense>
+        </SoComBarraAberta>
         <nav className="flex min-h-0 flex-1 gap-0.5 overflow-x-auto px-2 pt-2 pb-3 md:flex-col md:overflow-x-visible md:overflow-y-auto [scrollbar-width:thin] [scrollbar-color:var(--borda)_transparent]" aria-label="Menu principal">
           <Suspense
             // O esqueleto não pode ler o endereço da página (o Next monta ele antes de saber qual é),
@@ -126,7 +133,7 @@ export default function LayoutPrincipal({ children }: { children: React.ReactNod
             <UsuarioAtual />
           </Suspense>
         </div>
-      </aside>
+      </BarraLateral>
       <main id="conteudo-principal" className="min-w-0 flex-1 px-4 py-6 md:px-8">
         <Suspense fallback={null}>
           <CabecalhoImpressao />
@@ -172,7 +179,7 @@ async function Menu() {
         const itens = g.itens.filter(visivel);
         if (!itens.length) return null;
         return (
-          <GrupoMenu key={g.id} id={g.id} titulo={g.titulo} hrefs={itens.map((i) => i.href)}>
+          <GrupoMenu key={g.id} id={g.id} titulo={g.titulo} icone={g.icone} hrefs={itens.map((i) => i.href)}>
             {itens.map((item) => (
               <NavLink key={item.href} href={item.href}>{rotulo(item)}</NavLink>
             ))}
@@ -227,6 +234,8 @@ async function UsuarioAtual() {
   return (
     <div className="flex flex-col gap-1">
       <MenuUsuario
+        nome={eu.nome}
+        iniciais={eu.nome.split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]!.toUpperCase()).join("")}
         resumo={
           <>
             <span className="block truncate text-sm font-medium">{eu.nome}</span>
@@ -246,7 +255,10 @@ async function UsuarioAtual() {
       </MenuUsuario>
       <NavLink href="/configuracoes" icone="engrenagem">Configurações</NavLink>
       <form action={sair}>
-        <button className="w-full rounded-md px-3 py-1.5 text-left text-xs text-texto-suave hover:bg-fundo hover:text-texto">Sair / trocar usuário</button>
+        <button title="Sair / trocar usuário" className="flex w-full items-center gap-2.5 rounded-md px-3 py-1.5 text-left text-xs text-texto-suave hover:bg-fundo hover:text-texto md:group-data-[recolhido=sim]/menu:justify-center md:group-data-[recolhido=sim]/menu:px-0">
+          <span className="hidden md:group-data-[recolhido=sim]/menu:inline"><Icone nome="sair" /></span>
+          <span className="md:group-data-[recolhido=sim]/menu:sr-only">Sair / trocar usuário</span>
+        </button>
       </form>
     </div>
   );
