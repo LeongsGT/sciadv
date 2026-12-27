@@ -30,6 +30,10 @@ export async function aceitarTermos(_: Estado, fd: FormData): Promise<Estado> {
     await api.aceitarTermos(txt(fd, 'versao') ?? '');
   });
   if (r?.erro) return r;
+  // O menu lateral fica montado entre uma tela e outra e guarda o "termos pendentes" da primeira
+  // vez que foi desenhado. Sem redesenhá-lo aqui, ele continua achando que falta aceitar e manda
+  // de volta para os termos a cada clique — foi o que travou o escritório recém-criado.
+  refresh();
   redirect('/');
 }
 
