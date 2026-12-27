@@ -20,6 +20,28 @@
 ; Os dados do escritório (banco, documentos, configuração) ficam em outra pasta e NÃO são tocados
 ; por nada aqui.
 
+; Apaga uma pasta inteira, inclusive o que o Windows considera "caminho comprido demais".
+;
+; A versão 0.7.0 gravava arquivos de cache da interface em caminhos como
+;   ...\.next\server\route-cache\APP_PAGE\<64 letras>\$\relatorios\indicadores.segments\...
+; que chegam aos 260 caracteres, o limite antigo do Windows. Nem o RMDir do NSIS nem o "rd" do
+; Prompt de Comando conseguem apagar um arquivo assim: param naquele arquivo e deixam o resto para
+; trás. Foi isso que travou a instalação por cima da 0.7.0 — o instalador ficava parado esperando
+; resposta de um erro que ninguém via.
+;
+; O robocopy, que vem no próprio Windows, não tem esse limite: espelhar uma pasta vazia por cima
+; da pasta alvo (/MIR) esvazia tudo, caminho comprido incluído, em segundos. Depois o RMDir só
+; precisa tirar as pastas já vazias. /R:1 /W:1 impede que ele fique insistindo num arquivo preso.
+!macro sciadvApagarPasta PASTA
+  DetailPrint "Removendo ${PASTA}"
+  CreateDirectory "$TEMP\SciAdv-pasta-vazia"
+  nsExec::Exec 'robocopy "$TEMP\SciAdv-pasta-vazia" "${PASTA}" /MIR /NFL /NDL /NJH /NJS /NC /NS /NP /R:1 /W:1'
+  Pop $0
+  DetailPrint "robocopy terminou com $0 (até 7 é normal)"
+  RMDir /r "${PASTA}"
+  RMDir "$TEMP\SciAdv-pasta-vazia"
+!macroend
+
 ; Fecha o SciAdv e tudo o que ele subiu. O banco, a API e a interface rodam como processos
 ; SciAdv.exe filhos, então basta o nome do executável. Se o SciAdv estiver registrado como serviço
 ; do Windows (servico-windows.ps1), a tarefa é parada antes, senão ela o levanta de novo na hora.
@@ -36,6 +58,20 @@
   Sleep 600
 !macroend
 
+; O electron-builder, antes de mexer nos arquivos, confere se o aplicativo está aberto — e para
+; isso chama o PowerShell (Get-CimInstance ...), duas vezes só para saber se o PowerShell existe,
+; e mais uma vez por tentativa. Nesta máquina o PowerShell leva mais de TRÊS MINUTOS só para
+; iniciar (medido: 200 segundos e ainda não tinha aberto), e o instalador fica parado esperando:
+; barra congelada, CPU zerada, nenhum erro na tela. Foi isso que travou a instalação por cima.
+;
+; Definir este macro faz o electron-builder usar a nossa verificação e não chamar o PowerShell em
+; lugar nenhum — nem no instalador, nem no desinstalador. O taskkill faz o mesmo serviço em menos
+; de um segundo. Vale para qualquer computador onde o PowerShell esteja lento ou bloqueado por
+; política da empresa, não só para este.
+!macro customCheckAppRunning
+  !insertmacro sciadvFecharTudo
+!macroend
+
 ; Remove a instalação anterior registrada em ${HIVE}, sem usar o desinstalador dela.
 ; A pasta vem do próprio registro do electron-builder (InstallLocation) e só é apagada se contiver
 ; o executável e o desinstalador do SciAdv — se o registro apontar para outro lugar, nada é
@@ -46,7 +82,7 @@
   ${AndIf} ${FileExists} "$3\${APP_EXECUTABLE_FILENAME}"
   ${AndIf} ${FileExists} "$3\${UNINSTALL_FILENAME}"
     DetailPrint "Removendo a versão anterior em $3"
-    RMDir /r "$3"
+    !insertmacro sciadvApagarPasta "$3"
     DeleteRegKey ${HIVE} "Software\Microsoft\Windows\CurrentVersion\Uninstall\${UNINSTALL_APP_KEY}"
   ${EndIf}
 !macroend
@@ -90,8 +126,9 @@
 !macroend
 
 ; Desinstalar também vira uma passada só: sem o vai-e-volta de renomear 18 mil arquivos para a
-; pasta temporária. Um arquivo preso fica para trás em vez de interromper tudo.
+; pasta temporária, e sem empacar em caminho comprido. Um arquivo preso fica para trás em vez de
+; interromper tudo.
 !macro customRemoveFiles
   SetOutPath $TEMP
-  RMDir /r $INSTDIR
+  !insertmacro sciadvApagarPasta "$INSTDIR"
 !macroend

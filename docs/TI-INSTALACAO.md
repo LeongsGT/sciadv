@@ -67,11 +67,45 @@ processos de banco, API e interface, e a tarefa `SciAdvServidor` quando o servid
 serviço), apaga a pasta da instalação antiga e instala a nova. **Não é preciso desinstalar antes.**
 Os dados do escritório ficam em outra pasta e não são tocados.
 
-Isso é feito pelo `build/instalador.nsh`, não pelo instalador pronto do electron-builder, e a razão
-está escrita lá: o caminho padrão renomeia os quase 18 mil arquivos da instalação antiga um a um
-para uma pasta temporária e, se **um** deles estiver em uso, desfaz tudo e tenta mais quatro vezes
-antes de mostrar "Falha ao desinstalar os arquivos do aplicativo antigo: 2". Era o que acontecia
-aqui: ou falhava, ou demorava demais.
+Isso é feito pelo `apps/desktop/instalador.nsh`, não pelo instalador pronto do electron-builder, e a
+razão está escrita lá: o caminho padrão renomeia os quase 18 mil arquivos da instalação antiga um a
+um para uma pasta temporária e, se **um** deles estiver em uso, desfaz tudo e tenta mais quatro
+vezes antes de mostrar "Falha ao desinstalar os arquivos do aplicativo antigo: 2". Era o que
+acontecia aqui: ou falhava, ou demorava demais.
+
+#### Caminho comprido demais (vindo da 0.7.0)
+
+A 0.7.0 gravava arquivos de cache da interface em caminhos como
+`...\.next\server\route-cache\APP_PAGE\<64 letras>\$\relatorios\indicadores.segments\...`, que
+chegam aos **260 caracteres** — o limite antigo de nome de arquivo do Windows. Nem o `RMDir` do
+NSIS nem o `rd` do Prompt de Comando apagam um arquivo assim: param nele e deixam o resto para
+trás. O instalador então ficava parado numa caixa de erro que não aparecia na tela — CPU zerada,
+barra de progresso congelada.
+
+Por isso quem apaga a pasta antiga é o `robocopy`, que vem no próprio Windows e não tem esse
+limite: espelhar uma pasta vazia por cima da pasta alvo (`/MIR`) esvazia tudo em segundos, caminho
+comprido incluído. Medido nesta máquina, na pasta real que travou o instalador: menos de um
+segundo. O pacote atual já não gera caminhos desse tamanho (o maior dá 245 caracteres), mas quem
+vem da 0.7.0 tem esses arquivos no disco, e é essa remoção que precisa dar conta deles.
+
+#### Instalador parado, barra congelada, sem erro na tela
+
+Antes de mexer nos arquivos, o electron-builder confere se o SciAdv está aberto — e o jeito padrão
+dele é chamar o PowerShell (`Get-CimInstance`), duas vezes só para saber se o PowerShell existe e
+mais uma por tentativa. Onde o PowerShell demora a iniciar, o instalador fica parado esperando:
+barra congelada, CPU zerada, nenhuma mensagem. Medido na máquina de desenvolvimento: o PowerShell
+levava mais de 200 segundos para abrir, e o instalador nunca terminava.
+
+Por isso o `instalador.nsh` define `customCheckAppRunning`. Isso faz o electron-builder usar a
+nossa verificação e **não chamar o PowerShell em lugar nenhum**, nem ao instalar nem ao
+desinstalar: o `taskkill` faz o mesmo em menos de um segundo. Vale para qualquer computador onde o
+PowerShell esteja lento ou bloqueado por política da empresa.
+
+> Cuidado ao mexer nesse arquivo: o electron-builder procura o `instalador.nsh` **primeiro dentro
+> de `apps/desktop/build/`** (a pasta `directories.buildResources`) e só depois na raiz do app. Uma
+> cópia esquecida em `build/` é usada em silêncio, no lugar da nossa. `build/` é pasta gerada e
+> fora do versionamento, então lá não pode existir `instalador.nsh`; há um teste em
+> `apps/desktop/test/modulos.test.cjs` que falha se um aparecer.
 
 Mesmo assim, instalar o SciAdv escreve cerca de 780 MB em quase 18 mil arquivos, e o antivírus
 examina cada um: conte alguns minutos, e mais em disco mecânico. Reduzir essa contagem de arquivos
