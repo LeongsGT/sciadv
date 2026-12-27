@@ -267,9 +267,17 @@ export class AndamentosService {
         where status = 'ativo' and monitorado
           and (andamentos_consultados_em is null or andamentos_consultados_em < now() - make_interval(hours => $1))
         order by andamentos_consultados_em nulls first limit 10`, [INTERVALO_AUTOMATICO_H])).rows);
+    const falhas: string[] = [];
     for (const [i, p] of processos.entries()) {
       if (i > 0) await esperar(PAUSA_ENTRE_PROCESSOS_MS);
-      await this.atualizar(p.id);
+      const r = await this.atualizar(p.id);
+      if (r.mensagem.startsWith('Falha ao consultar o DataJud')) falhas.push(r.mensagem);
+    }
+    // Se o DataJud falhou para todos, a rotina falha: aparece em Servidor e dados como rotina com
+    // problema. Antes cada processo guardava a falha e a rotina dizia "ok" — foi assim que a troca
+    // de chave do CNJ passou despercebida.
+    if (processos.length > 0 && falhas.length === processos.length) {
+      throw new Error(`Nenhum dos ${processos.length} processos foi atualizado. ${falhas[0]}`);
     }
   }
 }
