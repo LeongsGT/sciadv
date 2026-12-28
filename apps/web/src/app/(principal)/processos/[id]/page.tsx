@@ -108,7 +108,20 @@ async function Conteudo({ params }: { params: PageProps<"/processos/[id]">["para
         )}
       </header>
 
-      <Secao titulo="Prazos em aberto" contagem={abertos.length}>
+      {/* Sumário: a ficha tem mais de três telas de altura, e os andamentos ficam no fim. Daqui se
+          pula direto para a seção, já vendo quantos itens cada uma tem. */}
+      <nav aria-label="Seções do processo" className="flex flex-wrap gap-1.5 text-xs">
+        {[
+          ["prazos", "Prazos", abertos.length], ["tarefas", "Tarefas", p.tarefas.length], ["intimacoes", "Intimações", p.intimacoes.length],
+          ["documentos", "Documentos", p.documentos.length], ["andamentos", "Andamentos", p.andamentos.length], ["partes", "Partes", null], ["dados", "Dados", null],
+        ].map(([ancora, rotulo, n]) => (
+          <a key={ancora as string} href={`#${ancora}`} className="rounded-full border border-borda bg-superficie px-2.5 py-1 hover:bg-fundo">
+            {rotulo}{n !== null && <span className="ml-1 text-texto-suave">{n}</span>}
+          </a>
+        ))}
+      </nav>
+
+      <Secao id="prazos" titulo="Prazos em aberto" contagem={abertos.length}>
         {abertos.length === 0 ? <Vazio texto="Nenhum prazo em aberto." /> : (
           <ul className="divide-y divide-borda">
             {abertos.map((pz) => {
@@ -172,7 +185,7 @@ async function Conteudo({ params }: { params: PageProps<"/processos/[id]">["para
       </Suspense>
       <div className="px-1"><IntimacaoPortal processoId={p.id} /></div>
 
-      <Secao titulo="Tarefas" contagem={p.tarefas.length}>
+      <Secao id="tarefas" titulo="Tarefas" contagem={p.tarefas.length}>
         {p.tarefas.length === 0 ? <Vazio texto="Nenhuma tarefa neste processo." /> : (
           <ul className="divide-y divide-borda">
             {p.tarefas.map((t) => (
@@ -224,7 +237,7 @@ async function Conteudo({ params }: { params: PageProps<"/processos/[id]">["para
       </Secao>
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-        <Secao titulo="Dados do processo">
+        <Secao id="dados" titulo="Dados do processo">
           <div className="px-4 py-3 text-sm">
             <dl className="grid grid-cols-[120px_1fr] gap-y-1">
               <dt className="text-texto-suave">Classe</dt><dd>{p.classe ?? "—"}<DoTribunal campo="classe" p={p} /></dd>
@@ -310,7 +323,7 @@ async function Conteudo({ params }: { params: PageProps<"/processos/[id]">["para
           </div>
         </Secao>
 
-        <Secao titulo="Intimações" contagem={p.intimacoes.length}>
+        <Secao id="intimacoes" titulo="Intimações" contagem={p.intimacoes.length}>
           {p.intimacoes.length === 0 ? <Vazio texto="Nenhuma intimação vinculada." /> : (
             <ul className="divide-y divide-borda">
               {p.intimacoes.map((i) => (
@@ -343,7 +356,7 @@ async function Conteudo({ params }: { params: PageProps<"/processos/[id]">["para
         </Secao>
       )}
 
-      <Secao titulo="Documentos" contagem={p.documentos.length}>
+      <Secao id="documentos" titulo="Documentos" contagem={p.documentos.length}>
         <ListaDocumentos documentos={p.documentos} zapsign={zapsign} />
         <details className="border-t border-borda px-4 py-3">
           <summary className="cursor-pointer text-sm font-medium text-destaque">+ Enviar documento</summary>
@@ -381,6 +394,7 @@ async function Conteudo({ params }: { params: PageProps<"/processos/[id]">["para
       )}
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+        <div id="partes" className="scroll-mt-4" />
         <Partes p={p} contatos={contatos.filter((c) => c.categorias.includes("parte_contraria"))} />
         <Envolvidos p={p} contatos={contatos.filter((c) => !c.categorias.includes("parte_contraria") || c.categorias.length > 1)} />
       </div>
@@ -474,7 +488,7 @@ function Andamentos({ p, escritorio }: { p: ProcessoFicha; escritorio: string })
     </li>
   );
   return (
-    <Secao titulo={decisoes ? `Andamentos · ${decisoes} decisão(ões)` : "Andamentos"} contagem={p.andamentos.length}>
+    <Secao id="andamentos" titulo={decisoes ? `Andamentos · ${decisoes} decisão(ões)` : "Andamentos"} contagem={p.andamentos.length}>
       <div className="flex flex-col gap-2 border-b border-borda px-4 py-3">
         <p className="min-w-0 text-xs text-texto-suave">
           {p.andamentos_consultados_em

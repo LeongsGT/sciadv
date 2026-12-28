@@ -1,3 +1,4 @@
+import { ExigirRecurso, RecursoGuard } from '../infra/recurso.guard.js';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, HttpCode, NotFoundException, Param, ParseUUIDPipe, Post, Query, UseGuards } from '@nestjs/common';
 import type pg from 'pg';
@@ -16,7 +17,7 @@ const NIVEIS = ['critico', 'alto', 'medio', 'informativo'];
 
 /** Equipe e gestão (backlog 191, 192, 195 a 199). */
 @Controller()
-@UseGuards(ContextoGuard)
+@UseGuards(ContextoGuard, RecursoGuard)
 export class EquipeController {
   constructor(private readonly banco: BancoService, private readonly chat: ChatService, private readonly rotinas: RotinasService) {}
 
@@ -312,6 +313,7 @@ export class EquipeController {
 
   /** Cria outro escritório (filial) nesta instalação, no mesmo grupo, com um sócio administrador próprio. */
   @Post('filiais')
+  @ExigirRecurso('filiais')
   async novaFilial(@Contexto() ctx: ContextoRequisicao, @Body() b: Record<string, unknown>) {
     const nome = texto(b.nome, 'o nome da filial', { max: 200 })!;
     const cnpj = typeof b.cnpj === 'string' && b.cnpj.replace(/\D/g, '') ? b.cnpj.replace(/\D/g, '') : null;
@@ -349,6 +351,8 @@ export class EquipeController {
    * do grupo. Lidos pelo papel do sistema, sem dados de clientes, só totais.
    */
   @Get('grupo/consolidado')
+  // Sem o recurso de filiais nao existe grupo para consolidar.
+  @ExigirRecurso('filiais')
   async consolidado(@Contexto() ctx: ContextoRequisicao) {
     const grupo = await this.banco.comEscritorio(ctx, async (c) => {
       await this.exigirSocio(c);

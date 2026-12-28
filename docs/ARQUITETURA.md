@@ -868,3 +868,19 @@ As releases (`release.yml`) saem de tags `v*`. Antes de criar a tag:
 - **Texto gerado para ata afirma fato, nunca causa**: `montarRelatorioAnual` monta as frases por
   composição dos números. "O recebimento somou X" é fato; "crescemos porque a equipe melhorou" é
   invenção — e numa ata de reunião de sócios uma frase dessas vira decisão.
+- Recurso de plano desligado tem de parar o que roda sozinho, não só a requisição: guarda de rota não
+  alcança rotina de fundo. A regra de `recursoAtivo` fica fora da guarda, recebe a conexão e o escritório
+  explícitos, e por isso serve tanto na conexão do escritório (com RLS) quanto na do sistema (worker).
+- Ao marcar um recurso pago, marque a rota e não o controlador quando o controlador tem vizinhas que não são
+  do recurso — e nunca marque o que já foi entregue a quem está fora do escritório (um link de assinatura já
+  enviado, uma validação pública): mudança de plano não pode invalidar o passado.
+- Decisão que o app de desktop precisa tomar fica na API, não no `main.cjs`: o processo principal do
+  Electron é JavaScript puro e não importa os módulos em TypeScript, então regra posta lá não se testa.
+  O caminho é uma rota interna protegida pelo `SCIADV_SEGREDO_INTERNO` — o app pergunta e obedece.
+- Quando o app de desktop não consegue perguntar (computador cliente, API subindo), escolha o padrão que
+  falha para o lado menos ruim e escreva na tela qual é. Travar a atualização para sempre por falta de
+  resposta é pior do que atualizar fora de hora.
+- Consulta de rotina que roda sozinha engole o erro no registro: `rotinas.service` grava a falha e segue.
+  Coluna errada ali fica meses quebrada sem ninguém ver. Toda consulta nova de rotina ou de gatilho precisa
+  de um teste que a execute de verdade — `POST /regras/testar` cobre os oito gatilhos, e o teste de
+  `situacao-24h` recusa qualquer rotina que tenha falhado com erro de SQL.

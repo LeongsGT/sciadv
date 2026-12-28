@@ -115,6 +115,28 @@ export class OnboardingController {
     if (!podeCriarEscritorio) {
       throw new ForbiddenException('O escritório já foi criado neste servidor. Peça um convite ao sócio administrador.');
     }
+    // O e-mail é único na instalação inteira, porque é por ele que se entra: duas pessoas com o
+    // mesmo e-mail em escritórios diferentes deixariam o login sem saber quem é quem. Sem esta
+    // conferência, o banco recusava com "já existe um registro com esses dados", que não diz nada
+    // a quem está criando o escritório pela primeira vez.
+    const jaUsado = await this.banco.comoSistema(async (c) => (await c.query<{
+      escritorio_id: string; nome: string; demo: boolean;
+    }>(
+      `select u.escritorio_id, u.nome, (u.escritorio_id = $2) demo
+         from app.usuarios u where lower(u.email) = lower($1)`, [email, ESCRITORIO_DEMO])).rows[0]);
+
+    if (jaUsado && !jaUsado.demo) {
+      throw new BadRequestException(
+        `Este e-mail já é de ${jaUsado.nome} nesta instalação. Use outro e-mail para o sócio administrador.`);
+    }
+    // Usado por uma conta da demonstração: ela é dado de exemplo, não gente. O e-mail volta a
+    // ficar livre para a pessoa de verdade, e a conta de demonstração é desligada.
+    if (jaUsado) {
+      await this.banco.comoSistema((c) => c.query(
+        `update app.usuarios set email = 'demo-' || id || '@demo.sciadv.test', ativo = false
+          where lower(email) = lower($1) and escritorio_id = $2`, [email, ESCRITORIO_DEMO]));
+    }
+
     const escritorioId = randomUUID();
     const usuarioId = randomUUID();
     await this.banco.comEscritorio({ escritorioId, usuarioId }, async (c) => {

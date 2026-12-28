@@ -232,7 +232,7 @@ async function Conteudo({ params }: { params: PageProps<"/intimacoes/[id]">["par
                   </select>
                 </div>
               </FormAcao>
-              <p className="mt-2 text-xs text-texto-suave">Processo ainda não cadastrado? <Link href={`/processos/novo${i.numero_cnj ? `?cnj=${encodeURIComponent(i.numero_cnj)}` : ""}`} className="text-destaque hover:underline">Cadastre-o</Link> e volte aqui.</p>
+              <p className="mt-2 text-xs text-texto-suave">Processo ainda não cadastrado? <Link href={`/processos/novo?${new URLSearchParams({ ...(i.numero_cnj ? { cnj: i.numero_cnj, consultar: "1" } : {}), voltar: `/intimacoes/${i.id}` })}`} className="text-destaque hover:underline">Cadastre-o</Link>: o número já vai preenchido, e depois do cadastro você volta para esta intimação, já ligada ao processo.</p>
             </div>
           </Secao>
         )}

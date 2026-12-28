@@ -35,7 +35,7 @@ export class CockpitController {
       const ontem = new Date(Date.parse(`${eu.hoje}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
       const limite = calcularPrazo({ dataPublicacao: ontem, quantidade: 5, unidade: 'dias_uteis', eventos }).vencimento;
 
-      const [alertas, prazos, audiencias, revisao, intimacoes] = await emSequencia([
+      const [alertas, prazos, audiencias, revisao, intimacoes, minhasTarefas, agenda] = await emSequencia([
         () => c.query(
           `select id, tipo, titulo, corpo, criado_em
              from app.alertas
@@ -83,6 +83,38 @@ export class CockpitController {
                   count(*) filter (where status = 'verificar') verificar
              from app.intimacoes where status in ('pendente', 'verificar')`,
         ),
+        // As tarefas da própria pessoa: atrasadas, de hoje e dos próximos 7 dias, e as sem data.
+        // Para quem trabalha cumprindo o que foi delegado (estagiário, associado), é o que importa
+        // na tela inicial — antes ela não aparecia em lugar nenhum do Meu dia.
+        () => c.query(
+          `select t.id, t.processo_id, t.titulo, t.status, t.prioridade, t.data_interna,
+                  app.cnj_formatar(pr.numero_cnj) numero_cnj,
+                  (select string_agg(pp.nome, ', ') from app.processo_partes pp
+                    where pp.processo_id = pr.id and pp.eh_cliente) clientes
+             from app.tarefas t
+             left join app.processos pr on pr.id = t.processo_id
+            where t.responsavel_id = app.usuario_atual()
+              and t.status not in ('concluida', 'cancelada')
+              and (t.data_interna is null or (t.data_interna at time zone (select fuso_horario from app.escritorios where id = t.escritorio_id))::date <= $1::date + 7)
+            order by t.data_interna nulls last, t.prioridade, t.criado_em
+            limit 30`,
+          [eu.hoje],
+        ),
+        // Todos os compromissos de hoje (reunião, diligência, perícia...), não só audiência.
+        () => c.query(
+          `select ev.id, ev.tipo, ev.titulo, ev.inicio, ev.fim, ev.modalidade, ev.link_sala, ev.endereco,
+                  app.cnj_formatar(pr.numero_cnj) numero_cnj
+             from app.eventos ev
+             join app.escritorios e on e.id = ev.escritorio_id
+             left join app.processos pr on pr.id = ev.processo_id
+            where ev.cancelado_em is null
+              and (ev.inicio at time zone e.fuso_horario)::date = $1::date
+              and ($2 or ev.criado_por = app.usuario_atual()
+                   or exists (select 1 from app.evento_participantes ep
+                               where ep.evento_id = ev.id and ep.usuario_id = app.usuario_atual()))
+            order by ev.inicio`,
+          [eu.hoje, gestor],
+        ),
       ]);
       // Aniversariantes do mês entre os clientes (backlog 28), do dia de hoje em diante primeiro.
       const aniversariantes = await c.query(
@@ -102,6 +134,8 @@ export class CockpitController {
         prazos: prazos.rows,
         audienciasHoje: audiencias.rows,
         aguardandoRevisao: revisao.rows,
+        minhasTarefas: minhasTarefas.rows,
+        agendaHoje: agenda.rows,
         intimacoes: {
           pendentes: Number(intimacoes.rows[0]?.pendentes ?? 0),
           verificar: Number(intimacoes.rows[0]?.verificar ?? 0),

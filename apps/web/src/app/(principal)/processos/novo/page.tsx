@@ -31,7 +31,9 @@ export default function NovoProcesso({ searchParams }: PageProps<"/processos/nov
 }
 
 async function Formulario({ searchParams }: { searchParams: PageProps<"/processos/novo">["searchParams"] }) {
-  const { cnj, cliente, consultar } = await searchParams;
+  const { cnj, cliente, consultar, voltar } = await searchParams;
+  // Vindo de uma intimação: depois de cadastrar, volta para ela (só para telas de intimação).
+  const voltarPara = typeof voltar === "string" && /^\/intimacoes\/[0-9a-f-]{36}$/.test(voltar) ? voltar : null;
   const [usuarios, clientes] = await Promise.all([api.usuarios(), api.clientes()]);
   const eu = usuarios.find((u) => u.eu);
   // Cadastro pelo número (backlog 152): o que o DataJud e a consulta pública trazem, para conferir.
@@ -55,6 +57,7 @@ async function Formulario({ searchParams }: { searchParams: PageProps<"/processo
         <input id="busca-cnj" name="cnj" defaultValue={typeof cnj === "string" ? cnj : ""} placeholder="0000000-00.0000.0.00.0000" className={`${campo} font-mono`} />
       </div>
       <input type="hidden" name="consultar" value="1" />
+      {voltarPara && <input type="hidden" name="voltar" value={voltarPara} />}
       <button className="rounded-md border border-borda px-3 py-2 text-sm hover:bg-fundo">Buscar</button>
       {erroPrevia && <p role="alert" className="w-full text-sm text-critico">{erroPrevia}</p>}
       {previa && (
@@ -66,7 +69,8 @@ async function Formulario({ searchParams }: { searchParams: PageProps<"/processo
         </div>
       )}
     </form>
-    <FormAcao acao={criarProcesso} rotulo="Cadastrar processo" pendente="Cadastrando…" className="grid gap-4 sm:grid-cols-2">
+    <FormAcao acao={criarProcesso} rotulo={voltarPara ? "Cadastrar e voltar para a intimação" : "Cadastrar processo"} pendente="Cadastrando…" className="grid gap-4 sm:grid-cols-2">
+      {voltarPara && <input type="hidden" name="voltar" value={voltarPara} />}
       <label className="flex items-start gap-2 text-sm sm:col-span-2">
         <input type="checkbox" name="acompanhamento" className="mt-1" />
         <span>Só acompanhar (processo de terceiros, sem cliente: caso paradigma, jurisprudência, concorrente). Fica fora da carteira e dos relatórios.

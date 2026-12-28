@@ -1,9 +1,9 @@
 import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
 import { api, ErroApi, type BlocoInicioId, type Cockpit, type ConfigBlocoInicio, type PrazoCockpit } from "@/lib/api";
-import { dataCurta, dataLonga, diasAte, hora, marco, papel, rotuloDias, tomDias } from "@/lib/formato";
+import { dataCurta, dataLonga, diasAte, hora, marco, papel, rotuloDias, statusTarefa, tipoEvento, tomDias } from "@/lib/formato";
 import { Carregando, ErroCarga, Secao, Vazio } from "@/components/estado";
-import { cienteAlerta } from "@/app/acoes";
+import { cienteAlerta, editarTarefa } from "@/app/acoes";
 import { FormAcao } from "@/components/formularios";
 import { PersonalizarInicio } from "@/components/personalizar-inicio";
 import { linkWhatsappTexto } from "@/lib/whatsapp";
@@ -12,6 +12,7 @@ const BLOCOS_PADRAO: ConfigBlocoInicio[] = [
   { id: "alertas", visivel: true },
   { id: "indicadores", visivel: true },
   { id: "prazos", visivel: true },
+  { id: "tarefas", visivel: true },
   { id: "audiencias", visivel: true },
   { id: "revisao", visivel: true },
   { id: "aniversariantes", visivel: true },
@@ -69,7 +70,7 @@ async function ConteudoMeuDia() {
     prazos: (
       <Secao titulo={`Prazos fatais até ${dataCurta(dados.limitePrazos)}`} contagem={dados.prazos.length}>
         {dados.prazos.length === 0 ? (
-          <Vazio texto="Nenhum prazo fatal nos próximos 5 dias úteis." />
+          <Vazio texto={`Nenhum prazo fatal até ${dataCurta(dados.limitePrazos)}.`} />
         ) : (
           <ul className="divide-y divide-borda">
             {dados.prazos.map((p) => <LinhaPrazo key={p.id} prazo={p} hoje={hoje} />)}
@@ -78,29 +79,85 @@ async function ConteudoMeuDia() {
       </Secao>
     ),
 
-    audiencias: (
-      <Secao titulo="Audiências de hoje" contagem={dados.audienciasHoje.length}>
-        {dados.audienciasHoje.length === 0 ? (
-          <Vazio texto="Nenhuma audiência hoje." />
-        ) : (
-          <ul className="divide-y divide-borda">
-            {dados.audienciasHoje.map((a) => (
-              <li key={a.id} className="flex items-start justify-between gap-4 px-4 py-3">
-                <div className="min-w-0">
-                  <p className="text-sm font-medium"><Link href={`/audiencia/${a.id}`} className="underline">{hora(a.inicio)} · {a.titulo}</Link></p>
-                  {a.numero_cnj && <p className="font-mono text-xs text-texto-suave">{a.numero_cnj}</p>}
-                </div>
-                {a.link_sala ? (
-                  <a href={a.link_sala} target="_blank" rel="noreferrer" className="shrink-0 rounded-md bg-destaque px-3 py-1.5 text-xs font-medium text-superficie">
-                    Entrar na sala
-                  </a>
-                ) : (a.endereco && <a href={`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(a.endereco)}`} target="_blank" rel="noreferrer" className="text-xs text-destaque underline">{a.endereco} · rota</a>)}
-              </li>
-            ))}
-          </ul>
-        )}
-      </Secao>
-    ),
+    audiencias: (() => {
+      // Todos os compromissos de hoje; a versão antiga da API só mandava as audiências.
+      const agenda = dados.agendaHoje ?? dados.audienciasHoje.map((a) => ({ ...a, tipo: "audiencia" }));
+      return (
+        <Secao titulo="Agenda de hoje" contagem={agenda.length}>
+          {agenda.length === 0 ? (
+            <Vazio texto="Nada marcado para hoje." />
+          ) : (
+            <ul className="divide-y divide-borda">
+              {agenda.map((a) => (
+                <li key={a.id} className="flex items-start justify-between gap-4 px-4 py-3">
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium">
+                      {a.tipo === "audiencia"
+                        ? <Link href={`/audiencia/${a.id}`} className="underline">{hora(a.inicio)} · {a.titulo}</Link>
+                        : <Link href="/agenda?v=dia" className="hover:underline">{hora(a.inicio)} · {a.titulo}</Link>}
+                    </p>
+                    <p className="text-xs text-texto-suave">
+                      {tipoEvento(a.tipo)}{a.numero_cnj && <span className="font-mono"> · {a.numero_cnj}</span>}
+                    </p>
+                  </div>
+                  {a.link_sala ? (
+                    <a href={a.link_sala} target="_blank" rel="noreferrer" className="shrink-0 rounded-md bg-destaque px-3 py-1.5 text-xs font-medium text-superficie">
+                      Entrar na sala
+                    </a>
+                  ) : (a.endereco && <a href={`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(a.endereco)}`} target="_blank" rel="noreferrer" className="text-xs text-destaque underline">{a.endereco} · rota</a>)}
+                </li>
+              ))}
+            </ul>
+          )}
+        </Secao>
+      );
+    })(),
+
+    tarefas: (() => {
+      const tarefas = dados.minhasTarefas ?? [];
+      const atrasadas = tarefas.filter((t) => t.data_interna && t.data_interna.slice(0, 10) < hoje).length;
+      return (
+        <Secao titulo={atrasadas ? `Minhas tarefas · ${atrasadas} atrasada(s)` : "Minhas tarefas"} contagem={tarefas.length}>
+          {tarefas.length === 0 ? (
+            <Vazio texto="Nenhuma tarefa sua para os próximos 7 dias." />
+          ) : (
+            <ul className="divide-y divide-borda">
+              {tarefas.map((t) => {
+                const dia = t.data_interna?.slice(0, 10) ?? null;
+                const atrasada = !!dia && dia < hoje;
+                const podeConcluir = ["a_fazer", "em_elaboracao", "aguardando_protocolo"].includes(t.status);
+                return (
+                  <li key={t.id} className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium">
+                        {t.prioridade === 1 && <span className="mr-1.5 rounded bg-critico-fundo px-1.5 py-0.5 text-xs font-medium text-critico">urgente</span>}
+                        {t.processo_id ? <Link href={`/processos/${t.processo_id}`} className="hover:underline">{t.titulo}</Link> : t.titulo}
+                      </p>
+                      <p className="text-xs text-texto-suave">
+                        {statusTarefa(t.status)}
+                        {t.numero_cnj && <span className="font-mono"> · {t.numero_cnj}</span>}
+                        {t.clientes && <> · {t.clientes}</>}
+                      </p>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-3">
+                      <span className={`text-xs ${atrasada ? "font-medium text-critico" : "text-texto-suave"}`}>
+                        {dia ? (atrasada ? `atrasada · ${dataCurta(dia)}` : dia === hoje ? "hoje" : dataCurta(dia)) : "sem data"}
+                      </span>
+                      {podeConcluir && (
+                        <FormAcao acao={editarTarefa} rotulo="Concluir" pendente="…" className="flex">
+                          <input type="hidden" name="id" value={t.id} />
+                          <input type="hidden" name="status" value="concluida" />
+                        </FormAcao>
+                      )}
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </Secao>
+      );
+    })(),
 
     revisao: (
       <Secao titulo="Aguardando sua revisão" contagem={dados.aguardandoRevisao.length}>

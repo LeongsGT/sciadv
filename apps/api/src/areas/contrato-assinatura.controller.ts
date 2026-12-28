@@ -1,3 +1,4 @@
+import { ExigirRecurso, RecursoGuard } from '../infra/recurso.guard.js';
 import { BadRequestException, Body, Controller, NotFoundException, Param, ParseUUIDPipe, Post, UseGuards } from '@nestjs/common';
 import { Contexto, ContextoGuard, type ContextoRequisicao } from '../auth/contexto.js';
 import { BancoService } from '../banco/banco.service.js';
@@ -12,11 +13,13 @@ import { uuid } from '../validacao.js';
  * link dele, e quando todos assinam o contrato vira vigente com a data (ver a assinatura própria).
  */
 @Controller('contratos-cliente')
-@UseGuards(ContextoGuard)
+@UseGuards(ContextoGuard, RecursoGuard)
 export class ContratoAssinaturaController {
   constructor(private readonly banco: BancoService, private readonly email: EmailService, private readonly rel: RelacionamentoService) {}
 
+  // Colher a assinatura do contrato usa a assinatura propria do SciAdv (420).
   @Post(':id/assinatura')
+  @ExigirRecurso('assinatura_propria')
   async enviar(@Contexto() ctx: ContextoRequisicao, @Param('id', ParseUUIDPipe) id: string, @Body() b: Record<string, unknown>) {
     const documentoId = uuid(b.documentoId, 'o PDF do contrato')!;
     const { contrato, cliente } = await this.banco.comEscritorio(ctx, async (c) => {

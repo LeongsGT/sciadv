@@ -178,7 +178,7 @@ async function reiniciarServico(nome, motivo) {
   }
   iniciarServico(nome, s.script, s.cwd, s.env, { novaExecucao: false });
   const alvo = nome === 'api' ? `http://127.0.0.1:${s.env.API_PORT}/saude` : `http://127.0.0.1:${s.env.PORT}/entrar`;
-  await esperarHttp(alvo, 60_000);
+  await esperarHttp(alvo, nome === 'api' ? LIMITE_API_MS : LIMITE_WEB_MS);
 }
 
 function ligarVigia(portaApi, urlWeb) {
@@ -218,6 +218,31 @@ function bloquearParaAtualizar() {
   });
 }
 
+/**
+ * Pergunta à API o que a janela de atualização do escritório permite agora (backlog 484).
+ * Devolve null quando não há como perguntar: computador cliente, API ainda subindo, ou a rota
+ * recusando. Quem chama sabe que sem resposta vale o comportamento antigo.
+ */
+function consultarJanelaAtualizacao({ baixada, versao }) {
+  if (!portaApiAtual) return Promise.resolve(null);
+  return new Promise((ok) => {
+    const corpo = JSON.stringify({ baixada: baixada === true, versao: versao ?? undefined });
+    const req = http.request({ host: '127.0.0.1', port: portaApiAtual, path: '/servidor/manutencao/atualizacao/janela', method: 'POST',
+      headers: { 'x-sciadv-interno': segredoInterno, 'content-type': 'application/json', 'content-length': Buffer.byteLength(corpo) } }, (res) => {
+      let txt = '';
+      res.setEncoding('utf8');
+      res.on('data', (p) => { txt += p; });
+      res.on('end', () => {
+        if (res.statusCode !== 200) return ok(null);
+        try { ok(JSON.parse(txt)); } catch { ok(null); }
+      });
+    });
+    req.on('error', () => ok(null));
+    req.setTimeout(3000, () => { req.destroy(); ok(null); });
+    req.end(corpo);
+  });
+}
+
 function esperarPorta(porta, limiteMs) {
   const fim = Date.now() + limiteMs;
   return new Promise((resolve, reject) => {
@@ -248,12 +273,21 @@ function obter(url, timeoutMs = 5000) {
   });
 }
 
+// Quanto esperar cada serviço responder na primeira abertura. Eram 60 s, e isso estourava em
+// computador ocupado ou com antivírus examinando os arquivos do SciAdv pela primeira vez: a API
+// tem quase mil rotas para montar. O relógio aqui não custa nada quando o serviço sobe rápido —
+// a espera termina na primeira resposta.
+const LIMITE_API_MS = 240_000;
+const LIMITE_WEB_MS = 120_000;
+
 function esperarHttp(url, limiteMs) {
   const fim = Date.now() + limiteMs;
   return new Promise((resolve, reject) => {
     const tentar = () => obter(url).then((r) => (r.status < 500 ? resolve() : repetir()), repetir);
     const repetir = () => {
-      if (Date.now() > fim) reject(new Error(`tempo esgotado aguardando ${url}`));
+      if (Date.now() > fim) {
+        reject(new Error(`tempo esgotado aguardando ${url} por ${Math.round(limiteMs / 1000)} segundos`));
+      }
       else setTimeout(tentar, 300);
     };
     tentar();
@@ -291,7 +325,10 @@ function falhar(mensagem) {
   pararServicos();
   dialog.showErrorBox(
     'O SciAdv não conseguiu iniciar',
-    `${mensagem}\n\nOs registros estão em:\n${pastaLogs}\n\nFeche e abra o SciAdv de novo. Se continuar, envie essa pasta para o suporte.`,
+    `${mensagem}\n\nQuando é "tempo esgotado", quase sempre é o computador ocupado demais (outro `
+      + `programa pesado rodando, ou o antivírus examinando o SciAdv logo depois de instalar). `
+      + `Espere terminar e abra de novo.\n\nOs registros estão em:\n${pastaLogs}\n\nSe continuar `
+      + `acontecendo com o computador livre, envie essa pasta para o suporte.`,
   );
   app.quit();
 }
@@ -327,8 +364,9 @@ async function subirServicos(modo) {
   await esperarPorta(portaDb, 120_000);
 
   etapa('Iniciando os serviços…');
+  // A API inteira é um arquivo só (scripts/empacotar-api.mjs na raiz do projeto).
   const pastaApi = path.join(recursos, 'api');
-  iniciarServico('api', path.join(pastaApi, 'dist', 'main.js'), pastaApi, {
+  iniciarServico('api', path.join(pastaApi, 'main.mjs'), pastaApi, {
     DATABASE_URL: postgres ?? `postgres://postgres:postgres@127.0.0.1:${portaDb}/postgres`,
     DB_ROLE: 'sciadv_app',
     PG_POOL_MAX: postgres ? '10' : '1',
@@ -343,13 +381,13 @@ async function subirServicos(modo) {
     SCIADV_SEGREDO_INTERNO: segredoInterno,
     SCIADV_VERSAO: app.getVersion(),
   });
-  await esperarHttp(`http://127.0.0.1:${portaApi}/saude`, 60_000);
+  await esperarHttp(`http://127.0.0.1:${portaApi}/saude`, LIMITE_API_MS);
   portaApiAtual = portaApi;
 
   etapa('Preparando a interface…');
-  const pastaWeb = path.join(recursos, 'web', 'apps', 'web');
+  // A interface fica no pacote web.asar; iniciar-web.cjs, ao lado dele, é quem a sobe.
   const enderecos = servidor ? rede.enderecosLocais().map((e) => `http://${e.endereco}:${portaWeb}`) : [];
-  iniciarServico('web', path.join(pastaWeb, 'server.js'), pastaWeb, {
+  iniciarServico('web', path.join(recursos, 'iniciar-web.cjs'), recursos, {
     NODE_ENV: 'production',
     PORT: String(portaWeb),
     HOSTNAME: servidor ? '0.0.0.0' : '127.0.0.1',
@@ -359,7 +397,7 @@ async function subirServicos(modo) {
     SCIADV_VERSAO: app.getVersion(),
   });
   const url = `http://127.0.0.1:${portaWeb}`;
-  await esperarHttp(url, 60_000);
+  await esperarHttp(url, LIMITE_WEB_MS);
   ligarVigia(portaApi, url);
   if (servidor) {
     rede.anunciar(portaWeb, () => 'SciAdv');
@@ -625,11 +663,14 @@ async function iniciar() {
 
   atualizador = manutencao.criarAtualizador({
     config, registro,
+    consultarJanela: consultarJanelaAtualizacao,
+    // Instalar pela janela passa pelo mesmo caminho do botão "instalar agora": a API bloqueia as
+    // gravações antes, para ninguém gravar durante a troca de versão (backlog 226).
+    aoInstalar: () => { bloqueioFeito = true; void bloquearParaAtualizar().finally(() => atualizador.instalar()); },
     aoBaixar: (versao) => bandeja?.displayBalloon?.({
       title: `SciAdv ${versao} pronto para instalar`,
-      content: config.modo === 'servidor'
-        ? 'A atualização entra na próxima vez que este computador servidor fechar e abrir o SciAdv.'
-        : 'A atualização entra quando você fechar e abrir o SciAdv.',
+      content: 'A atualização entra na próxima janela de atualização do escritório, depois do aviso à equipe '
+        + '(ou ao fechar o SciAdv, se o escritório não definiu janela).',
     }),
   });
   manutencao.registrarPonte({

@@ -42,6 +42,109 @@ export function dentroDaJanelaAtualizacao(janela: JanelaAtualizacao, agora: Date
   return atual >= ini || atual <= fim;
 }
 
+/**
+ * Quando a janela abre de novo, a partir de `agora`. Devolve null se a janela não tem dia nenhum
+ * (configuração impossível) ou está desligada. Varre os próximos sete dias, minuto a minuto não:
+ * basta olhar o início da janela em cada dia que ela permite.
+ */
+export function proximaAberturaDaJanela(janela: JanelaAtualizacao, agora: Date): Date | null {
+  if (!janela.ativa || janela.diasSemana.length === 0) return null;
+  if (!HORA_RE.test(janela.horaInicio)) return null;
+  const [h, m] = janela.horaInicio.split(':').map(Number);
+  for (let adiante = 0; adiante <= 7; adiante += 1) {
+    const d = new Date(agora);
+    d.setDate(d.getDate() + adiante);
+    d.setHours(h!, m!, 0, 0);
+    const diaIso = d.getDay() === 0 ? 7 : d.getDay();
+    if (janela.diasSemana.includes(diaIso) && d.getTime() > agora.getTime()) return d;
+  }
+  return null;
+}
+
+export interface EstadoAtualizacao {
+  /** A atualização já está baixada e esperando para entrar. */
+  baixada: boolean;
+  /** Quando a equipe foi avisada desta atualização (ISO), ou null se ainda não foi. */
+  avisadaEm: string | null;
+}
+
+export interface DecisaoAtualizacao {
+  podeBaixar: boolean;
+  podeInstalar: boolean;
+  /** True quando é a hora de avisar a equipe: o aviso prévio começa a contar agora. */
+  avisarEquipe: boolean;
+  /** Quando a instalação pode acontecer (ISO), se já há aviso dado. */
+  instalaEm: string | null;
+  /** Quando a janela abre de novo (ISO), se agora está fora dela. */
+  proximaJanela: string | null;
+  /** Frase para o registro do app de desktop e para a tela: por que agora sim ou agora não. */
+  motivo: string;
+}
+
+const hhmm = (d: Date) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+const DIAS = ['', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado', 'domingo'];
+const quando = (d: Date) => `${DIAS[d.getDay() === 0 ? 7 : d.getDay()]} às ${hhmm(d)}`;
+
+/**
+ * O que o atualizador do app de desktop pode fazer agora (backlog 484).
+ *
+ * A decisão fica aqui, e não no app de desktop, por dois motivos: é regra de escritório, que se
+ * testa sem subir nada, e o app de desktop é um processo em JavaScript puro que não importa este
+ * módulo. Ele pergunta e obedece.
+ *
+ * Baixar fora da janela também não serve: o download pesa na mesma internet que o escritório usa
+ * para peticionar. Por isso a janela vale para as duas coisas, baixar e instalar.
+ */
+export function decidirAtualizacao(
+  janela: JanelaAtualizacao, agora: Date, estado: EstadoAtualizacao,
+): DecisaoAtualizacao {
+  if (!janela.ativa) {
+    return {
+      podeBaixar: true, podeInstalar: estado.baixada, avisarEquipe: false, instalaEm: null, proximaJanela: null,
+      motivo: 'Sem janela de atualização: a atualização entra a qualquer hora, como antes.',
+    };
+  }
+
+  if (!dentroDaJanelaAtualizacao(janela, agora)) {
+    const proxima = proximaAberturaDaJanela(janela, agora);
+    return {
+      podeBaixar: false, podeInstalar: false, avisarEquipe: false, instalaEm: null,
+      proximaJanela: proxima ? proxima.toISOString() : null,
+      motivo: proxima
+        ? `Fora da janela de atualização. A próxima abre ${quando(proxima)}.`
+        : 'Fora da janela de atualização, e a janela configurada não tem dia nenhum válido.',
+    };
+  }
+
+  if (!estado.baixada) {
+    return {
+      podeBaixar: true, podeInstalar: false, avisarEquipe: false, instalaEm: null, proximaJanela: null,
+      motivo: 'Dentro da janela de atualização: pode baixar.',
+    };
+  }
+
+  const esperaMs = janela.avisarEquipeAntesMin * 60_000;
+  if (!estado.avisadaEm) {
+    const instala = new Date(agora.getTime() + esperaMs);
+    return {
+      podeBaixar: true, podeInstalar: false, avisarEquipe: true, instalaEm: instala.toISOString(), proximaJanela: null,
+      motivo: `Atualização pronta. A equipe vai ser avisada agora e a instalação acontece em ${janela.avisarEquipeAntesMin} minuto(s), às ${hhmm(instala)}.`,
+    };
+  }
+
+  const instala = new Date(new Date(estado.avisadaEm).getTime() + esperaMs);
+  if (agora.getTime() >= instala.getTime()) {
+    return {
+      podeBaixar: true, podeInstalar: true, avisarEquipe: false, instalaEm: instala.toISOString(), proximaJanela: null,
+      motivo: 'Dentro da janela, aviso prévio cumprido: pode instalar.',
+    };
+  }
+  return {
+    podeBaixar: true, podeInstalar: false, avisarEquipe: false, instalaEm: instala.toISOString(), proximaJanela: null,
+    motivo: `A equipe foi avisada. A instalação acontece às ${hhmm(instala)}.`,
+  };
+}
+
 const ALFABETO = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
 
 /** Gera código temporário de autorização de suporte remoto (backlog 482) e seu SHA-256. */

@@ -59,7 +59,7 @@ export class NomesController {
     });
   }
 
-  /** "Buscar agora" (últimos 7 dias). */
+  /** "Buscar agora": desde a última busca que deu certo (30 dias na primeira). */
   @Post(':id/capturar')
   @HttpCode(200)
   async capturar(@Contexto() ctx: ContextoRequisicao, @Param('id', ParseUUIDPipe) id: string) {

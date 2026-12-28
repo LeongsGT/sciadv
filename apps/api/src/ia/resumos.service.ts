@@ -88,7 +88,7 @@ export class ResumosService {
               (select count(*)::int from app.pecas pc, semana s where pc.criado_por = u.id and pc.atualizado_em >= s.inicio and pc.atualizado_em < s.fim) pecas,
               (select count(*)::int from app.intimacoes i join app.processos pr on pr.id = i.processo_id, semana s
                 where pr.responsavel_id = u.id and i.criado_em >= s.inicio and i.criado_em < s.fim) intimacoes,
-              (select count(*)::int from app.prazos p where p.responsavel_id = u.id and p.status = 'aberto' and p.limite_em::date < current_date) parados
+              (select count(*)::int from app.prazos p where p.responsavel_id = u.id and p.status = 'aberto' and p.data_vencimento < current_date) parados
          from app.usuarios u
          join app.config_ia ci on ci.escritorio_id = u.escritorio_id and ci.ativo and ci.resumo_automatico
         where u.ativo and not coalesce(u.externo, false)

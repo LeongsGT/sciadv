@@ -128,7 +128,7 @@ export function BarraComando() {
 
   return (
     <>
-      <div className="mx-2 mb-2 hidden gap-1 md:flex">
+      <div className="mx-2 mb-2 hidden gap-1 md:flex md:group-data-[recolhido=sim]/menu:hidden">
         <button type="button" onClick={abrirBusca} data-busca aria-keyshortcuts="Control+K"
                 className="flex flex-1 items-center justify-between rounded-md border border-borda px-3 py-1.5 text-left text-xs text-texto-suave hover:bg-fundo">
           Buscar… <kbd className="font-mono">Ctrl K</kbd>

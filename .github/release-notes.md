@@ -6,6 +6,7 @@
 - **Caixa de e-mail:** caixa recriada no servidor volta a ser lida, e o avanço é guardado mensagem a mensagem.
 - **Avisos:** WhatsApp de um escritório com problema não segura os outros, Teams e Slack recebem cada aviso uma vez só, e o aviso no celular tenta de novo quando o serviço falha.
 - **Prazos:** excluir uma data do calendário recalcula os prazos que ela empurrou.
+- **Instalador:** instalar por cima da versão anterior fica rápido e não trava mais por causa de um arquivo em uso; os dados do escritório continuam onde estavam.
 - **Financeiro:** um lançamento não ganha dois boletos com dois cliques, a baixa não grava em dobro e a conciliação automática grava o valor que entrou no banco.
 
 ## Como instalar

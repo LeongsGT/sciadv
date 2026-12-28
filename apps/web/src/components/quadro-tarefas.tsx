@@ -65,7 +65,9 @@ export function QuadroTarefas({ tarefas, usuarios, hoje }: { tarefas: Item[]; us
     <>
       {erro && <p role="alert" className="rounded-md bg-critico-fundo px-3 py-2 text-sm text-critico">{erro}</p>}
       <p className="text-xs text-texto-suave">Arraste os cartões entre as colunas e para reordenar. Clique num cartão para ver checklist e comentários.</p>
-      <div className="grid gap-3 lg:grid-cols-5">
+      {/* Cada coluna tem no mínimo 15rem: espremidas em cinco colunas, o título do cartão quebrava
+          em três linhas. Quando não cabem todas, o quadro rola para o lado. */}
+      <div className="grid gap-3 lg:auto-cols-[minmax(15rem,1fr)] lg:grid-flow-col lg:overflow-x-auto lg:pb-2">
         {COLUNAS.map((col) => {
           const lista = porColuna[col.chave] ?? [];
           return (

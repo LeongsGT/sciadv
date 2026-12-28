@@ -1,12 +1,47 @@
 // Cliente da API pública do DataJud (CNJ): um índice Elasticsearch por tribunal,
 // api_publica_<sigla minúscula>, consultado pelo número CNJ sem pontuação.
-// A chave é pública e divulgada pelo próprio CNJ na documentação da API.
+//
+// A chave é pública e divulgada pelo próprio CNJ na documentação da API, e o CNJ a troca quando
+// quer ("a chave poderá ser alterada pelo CNJ a qualquer momento", diz a página). Em 27/12/2026 a
+// chave que vinha no SciAdv já tinha sido trocada, e TODA consulta voltava 401: os andamentos dos
+// processos pararam de atualizar sem ninguém perceber. Por isso, quando o DataJud recusa a chave,
+// o SciAdv lê a chave vigente na própria página do CNJ e tenta de novo.
 
 const URL_DATAJUD = process.env.SCIADV_DATAJUD_URL ?? 'https://api-publica.datajud.cnj.jus.br';
-const CHAVE_PUBLICA = 'cDZHYzlZa0JadVREZDJCendQbXY6SkJlTzNjLV9TRENyQk1RdnFKZGRQdw==';
-const CHAVE = process.env.SCIADV_DATAJUD_CHAVE ?? CHAVE_PUBLICA;
+const URL_PAGINA_CHAVE = process.env.SCIADV_DATAJUD_PAGINA_CHAVE ?? 'https://datajud-wiki.cnj.jus.br/api-publica/acesso/';
+/** Chave vigente em 27/12/2026, lida em datajud-wiki.cnj.jus.br/api-publica/acesso. */
+const CHAVE_PUBLICA = 'TXpyMllLSUJIOW84aDU4bldtY2M6ZnQxaTN0WkxRcENaanQzWU9aRGw2dw==';
+let chaveEmUso = process.env.SCIADV_DATAJUD_CHAVE ?? CHAVE_PUBLICA;
+let ultimaRenovacao = 0;
 const TENTATIVAS = 3;
 const PAUSA_BASE_MS = Number(process.env.SCIADV_DATAJUD_PAUSA_MS ?? 2000);
+// Medido em 27/12/2026: o DataJud levou de 8 a 16 segundos por consulta. Com o limite antigo, de
+// 12 segundos, metade das consultas caía por tempo esgotado mesmo com a chave certa.
+const LIMITE_MS = Number(process.env.SCIADV_DATAJUD_LIMITE_MS ?? 40_000);
+
+/**
+ * Lê a chave vigente na página do CNJ. Devolve verdadeiro se achou uma chave diferente da que está
+ * em uso. No máximo uma leitura a cada 10 minutos, para não martelar a página.
+ */
+export async function renovarChaveDatajud(): Promise<boolean> {
+  if (Date.now() - ultimaRenovacao < 10 * 60_000) return false;
+  ultimaRenovacao = Date.now();
+  try {
+    const resp = await fetch(URL_PAGINA_CHAVE, { signal: AbortSignal.timeout(15_000) });
+    if (!resp.ok) return false;
+    // Sem as marcações do HTML, a página diz "Authorization: APIKey <chave>".
+    const texto = (await resp.text()).replace(/<[^>]*>/g, ' ').replace(/&nbsp;|\u200b/g, ' ');
+    const achada = /APIKey\s+([A-Za-z0-9+/]{20,}={0,2})/.exec(texto)?.[1];
+    if (!achada || achada === chaveEmUso) return false;
+    chaveEmUso = achada;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+const cabecalhos = () => ({ authorization: `APIKey ${chaveEmUso}`, 'content-type': 'application/json', accept: 'application/json' });
+const CHAVE_RECUSADA = 'o DataJud recusou a chave de acesso pública (o CNJ troca essa chave de tempos em tempos, e a vigente não pôde ser lida na página do CNJ)';
 
 export interface ItemTabelado { codigo?: number; nome?: string; descricao?: string; valor?: number }
 export interface MovimentoDatajud {
@@ -45,20 +80,22 @@ export async function buscarDatajud(sigla: string, numero: string): Promise<Proc
   const indice = indiceDatajud(sigla);
   const corpo = JSON.stringify({ size: 10, query: { match: { numeroProcesso: numero } } });
   let ultimoErro = '';
+  let renovou = false;
   for (let t = 0; t < TENTATIVAS; t++) {
     if (t > 0) await esperar(PAUSA_BASE_MS * 2 ** (t - 1));
     let resp: Response;
     try {
       resp = await fetch(`${URL_DATAJUD}/${indice}/_search`, {
-        method: 'POST',
-        headers: { authorization: `APIKey ${CHAVE}`, 'content-type': 'application/json', accept: 'application/json' },
-        body: corpo,
-        // Resposta normal leva 1 a 2 s; com 3 tentativas, o pior caso fica perto de 40 s.
-        signal: AbortSignal.timeout(12_000),
+        method: 'POST', headers: cabecalhos(), body: corpo, signal: AbortSignal.timeout(LIMITE_MS),
       });
     } catch (erro) {
       ultimoErro = (erro as Error).name === 'TimeoutError' ? 'o DataJud não respondeu a tempo' : 'sem conexão com o DataJud';
       continue;
+    }
+    if (resp.status === 401 || resp.status === 403) {
+      // Chave trocada pelo CNJ: busca a vigente e tenta de novo, sem gastar uma tentativa.
+      if (!renovou && await renovarChaveDatajud()) { renovou = true; t--; continue; }
+      throw new Error(CHAVE_RECUSADA);
     }
     if (resp.status === 429 || resp.status >= 500) {
       ultimoErro = resp.status === 429 ? 'o DataJud está sobrecarregado no momento' : `o DataJud respondeu ${resp.status}`;
@@ -89,16 +126,20 @@ export async function buscarAmostraDatajud(
     size: Math.min(100, Math.max(5, o.limite ?? 50)),
     query: { bool: { must } },
   });
-  let resp: Response;
-  try {
-    resp = await fetch(`${URL_DATAJUD}/${indice}/_search`, {
-      method: 'POST',
-      headers: { authorization: `APIKey ${CHAVE}`, 'content-type': 'application/json', accept: 'application/json' },
-      body: corpo,
-      signal: AbortSignal.timeout(12_000),
-    });
-  } catch (erro) {
-    throw new Error((erro as Error).name === 'TimeoutError' ? 'o DataJud não respondeu a tempo' : 'sem conexão com o DataJud');
+  const consultar = async () => {
+    try {
+      return await fetch(`${URL_DATAJUD}/${indice}/_search`, {
+        method: 'POST', headers: cabecalhos(), body: corpo, signal: AbortSignal.timeout(LIMITE_MS),
+      });
+    } catch (erro) {
+      throw new Error((erro as Error).name === 'TimeoutError' ? 'o DataJud não respondeu a tempo' : 'sem conexão com o DataJud');
+    }
+  };
+  let resp = await consultar();
+  if (resp.status === 401 || resp.status === 403) {
+    if (!(await renovarChaveDatajud())) throw new Error(CHAVE_RECUSADA);
+    resp = await consultar();
+    if (resp.status === 401 || resp.status === 403) throw new Error(CHAVE_RECUSADA);
   }
   if (resp.status === 404) throw new Error(`o DataJud não tem índice para o ${sigla}`);
   if (!resp.ok) throw new Error(`o DataJud respondeu ${resp.status}`);

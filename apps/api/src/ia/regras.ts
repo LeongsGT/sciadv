@@ -28,12 +28,15 @@ export const CAMPOS: Record<Gatilho, { campo: string; rotulo: string; numero?: b
     { campo: 'teor', rotulo: 'Teor da intimação' },
     { campo: 'area', rotulo: 'Área do processo' },
   ],
+  // Não há "é fatal" aqui porque não há esse dado: todo prazo do SciAdv tem data de vencimento, e
+  // nada na tabela separa fatal de não fatal. Oferecer a condição na tela era prometer um filtro
+  // que nunca filtrou nada — a consulta sequer rodava.
   prazo_criado: [
-    { campo: 'tipo', rotulo: 'Tipo do prazo' }, { campo: 'fatal', rotulo: 'É fatal (sim/não)' },
+    { campo: 'tipo', rotulo: 'Tipo do prazo' },
     { campo: 'area', rotulo: 'Área do processo' }, { campo: 'dias', rotulo: 'Dias até o vencimento', numero: true },
   ],
   prazo_vencendo: [
-    { campo: 'tipo', rotulo: 'Tipo do prazo' }, { campo: 'fatal', rotulo: 'É fatal (sim/não)' },
+    { campo: 'tipo', rotulo: 'Tipo do prazo' },
     { campo: 'dias', rotulo: 'Dias até vencer', numero: true }, { campo: 'area', rotulo: 'Área do processo' },
   ],
   fase_mudou: [

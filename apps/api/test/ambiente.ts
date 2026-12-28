@@ -72,7 +72,7 @@ const portaAberta = (porta: number) => new Promise<boolean>((resolve) => {
   s.once('error', () => { s.destroy(); resolve(false); });
 });
 
-export interface ItemDjenFalso { id: number; numero_processo: string; texto: string; data_disponibilizacao: string; link?: string }
+export interface ItemDjenFalso { id: number; numero_processo: string; texto: string; data_disponibilizacao: string; link?: string; ativo?: boolean; data_cancelamento?: string | null; motivo_cancelamento?: string | null }
 
 export class Ambiente {
   api = '';
@@ -698,7 +698,10 @@ export class Ambiente {
 
     // SCIADV_COBERTURA (pasta): a API grava a cobertura do V8 ali (scripts/cobertura.mjs).
     const cobertura = process.env.SCIADV_COBERTURA;
-    this.subirApi = () => iniciarProcesso(join(raizApi, 'dist', 'main.js'), join(raizApi, 'test'), {
+    // SCIADV_TESTE_API_SCRIPT: roda os testes contra outro arquivo da API — o arquivo único que vai
+    // no instalador (scripts/empacotar-api.mjs), para provar que juntar a API não quebrou nada.
+    const scriptApi = process.env.SCIADV_TESTE_API_SCRIPT ?? join(raizApi, 'dist', 'main.js');
+    this.subirApi = () => iniciarProcesso(scriptApi, join(raizApi, 'test'), {
       ...(cobertura ? { NODE_V8_COVERAGE: cobertura } : {}),
       DATABASE_URL: postgres ?? `postgres://postgres:postgres@127.0.0.1:${portaDb}/postgres`,
       DB_ROLE: 'sciadv_app', PG_POOL_MAX: postgres ? '5' : '1', API_PORT: String(portaApi), AUTH_MODE: 'token',
