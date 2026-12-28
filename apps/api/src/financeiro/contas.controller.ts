@@ -247,7 +247,12 @@ export class ContasController {
               and l.natureza = case when $1::numeric > 0 then 'receita' else 'despesa' end::app.natureza_lancamento
               and not exists (select 1 from app.extrato_itens x where x.lancamento_id = l.id and x.situacao = 'conciliado')
               and l.vencimento between $2::date - 45 and $2::date + 45
-            limit 50`, [valor, item.data])).rows
+              -- O valor e a folga entram já na busca: com o limit antes deles, num escritório com muitos
+              -- lançamentos o certo podia ficar de fora e outro do mesmo valor parecer "sem dúvida".
+              and abs(abs(coalesce(l.valor_pago, l.valor)) - abs($1::numeric)) * 100 <= $3::numeric
+              and abs(l.vencimento - $2::date) <= $4::int
+            order by abs(l.vencimento - $2::date)
+            limit 50`, [valor, item.data, cfg.folga_centavos, cfg.folga_dias])).rows
           .map((x) => ({ id: x.id, vencimento: x.vencimento, valor: Number(x.valor), pago: x.pago, pessoa: x.pessoa }));
 
         const r = casarComFolga(
@@ -260,9 +265,12 @@ export class ContasController {
                     conciliado_por = app.usuario_atual(), conciliado_automatico = true
               where id = $1`, [item.id, r.lancamentoId]);
           // O lançamento que ainda não estava baixado passa a estar: é o extrato que prova o pagamento.
-          await c.query(
-            `update app.lancamentos set pago_em = coalesce(pago_em, $2::date), valor_pago = coalesce(valor_pago, valor)
-              where id = $1 and pago_em is null`, [r.lancamentoId, item.data]);
+          // Pago é o que entrou no banco (com a folga, pode não ser o valor do lançamento), e a baixa
+          // gera os repasses como a baixa feita à mão.
+          const baixou = await c.query(
+            `update app.lancamentos set pago_em = coalesce(pago_em, $2::date), valor_pago = coalesce(valor_pago, $3::numeric)
+              where id = $1 and pago_em is null`, [r.lancamentoId, item.data, Math.abs(valor)]);
+          if (baixou.rowCount) await c.query('select app.gerar_repasses($1)', [r.lancamentoId]);
           casados++;
         } else if (r.candidatos > 1) comDuvida++;
       }

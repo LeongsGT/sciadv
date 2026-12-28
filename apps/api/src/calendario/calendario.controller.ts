@@ -57,7 +57,11 @@ async function afetados(c: pg.PoolClient, inicio: string, fim: string) {
   return (await c.query(
     `select p.id, p.descricao, p.data_vencimento::text data_vencimento, app.cnj_formatar(pr.numero_cnj) numero_cnj, p.processo_id
        from app.prazos p join app.processos pr on pr.id = p.processo_id
-      where p.status = 'aberto' and p.data_inicio_contagem <= $2 and p.data_vencimento >= $1
+      -- Desde a disponibilização: um feriado no dia seguinte a ela muda a publicação e o início da
+      -- contagem, e o prazo ficava de fora por começar depois do feriado.
+      where p.status = 'aberto'
+        and coalesce(p.data_disponibilizacao, p.data_publicacao, p.data_inicio_contagem) <= $2
+        and greatest(p.data_vencimento, p.vencimento_calculado) >= $1
       order by p.data_vencimento`, [inicio, fim])).rows;
 }
 
@@ -318,9 +322,12 @@ export class CalendarioController {
   async excluir(@Contexto() ctx: ContextoRequisicao, @Param('id', ParseUUIDPipe) id: string) {
     return this.banco.comEscritorio(ctx, async (c) => {
       await this.gestao(c);
-      const r = await c.query('delete from app.calendario_escritorio where id = $1 returning id', [id]);
+      const r = await c.query<{ inicio: string; fim: string }>(
+        'delete from app.calendario_escritorio where id = $1 returning data_inicio::text inicio, data_fim::text fim', [id]);
       if (!r.rows[0]) throw new NotFoundException('Data não encontrada.');
-      return { id };
+      // Feriado ou suspensão cadastrado por engano: os prazos que ele empurrou voltam para a data certa.
+      const recalculados = await this.recalcularAfetados(c, r.rows[0].inicio, r.rows[0].fim, 'Data removida do calendário');
+      return { id, recalculados };
     });
   }
 }

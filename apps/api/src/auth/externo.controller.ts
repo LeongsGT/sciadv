@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpCode, Post, Put, Req, UnauthorizedException, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpCode, HttpException, HttpStatus, Post, Put, Req, UnauthorizedException, UseGuards } from '@nestjs/common';
 import type { Request } from 'express';
 import { BancoService } from '../banco/banco.service.js';
 import { EstadoService } from '../estado.js';
@@ -109,6 +109,11 @@ export class LoginExternoController {
       return { token: await this.entrou(req, linha, passe.p) };
     }
     if (!linha.totp_ativo) throw new UnauthorizedException('Confirme com a sua chave de segurança.');
+    // Mesmo limite do login com senha: sem ele, quem tem a conta Google/Microsoft podia gerar passes
+    // novos e tentar códigos sem parar.
+    const chaveTentativas = `login2fa:${linha.usuario_id}`;
+    const bloqueado = await this.estado.bloqueio(chaveTentativas);
+    if (bloqueado) throw new HttpException(`Muitas tentativas de código. Tente de novo em ${bloqueado} minuto(s).`, HttpStatus.TOO_MANY_REQUESTS);
     let segredo: string;
     try {
       segredo = decifrar(linha.totp_segredo!, 'totp');
@@ -120,6 +125,7 @@ export class LoginExternoController {
     const valido = passo !== null && await this.banco.comEscritorio(ctx, async (c) =>
       (await c.query<{ ok: boolean }>('select auth.totp_usar_passo($1) ok', [passo])).rows[0]!.ok);
     if (!valido) {
+      await this.estado.falha(chaveTentativas, { limite: 5, janelaMs: 15 * 60_000, bloqueioMs: 5 * 60_000 });
       await this.banco.semEscritorio((c) => c.query('select audit.evento($1, $2, $3)', [linha.escritorio_id, linha.usuario_id, 'login_2fa_recusado'])).catch(() => null);
       throw new UnauthorizedException('Código de verificação incorreto ou já usado. Confira o aplicativo autenticador.');
     }
