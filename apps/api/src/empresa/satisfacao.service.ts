@@ -18,16 +18,16 @@ export class SatisfacaoEmpresaService {
   constructor(private readonly banco: BancoService, private readonly email: EmailService) {}
 
   async montar(c: pg.PoolClient, pessoaId: string, mes: string): Promise<SatisfacaoMes> {
-    const cliente = (await c.query<{ nome: string }>('select nome from app.pessoas where id = $1', [pessoaId])).rows[0]?.nome ?? 'cliente';
+    const cliente = (await c.query<{ nome: string }>('select nome from app.pessoas where id = $1 and escritorio_id = app.tenant_atual()', [pessoaId])).rows[0]?.nome ?? 'cliente';
     const r = (await c.query<{ respostas: number; media: number | null; promotores: number; detratores: number }>(
       `select count(*)::int respostas, round(avg(nota), 1)::float media,
               count(*) filter (where nota >= 9)::int promotores, count(*) filter (where nota <= 6)::int detratores
-         from app.pesquisas_nps where pessoa_id = $1 and respondida_em is not null
+         from app.pesquisas_nps where pessoa_id = $1 and escritorio_id = app.tenant_atual() and respondida_em is not null
           and date_trunc('month', app.dia_local(respondida_em)) = $2::date`, [pessoaId, mes])).rows[0]!;
     const piores = (await c.query<SatisfacaoMes['piores'][number]>(
       `select app.cnj_formatar(pr.numero_cnj) numero, n.nota, n.comentario, u.nome responsavel
          from app.pesquisas_nps n left join app.processos pr on pr.id = n.processo_id left join app.usuarios u on u.id = pr.responsavel_id
-        where n.pessoa_id = $1 and n.nota <= 6 and date_trunc('month', app.dia_local(n.respondida_em)) = $2::date
+        where n.pessoa_id = $1 and n.escritorio_id = app.tenant_atual() and n.nota <= 6 and date_trunc('month', app.dia_local(n.respondida_em)) = $2::date
         order by n.nota, n.respondida_em limit 10`, [pessoaId, mes])).rows;
     return {
       cliente, mes, respostas: r.respostas, media: r.media,
@@ -35,14 +35,20 @@ export class SatisfacaoEmpresaService {
     };
   }
 
-  /** Sócios responsáveis pelos processos do cliente; sem nenhum, os sócios do escritório. */
+  /**
+   * Sócios responsáveis pelos processos do cliente; sem nenhum, os sócios do escritório.
+   *
+   * Roda dentro de comoSistema, que atravessa a RLS: o filtro por app.tenant_atual() é o que
+   * impede de achar os sócios de outro escritório da mesma instalação.
+   */
   private async socios(c: pg.PoolClient, pessoaId: string) {
     const resp = (await c.query<{ id: string; email: string }>(
       `select distinct u.id, u.email from app.usuarios u
          join app.processos pr on pr.responsavel_id = u.id join app.processo_partes pp on pp.processo_id = pr.id
-        where pp.pessoa_id = $1 and pp.eh_cliente and u.ativo and u.papel = 'socio_admin'`, [pessoaId])).rows;
+        where pp.pessoa_id = $1 and pp.eh_cliente and u.ativo and u.papel = 'socio_admin'
+          and u.escritorio_id = app.tenant_atual()`, [pessoaId])).rows;
     if (resp.length) return resp;
-    return (await c.query<{ id: string; email: string }>(`select id, email from app.usuarios where ativo and papel = 'socio_admin'`)).rows;
+    return (await c.query<{ id: string; email: string }>(`select id, email from app.usuarios where ativo and papel = 'socio_admin' and escritorio_id = app.tenant_atual()`)).rows;
   }
 
   /**

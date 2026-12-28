@@ -19,15 +19,8 @@ jobs:
       # Assinatura de código (backlog 6, docs/ASSINATURA-DE-CODIGO.md). Sem o segredo
       # SCIADV_ASSINATURA, o instalador sai sem assinatura, como antes.
       SCIADV_ASSINATURA: ${{ secrets.SCIADV_ASSINATURA }}
-      CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
-      CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
-      AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
-      AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
-      AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
-      SCIADV_AZURE_ENDPOINT: ${{ secrets.SCIADV_AZURE_ENDPOINT }}
-      SCIADV_AZURE_CONTA: ${{ secrets.SCIADV_AZURE_CONTA }}
-      SCIADV_AZURE_PERFIL: ${{ secrets.SCIADV_AZURE_PERFIL }}
-      SCIADV_ASSINAR_CMD: ${{ secrets.SCIADV_ASSINAR_CMD }}
+      # As credenciais de assinatura ficam só no passo "Gerar instalador": no env do job inteiro,
+      # o script de instalação de qualquer dependência e os testes conseguiriam lê-las.
     steps:
       - uses: actions/checkout@v7
 
@@ -64,6 +57,16 @@ jobs:
       - name: Gerar instalador
         shell: bash
         working-directory: apps/desktop
+        env:
+          CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          SCIADV_AZURE_ENDPOINT: ${{ secrets.SCIADV_AZURE_ENDPOINT }}
+          SCIADV_AZURE_CONTA: ${{ secrets.SCIADV_AZURE_CONTA }}
+          SCIADV_AZURE_PERFIL: ${{ secrets.SCIADV_AZURE_PERFIL }}
+          SCIADV_ASSINAR_CMD: ${{ secrets.SCIADV_ASSINAR_CMD }}
         run: |
           VERSAO="${GITHUB_REF_NAME#v}"
           node scripts/gerar-icone.mjs

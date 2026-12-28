@@ -228,6 +228,10 @@ export class ImportarOutrosController {
       if (lote.desfeita_em) throw new BadRequestException('Esta importação já foi desfeita.');
 
       const cr = lote.criados ?? {};
+      // Desfazer apaga lançamentos: pede a mesma permissão que importar e ler o relatório do lote.
+      if (lote.tipo === 'financeiro' || (Array.isArray(cr.lancamentos) && cr.lancamentos.length > 0)) {
+        await exigirPermissao(c, 'financeiro', 'Este lote tem lançamentos financeiros: para desfazê-lo você precisa da permissão de financeiro.');
+      }
       const removidos: Record<string, number> = {};
       const removerIds = async (chave: keyof CriadosLote, sql: string) => {
         const ids = Array.isArray(cr[chave]) ? cr[chave]! : [];

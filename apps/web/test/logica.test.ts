@@ -24,6 +24,10 @@ describe('acesso de dentro ou de fora do escritório (segurança)', () => {
     expect(acessoExterno(h({ host: '192.168.0.10', 'cf-connecting-ip': '177.10.20.30' }))).toBe(true);
     expect(acessoExterno(h({ host: '192.168.0.10', 'x-forwarded-for': '177.10.20.30, 10.0.0.1' }))).toBe(true);
     expect(acessoExterno(h({ host: 'sciadv.com.br', 'x-sciadv-externo': '0' }))).toBe(true);
+    // Cabeçalho forjado com IP privado não traz o pedido "para dentro".
+    expect(acessoExterno(h({ host: 'sciadv.com.br', 'cf-connecting-ip': '10.0.0.1' }))).toBe(true);
+    expect(acessoExterno(h({ host: 'sciadv.com.br', 'x-forwarded-for': '10.0.0.1, 177.10.20.30' }))).toBe(true);
+    expect(acessoExterno(h({ host: '192.168.0.10', 'x-forwarded-for': '10.0.0.1, 177.10.20.30' }))).toBe(true);
     expect(ipPrivado('192.168.1.1') && !ipPrivado('8.8.8.8') && ipPrivado('::ffff:10.0.0.1')).toBe(true);
   });
 });

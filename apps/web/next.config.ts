@@ -14,6 +14,10 @@ const nextConfig: NextConfig = {
   },
   async headers() {
     return [
+      // Todas as telas: só o próprio SciAdv pode pôr o SciAdv num quadro (a leitura em tela cheia usa
+      // iframe da mesma origem). Sem isto, outro site enquadra as telas de segurança e de aprovação
+      // por baixo de botões falsos (clickjacking).
+      { source: "/:caminho*", headers: [{ key: "Content-Security-Policy", value: "frame-ancestors 'self'" }, { key: "X-Frame-Options", value: "SAMEORIGIN" }, { key: "X-Content-Type-Options", value: "nosniff" }] },
       // App de celular: o service worker é sempre conferido de novo (atualiza junto com o SciAdv).
       { source: "/sw.js", headers: [{ key: "Cache-Control", value: "no-cache, no-store, must-revalidate" }, { key: "Content-Security-Policy", value: "default-src 'self'; script-src 'self'" }] },
       // Portal do cliente, assinatura e validação: o link (com token ou código) não vaza para buscadores.

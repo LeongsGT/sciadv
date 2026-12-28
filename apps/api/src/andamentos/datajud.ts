@@ -29,20 +29,27 @@ export interface ProcessoDatajud {
 const esperar = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** Índice do tribunal no DataJud (TJMG → api_publica_tjmg). */
-export const indiceDatajud = (sigla: string) => `api_publica_${sigla.toLowerCase()}`;
+export const indiceDatajud = (sigla: string) => {
+  // A sigla entra no caminho da URL junto com a chave do DataJud: só letras, números e hífen (TRE-SP), para que
+  // "../", "?" ou "#" vindos de um campo da tela não troquem o endereço consultado.
+  const s = sigla.trim().toLowerCase();
+  if (!/^[a-z0-9-]{2,12}$/.test(s)) throw new Error(`"${sigla.slice(0, 20)}" não é uma sigla de tribunal válida`);
+  return `api_publica_${s}`;
+};
 
 /**
  * Busca o processo (todas as instâncias registradas: G1, G2, JE...). O servidor do CNJ
  * rejeita consultas quando a fila de busca enche (429): repete com espera crescente.
  */
 export async function buscarDatajud(sigla: string, numero: string): Promise<ProcessoDatajud[]> {
+  const indice = indiceDatajud(sigla);
   const corpo = JSON.stringify({ size: 10, query: { match: { numeroProcesso: numero } } });
   let ultimoErro = '';
   for (let t = 0; t < TENTATIVAS; t++) {
     if (t > 0) await esperar(PAUSA_BASE_MS * 2 ** (t - 1));
     let resp: Response;
     try {
-      resp = await fetch(`${URL_DATAJUD}/${indiceDatajud(sigla)}/_search`, {
+      resp = await fetch(`${URL_DATAJUD}/${indice}/_search`, {
         method: 'POST',
         headers: { authorization: `APIKey ${CHAVE}`, 'content-type': 'application/json', accept: 'application/json' },
         body: corpo,
@@ -73,6 +80,7 @@ export async function buscarAmostraDatajud(
   sigla: string,
   o: { orgao?: string | null; classe?: string | null; limite?: number },
 ): Promise<ProcessoDatajud[]> {
+  const indice = indiceDatajud(sigla);
   const must: Record<string, unknown>[] = [];
   if (o.orgao?.trim()) must.push({ match: { 'orgaoJulgador.nome': o.orgao.trim() } });
   if (o.classe?.trim()) must.push({ match: { 'classe.nome': o.classe.trim() } });
@@ -83,7 +91,7 @@ export async function buscarAmostraDatajud(
   });
   let resp: Response;
   try {
-    resp = await fetch(`${URL_DATAJUD}/${indiceDatajud(sigla)}/_search`, {
+    resp = await fetch(`${URL_DATAJUD}/${indice}/_search`, {
       method: 'POST',
       headers: { authorization: `APIKey ${CHAVE}`, 'content-type': 'application/json', accept: 'application/json' },
       body: corpo,

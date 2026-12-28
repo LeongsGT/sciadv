@@ -21,6 +21,8 @@ export interface ItemDesfazerMassa {
   responsavel_id: string | null;
   fase: string | null;
   tags: string[];
+  /** Como a edição deixou o processo: o desfazer só volta quem ainda está assim. */
+  depois?: { responsavel_id: string | null; fase: string | null; tags: string[] };
 }
 
 export interface PreviaEdicaoMassa {
@@ -90,7 +92,7 @@ export const apiInterfaceUso = {
     removerEtiquetas?: string[];
   }) => chamar<ResultadoEdicaoMassa>('POST', '/processos/em-massa', { ...corpo, simular: false }),
   desfazerEdicaoMassaProcessos: (itens: ItemDesfazerMassa[]) =>
-    chamar<{ restaurados: number }>('POST', '/processos/em-massa/desfazer', { itens }),
+    chamar<{ restaurados: number; mudadosDepois?: number }>('POST', '/processos/em-massa/desfazer', { itens }),
 
   anotacoesLeitura: (tipo: 'documento' | 'peca', id: string) =>
     chamar<AnotacaoLeitura[]>('GET', `/leitura/${tipo}/${id}/anotacoes`),

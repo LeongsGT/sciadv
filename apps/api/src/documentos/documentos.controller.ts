@@ -2,7 +2,7 @@ import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get,
 import type { Response } from 'express';
 import { BancoService } from '../banco/banco.service.js';
 import { Contexto, ContextoGuard, type ContextoRequisicao } from '../auth/contexto.js';
-import { guardarArquivo, lerArquivo } from '../arquivos.js';
+import { guardarArquivo, lerArquivo, modoAbertura } from '../arquivos.js';
 import { exigirPermissao } from '../seguranca/senha.js';
 import { texto, umDe, uuid } from '../validacao.js';
 import { DocumentosService } from './documentos.service.js';
@@ -11,8 +11,6 @@ import type { PaginaOcr } from './ocr.js';
 import { acharNaFoto } from './ocr-posicoes.js';
 
 const TIPOS = ['peca', 'decisao', 'procuracao', 'contrato', 'documento_pessoal', 'documento_cliente', 'outro'] as const;
-// Abertos direto na janela (visualização); o resto vai como download.
-const VISUALIZAVEIS = /^(application\/pdf|image\/(png|jpeg|gif|webp)|text\/plain)$/;
 
 @Controller('documentos')
 @UseGuards(ContextoGuard)
@@ -130,7 +128,7 @@ export class DocumentosController {
         res.setHeader('x-sciadv-marca-dagua', '1');
       }
     }
-    const modo = VISUALIZAVEIS.test(doc.mime_type) ? 'inline' : 'attachment';
+    const modo = modoAbertura(doc.mime_type);
     res.setHeader('content-type', doc.mime_type);
     res.setHeader('content-length', String(conteudo.length));
     res.setHeader('content-disposition', `${modo}; filename*=UTF-8''${encodeURIComponent(doc.nome_arquivo)}`);

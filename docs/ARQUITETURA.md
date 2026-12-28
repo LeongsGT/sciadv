@@ -728,11 +728,13 @@ As releases (`release.yml`) saem de tags `v*`. Antes de criar a tag:
   digitado por gente de fora (nome de parte, histórico, comentário). A neutralização olha o tipo do
   valor, não o primeiro caractere do texto formatado: número negativo tem de continuar número, senão
   a coluna de valores para de somar na planilha de quem recebe.
-- **Segredo que assina licença não tem valor de reserva**: `SCIADV_LICENCA_SEGREDO` sem valor
-  configurado faz a ativação offline recusar, e a tela explica por quê. Um segredo escrito no código
-  estaria no repositório, e aí qualquer pessoa emitiria para si uma chave de qualquer plano, com
-  quantos assentos quisesse. O ambiente de teste passa o segredo em `ambiente.ts`, como uma
-  instalação de verdade faria.
+- **Licença: o servidor confere, não emite**: a chave de ativação offline é `SCIA2.<dados>.<Ed25519>`.
+  A instalação recebe só a chave pública (`SCIADV_LICENCA_CHAVE_PUBLICA`, sem valor de reserva: sem
+  ela a ativação offline recusa e a tela explica). A privada fica com quem vende, e as chaves saem de
+  `node scripts/licenca.mjs emitir`. A chave traz o id do escritório (obrigatório) e não ativa
+  vencida. O formato antigo `SCIA1` (HMAC) foi abandonado porque o segredo que conferia também
+  emitia, e ele morava no servidor do cliente. O ajuste de recursos do escritório só **desliga** o que
+  o plano inclui. Sem linha em `app.licencas`, vale o plano completo (antes de vender, decidir isso).
 - **Mostrar não é aplicar**: a tela dizer "bloqueado", "desligado" ou "ativo" não restringe nada por
   si. Assentos da licença se aplicam em `exigirAssentoLivre`, e recursos do plano em `RecursoGuard`
   com `@ExigirRecurso`. **A ordem importa**: `@UseGuards(ContextoGuard, RecursoGuard)`, porque é o

@@ -3,6 +3,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import type pg from 'pg';
 import type { ContextoRequisicao } from '../auth/contexto.js';
 import { BancoService } from '../banco/banco.service.js';
+import { recursoDoPlanoAtivo } from '../infra/licenca.js';
 import { decifrar } from '../cifra.js';
 import { CLASSES, type Classe, classificarPorRegras } from '../intimacoes/classificar.js';
 import { avisoTriagem, triarAndamentos } from './triagem.js';
@@ -64,6 +65,11 @@ export class IaService {
                   opcoes: { timeout?: number } & Partial<Pedido> = {}): Promise<string> {
     const a = await this.ajustes(escritorioId);
     if (!a) throw new ErroIa('O assistente de IA não está ligado. Um sócio pode ligar em Configurações → Assistente de IA.');
+    // O plano vale aqui, e não só nas rotas marcadas com @ExigirRecurso('ia'): a revisão da peça, a
+    // sugestão da intimação e as rotinas também chegam a este ponto, e todas gastam com a IA.
+    if (!(await this.banco.comoSistema((c) => recursoDoPlanoAtivo(c, escritorioId, 'ia')))) {
+      throw new ErroIa('Inteligência artificial não está disponível no plano contratado deste escritório. Veja em Licença e plano o que o plano inclui.');
+    }
     const recurso: Recurso = opcoes.recurso && ehRecurso(opcoes.recurso) ? opcoes.recurso : 'acervo';
     const escolha = escolherModelo(recurso, a.modelos, a.cfg);
     // 322: teto do escritório, conferido antes de gastar.

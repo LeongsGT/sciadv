@@ -1,8 +1,10 @@
+import { createPrivateKey, generateKeyPairSync, sign } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import {
   avaliarLicenca, detectarDadosPessoaisNoTexto, emitirChaveOffline, verificarChaveOffline,
 } from '../src/infra/licenca.js';
 import { amb, helena, luisa, prepararAmbiente } from './apoio.js';
+import { DEMO, LICENCA_TESTE } from './ambiente.js';
 
 // Testes do Pacote I: licença, ativação offline, painel do operador, telemetria, recursos por plano,
 // loja de integrações, pedidos de recurso, indicação e comunidade (backlog 489 a 499).
@@ -11,12 +13,19 @@ prepararAmbiente('licenca');
 
 describe('licença e lado comercial (backlog 489 a 499)', () => {
   it('regras puras: chave offline assinada, avaliação de assentos/validade e bloqueio de dados pessoais', () => {
-    const segredo = 'segredo-teste-490';
-    const chave = emitirChaveOffline({ plano: 'profissional', assentos: 15, validaAte: '2027-12-31' }, segredo);
-    expect(chave.startsWith('SCIA1.')).toBe(true);
-    expect(verificarChaveOffline(chave, segredo)).toEqual({ plano: 'profissional', assentos: 15, validaAte: '2027-12-31' });
-    expect(verificarChaveOffline(chave, 'segredo-errado')).toBeNull();
-    expect(verificarChaveOffline(`${chave}x`, segredo)).toBeNull();
+    const { publica, privada } = LICENCA_TESTE;
+    const chave = emitirChaveOffline({ plano: 'profissional', assentos: 15, validaAte: '2027-12-31', escritorioId: DEMO.escritorio }, privada);
+    expect(chave.startsWith('SCIA2.')).toBe(true);
+    expect(verificarChaveOffline(chave, publica)).toEqual({ plano: 'profissional', assentos: 15, validaAte: '2027-12-31', escritorioId: DEMO.escritorio });
+    expect(verificarChaveOffline(`${chave}x`, publica)).toBeNull();
+    // Outro par de chaves não confere, e a chave pública não emite: é ela que fica no servidor.
+    const outra = generateKeyPairSync('ed25519');
+    expect(verificarChaveOffline(chave, outra.publicKey.export({ type: 'spki', format: 'der' }).toString('base64'))).toBeNull();
+    expect(() => emitirChaveOffline({ plano: 'completo', assentos: 999, validaAte: '2099-12-31', escritorioId: DEMO.escritorio }, publica)).toThrow();
+    // Sem escritório a chave não vale: não passa de uma instalação para outra.
+    const corpo = Buffer.from(JSON.stringify({ plano: 'completo', assentos: 5, validaAte: '2027-12-31' })).toString('base64url');
+    const semEscritorio = `SCIA2.${corpo}.${sign(null, Buffer.from(`SCIA2.${corpo}`), createPrivateKey({ key: Buffer.from(privada, 'base64'), format: 'der', type: 'pkcs8' })).toString('base64url')}`;
+    expect(verificarChaveOffline(semEscritorio, publica)).toBeNull();
 
     const av = avaliarLicenca(
       { plano: 'essencial', assentos: 3, valida_ate: '2026-12-20', situacao: 'ativa', recursos: { ia: true } },
@@ -25,8 +34,11 @@ describe('licença e lado comercial (backlog 489 a 499)', () => {
     );
     expect(av.excedeuAssentos).toBe(true);
     expect(av.podeConvidar).toBe(false);
-    expect(av.recursosAtivos.ia).toBe(true);
+    // O ajuste do escritório não liga o que o plano não inclui.
+    expect(av.recursosAtivos.ia).toBe(false);
     expect(av.recursosAtivos.jurimetria).toBe(false);
+    expect(avaliarLicenca({ plano: 'completo', assentos: 3, valida_ate: null, situacao: 'ativa', recursos: { ia: false } }, 1, '2026-12-10')
+      .recursosAtivos.ia).toBe(false);
 
     expect(detectarDadosPessoaisNoTexto('Modelo limpo com {{cliente.nome}}')).toEqual([]);
     expect(detectarDadosPessoaisNoTexto('CPF 123.456.789-00 e fulano@teste.com')).toEqual(['CPF', 'e-mail']);
@@ -45,13 +57,19 @@ describe('licença e lado comercial (backlog 489 a 499)', () => {
 
   it('489, 490, 493, 494 e 498: ativa chave offline, alterna recursos e telemetria e gera indicação', async () => {
     const chave = emitirChaveOffline(
-      { plano: 'profissional', assentos: 20, validaAte: '2027-12-31' },
-      'segredo-de-licenca-de-teste', // o mesmo que ambiente.ts dá à API
+      { plano: 'profissional', assentos: 20, validaAte: '2027-12-31', escritorioId: DEMO.escritorio },
+      LICENCA_TESTE.privada, // a pública vai para a API em ambiente.ts
     );
 
     // Associado não pode ativar licença.
     const negado = await amb.req('POST', '/licenca/ativar-offline', { chave }, luisa);
     expect(negado.status).toBe(403);
+
+    // Chave vencida não ativa, nem a de outro escritório.
+    const vencida = emitirChaveOffline({ plano: 'completo', assentos: 50, validaAte: '2020-01-31', escritorioId: DEMO.escritorio }, LICENCA_TESTE.privada);
+    expect((await amb.req('POST', '/licenca/ativar-offline', { chave: vencida }, helena)).status).toBe(400);
+    const alheia = emitirChaveOffline({ plano: 'completo', assentos: 50, validaAte: '2027-12-31', escritorioId: '5c1ad000-0000-4000-8000-0000000000ff' }, LICENCA_TESTE.privada);
+    expect((await amb.req('POST', '/licenca/ativar-offline', { chave: alheia }, helena)).status).toBe(400);
 
     const ativada = await amb.req('POST', '/licenca/ativar-offline', { chave }, helena);
     expect(ativada.status).toBe(200);
@@ -61,6 +79,9 @@ describe('licença e lado comercial (backlog 489 a 499)', () => {
     const rec = await amb.req('PUT', '/licenca/recursos', { jurimetria: false }, helena);
     expect(rec.status).toBe(200);
     expect((rec.corpo.recursosAtivos as Record<string, boolean>).jurimetria).toBe(false);
+    // O plano profissional não tem filiais: pedir para ligar não liga.
+    const acima = await amb.req('PUT', '/licenca/recursos', { filiais: true }, helena);
+    expect((acima.corpo.recursosAtivos as Record<string, boolean>).filiais).toBe(false);
 
     const tel = await amb.req('PUT', '/licenca/telemetria', { ativa: true }, helena);
     expect(tel.status).toBe(200);
@@ -146,7 +167,7 @@ describe('licença e lado comercial (backlog 489 a 499)', () => {
     // Uma licença de um assento só: o escritório da demonstração já tem gente, então nem o primeiro
     // cadastro cabe. O importante é a recusa vir do servidor, e não apenas do aviso na tela.
     const chave = emitirChaveOffline(
-      { plano: 'essencial', assentos: 1, validaAte: '2027-12-31' }, 'segredo-de-licenca-de-teste');
+      { plano: 'essencial', assentos: 1, validaAte: '2027-12-31', escritorioId: DEMO.escritorio }, LICENCA_TESTE.privada);
     expect((await amb.req('POST', '/licenca/ativar-offline', { chave }, helena)).status).toBe(200);
 
     const barrado = await amb.req('POST', '/usuarios', {
@@ -157,7 +178,7 @@ describe('licença e lado comercial (backlog 489 a 499)', () => {
 
     // Com assentos de sobra, o mesmo cadastro passa.
     const folgada = emitirChaveOffline(
-      { plano: 'completo', assentos: 50, validaAte: '2027-12-31' }, 'segredo-de-licenca-de-teste');
+      { plano: 'completo', assentos: 50, validaAte: '2027-12-31', escritorioId: DEMO.escritorio }, LICENCA_TESTE.privada);
     expect((await amb.req('POST', '/licenca/ativar-offline', { chave: folgada }, helena)).status).toBe(200);
     const aceito = await amb.req('POST', '/usuarios', {
       nome: 'Pessoa Dentro do Plano', email: `dentro-${Date.now()}@teste.com`, papel: 'associado',
@@ -172,7 +193,7 @@ describe('licença e lado comercial (backlog 489 a 499)', () => {
     const ativos = (await amb.req('GET', '/licenca', undefined, helena)).corpo.assentosUsados as number;
     // Um assento livre, exatamente um.
     const chave = emitirChaveOffline(
-      { plano: 'completo', assentos: ativos + 1, validaAte: '2027-12-31' }, 'segredo-de-licenca-de-teste');
+      { plano: 'completo', assentos: ativos + 1, validaAte: '2027-12-31', escritorioId: DEMO.escritorio }, LICENCA_TESTE.privada);
     expect((await amb.req('POST', '/licenca/ativar-offline', { chave }, helena)).status).toBe(200);
 
     const marca = Date.now();
@@ -190,13 +211,13 @@ describe('licença e lado comercial (backlog 489 a 499)', () => {
 
     // Devolve o plano folgado, para os outros testes deste arquivo não tropeçarem.
     const folgada = emitirChaveOffline(
-      { plano: 'completo', assentos: 50, validaAte: '2027-12-31' }, 'segredo-de-licenca-de-teste');
+      { plano: 'completo', assentos: 50, validaAte: '2027-12-31', escritorioId: DEMO.escritorio }, LICENCA_TESTE.privada);
     expect((await amb.req('POST', '/licenca/ativar-offline', { chave: folgada }, helena)).status).toBe(200);
   });
 
   it('494: recurso desligado no plano deixa de responder, e não apenas de aparecer', async () => {
     const chave = emitirChaveOffline(
-      { plano: 'completo', assentos: 50, validaAte: '2027-12-31' }, 'segredo-de-licenca-de-teste');
+      { plano: 'completo', assentos: 50, validaAte: '2027-12-31', escritorioId: DEMO.escritorio }, LICENCA_TESTE.privada);
     expect((await amb.req('POST', '/licenca/ativar-offline', { chave }, helena)).status).toBe(200);
 
     expect((await amb.req('PUT', '/licenca/recursos', { jurimetria: true }, helena)).status).toBe(200);

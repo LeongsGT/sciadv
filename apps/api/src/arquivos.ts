@@ -9,6 +9,12 @@ import type { S3 } from './s3.js';
 
 export const LIMITE_ARQUIVO = 50 * 1024 * 1024;
 
+// Abertos direto na janela (visualização); o resto vai como download. HTML, SVG e XML nunca abrem
+// direto: na origem do SciAdv, um script dentro deles rodaria como a pessoa que abriu o link.
+const VISUALIZAVEIS = /^(application\/pdf|image\/(png|jpeg|gif|webp)|text\/plain)$/;
+export const modoAbertura = (mime: string | null | undefined): 'inline' | 'attachment' =>
+  VISUALIZAVEIS.test(mime ?? '') ? 'inline' : 'attachment';
+
 export interface ArquivoGuardado { nome: string; chave: string; mime: string; tamanho: number; sha256: string }
 
 /** Diferencia falha de autenticação AES-GCM (arquivo corrompido ou chave errada) de arquivo ausente. */

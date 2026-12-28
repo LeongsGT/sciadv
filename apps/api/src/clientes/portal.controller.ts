@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { BadRequestException, Body, Controller, Get, HttpCode, HttpException, HttpStatus, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Res, UseGuards } from '@nestjs/common';
 import type { Response } from 'express';
-import { lerArquivo } from '../arquivos.js';
+import { lerArquivo, modoAbertura } from '../arquivos.js';
 import { BancoService } from '../banco/banco.service.js';
 import { EstadoService } from '../estado.js';
 import { Contexto, ContextoGuard, type ContextoRequisicao } from '../auth/contexto.js';
@@ -113,7 +113,7 @@ export class PortalController {
     if (!d) return this.recusar('Documento não encontrado.');
     const dados = await lerArquivo(d.storage_key);
     res.setHeader('content-type', d.mime_type || 'application/octet-stream');
-    res.setHeader('content-disposition', `inline; filename*=UTF-8''${encodeURIComponent(d.nome_arquivo)}`);
+    res.setHeader('content-disposition', `${modoAbertura(d.mime_type)}; filename*=UTF-8''${encodeURIComponent(d.nome_arquivo)}`);
     res.setHeader('cache-control', 'private, no-store');
     res.setHeader('x-content-type-options', 'nosniff');
     res.end(dados);
