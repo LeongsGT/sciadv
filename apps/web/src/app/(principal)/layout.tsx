@@ -59,7 +59,7 @@ const grupos: { id: string; titulo: string; icone: string; itens: Item[] }[] = [
   {
     id: "empresas", icone: "predio", titulo: "Empresas", itens: [
       { href: "/empresa", rotulo: "Cliente empresa" },
-      { href: "/compliance", rotulo: "Compliance" },
+      { href: "/compliance", rotulo: "Compliance", mostrar: (eu) => eu.papel === "socio_admin" },
       { href: "/faturamento", rotulo: "Faturamento" },
     ],
   },
@@ -77,7 +77,7 @@ const grupos: { id: string; titulo: string; icone: string; itens: Item[] }[] = [
   {
     id: "escritorio", icone: "maleta", titulo: "Escritório", itens: [
       { href: "/regras", rotulo: "Regras" },
-      { href: "/licenca", rotulo: "Licença e plano" },
+      { href: "/licenca", rotulo: "Licença e plano", mostrar: gestor },
       { href: "/servidor", rotulo: "Servidor", mostrar: (eu) => gestor(eu) && process.env.SCIADV_HOSPEDADO !== "sim" },
       { href: "/seguranca/escritorio", rotulo: "Segurança do escritório", mostrar: gestor },
       { href: "/lgpd", rotulo: "LGPD", mostrar: gestor },

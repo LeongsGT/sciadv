@@ -65,7 +65,9 @@ const marcarPulado = (pulado: boolean) => {
 /** Tour na primeira entrada e ajuda da tela (F1). Montado uma vez no layout principal. */
 export function Ajuda({ mostrarTour }: { mostrarTour: boolean }) {
   const caminho = usePathname();
-  const [passo, setPasso] = useState<number | null>(mostrarTour ? 0 : null);
+  // O tour abre sozinho só no Meu dia. Antes abria em qualquer tela carregada até a pessoa clicar
+  // em "Pular", cobrindo o trabalho; nas outras telas ele fica na Ajuda (F1 → Refazer o tour).
+  const [passo, setPasso] = useState<number | null>(mostrarTour && caminho === '/' ? 0 : null);
   const puladoNestaAba = useSyncExternalStore(assinarPulado, lerPulado, puladoNoServidor);
   const [ajudaAberta, setAjudaAberta] = useState(false);
   const [caixa, setCaixa] = useState<DOMRect | null>(null);
