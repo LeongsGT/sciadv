@@ -246,7 +246,7 @@ describe('licença e lado comercial (backlog 489 a 499)', () => {
   // continua respondendo, que é a outra metade do acerto.
   it('494: Open Finance, API pública, filiais e assinatura própria também deixam de responder', async () => {
     const chave = emitirChaveOffline(
-      { plano: 'completo', assentos: 50, validaAte: '2027-12-31' }, 'segredo-de-licenca-de-teste');
+      { plano: 'completo', assentos: 50, validaAte: '2027-12-31', escritorioId: DEMO.escritorio }, LICENCA_TESTE.privada);
     expect((await amb.req('POST', '/licenca/ativar-offline', { chave }, helena)).status).toBe(200);
 
     const chaveApi = (await amb.req('POST', '/integracoes/chaves', { nome: 'Integrador do teste' }, helena))
