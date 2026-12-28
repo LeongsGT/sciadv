@@ -108,8 +108,11 @@ describe('interface e uso diário (backlog 451 a 456)', () => {
     }, helena);
     expect(apl.status).toBe(200);
     expect(apl.corpo.atualizados).toBe(1);
-    const desfazer = apl.corpo.desfazer as { id: string; responsavel_id: string | null; fase: string | null; tags: string[] }[];
+    const desfazer = apl.corpo.desfazer as { id: string; responsavel_id: string | null; fase: string | null; tags: string[]; depois?: unknown }[];
     expect(desfazer.length).toBe(1);
+    // Sem o "depois" o desfazer não sabe se alguém mexeu no processo: não volta nada.
+    const semDepois = await amb.req('POST', '/processos/em-massa/desfazer', { itens: desfazer.map(({ depois: _, ...resto }) => resto) }, helena);
+    expect(semDepois.corpo.restaurados).toBe(0);
 
     const posApl = await amb.req('GET', `/processos/${DEMO.procHorizonte}`, undefined, helena);
     expect(posApl.corpo.fase).toBe('Instrução em massa');

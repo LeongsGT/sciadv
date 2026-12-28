@@ -1,7 +1,7 @@
 // Licença, ativação offline, painel do operador, telemetria, recursos por plano,
 // loja de integrações, pedidos de recurso, indicação e comunidade (backlog 489 a 499).
 
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { BadRequestException, Body, Controller, ForbiddenException, Get, Headers, HttpCode, NotFoundException, Param, ParseUUIDPipe, Post, Put, UseGuards } from '@nestjs/common';
 import { Contexto, ContextoGuard, type ContextoRequisicao, exigirGestor } from '../auth/contexto.js';
 import { BancoService } from '../banco/banco.service.js';
@@ -383,6 +383,9 @@ export class LicencaController {
   /** O painel do operador não é do escritório: quem não tem o segredo não descobre que ele existe. */
   private exigirOperador(segredo?: string) {
     const esperado = process.env.SCIADV_SEGREDO_INTERNO;
-    if (!esperado || segredo !== esperado) throw new NotFoundException();
+    // Compara os resumos em tempo constante: com !== o tempo da resposta revela quantos caracteres
+    // do começo acertaram, e dá para descobrir o segredo aos poucos.
+    const resumo = (v: string) => createHash('sha256').update(v).digest();
+    if (!esperado || !segredo || !timingSafeEqual(resumo(segredo), resumo(esperado))) throw new NotFoundException();
   }
 }

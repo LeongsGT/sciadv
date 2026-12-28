@@ -641,6 +641,19 @@ async function iniciar() {
   registro.info(`modo ${config.modo}`);
   if (config.modo === 'cliente') offline = criarOffline({ pastaDados, registro, safeStorage, session });
 
+  // Sem isto o Electron aprova sozinho câmera, microfone, localização e notificações para qualquer
+  // página que a janela abrir (um link num PDF, o servidor remoto no modo cliente). Só a própria
+  // interface do SciAdv pede, e só o que ela usa: microfone (gravação do atendimento), localização
+  // (rota no celular), notificações, área de transferência e tela cheia (leitura).
+  const PERMISSOES_DA_INTERFACE = new Set(['media', 'geolocation', 'notifications', 'clipboard-read', 'clipboard-sanitized-write', 'fullscreen']);
+  const daInterface = (url) => {
+    try { return Boolean(urlInterface) && new URL(url).origin === new URL(urlInterface).origin; } catch { return false; }
+  };
+  session.defaultSession.setPermissionRequestHandler((_wc, permissao, responder, detalhes) => {
+    responder(PERMISSOES_DA_INTERFACE.has(permissao) && daInterface(detalhes?.requestingUrl ?? ''));
+  });
+  session.defaultSession.setPermissionCheckHandler((_wc, permissao, origem) => PERMISSOES_DA_INTERFACE.has(permissao) && daInterface(origem ?? ''));
+
   criarAbertura();
   try {
     urlInterface = config.modo === 'cliente' ? await abrirCliente() : await subirServicos(config.modo);

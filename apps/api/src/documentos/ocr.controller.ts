@@ -93,7 +93,9 @@ export class OcrController {
   async pagina(@Contexto() ctx: ContextoRequisicao, @Param('id', ParseUUIDPipe) id: string, @Param('n', ParseIntPipe) n: number, @Res() res: Response) {
     const d = await this.banco.comEscritorio(ctx, async (c) => {
       const doc = await this.doc(c, id);
-      if (doc.mime_type === 'application/pdf') {
+      // O PDF é reconhecido pelos bytes (paginasDoArquivo), não pelo mime gravado: um PDF salvo com
+      // outro mime também vira páginas. Por isso a trava vale para tudo o que não é imagem.
+      if (!/^image\//i.test(doc.mime_type ?? '')) {
         const q = (await c.query<{ marca: boolean; papel: string }>(
           `select e.marca_dagua marca, u.papel from app.usuarios u join app.escritorios e on e.id = u.escritorio_id where u.id = app.usuario_atual()`)).rows[0]!;
         if (q.marca && q.papel !== 'socio_admin') throw new ForbiddenException("Com a marca d'água ligada, a página como imagem fica com os sócios. Abra o PDF.");

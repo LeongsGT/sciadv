@@ -116,7 +116,13 @@ function criarAtualizador({ config, registro, aoBaixar }) {
   autoUpdater.autoDownload = true;
   autoUpdater.autoInstallOnAppQuit = true;
   autoUpdater.logger = { info: (t) => registro.info(`[atualização] ${t}`), warn: (t) => registro.info(`[atualização] ${t}`), error: (t) => registro.erro(`[atualização] ${t}`), debug: () => {} };
-  if (config.atualizacoes) autoUpdater.setFeedURL({ provider: 'generic', url: String(config.atualizacoes) });
+  // Endereço próprio de atualizações só com https: por http, qualquer um no caminho troca o
+  // latest.yml e o instalador juntos, e o sha512 confere porque vem do mesmo lugar.
+  if (config.atualizacoes) {
+    const feed = String(config.atualizacoes);
+    if (/^https:\/\//i.test(feed)) autoUpdater.setFeedURL({ provider: 'generic', url: feed });
+    else registro.erro(`[atualização] endereço de atualizações ignorado por não usar https: ${feed.slice(0, 120)}`);
+  }
   Object.assign(estado, { estado: 'pronto', mensagem: `Versão ${app.getVersion()}. Ainda não verificou atualizações nesta sessão.` });
   autoUpdater.on('checking-for-update', () => Object.assign(estado, { estado: 'verificando', mensagem: 'Procurando atualizações…' }));
   autoUpdater.on('update-not-available', () => Object.assign(estado, { estado: 'atualizado', mensagem: `Você está na versão mais recente (${app.getVersion()}).` }));
@@ -175,7 +181,11 @@ function registrarPonte({ pastas, config, origemPermitida, atualizador, registro
           if (fs.statSync(p).isFile()) arquivos.push({ nome: `registros/${nome}`, dados: fs.readFileSync(p) });
         }
       }
+      // O pacote vai para o suporte: sem a conexão do PostgreSQL (usuário e senha) nem qualquer
+      // campo com cara de segredo, como o próprio sistema.txt promete.
       const cfg = { ...config() };
+      delete cfg.postgres;
+      for (const k of Object.keys(cfg)) if (/senha|segredo|token|chave|password|secret/i.test(k)) cfg[k] = '(retirado)';
       arquivos.push({ nome: 'configuracao.json', dados: Buffer.from(JSON.stringify(cfg, null, 2)) });
       arquivos.push({ nome: 'sistema.txt', dados: Buffer.from([
         `SciAdv ${app.getVersion()} · Electron ${process.versions.electron} · Node ${process.versions.node}`,
