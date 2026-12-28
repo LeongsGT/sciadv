@@ -185,8 +185,11 @@ export class AndamentosService {
       responsavel_id: string | null; cnj_formatado: string;
     }>(
       `select pr.id, pr.escritorio_id, pr.numero_cnj, t.sigla, pr.responsavel_id, app.cnj_formatar(pr.numero_cnj) cnj_formatado,
-              (select max(a.data_hora)::date::text from app.andamentos a where a.processo_id = pr.id) ultimo
-         from app.processos pr left join ref.tribunais t on t.id = pr.tribunal_id where pr.id = $1`, [processoId])).rows[0]);
+              -- O dia do último andamento no fuso do escritório: em UTC, um ato das 21h virava o dia seguinte
+              -- e os outros atos do mesmo dia no eSAJ ficavam de fora.
+              (select (max(a.data_hora) at time zone e.fuso_horario)::date::text from app.andamentos a where a.processo_id = pr.id) ultimo
+         from app.processos pr join app.escritorios e on e.id = pr.escritorio_id
+         left join ref.tribunais t on t.id = pr.tribunal_id where pr.id = $1`, [processoId])).rows[0]);
     if (!alvo || !temEsaj(alvo.sigla)) return null;
     let dados: ProcessoEsaj;
     try {
@@ -295,7 +298,16 @@ export class AndamentosService {
         order by andamentos_consultados_em nulls first limit 10`, [INTERVALO_AUTOMATICO_H])).rows);
     for (const [i, p] of processos.entries()) {
       if (i > 0) await esperar(PAUSA_ENTRE_PROCESSOS_MS);
-      await this.atualizar(p.id);
+      // Um processo que quebra a gravação não pode parar a fila: sem o registro da consulta, ele
+      // continuava sendo o primeiro da lista e travava o DataJud de todos os escritórios.
+      try {
+        await this.atualizar(p.id);
+      } catch (erro) {
+        this.log.warn(`Andamentos de ${p.id}: ${(erro as Error).message}`);
+        await this.banco.comoSistema((c) => c.query(
+          'update app.processos set andamentos_consultados_em = now(), andamentos_resultado = $2 where id = $1',
+          [p.id, `Erro ao gravar os andamentos: ${(erro as Error).message}`.slice(0, 300)])).catch(() => undefined);
+      }
     }
   }
 }

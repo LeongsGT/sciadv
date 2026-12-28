@@ -85,21 +85,26 @@ export class WhatsappService {
 
   /** Rotina: alertas críticos das últimas 2 horas para quem tem WhatsApp cadastrado. */
   async enviarPendentes(): Promise<number> {
-    const fila = await this.banco.comoSistema(async (c) => (await c.query<{ id: string; titulo: string; corpo: string; whatsapp: string; token_cifrado: string; telefone_id: string; modelo: string; idioma: string }>(
-      `select a.id, a.titulo, a.corpo, u.whatsapp, w.token_cifrado, w.telefone_id, w.modelo, w.idioma
+    const fila = await this.banco.comoSistema(async (c) => (await c.query<{ id: string; escritorio_id: string; titulo: string; corpo: string; whatsapp: string; token_cifrado: string; telefone_id: string; modelo: string; idioma: string }>(
+      `select a.id, a.escritorio_id, a.titulo, a.corpo, u.whatsapp, w.token_cifrado, w.telefone_id, w.modelo, w.idioma
          from app.alertas a
          join app.usuarios u on u.id = a.destinatario_id and u.ativo and u.whatsapp is not null
          join app.config_whatsapp w on w.escritorio_id = a.escritorio_id and w.ativo
         where a.nivel = 'critico' and a.whatsapp_em is null and a.ciente_em is null and a.criado_em > now() - interval '2 hours'
         order by a.criado_em limit 30`)).rows);
     let n = 0;
+    // Uma falha para só o escritório dela (token revogado, número recusado). Antes o break parava a
+    // fila inteira, e o alerta que falhou ficava na frente por 2 horas, bloqueando todos os outros.
+    const comFalha = new Set<string>();
     for (const a of fila) {
+      if (comFalha.has(a.escritorio_id)) continue;
       try {
         await this.enviar({ token: decifrar(a.token_cifrado, 'whatsapp'), telefoneId: a.telefone_id, modelo: a.modelo, idioma: a.idioma }, a.whatsapp, a.titulo, a.corpo);
         n++;
       } catch (erro) {
         this.log.warn((erro as Error).message);
-        break;
+        comFalha.add(a.escritorio_id);
+        continue;
       }
       await this.banco.comoSistema((c) => c.query('update app.alertas set whatsapp_em = now() where id = $1', [a.id]));
     }

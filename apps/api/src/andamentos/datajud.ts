@@ -140,7 +140,16 @@ export function dataDatajud(v?: string): string | null {
   const compacta = /^(\d{4})(\d{2})(\d{2})(\d{2})?(\d{2})?(\d{2})?$/.exec(v);
   if (compacta) {
     const [, a, m, d, h = '00', mi = '00', s = '00'] = compacta;
-    return `${a}-${m}-${d}T${h}:${mi}:${s}-03:00`;
+    return dataExiste(a!, m!, d!) && Number(h) < 24 && Number(mi) < 60 && Number(s) < 60 ? `${a}-${m}-${d}T${h}:${mi}:${s}-03:00` : null;
   }
-  return Number.isNaN(Date.parse(v)) ? null : v;
+  if (Number.isNaN(Date.parse(v))) return null;
+  // O Date.parse aceita 30 de fevereiro e vira 2 de março; o Postgres recusa e a gravação inteira
+  // do processo falhava. Data que não existe no calendário fica de fora, como a vazia.
+  const iso = /^(\d{4})-(\d{2})-(\d{2})/.exec(v);
+  return iso && !dataExiste(iso[1]!, iso[2]!, iso[3]!) ? null : v;
+}
+
+function dataExiste(a: string, m: string, d: string): boolean {
+  const dt = new Date(Date.UTC(Number(a), Number(m) - 1, Number(d)));
+  return dt.getUTCFullYear() === Number(a) && dt.getUTCMonth() === Number(m) - 1 && dt.getUTCDate() === Number(d);
 }

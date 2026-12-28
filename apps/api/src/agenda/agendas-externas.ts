@@ -4,6 +4,7 @@ import { BancoService } from '../banco/banco.service.js';
 import { Contexto, ContextoGuard, type ContextoRequisicao } from '../auth/contexto.js';
 import { cifrar, decifrar } from '../cifra.js';
 import { texto, umDe } from '../validacao.js';
+import { buscarPublico, ErroEnderecoInterno } from '../rede-publica.js';
 import { lerIcs, type Ocorrencia } from './ics.js';
 
 // Agenda do Google ou do Outlook dentro do SciAdv (backlog 71), pelo endereço secreto iCal que
@@ -22,8 +23,12 @@ const endereco = (url: string) => url.replace(/^webcals?:\/\//i, 'https://');
 export async function baixarAgenda(url: string, fuso: string): Promise<Ocorrencia[]> {
   let r: Response;
   try {
-    r = await fetch(endereco(url), { signal: AbortSignal.timeout(30_000), headers: { 'user-agent': 'SciAdv', accept: 'text/calendar' } });
-  } catch {
+    // Na versão hospedada, a agenda colada não pode apontar para a rede do provedor. No servidor do
+    // escritório, uma agenda da própria rede (Nextcloud, por exemplo) continua valendo.
+    r = await buscarPublico(endereco(url), { signal: AbortSignal.timeout(30_000), headers: { 'user-agent': 'SciAdv', accept: 'text/calendar' } },
+      { permitirInterno: process.env.SCIADV_HOSPEDADO !== 'sim' });
+  } catch (erro) {
+    if (erro instanceof ErroEnderecoInterno) throw new ErroAgenda('Este endereço de agenda não é permitido. Use o endereço secreto (iCal) do Google ou do Outlook.');
     throw new ErroAgenda('Não foi possível acessar o endereço da agenda. Confira a internet e o endereço.');
   }
   if (r.status === 401 || r.status === 403 || r.status === 404) {
@@ -80,7 +85,9 @@ export class AgendasExternasService {
         `select a.id, a.url_cifrada, e.fuso_horario fuso from app.agendas_externas a join app.escritorios e on e.id = a.escritorio_id
           where a.ativo and ($1::uuid is null or a.id = $1)
             and ($2 or a.ultima_sync_em is null or a.ultima_sync_em < now() - $3 * interval '1 millisecond')
-            and a.falhas_seguidas < 20
+            -- Depois de 20 falhas seguidas, tenta de 6 em 6 horas em vez de desistir para sempre; e o
+            -- botão Sincronizar (agenda escolhida) tenta sempre.
+            and ($1::uuid is not null or a.falhas_seguidas < 20 or a.ultima_sync_em < now() - interval '6 hours')
           order by a.ultima_sync_em nulls first limit 50`, [opcoes.agendaId ?? null, !!opcoes.forcar, INTERVALO_MS])).rows);
       let lidas = 0;
       let ultimoErro: string | null = null;
