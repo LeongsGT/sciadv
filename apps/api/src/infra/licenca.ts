@@ -112,8 +112,12 @@ export async function exigirAssentoLivre(c: pg.PoolClient): Promise<void> {
 
   const lic = (await c.query<{
     plano: PlanoLicenca; assentos: number; valida_ate: string | null; situacao: string; recursos: Record<string, boolean> | null;
-  }>('select plano, assentos, valida_ate::text valida_ate, situacao, recursos from app.licencas limit 1')).rows[0];
-  if (!lic) return;
+    chave_offline: string | null;
+  }>('select plano, assentos, valida_ate::text valida_ate, situacao, recursos, chave_offline from app.licencas limit 1')).rows[0];
+  // Linha sem chave não é licença: ela nasce quando o sócio liga a telemetria, ajusta um recurso ou
+  // usa a indicação, e vem com os 10 assentos do valor padrão da tabela. Contar esses assentos
+  // travava convites de um escritório maior que nunca ativou plano nenhum.
+  if (!lic || !lic.chave_offline) return;
   const ativos = (await c.query<{ n: number }>('select count(*)::int n from app.usuarios where ativo')).rows[0]!.n;
   const hoje = (await c.query<{ d: string }>(
     'select (now() at time zone fuso_horario)::date::text d from app.escritorios where id = app.tenant_atual()')).rows[0]!.d;
@@ -126,6 +130,22 @@ export async function exigirAssentoLivre(c: pg.PoolClient): Promise<void> {
           + 'Para incluir mais alguém, aumente o plano em Licença e plano ou desligue quem não usa mais o SciAdv.',
     );
   }
+}
+
+/**
+ * O recurso do plano vale para este escritório? Para quem roda fora da requisição (serviços e
+ * rotinas, que usam comoSistema e por isso filtram o escritório à mão). Sem licença gravada, vale.
+ */
+export async function recursoDoPlanoAtivo(c: pg.PoolClient, escritorioId: string, recurso: RecursoPlano): Promise<boolean> {
+  const lic = (await c.query<{
+    plano: PlanoLicenca; assentos: number; valida_ate: string | null; situacao: string; recursos: Record<string, boolean> | null;
+  }>('select plano, assentos, valida_ate::text valida_ate, situacao, recursos from app.licencas where escritorio_id = $1', [escritorioId])).rows[0];
+  if (!lic) return true;
+  const ativos = (await c.query<{ n: number }>('select count(*)::int n from app.usuarios where ativo and escritorio_id = $1', [escritorioId])).rows[0]!.n;
+  const hoje = (await c.query<{ d: string }>(
+    'select (now() at time zone fuso_horario)::date::text d from app.escritorios where id = $1', [escritorioId])).rows[0]?.d
+    ?? new Date().toISOString().slice(0, 10);
+  return avaliarLicenca(lic, ativos, hoje).recursosAtivos[recurso] === true;
 }
 
 /** Assentos esgotados: quem chama transforma em resposta para a tela. */

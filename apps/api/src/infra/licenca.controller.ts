@@ -48,10 +48,10 @@ export class LicencaController {
       const row = (await c.query<{
         plano: PlanoLicenca; assentos: number; valida_ate: string | null; situacao: string;
         recursos: Record<string, boolean> | null; telemetria_ativa: boolean;
-        codigo_indicacao: string | null; indicado_por: string | null;
+        codigo_indicacao: string | null; indicado_por: string | null; chave_offline?: string | null;
       }>(
         `select plano, assentos, valida_ate::text valida_ate, situacao, recursos, telemetria_ativa,
-                codigo_indicacao, indicado_por
+                codigo_indicacao, indicado_por, chave_offline
            from app.licencas limit 1`,
       )).rows[0] ?? {
         plano: 'completo' as PlanoLicenca,
@@ -64,7 +64,8 @@ export class LicencaController {
         indicado_por: null,
       };
 
-      const avaliacao = avaliarLicenca(row, ativos, hoje);
+      // Sem chave ativada não há limite de assentos (exigirAssentoLivre): a tela não diz o contrário.
+      const avaliacao = avaliarLicenca(row.chave_offline ? row : { ...row, assentos: Math.max(row.assentos, ativos + 1) }, ativos, hoje);
       return {
         ...avaliacao,
         // Quem vende emite a chave para este id: sem ele a chave não ativa (licenca.ts).
@@ -193,6 +194,9 @@ export class LicencaController {
       if (meu && meu === codigo) {
         throw new BadRequestException('Não é possível usar o código de indicação do próprio escritório.');
       }
+      // A indicação é registrada uma vez: trocar o código depois apagaria a de quem indicou primeiro.
+      const ja = (await c.query<{ indicado_por: string | null }>('select indicado_por from app.licencas limit 1')).rows[0]?.indicado_por;
+      if (ja && ja !== codigo) throw new BadRequestException('Este escritório já registrou uma indicação.');
       await c.query(
         `insert into app.licencas (escritorio_id, indicado_por, atualizado_em)
          values (app.tenant_atual(), $1, now())
