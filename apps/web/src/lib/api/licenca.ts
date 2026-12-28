@@ -12,6 +12,8 @@ export interface EstadoLicenca {
   diasRestantes: number | null;
   aviso: string | null;
   recursosAtivos: Record<string, boolean>;
+  /** Id do escritório, que vai na chave de ativação offline. */
+  escritorioId: string;
   telemetria: { ativa: boolean; enviado: string[]; nuncaEnviado: string[] };
   indicacao: { meuCodigo: string | null; indicadoPor: string | null };
 }

@@ -13,6 +13,13 @@ import { assinarV4 } from '../src/s3.js';
 const raizApi = join(dirname(fileURLToPath(import.meta.url)), '..');
 const raizDb = join(raizApi, '..', '..', 'db');
 
+// Par de chaves só de teste para a ativação offline (Ed25519). A API recebe a pública, como uma
+// instalação de verdade; os testes emitem com a privada, como faria quem vende o SciAdv.
+export const LICENCA_TESTE = {
+  publica: 'MCowBQYDK2VwAyEAaSfeaVCCRGPH5iR+eGkE2P5h5C3bz8TGerOhU9qfCkU=',
+  privada: 'MC4CAQAwBQYDK2VwBCIEIJ1dbChQS/9KNMSfLDDYl6xckOgkd8mFCOwTdThb/hnU',
+};
+
 export const DEMO = {
   escritorio: '5c1ad000-0000-4000-8000-000000000001',
   helena: '5c1ad000-0000-4000-8000-0000000000a1',
@@ -697,7 +704,7 @@ export class Ambiente {
       DB_ROLE: 'sciadv_app', PG_POOL_MAX: postgres ? '5' : '1', API_PORT: String(portaApi), AUTH_MODE: 'token',
       SCIADV_SEGREDO_SESSAO: 'segredo-de-teste', SCIADV_ARQUIVOS_DIR: join(raizApi, 'test', '.arquivos'),
       SCIADV_DJEN_URL: `http://127.0.0.1:${portaDjen}/comunicacao`, SCIADV_VIGIA_INTERVALO_MS: '1500', SCIADV_INTEGRACOES_TESTE: 'sim', SCIADV_LGPD_INTERVALO_MS: '1000', SCIADV_CAIXA_SEM_TLS: 'sim', SCIADV_WHATSAPP_URL: `http://127.0.0.1:${this.portaWhatsapp}`, SCIADV_ESAJ_URL: `http://127.0.0.1:${this.portaEsaj}`, SCIADV_BCB_URL: `http://127.0.0.1:${this.portaBcb}`, SCIADV_FEEDBACK_URL: `http://127.0.0.1:${this.portaArquivos}/chat/feedback`, SCIADV_CONFERENCIA: 'desligada', SCIADV_ATENDIMENTO_TESTE: 'sim',
-      SCIADV_CAPTURA: 'desligada', NODE_ENV: 'test', SCIADV_LICENCA_SEGREDO: 'segredo-de-licenca-de-teste',
+      SCIADV_CAPTURA: 'desligada', NODE_ENV: 'test', SCIADV_LICENCA_CHAVE_PUBLICA: LICENCA_TESTE.publica,
       SCIADV_DATAJUD_URL: `http://127.0.0.1:${portaDatajud}`, SCIADV_DATAJUD_PAUSA_MS: '50',
       SCIADV_ANDAMENTOS_AUTOMATICO: 'desligado', SCIADV_DJEN_PAUSA_MS: '10', SCIADV_EMAIL_FIM_DE_SEMANA: 'sim',
       SCIADV_BACKUP_DIR: this.pastaBackups,

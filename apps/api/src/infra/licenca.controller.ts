@@ -11,19 +11,18 @@ import {
   type PlanoLicenca, RECURSOS_PLANO, verificarChaveOffline,
 } from './licenca.js';
 
-// O segredo que assina a chave de ativação offline. Não tem valor de reserva de propósito: um
-// segredo escrito aqui estaria no código-fonte, e aí qualquer pessoa emitiria para si uma chave de
-// qualquer plano, com quantos assentos quisesse. Sem ele configurado, a ativação offline não existe
-// nesta instalação, e a tela diz isso em vez de aceitar uma chave que não dá para conferir.
-const segredoLicenca = () => {
-  const segredo = process.env.SCIADV_LICENCA_SEGREDO?.trim();
-  if (!segredo) {
+// A chave pública que confere a chave de ativação offline (formato SCIA2, Ed25519). Ela só confere:
+// emitir exige a chave privada, que fica com quem vende o SciAdv e não vai para a instalação. Sem ela
+// configurada, a ativação offline não existe nesta instalação, e a tela diz isso.
+const chavePublicaLicenca = () => {
+  const chave = process.env.SCIADV_LICENCA_CHAVE_PUBLICA?.trim();
+  if (!chave) {
     throw new BadRequestException(
       'A ativação por chave não está configurada neste servidor, então não há como conferir se a chave é verdadeira. '
-      + 'Fale com quem cuida da instalação (a configuração é SCIADV_LICENCA_SEGREDO) ou ative pela internet.',
+      + 'Fale com quem cuida da instalação (a configuração é SCIADV_LICENCA_CHAVE_PUBLICA) ou ative pela internet.',
     );
   }
-  return segredo;
+  return chave;
 };
 
 @Controller()
@@ -68,6 +67,8 @@ export class LicencaController {
       const avaliacao = avaliarLicenca(row, ativos, hoje);
       return {
         ...avaliacao,
+        // Quem vende emite a chave para este id: sem ele a chave não ativa (licenca.ts).
+        escritorioId: ctx.escritorioId,
         telemetria: {
           ativa: row.telemetria_ativa,
           ...EXPLICACAO_TELEMETRIA,
@@ -87,15 +88,21 @@ export class LicencaController {
   async ativarOffline(@Contexto() ctx: ContextoRequisicao, @Body() b: Record<string, unknown>) {
     await this.exigirSocio(ctx);
     const chave = texto(b.chave, 'a chave de ativação', { max: 1000 })!;
-    const dados = verificarChaveOffline(chave, segredoLicenca());
+    const dados = verificarChaveOffline(chave, chavePublicaLicenca());
     if (!dados) {
-      throw new BadRequestException('Chave de ativação inválida ou adulterada. Confira o código recebido.');
+      throw new BadRequestException('Chave de ativação inválida, adulterada ou do formato antigo. Confira o código recebido ou peça uma chave nova.');
     }
-    if (dados.escritorioId && dados.escritorioId !== ctx.escritorioId) {
+    if (dados.escritorioId !== ctx.escritorioId.toLowerCase()) {
       throw new BadRequestException('Esta chave de ativação pertence a outro escritório.');
     }
 
     await this.banco.comEscritorio(ctx, async (c) => {
+      // Chave vencida não ativa: senão uma chave velha guardada servia para voltar a um plano maior.
+      const hoje = (await c.query<{ d: string }>(
+        'select (now() at time zone fuso_horario)::date::text d from app.escritorios where id = app.tenant_atual()')).rows[0]!.d;
+      if (dados.validaAte < hoje) {
+        throw new BadRequestException(`Esta chave de ativação venceu em ${dados.validaAte.split('-').reverse().join('/')}. Peça uma chave nova.`);
+      }
       await c.query(
         `insert into app.licencas (escritorio_id, plano, assentos, valida_ate, chave_offline, situacao, atualizado_em)
          values (app.tenant_atual(), $1, $2, $3::date, $4, 'ativa', now())

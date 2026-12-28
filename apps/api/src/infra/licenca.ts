@@ -4,7 +4,7 @@
 // pessoas estão ativas e por isso recebe a conexão de quem chama.
 import type pg from 'pg';
 import { documentoValido } from '../documento-br.js';
-import { createHmac, timingSafeEqual } from 'node:crypto';
+import { createPrivateKey, createPublicKey, sign, verify } from 'node:crypto';
 
 export type PlanoLicenca = 'teste' | 'essencial' | 'profissional' | 'completo';
 
@@ -40,39 +40,52 @@ export interface PayloadChaveOffline {
   plano: PlanoLicenca;
   assentos: number;
   validaAte: string; // YYYY-MM-DD
-  escritorioId?: string;
+  /** Obrigatório: a chave vale para um escritório só, e não passa de uma instalação para outra. */
+  escritorioId: string;
 }
 
-/** Emite uma chave de ativação offline assinada com HMAC-SHA256 (backlog 490). */
-export function emitirChaveOffline(payload: PayloadChaveOffline, segredo: string): string {
+// Chave de ativação offline (backlog 490), formato SCIA2.<dados>.<assinatura Ed25519>.
+//
+// A versão anterior (SCIA1) assinava com HMAC, e HMAC é segredo compartilhado: quem confere é quem
+// consegue emitir. Como a conferência roda no servidor do próprio escritório, o segredo ficava
+// lá dentro, e quem administra o servidor emitia para si qualquer plano, com quantos assentos
+// quisesse. Com Ed25519 o servidor só tem a chave pública, que confere e não emite. A chave privada
+// fica com quem vende o SciAdv (scripts/licenca.mjs) e nunca vai para instalação nenhuma.
+const PREFIXO = 'SCIA2';
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Chave em base64 (DER) ou PEM, como vem da configuração. */
+const lerChave = (texto: string, tipo: 'publica' | 'privada') => {
+  const t = texto.trim();
+  const pem = t.includes('-----BEGIN');
+  const opcoes = pem
+    ? { key: t, format: 'pem' as const }
+    : { key: Buffer.from(t, 'base64'), format: 'der' as const, type: tipo === 'publica' ? 'spki' as const : 'pkcs8' as const };
+  return tipo === 'publica' ? createPublicKey(opcoes) : createPrivateKey(opcoes);
+};
+
+/** Emite uma chave de ativação offline (só no computador de quem vende, com a chave privada). */
+export function emitirChaveOffline(payload: PayloadChaveOffline, chavePrivada: string): string {
   const corpo = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
-  const assinatura = createHmac('sha256', segredo).update(`SCIA1.${corpo}`).digest('base64url');
-  return `SCIA1.${corpo}.${assinatura}`;
+  const assinatura = sign(null, Buffer.from(`${PREFIXO}.${corpo}`), lerChave(chavePrivada, 'privada')).toString('base64url');
+  return `${PREFIXO}.${corpo}.${assinatura}`;
 }
 
-/** Verifica uma chave offline sem depender de internet (backlog 490). */
-export function verificarChaveOffline(chave: string, segredo: string): PayloadChaveOffline | null {
+/** Verifica uma chave offline sem depender de internet, só com a chave pública (backlog 490). */
+export function verificarChaveOffline(chave: string, chavePublica: string): PayloadChaveOffline | null {
   const partes = chave.trim().split('.');
-  if (partes.length !== 3 || partes[0] !== 'SCIA1') return null;
+  if (partes.length !== 3 || partes[0] !== PREFIXO) return null;
   const [, corpo, assRecebida] = partes;
   if (!corpo || !assRecebida) return null;
 
-  const esperada = createHmac('sha256', segredo).update(`SCIA1.${corpo}`).digest('base64url');
-  const a = Buffer.from(assRecebida, 'utf8');
-  const b = Buffer.from(esperada, 'utf8');
-  if (a.length !== b.length || !timingSafeEqual(a, b)) return null;
-
   try {
+    if (!verify(null, Buffer.from(`${PREFIXO}.${corpo}`), lerChave(chavePublica, 'publica'), Buffer.from(assRecebida, 'base64url'))) return null;
     const bruto = JSON.parse(Buffer.from(corpo, 'base64url').toString('utf8')) as Partial<PayloadChaveOffline>;
     if (!bruto.plano || !(bruto.plano in RECURSOS_POR_PLANO)) return null;
     if (!Number.isInteger(bruto.assentos) || (bruto.assentos ?? 0) < 1 || (bruto.assentos ?? 0) > 10000) return null;
     if (typeof bruto.validaAte !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(bruto.validaAte)) return null;
-    return {
-      plano: bruto.plano,
-      assentos: bruto.assentos!,
-      validaAte: bruto.validaAte,
-      ...(typeof bruto.escritorioId === 'string' ? { escritorioId: bruto.escritorioId } : {}),
-    };
+    if (typeof bruto.escritorioId !== 'string' || !UUID.test(bruto.escritorioId)) return null;
+    return { plano: bruto.plano, assentos: bruto.assentos!, validaAte: bruto.validaAte, escritorioId: bruto.escritorioId.toLowerCase() };
   } catch {
     return null;
   }
@@ -137,10 +150,12 @@ export function avaliarLicenca(
   const excedeuAssentos = usuariosAtivos > licenca.assentos;
   const situacaoEfetiva = expirada ? 'expirada' : licenca.situacao;
 
+  // O ajuste do escritório só desliga o que o plano inclui; ligar o que o plano não tem não passa
+  // por aqui. Antes, o sócio do plano essencial mandava { ia: true } e o RecursoGuard liberava.
   const base = { ...RECURSOS_POR_PLANO[licenca.plano] };
   if (licenca.recursos) {
     for (const r of RECURSOS_PLANO) {
-      if (typeof licenca.recursos[r] === 'boolean') base[r] = licenca.recursos[r]!;
+      if (licenca.recursos[r] === false) base[r] = false;
     }
   }
 

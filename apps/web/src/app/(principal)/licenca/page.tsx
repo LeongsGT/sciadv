@@ -111,11 +111,14 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/licenca">[
             <Secao titulo="Ativação ou renovação sem internet permanente (chave offline)">
               <FormAcao acao={ativarLicencaOfflineAcao} rotulo="Ativar chave offline" className="flex flex-col gap-3 px-4 py-3 text-sm">
                 <p className="text-xs text-texto-suave">
-                  Cole a chave assinada (começa com <code>SCIA1.</code>) recebida na contratação ou renovação. A verificação acontece localmente, sem exigir acesso permanente à internet.
+                  Cole a chave assinada (começa com <code>SCIA2.</code>) recebida na contratação ou renovação. A verificação acontece localmente, sem exigir acesso permanente à internet.
+                </p>
+                <p className="text-xs text-texto-suave">
+                  Para pedir a chave, informe o código deste escritório: <code className="select-all">{lic.escritorioId}</code>. A chave só vale para ele.
                 </p>
                 <div>
                   <label htmlFor="lic-chave" className={rotuloCampo}>Chave de ativação offline</label>
-                  <textarea id="lic-chave" name="chave" required rows={2} placeholder="SCIA1...." className={campo} />
+                  <textarea id="lic-chave" name="chave" required rows={2} placeholder="SCIA2...." className={campo} />
                 </div>
               </FormAcao>
             </Secao>
