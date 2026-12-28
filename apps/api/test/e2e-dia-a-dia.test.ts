@@ -28,6 +28,29 @@ describe('cockpit por papel', () => {
     expect(s.prazos.length).toBeGreaterThan(a.prazos.length);
     expect(a.prazos.every((p: { responsavel: string }) => p.responsavel === 'Luísa Martins')).toBe(true);
   });
+
+  // O Meu dia não mostrava as tarefas da pessoa: para quem trabalha cumprindo o que foi delegado,
+  // a tela inicial ficava vazia. E só mostrava audiência, não reunião nem diligência.
+  it('mostra as tarefas da pessoa (atrasadas e da semana) e todos os compromissos de hoje', async () => {
+    const dia = (mais: number) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date(Date.now() + mais * 86_400_000));
+    const atrasada = await amb.req('POST', '/tarefas', { titulo: 'Tirar cópia do processo E2E', responsavelId: DEMO.rafael, dataInterna: dia(-2) }, helena);
+    const longe = await amb.req('POST', '/tarefas', { titulo: 'Tarefa do mês que vem E2E', responsavelId: DEMO.rafael, dataInterna: dia(30) }, helena);
+    expect(atrasada.status).toBe(201);
+    expect(longe.status).toBe(201);
+    const reuniao = await amb.req('POST', '/agenda', { tipo: 'reuniao', titulo: 'Reunião com cliente E2E', data: dia(0), horaInicio: '23:00', horaFim: '23:30' }, rafael);
+    expect(reuniao.status).toBe(201);
+
+    const r = (await amb.req('GET', '/cockpit', undefined, rafael)).corpo as {
+      minhasTarefas: { titulo: string; data_interna: string }[]; agendaHoje: { titulo: string; tipo: string }[];
+    };
+    const titulos = r.minhasTarefas.map((t) => t.titulo);
+    expect(titulos).toContain('Tirar cópia do processo E2E');
+    expect(titulos).not.toContain('Tarefa do mês que vem E2E');
+    expect(r.agendaHoje).toContainEqual(expect.objectContaining({ titulo: 'Reunião com cliente E2E', tipo: 'reuniao' }));
+    // As tarefas são só da própria pessoa.
+    const h = (await amb.req('GET', '/cockpit', undefined, helena)).corpo as { minhasTarefas: { titulo: string }[] };
+    expect(h.minhasTarefas.map((t) => t.titulo)).not.toContain('Tirar cópia do processo E2E');
+  });
 });
 
 describe('processos', () => {
