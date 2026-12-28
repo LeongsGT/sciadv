@@ -55,19 +55,23 @@ const PREFIXO = 'SCIA2';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Chave em base64 (DER) ou PEM, como vem da configuração. */
-const lerChave = (texto: string, tipo: 'publica' | 'privada') => {
+const lerPublica = (texto: string) => {
   const t = texto.trim();
-  const pem = t.includes('-----BEGIN');
-  const opcoes = pem
-    ? { key: t, format: 'pem' as const }
-    : { key: Buffer.from(t, 'base64'), format: 'der' as const, type: tipo === 'publica' ? 'spki' as const : 'pkcs8' as const };
-  return tipo === 'publica' ? createPublicKey(opcoes) : createPrivateKey(opcoes);
+  return t.includes('-----BEGIN')
+    ? createPublicKey({ key: t, format: 'pem' })
+    : createPublicKey({ key: Buffer.from(t, 'base64'), format: 'der', type: 'spki' });
+};
+const lerPrivada = (texto: string) => {
+  const t = texto.trim();
+  return t.includes('-----BEGIN')
+    ? createPrivateKey({ key: t, format: 'pem' })
+    : createPrivateKey({ key: Buffer.from(t, 'base64'), format: 'der', type: 'pkcs8' });
 };
 
 /** Emite uma chave de ativação offline (só no computador de quem vende, com a chave privada). */
 export function emitirChaveOffline(payload: PayloadChaveOffline, chavePrivada: string): string {
   const corpo = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
-  const assinatura = sign(null, Buffer.from(`${PREFIXO}.${corpo}`), lerChave(chavePrivada, 'privada')).toString('base64url');
+  const assinatura = sign(null, Buffer.from(`${PREFIXO}.${corpo}`), lerPrivada(chavePrivada)).toString('base64url');
   return `${PREFIXO}.${corpo}.${assinatura}`;
 }
 
@@ -79,7 +83,7 @@ export function verificarChaveOffline(chave: string, chavePublica: string): Payl
   if (!corpo || !assRecebida) return null;
 
   try {
-    if (!verify(null, Buffer.from(`${PREFIXO}.${corpo}`), lerChave(chavePublica, 'publica'), Buffer.from(assRecebida, 'base64url'))) return null;
+    if (!verify(null, Buffer.from(`${PREFIXO}.${corpo}`), lerPublica(chavePublica), Buffer.from(assRecebida, 'base64url'))) return null;
     const bruto = JSON.parse(Buffer.from(corpo, 'base64url').toString('utf8')) as Partial<PayloadChaveOffline>;
     if (!bruto.plano || !(bruto.plano in RECURSOS_POR_PLANO)) return null;
     if (!Number.isInteger(bruto.assentos) || (bruto.assentos ?? 0) < 1 || (bruto.assentos ?? 0) > 10000) return null;
