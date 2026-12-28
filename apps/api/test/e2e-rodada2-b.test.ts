@@ -489,11 +489,14 @@ describe('equipe e gestão (segunda rodada)', () => {
       unidade: 'dias_corridos', dataDisponibilizacao: hoje, responsavelId: bia }, helena)).corpo;
     expect(prazoAntes.id).toBeTruthy();
     expect((await amb.req('POST', '/ausencias', { usuarioId: bia, inicio: hoje, fim: somar(hoje, 10), motivo: 'ferias', substitutoId: caio }, luisa)).status).toBe(403);
-    // 353: com prazo vencendo no período, não entra sem quem cubra.
-    const semCobertura = await amb.req('POST', '/ausencias', { usuarioId: bia, inicio: hoje, fim: somar(hoje, 10), motivo: 'ferias' }, helena);
+    // 353: com prazo vencendo no período, não entra sem quem cubra. O período cobre 45 dias porque,
+    // entre 20/12 e 20/01, o recesso forense empurra o vencimento de um prazo de 2 dias para depois do
+    // dia 20: com 10 dias, o teste passava o ano inteiro menos no recesso.
+    const FERIAS = 45;
+    const semCobertura = await amb.req('POST', '/ausencias', { usuarioId: bia, inicio: hoje, fim: somar(hoje, FERIAS), motivo: 'ferias' }, helena);
     expect(semCobertura.status).toBe(400);
     expect(semCobertura.corpo.message).toMatch(/Há 1 prazo aberto vencendo nesse período\. Escolha quem cobre/);
-    const aus = (await amb.req('POST', '/ausencias', { usuarioId: bia, inicio: hoje, fim: somar(hoje, 10), motivo: 'ferias', substitutoId: caio }, helena)).corpo;
+    const aus = (await amb.req('POST', '/ausencias', { usuarioId: bia, inicio: hoje, fim: somar(hoje, FERIAS), motivo: 'ferias', substitutoId: caio }, helena)).corpo;
     expect((await amb.req('POST', '/ausencias', { usuarioId: bia, inicio: somar(hoje, 2), fim: somar(hoje, 3) }, helena)).corpo.message).toMatch(/Já há uma ausência/);
     const t = (await amb.req('POST', '/tarefas', { titulo: 'Tarefa durante as férias E2E', responsavelId: bia }, helena)).corpo;
     const tarefa = ((await amb.req('GET', '/tarefas?escopo=todas', undefined, helena)).corpo as { id: string; responsavel_id: string }[]).find((x) => x.id === t.id);
