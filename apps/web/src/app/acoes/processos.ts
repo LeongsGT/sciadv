@@ -19,6 +19,10 @@ export async function criarProcesso(_: Estado, fd: FormData): Promise<Estado> {
     }));
   });
   if (r?.erro) return r;
+  // Cadastro aberto a partir de uma intimação: volta para ela, já ligada ao processo, para criar
+  // o prazo. Só aceita endereço de intimação, para o campo não virar um redirecionamento qualquer.
+  const voltar = txt(fd, 'voltar');
+  if (voltar && /^\/intimacoes\/[0-9a-f-]{36}$/.test(voltar)) redirect(voltar);
   redirect(`/processos/${id}`);
 }
 
