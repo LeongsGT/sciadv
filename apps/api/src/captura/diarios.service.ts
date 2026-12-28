@@ -173,8 +173,13 @@ export class DiariosService {
            from app.diarios_complementares d
            join app.escritorios e on e.id = d.escritorio_id
            cross join lateral generate_series((now() at time zone e.fuso_horario)::date - 2, (now() at time zone e.fuso_horario)::date, interval '1 day') x(data)
-          where d.ativo and d.url_modelo is not null and d.falhas_seguidas < 10
-            and not exists (select 1 from app.diario_edicoes ed where ed.diario_id = d.id and ed.data = x.data::date and ed.status <> 'erro')
+          where d.ativo and d.url_modelo is not null
+            -- Site fora do ar por horas: depois de 10 falhas, tenta de 6 em 6 horas em vez de parar de vez.
+            and (d.falhas_seguidas < 10 or d.ultima_leitura_em is null or d.ultima_leitura_em < now() - interval '6 hours')
+            -- "Sem edição" pode ter sido uma página de manutenção: dentro da janela de 3 dias, confere
+            -- de novo depois de 6 horas, para não perder a edição que saiu atrasada.
+            and not exists (select 1 from app.diario_edicoes ed where ed.diario_id = d.id and ed.data = x.data::date
+                               and ed.status <> 'erro' and not (ed.status = 'sem_edicao' and ed.criado_em < now() - interval '6 hours'))
           order by x.data limit 30`)).rows);
       for (const p of pendentes) {
         try {
