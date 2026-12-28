@@ -79,6 +79,9 @@ export class PushService {
       if (!pendentes.length) return 0;
       const mortas = new Set<string>();
       const usadas = new Set<string>();
+      // Só dá o aviso por entregue quando algum aparelho recebeu (ou todos saíram de vez). Falha
+      // passageira (serviço de push fora, rede) tenta de novo na próxima rodada, dentro das 2 horas.
+      const resolvidos: string[] = [];
       for (const a of pendentes) {
         const r = await this.enviar(a.inscricoes, {
           titulo: a.titulo, corpo: a.corpo.slice(0, 240), url: a.processo_id ? `/processos/${a.processo_id}` : '/alertas', tag: a.id,
@@ -87,9 +90,10 @@ export class PushService {
         });
         r.mortas.forEach((x) => mortas.add(x));
         r.usadas.forEach((x) => usadas.add(x));
+        if (r.usadas.length || a.inscricoes.every((i) => r.mortas.includes(i.id))) resolvidos.push(a.id);
       }
       await this.banco.comoSistema(async (c) => {
-        await c.query('update app.alertas set push_em = now() where id = any($1::uuid[])', [pendentes.map((a) => a.id)]);
+        if (resolvidos.length) await c.query('update app.alertas set push_em = now() where id = any($1::uuid[])', [resolvidos]);
         if (mortas.size) await c.query('delete from app.push_inscricoes where id = any($1::uuid[])', [[...mortas]]);
         if (usadas.size) await c.query('update app.push_inscricoes set usado_em = now() where id = any($1::uuid[])', [[...usadas]]);
       });

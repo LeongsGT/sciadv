@@ -10,12 +10,14 @@ import {
   avaliarLicenca, CATALOGO_INTEGRACOES, detectarDadosPessoaisNoTexto, EXPLICACAO_TELEMETRIA,
   type PlanoLicenca, RECURSOS_PLANO, verificarChaveOffline,
 } from './licenca.js';
+import { CHAVE_PUBLICA_DO_SCIADV } from './licenca-publica.js';
 
 // A chave pública que confere a chave de ativação offline (formato SCIA2, Ed25519). Ela só confere:
 // emitir exige a chave privada, que fica com quem vende o SciAdv e não vai para a instalação. Sem ela
 // configurada, a ativação offline não existe nesta instalação, e a tela diz isso.
 const chavePublicaLicenca = () => {
-  const chave = process.env.SCIADV_LICENCA_CHAVE_PUBLICA?.trim();
+  // A configuração da instalação vale primeiro (troca de par sem nova versão); senão, a que veio no executável.
+  const chave = process.env.SCIADV_LICENCA_CHAVE_PUBLICA?.trim() || CHAVE_PUBLICA_DO_SCIADV.trim();
   if (!chave) {
     throw new BadRequestException(
       'A ativação por chave não está configurada neste servidor, então não há como conferir se a chave é verdadeira. '
