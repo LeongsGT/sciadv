@@ -105,6 +105,12 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/licenca">[
                 </li>
               ))}
             </ul>
+            <p className="border-t border-borda px-4 py-2 text-xs text-texto-suave">
+              Desligado aqui vale no servidor, e não só nesta tela: as rotas do recurso passam a recusar com a
+              explicação de qual recurso falta. O que não é do recurso continua funcionando — conta bancária e
+              conciliação, por exemplo, não dependem do Open Finance, e um documento já assinado continua
+              valendo e sendo validável mesmo se a assinatura própria for desligada depois.
+            </p>
           </Secao>
 
           {socio && (

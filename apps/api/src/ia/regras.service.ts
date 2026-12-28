@@ -25,20 +25,20 @@ const FATOS: Record<Gatilho, { alvo: string; sql: string }> = {
   },
   prazo_criado: {
     alvo: 'prazo',
-    sql: `select p.id::text alvo_id, p.processo_id, p.responsavel_id, coalesce(t.nome, p.tipo_codigo) tipo,
-                 p.fatal, pr.area::text area, (p.limite_em::date - p.criado_em::date) dias
+    sql: `select p.id::text alvo_id, p.processo_id, p.responsavel_id, coalesce(t.nome, p.descricao) tipo,
+                 pr.area::text area, (p.data_vencimento - p.criado_em::date) dias
             from app.prazos p join app.processos pr on pr.id = p.processo_id
-            left join app.tipos_prazo t on t.codigo = p.tipo_codigo
+            left join app.tipos_prazo t on t.id = p.tipo_prazo_id
            where p.escritorio_id = $1 and p.criado_em > now() - make_interval(days => $2::int)`,
   },
   prazo_vencendo: {
     alvo: 'prazo',
-    sql: `select p.id::text alvo_id, p.processo_id, p.responsavel_id, coalesce(t.nome, p.tipo_codigo) tipo,
-                 p.fatal, pr.area::text area, (p.limite_em::date - current_date) dias
+    sql: `select p.id::text alvo_id, p.processo_id, p.responsavel_id, coalesce(t.nome, p.descricao) tipo,
+                 pr.area::text area, (p.data_vencimento - current_date) dias
             from app.prazos p join app.processos pr on pr.id = p.processo_id
-            left join app.tipos_prazo t on t.codigo = p.tipo_codigo
+            left join app.tipos_prazo t on t.id = p.tipo_prazo_id
            where p.escritorio_id = $1 and p.status = 'aberto'
-             and p.limite_em::date between current_date and current_date + 15
+             and p.data_vencimento between current_date and current_date + 15
              and $2::int > 0`,
   },
   fase_mudou: {

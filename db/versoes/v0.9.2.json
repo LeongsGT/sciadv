@@ -1,5 +1,5 @@
 {
-  "versao": "v0.4.0",
+  "versao": "v0.9.2",
   "arquivos": {
     "migrations/0001_fundacao.sql": "7cc6d1bc005ed88ade3da6e55603d1b9b318f3f2a71f313b38fa59ccd6686f26",
     "migrations/0002_referencia.sql": "981156ec316a9807ea7e0d76d3afd80cb293d25b5e8a88c525ff99ac8f9a664d",
@@ -75,6 +75,7 @@
     "migrations/0081_lembrete_reserva.sql": "b24d07a5f017d7c38d4f0c9bb77725879cad0ecf4a017f9dd574cd06bdb7bc6f",
     "migrations/0082_satisfacao_reserva.sql": "26e67f0761730dd5b0f082b225e777b026b5a3e26dde542856bd55d9dd43e56f",
     "migrations/0083_biblioteca_area.sql": "aebd4f27a07667355eb04749cf53213eabe0458978e6cdec879f4e0f6ff518ef",
+    "migrations/0084_captura_ultima_ok.sql": "227948faea82cede689c9148156538b0eb95515ad73eb7108e5a60767f11e1d0",
     "migrations/0085_cobranca_unica.sql": "12ae42b5ffba9077ab3370aa2c213b429dda0c9709554e15af61b454cfd8555f",
     "seeds/0001_tribunais.sql": "f78ca35fe2dd8615d291a82207825cbfdcccd0c178302d147691a4ee7f1ae13a",
     "seeds/0002_tipos_prazo.sql": "702d03715cf64df1036347bb27b39014a88c9611483f3463cf830e9bfb046d32",
@@ -82,6 +83,7 @@
     "seeds/0004_feriados_catalogo.sql": "6f296f500af5f4fc4e1e906229e91751c03defa5e9dcec32d4a76dc111026bd8",
     "dev/demo.sql": "007e19bdeac9a10395617d9b9a14b5101b758c2a3282fe81027d798053d3e4b2",
     "dev/demo_clientes.sql": "92bae8e0b994357d0ed57d0bd7c7a106a6da97d19217fc6195b650e5a8605834",
+    "dev/demo_datas_uteis.sql": "cbc16f2befa5c2650f8e5373f220a6dcbb2b730b0cc6e72eba3751961c3be666",
     "dev/demo_financeiro.sql": "bd757c6663e4e935c5783517ec27897dd7b5553041221bdd9480579f235fc191",
     "dev/demo_oabs_sem_captura.sql": "999c4fe4997de19d12eaabbc045f7e99039d2efb82e92baad167ae326da9302b",
     "dev/demo_prazos_publicacao.sql": "d9c3a56203856a95acbb54efaa00c0b1e96106a7f72ccbd581e0dc1907fcd6e8",

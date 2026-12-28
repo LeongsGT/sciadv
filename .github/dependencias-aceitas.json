@@ -154,6 +154,20 @@
       "gravidade": "high",
       "motivo": "Só usado na instalação do canvas (dependência do unpdf) para baixar o binário pronto; não abre arquivos do escritório.",
       "revisarAte": "2027-03-01"
+    },
+    {
+      "id": "GHSA-42h4-gpjh-8xhf",
+      "pacote": "domutils",
+      "gravidade": "high",
+      "motivo": "Chega pela leitura de e-mails (mailparser > html-to-text > htmlparser2 > domutils), usada na caixa de intimações por e-mail. O que as falhas permitem é deixar o processamento lento (uso alto de CPU com HTML muito aninhado; feeds RSS, que o SciAdv não lê), não ler nem alterar dados. Não há versão corrigida: a 4.0.2, a mais nova publicada, é afetada. Rever quando sair a correção.",
+      "revisarAte": "2027-02-01"
+    },
+    {
+      "id": "GHSA-67qx-9g9r-35qr",
+      "pacote": "domutils",
+      "gravidade": "high",
+      "motivo": "Chega pela leitura de e-mails (mailparser > html-to-text > htmlparser2 > domutils), usada na caixa de intimações por e-mail. O que as falhas permitem é deixar o processamento lento (uso alto de CPU com HTML muito aninhado; feeds RSS, que o SciAdv não lê), não ler nem alterar dados. Não há versão corrigida: a 4.0.2, a mais nova publicada, é afetada. Rever quando sair a correção.",
+      "revisarAte": "2027-02-01"
     }
   ]
 }

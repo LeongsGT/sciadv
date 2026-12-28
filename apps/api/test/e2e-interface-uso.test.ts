@@ -18,6 +18,7 @@ describe('interface e uso diário (backlog 451 a 456)', () => {
         { id: 'alertas', visivel: false },
         { id: 'indicadores', visivel: false },
         { id: 'prazos', visivel: false },
+        { id: 'tarefas', visivel: false },
         { id: 'audiencias', visivel: false },
         { id: 'revisao', visivel: false },
         { id: 'aniversariantes', visivel: false },

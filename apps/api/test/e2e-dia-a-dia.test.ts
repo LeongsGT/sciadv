@@ -28,6 +28,29 @@ describe('cockpit por papel', () => {
     expect(s.prazos.length).toBeGreaterThan(a.prazos.length);
     expect(a.prazos.every((p: { responsavel: string }) => p.responsavel === 'Luísa Martins')).toBe(true);
   });
+
+  // O Meu dia não mostrava as tarefas da pessoa: para quem trabalha cumprindo o que foi delegado,
+  // a tela inicial ficava vazia. E só mostrava audiência, não reunião nem diligência.
+  it('mostra as tarefas da pessoa (atrasadas e da semana) e todos os compromissos de hoje', async () => {
+    const dia = (mais: number) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date(Date.now() + mais * 86_400_000));
+    const atrasada = await amb.req('POST', '/tarefas', { titulo: 'Tirar cópia do processo E2E', responsavelId: DEMO.rafael, dataInterna: dia(-2) }, helena);
+    const longe = await amb.req('POST', '/tarefas', { titulo: 'Tarefa do mês que vem E2E', responsavelId: DEMO.rafael, dataInterna: dia(30) }, helena);
+    expect(atrasada.status).toBe(201);
+    expect(longe.status).toBe(201);
+    const reuniao = await amb.req('POST', '/agenda', { tipo: 'reuniao', titulo: 'Reunião com cliente E2E', data: dia(0), horaInicio: '23:00', horaFim: '23:30' }, rafael);
+    expect(reuniao.status).toBe(201);
+
+    const r = (await amb.req('GET', '/cockpit', undefined, rafael)).corpo as {
+      minhasTarefas: { titulo: string; data_interna: string }[]; agendaHoje: { titulo: string; tipo: string }[];
+    };
+    const titulos = r.minhasTarefas.map((t) => t.titulo);
+    expect(titulos).toContain('Tirar cópia do processo E2E');
+    expect(titulos).not.toContain('Tarefa do mês que vem E2E');
+    expect(r.agendaHoje).toContainEqual(expect.objectContaining({ titulo: 'Reunião com cliente E2E', tipo: 'reuniao' }));
+    // As tarefas são só da própria pessoa.
+    const h = (await amb.req('GET', '/cockpit', undefined, helena)).corpo as { minhasTarefas: { titulo: string }[] };
+    expect(h.minhasTarefas.map((t) => t.titulo)).not.toContain('Tirar cópia do processo E2E');
+  });
 });
 
 describe('processos', () => {
@@ -203,6 +226,39 @@ describe('intimações e captura do DJEN', () => {
     await amb.req('POST', '/processos', { numeroCnj: numero, cliente: 'Cliente da intimação' }, helena);
     const depois = (await amb.req('GET', `/intimacoes/${nova.id}`, undefined, helena)).corpo;
     expect(depois.processo_id).not.toBeNull();
+  });
+
+  // O Diário marca a publicação que o tribunal cancelou depois de publicar (ativo falso, com data e
+  // motivo do cancelamento). Ela não pode virar intimação nem prazo.
+  it('publicação cancelada pelo tribunal não vira intimação', async () => {
+    const valida = cnj(7101);
+    const cancelada = cnj(7102);
+    amb.djenItens = [
+      { id: 990011, numero_processo: valida, data_disponibilizacao: '2026-11-27', texto: '<p>Intimação válida para contrarrazões.</p>' },
+      { id: 990012, numero_processo: cancelada, data_disponibilizacao: '2026-11-27', texto: '<p>Intimação publicada por engano.</p>',
+        ativo: false, data_cancelamento: '2026-11-28', motivo_cancelamento: 'Publicada por equívoco' },
+    ];
+    const oab = await amb.req('POST', '/oabs', { numero: '99998', uf: 'MG', nomeAdvogado: 'OAB Cancelada E2E', usuarioId: DEMO.luisa }, helena);
+    expect(oab.status).toBe(201);
+    const r = await amb.req('POST', `/oabs/${oab.corpo.id}/capturar`, {}, helena);
+    expect(r.corpo).toMatchObject({ novas: 1 });
+    const caixa = (await amb.req('GET', '/intimacoes', undefined, helena)).corpo as { numero_cnj: string }[];
+    const numeros = caixa.map((i) => i.numero_cnj?.replace(/\D/g, ''));
+    expect(numeros).toContain(valida);
+    expect(numeros).not.toContain(cancelada);
+  });
+
+  // A busca começa de onde a última busca boa parou. OAB nova: 30 dias (uma intimação de 10 dias
+  // atrás com prazo de 15 dias úteis ainda corre). Depois de uma busca boa hoje: os últimos 7 dias.
+  it('OAB nova busca 30 dias; depois, continua de onde parou', async () => {
+    const dia = (menos: number) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date(Date.now() - menos * 86_400_000));
+    amb.djenItens = [];
+    const oab = await amb.req('POST', '/oabs', { numero: '99997', uf: 'MG', nomeAdvogado: 'OAB Janela E2E' }, helena);
+    expect(oab.status).toBe(201);
+    await amb.req('POST', `/oabs/${oab.corpo.id}/capturar`, {}, helena);
+    expect(new URL(amb.djenUltimaUrl, 'http://x').searchParams.get('dataDisponibilizacaoInicio')).toBe(dia(30));
+    await amb.req('POST', `/oabs/${oab.corpo.id}/capturar`, {}, helena);
+    expect(new URL(amb.djenUltimaUrl, 'http://x').searchParams.get('dataDisponibilizacaoInicio')).toBe(dia(7));
   });
 
   it('triagem arquiva e registra quem triou', async () => {

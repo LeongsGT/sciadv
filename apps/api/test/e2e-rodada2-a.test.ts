@@ -358,11 +358,11 @@ describe('intimações e prazos (segunda rodada)', () => {
     expect(pl.status).toBe(201);
     expect((await amb.req('GET', '/plantoes', undefined, luisa)).corpo.plantoes.some((p: { agora: boolean; nome: string }) => p.agora && p.nome === 'Rafael Costa')).toBe(true);
     // Prazo fatal hoje para a Luísa: alerta crítico; o Rafael (plantão) recebe a cópia e o WhatsApp.
-    // Disponibilizado há 60 dias, e não 10: no recesso forense (20/12 a 20/01), a contagem de algo
-    // publicado há 10 dias só começa depois do dia 20, e o banco recusa vencimento antes do início
-    // da contagem. Com 60 dias, o início fica sempre antes de hoje.
-    const sessentaDiasAtras = new Date(Date.now() - 60 * 86_400_000).toISOString().slice(0, 10);
-    const pr = await amb.req('POST', '/prazos', { processoId: processo, descricao: 'Prazo de plantão', quantidade: 5, unidade: 'dias_uteis', dataDisponibilizacao: sessentaDiasAtras, dataVencimentoAjustada: hoje(), justificativaAjuste: 'Teste do plantão', responsavelId: DEMO.luisa }, helena);
+    // Publicado há 40 dias, e não há 10: entre 20/12 e 20/01 os prazos ficam suspensos (recesso
+    // forense, CPC art. 220), e uma publicação de 10 dias atrás só começaria a contar em janeiro,
+    // depois do vencimento de hoje — o banco recusa, e o teste quebrava todo fim de ano.
+    const publicacao = new Date(Date.now() - 40 * 86_400_000).toISOString().slice(0, 10);
+    const pr = await amb.req('POST', '/prazos', { processoId: processo, descricao: 'Prazo de plantão', quantidade: 5, unidade: 'dias_uteis', dataDisponibilizacao: publicacao, dataVencimentoAjustada: hoje(), justificativaAjuste: 'Teste do plantão', responsavelId: DEMO.luisa }, helena);
     expect(pr.status).toBe(201);
     const copia = await esperarAte(() => alertasDe(rafael), (a) => a.some((x) => x.titulo.startsWith('Plantão: ') && x.titulo.includes('Prazo de plantão')));
     expect(copia.find((x) => x.titulo.startsWith('Plantão: ') && x.titulo.includes('Prazo de plantão'))?.nivel).toBe('critico');

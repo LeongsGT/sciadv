@@ -60,7 +60,7 @@ async function Conteudo() {
       <Secao titulo="OABs monitoradas no DJEN" contagem={oabs.length}>
         <p className="px-4 pt-3 text-sm text-texto-suave">
           As publicações do Diário de Justiça Eletrônico Nacional para estas OABs chegam sozinhas à Central de Intimações:
-          a busca automática roda a cada 6 horas para as OABs com monitoramento ligado e traz os últimos 7 dias.
+          a busca automática roda a cada 6 horas para as OABs com monitoramento ligado e começa de onde a última busca parou (com o computador desligado por dias, ela recupera até 60 dias). Uma OAB recém-cadastrada traz os últimos 30 dias.
         </p>
         {oabs.length === 0 ? <p className="px-4 py-3 text-sm text-texto-suave">Nenhuma OAB cadastrada.</p> : (
           <ul className="divide-y divide-borda">

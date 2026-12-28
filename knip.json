@@ -1,6 +1,11 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "workspaces": {
+    ".": {
+      "entry": [
+        "scripts/*.{mjs,cjs}"
+      ]
+    },
     "apps/api": {
       "entry": [
         "src/main.ts",

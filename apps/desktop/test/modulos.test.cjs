@@ -175,3 +175,87 @@ test('vigia: reinício que não volta cai no erro de sempre', async () => {
   assert.equal(await vigia.servicoParou('web', 3), false);
   assert.match(falhas[0], /"web" parou \(código 3\) e não voltou: porta ocupada/);
 });
+
+// Instalar por cima da versão anterior (reclamação do escritório: "não sobrepõe, ou demora demais").
+// O instalador pronto do electron-builder renomeia os quase 18 mil arquivos da instalação antiga um
+// a um e desiste se um deles estiver em uso. Estes testes guardam o desvio escrito em
+// apps/desktop/instalador.nsh, que remove a versão anterior de uma vez, sem chamar o
+// desinstalador dela.
+test('instalador: remove a versão anterior sem o desinstalador antigo e sem o vai-e-volta de renomear', () => {
+  const nsh = fs.readFileSync(path.join(__dirname, '..', 'instalador.nsh'), 'utf8');
+
+  // Apaga a pasta da versão anterior e tira a chave do registro, para o electron-builder não
+  // chamar o desinstalador antigo (é ele que falha com "Falha ao desinstalar ...: 2").
+  assert.match(nsh, /!macro sciadvRemoverAnterior/);
+  assert.match(nsh, /!insertmacro sciadvApagarPasta "\$3"/);
+  assert.match(nsh, /DeleteRegKey \$\{HIVE\}/);
+  // Só apaga se a pasta for mesmo a do SciAdv.
+  assert.match(nsh, /\$\{AndIf\} \$\{FileExists\} "\$3\\\$\{APP_EXECUTABLE_FILENAME\}"/);
+
+  // A remoção acontece na tela de progresso, depois do clique em "Instalar" (dentro de
+  // customCheckAppRunning, só no instalador), e não antes das telas.
+  const verificacao = nsh.match(/!macro customCheckAppRunning([\s\S]*?)!macroend/)[1];
+  assert.match(verificacao, /!ifndef BUILD_UNINSTALLER[\s\S]*?!insertmacro sciadvRemoverAnterior HKCU/);
+
+  // Desinstalar também vira uma passada só.
+  assert.match(nsh, /!macro customRemoveFiles[\s\S]*?!insertmacro sciadvApagarPasta "\$INSTDIR"[\s\S]*?!macroend/);
+
+  // O SciAdv (e os processos filhos) é fechado antes, e a tarefa do serviço parada, senão ela o
+  // levanta de novo no meio da instalação.
+  assert.match(nsh, /schtasks \/End \/TN "SciAdvServidor"/);
+  assert.match(nsh, /taskkill \/F \/T \/IM "\$\{APP_EXECUTABLE_FILENAME\}"/);
+});
+
+// Até a 0.8.5, um aviso "OK / Cancelar" abria antes da janela do instalador. Sem botão na barra
+// de tarefas, ele podia ficar escondido atrás das outras janelas, e o instalador esperava horas por
+// um clique que ninguém via. Nenhum aviso pode abrir antes das telas sem ficar por cima de tudo.
+test('instalador: nenhum aviso escondido antes das telas', () => {
+  const nsh = fs.readFileSync(path.join(__dirname, '..', 'instalador.nsh'), 'utf8');
+  const semComentarios = nsh.split('\n').filter((l) => !l.trim().startsWith(';')).join('\n');
+  const inicio = semComentarios.match(/!macro customInit([\s\S]*?)!macroend/)[1];
+  assert.doesNotMatch(inicio, /será substituída/);
+  for (const aviso of inicio.match(/MessageBox [^\n]*/g) ?? []) {
+    assert.match(aviso, /MB_TOPMOST/, `aviso sem MB_TOPMOST: ${aviso.slice(0, 80)}`);
+    assert.match(aviso, /MB_SETFOREGROUND/, `aviso sem MB_SETFOREGROUND: ${aviso.slice(0, 80)}`);
+  }
+});
+
+// A 0.7.0 gravava arquivos de cache da interface em caminhos de 260 caracteres, o limite antigo do
+// Windows. O RMDir do NSIS para no primeiro deles e deixa o resto para trás: foi o que travou a
+// instalação por cima da 0.7.0. Quem apaga agora é o robocopy, que não tem esse limite.
+test('instalador: apaga caminho comprido demais para o Windows', () => {
+  const nsh = fs.readFileSync(path.join(__dirname, '..', 'instalador.nsh'), 'utf8');
+
+  assert.match(nsh, /!macro sciadvApagarPasta PASTA/);
+  // Espelhar uma pasta vazia por cima da pasta alvo é o que esvazia tudo.
+  assert.match(nsh, /robocopy "\$TEMP\\SciAdv-pasta-vazia" "\$\{PASTA\}" \/MIR/);
+  // Sem insistir num arquivo preso, senão o instalador fica parado de novo.
+  assert.match(nsh, /\/R:1 \/W:1/);
+  // Depois do robocopy sobram só pastas vazias, que o RMDir dá conta.
+  assert.match(nsh, /!macro sciadvApagarPasta[\s\S]*?RMDir \/r "\$\{PASTA\}"[\s\S]*?!macroend/);
+});
+
+// O electron-builder procura o aplicativo aberto chamando o PowerShell. Onde o PowerShell demora
+// (aqui levou mais de 200 segundos só para iniciar), o instalador fica parado sem dizer nada.
+test('instalador: não depende do PowerShell para ver se o SciAdv está aberto', () => {
+  const nsh = fs.readFileSync(path.join(__dirname, '..', 'instalador.nsh'), 'utf8');
+
+  // Definir este macro é o que desliga o caminho do PowerShell no electron-builder.
+  assert.match(nsh, /!macro customCheckAppRunning[\s\S]*?!insertmacro sciadvFecharTudo[\s\S]*?!macroend/);
+  // E o nosso jeito não chama PowerShell em lugar nenhum.
+  assert.ok(!/powershell/i.test(nsh.replace(/^\s*;.*$/gm, '')), 'o instalador não pode chamar o PowerShell');
+});
+
+test('instalador: o electron-builder continua incluindo o nosso arquivo', () => {
+  const yml = fs.readFileSync(path.join(__dirname, '..', 'electron-builder.yml'), 'utf8');
+  assert.match(yml, /include: instalador\.nsh/);
+
+  // O electron-builder procura o arquivo PRIMEIRO dentro de directories.buildResources (build/) e
+  // só depois na raiz do app. Uma cópia esquecida em build/ ganha da nossa e é usada em silêncio —
+  // foi o que aconteceu: três instaladores saíram com a versão antiga do script sem ninguém notar.
+  // build/ é pasta gerada e fora do versionamento, então lá não pode haver instalador.nsh nenhum.
+  assert.ok(
+    !fs.existsSync(path.join(__dirname, '..', 'build', 'instalador.nsh')),
+    'existe uma cópia de instalador.nsh em apps/desktop/build: o electron-builder vai usar ela em vez da nossa',
+  );
+});

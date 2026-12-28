@@ -122,6 +122,10 @@ export interface Cockpit {
   prazos: PrazoCockpit[];
   audienciasHoje: { id: string; titulo: string; inicio: string; fim: string; modalidade: string | null; link_sala: string | null; endereco: string | null; numero_cnj: string | null }[];
   aguardandoRevisao: { id: string; titulo: string; data_interna: string | null; responsavel: string | null; numero_cnj: string | null }[];
+  /** Tarefas da própria pessoa: atrasadas, de hoje, dos próximos 7 dias e sem data. */
+  minhasTarefas: { id: string; processo_id: string | null; titulo: string; status: string; prioridade: number; data_interna: string | null; numero_cnj: string | null; clientes: string | null }[];
+  /** Todos os compromissos de hoje (audiência, reunião, diligência, perícia...). */
+  agendaHoje: { id: string; tipo: string; titulo: string; inicio: string; fim: string; modalidade: string | null; link_sala: string | null; endereco: string | null; numero_cnj: string | null }[];
   intimacoes: { pendentes: number; verificar: number };
   aniversariantes: { id: string; nome: string; dia: string; d: number; idade: number; whatsapp: string | null; telefone: string | null; email: string | null }[];
 }

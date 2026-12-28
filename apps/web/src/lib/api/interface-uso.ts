@@ -1,7 +1,7 @@
 // Cliente da API para interface e uso diário (backlog 451 a 456).
 import { chamar } from './nucleo';
 
-export type BlocoInicioId = 'alertas' | 'indicadores' | 'prazos' | 'audiencias' | 'revisao' | 'aniversariantes';
+export type BlocoInicioId = 'alertas' | 'indicadores' | 'prazos' | 'tarefas' | 'audiencias' | 'revisao' | 'aniversariantes';
 
 export interface ConfigBlocoInicio {
   id: BlocoInicioId;

@@ -77,6 +77,10 @@ export const statusTarefa = rotulos({
   bloqueada: 'Aguardando etapa anterior', a_fazer: 'A fazer', em_elaboracao: 'Em elaboração', em_revisao: 'Em revisão',
   aguardando_protocolo: 'Aguardando protocolo', concluida: 'Concluída', cancelada: 'Cancelada',
 });
+export const tipoEvento = rotulos({
+  audiencia: 'Audiência', reuniao: 'Reunião', pericia: 'Perícia', diligencia: 'Diligência',
+  sustentacao_oral: 'Sustentação oral', outro: 'Compromisso',
+});
 export const STATUS_TAREFA = ['a_fazer', 'em_elaboracao', 'em_revisao', 'aguardando_protocolo', 'concluida'];
 export const unidade = rotulos({ dias_uteis: 'dias úteis', dias_corridos: 'dias corridos', horas: 'horas' });
 export const acaoTriagem = rotulos({

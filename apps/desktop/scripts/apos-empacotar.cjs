@@ -8,12 +8,13 @@ const path = require('node:path');
 exports.default = async function aposEmpacotar(contexto) {
   const origem = path.join(__dirname, '..', '..', '..', 'build', 'desktop');
   const recursos = path.join(contexto.appOutDir, 'resources');
-  for (const servico of ['db', 'api', 'web']) {
-    const de = path.join(origem, servico);
+  // Banco (pasta), API (arquivo único + OCR e PDF), interface (pacote web.asar) e quem a sobe.
+  for (const item of ['db', 'api', 'web.asar', 'iniciar-web.cjs']) {
+    const de = path.join(origem, item);
     if (!fs.existsSync(de)) {
       throw new Error(`${de} não existe. Rode "node scripts/montar-desktop.mjs" na raiz antes de empacotar.`);
     }
-    fs.cpSync(de, path.join(recursos, servico), { recursive: true });
+    fs.cpSync(de, path.join(recursos, item), { recursive: true });
   }
   console.log(`  • serviços copiados para ${recursos}`);
 };

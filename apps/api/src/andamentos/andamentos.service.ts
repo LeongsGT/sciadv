@@ -296,18 +296,26 @@ export class AndamentosService {
                -- Consulta que falhou (DataJud fora do ar, fila cheia) volta em 1 hora, e não em 12.
                or (andamentos_resultado like 'Falha ao consultar o DataJud%' and andamentos_consultados_em < now() - interval '1 hour'))
         order by andamentos_consultados_em nulls first limit 10`, [INTERVALO_AUTOMATICO_H])).rows);
+    const falhas: string[] = [];
     for (const [i, p] of processos.entries()) {
       if (i > 0) await esperar(PAUSA_ENTRE_PROCESSOS_MS);
       // Um processo que quebra a gravação não pode parar a fila: sem o registro da consulta, ele
       // continuava sendo o primeiro da lista e travava o DataJud de todos os escritórios.
       try {
-        await this.atualizar(p.id);
+        const r = await this.atualizar(p.id);
+        if (r.mensagem.startsWith('Falha ao consultar o DataJud')) falhas.push(r.mensagem);
       } catch (erro) {
         this.log.warn(`Andamentos de ${p.id}: ${(erro as Error).message}`);
         await this.banco.comoSistema((c) => c.query(
           'update app.processos set andamentos_consultados_em = now(), andamentos_resultado = $2 where id = $1',
           [p.id, `Erro ao gravar os andamentos: ${(erro as Error).message}`.slice(0, 300)])).catch(() => undefined);
       }
+    }
+    // Se o DataJud falhou para todos, a rotina falha: aparece em Servidor e dados como rotina com
+    // problema. Antes cada processo guardava a falha e a rotina dizia "ok" — foi assim que a troca
+    // de chave do CNJ passou despercebida.
+    if (processos.length > 0 && falhas.length === processos.length) {
+      throw new Error(`Nenhum dos ${processos.length} processos foi atualizado. ${falhas[0]}`);
     }
   }
 }

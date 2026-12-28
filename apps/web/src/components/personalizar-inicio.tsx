@@ -8,7 +8,8 @@ const ROTULOS: Record<BlocoInicioId, string> = {
   alertas: "Alertas críticos",
   indicadores: "Resumo de intimações e revisões",
   prazos: "Prazos fatais",
-  audiencias: "Audiências de hoje",
+  tarefas: "Minhas tarefas",
+  audiencias: "Agenda de hoje",
   revisao: "Aguardando sua revisão",
   aniversariantes: "Aniversariantes do mês",
 };
@@ -17,6 +18,7 @@ const PADRAO: ConfigBlocoInicio[] = [
   { id: "alertas", visivel: true },
   { id: "indicadores", visivel: true },
   { id: "prazos", visivel: true },
+  { id: "tarefas", visivel: true },
   { id: "audiencias", visivel: true },
   { id: "revisao", visivel: true },
   { id: "aniversariantes", visivel: true },

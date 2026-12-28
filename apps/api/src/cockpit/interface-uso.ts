@@ -8,6 +8,7 @@ export const BLOCOS_INICIO = [
   'alertas',
   'indicadores',
   'prazos',
+  'tarefas',
   'audiencias',
   'revisao',
   'aniversariantes',
