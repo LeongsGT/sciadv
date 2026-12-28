@@ -15,35 +15,17 @@ create function pg_temp.cnj(seq int, j text, tr text, orgao text) returns text l
       || '2026' || j || tr || orgao
 $$;
 
--- Dia de expediente: nem fim de semana, nem feriado nacional do calendário (seeds/0003).
-create function pg_temp.expediente(d date) returns boolean language sql as $$
-  select extract(isodow from d) < 6
-     and not exists (select 1 from ref.calendario_eventos ce
-                      where ce.nivel = 'nacional' and ce.efeito = 'dia_nao_util' and d between ce.data_inicio and ce.data_fim)
+-- Próximo dia de semana (a demo não marca vencimento em sábado ou domingo).
+create function pg_temp.util(d date) returns date language sql as $$
+  select d + case extract(isodow from d) when 6 then 2 when 7 then 1 else 0 end
 $$;
 
--- Vencimento da demo: n dias de expediente depois de hoje, sem contar o recesso. A demo somava
--- dias corridos e marcava prazo fatal em 01/01 e revisão no Natal; quem abria o SciAdv pela
--- primeira vez concluía que ele calcula prazo errado. Prazo de verdade não corre durante a
--- suspensão do CPC, art. 220.
-create function pg_temp.uteis_adiante(d date, n int) returns date language plpgsql as $$
-begin
-  while n > 0 loop
-    d := d + 1;
-    if pg_temp.expediente(d) and not exists (
-         select 1 from ref.calendario_eventos ce
-          where ce.nivel = 'nacional' and ce.efeito = 'suspensao_prazos' and d between ce.data_inicio and ce.data_fim)
-    then n := n - 1; end if;
-  end loop;
-  return d;
-end $$;
-
--- Volta n dias de expediente (marcos internos da demo: minuta, revisão, protocolo).
+-- Volta n dias de semana (marcos internos da demo).
 create function pg_temp.menos_uteis(d date, n int) returns date language plpgsql as $$
 begin
   while n > 0 loop
     d := d - 1;
-    if pg_temp.expediente(d) then n := n - 1; end if;
+    if extract(isodow from d) < 6 then n := n - 1; end if;
   end loop;
   return d;
 end $$;
@@ -97,7 +79,7 @@ insert into app.prazos (id, processo_id, tipo_prazo_id, descricao, quantidade, u
                         data_inicio_contagem, vencimento_calculado, data_vencimento,
                         memoria_calculo, versao_motor, responsavel_id, criado_por)
 select v.id::uuid, v.proc::uuid, tp.id, v.descr, tp.quantidade, tp.unidade,
-       current_date - v.inicio_ha, pg_temp.uteis_adiante(current_date, v.vence_em), pg_temp.uteis_adiante(current_date, v.vence_em),
+       current_date - v.inicio_ha, pg_temp.util(current_date + v.vence_em), pg_temp.util(current_date + v.vence_em),
        '{"origem":"demo"}', 'demo', v.resp::uuid, '5c1ad000-0000-4000-8000-0000000000a2'
   from (values
     ('5c1ad000-0000-4000-8000-00000000e001', '5c1ad000-0000-4000-8000-00000000f002', 'recurso_ordinario_trab', 'Recurso ordinário contra sentença de improcedência', 9, 1, '5c1ad000-0000-4000-8000-0000000000a1'),
@@ -175,16 +157,13 @@ values ('5c1ad000-0000-4000-8000-00000000a501', '5c1ad000-0000-4000-8000-0000000
 insert into app.evento_participantes (evento_id, usuario_id) values
   ('5c1ad000-0000-4000-8000-00000000a501', '5c1ad000-0000-4000-8000-0000000000a3');
 
--- Alerta crítico sem ciência para a sócia — só quando o recurso vence mesmo nos próximos dias.
--- No recesso o vencimento vai para depois de 20/01, e um "perto do vencimento" seria mentira.
+-- Alerta crítico sem ciência para a sócia
 insert into app.alertas (destinatario_id, nivel, tipo, titulo, corpo, processo_id, prazo_id, chave_dedup, escalonar_em)
-select '5c1ad000-0000-4000-8000-0000000000a1', 'critico', 'prazo_fatal_24h',
-       'Recurso ordinário perto do vencimento e ainda sem protocolo',
-       'Processo de Marcos Pereira (TRT3). A revisão está com você.',
-       '5c1ad000-0000-4000-8000-00000000f002', '5c1ad000-0000-4000-8000-00000000e001',
-       'prazo_fatal_24h:5c1ad000-0000-4000-8000-00000000e001', now() + interval '4 hours'
- where (select data_vencimento from app.prazos where id = '5c1ad000-0000-4000-8000-00000000e001')
-       <= current_date + 3;
+values ('5c1ad000-0000-4000-8000-0000000000a1', 'critico', 'prazo_fatal_24h',
+        'Recurso ordinário perto do vencimento e ainda sem protocolo',
+        'Processo de Marcos Pereira (TRT3). A revisão está com você.',
+        '5c1ad000-0000-4000-8000-00000000f002', '5c1ad000-0000-4000-8000-00000000e001',
+        'prazo_fatal_24h:5c1ad000-0000-4000-8000-00000000e001', now() + interval '4 hours');
 
 -- Limpa o contexto: a sessão do PGlite é compartilhada com as conexões da API.
 select set_config('app.tenant_id', '', false), set_config('app.user_id', '', false);
