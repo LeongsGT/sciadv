@@ -241,9 +241,12 @@ export class FinanceiroController {
       const s = await this.situacaoDe(c, id);
       if (s === 'pago') throw new BadRequestException('Este lançamento já está baixado.');
       if (s === 'cancelado') throw new BadRequestException('Lançamento cancelado não recebe baixa.');
-      await c.query(
-        `update app.lancamentos set pago_em = $2, valor_pago = coalesce($3, valor), forma_pagamento = $4 where id = $1`,
+      // Duas baixas ao mesmo tempo (dois cliques, duas pessoas): só a primeira grava, e os repasses
+      // não saem em dobro.
+      const r = await c.query(
+        `update app.lancamentos set pago_em = $2, valor_pago = coalesce($3, valor), forma_pagamento = $4 where id = $1 and pago_em is null`,
         [id, pagoEm, valorPago, forma]);
+      if (!r.rowCount) throw new BadRequestException('Este lançamento já está baixado.');
       const repasses = (await c.query<{ n: number }>('select app.gerar_repasses($1) n', [id])).rows[0]!.n;
       return { id, repasses };
     });

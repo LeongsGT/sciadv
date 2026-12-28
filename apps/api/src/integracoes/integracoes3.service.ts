@@ -2,7 +2,7 @@ import { lookup } from 'node:dns/promises';
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { BancoService } from '../banco/banco.service.js';
 import { decifrar } from '../cifra.js';
-import { assinarWebhook, entregue, ipPrivado, proximaTentativa } from './integracoes3.js';
+import { assinarWebhook, comFusoBrasilia, entregue, ipPrivado, proximaTentativa } from './integracoes3.js';
 
 // Rotinas das integrações da terceira rodada (backlog 283 e 288): entrega dos webhooks com novas
 // tentativas, evento de prazo vencendo e o rastreio dos Correios.
@@ -72,7 +72,7 @@ export class Integracoes3Service {
           await c.query('update app.webhooks set ativo = false where id = $1', [e.webhook_id]);
           await c.query(
             `insert into app.alertas (escritorio_id, destinatario_id, nivel, tipo, titulo, corpo, chave_dedup)
-             select $1, u.id, 'alto', 'webhook', left('Webhook desligado: ' || $2, 200), 'Falhou 20 vezes seguidas. Confira o endereço e ligue de novo em Equipe › Integrações.', 'webhook_off:' || $3
+             select $1, u.id, 'alto', 'webhook', left('Webhook desligado: ' || $2, 200), 'Falhou 20 vezes seguidas. Confira o endereço e ligue de novo em Equipe › Integrações.', 'webhook_off:' || $3 || ':' || current_date
                from app.usuarios u where u.escritorio_id = $1 and u.ativo and u.papel = 'socio_admin' on conflict do nothing`, [e.escritorio_id, w.nome, e.webhook_id]);
         }
       });
@@ -126,7 +126,9 @@ export class Integracoes3Service {
         const j = await r.json() as { objetos?: { mensagem?: string; eventos?: { descricao: string; dtHrCriado: string; unidade?: { endereco?: { cidade?: string; uf?: string } } }[] }[] };
         const obj = j.objetos?.[0];
         if (obj?.mensagem && !obj.eventos?.length) throw new Error(obj.mensagem);
-        const eventos = (obj?.eventos ?? []).map((x) => ({ descricao: x.descricao, em: x.dtHrCriado, local: [x.unidade?.endereco?.cidade, x.unidade?.endereco?.uf].filter(Boolean).join('/') || null }));
+        // Os Correios mandam o horário de Brasília sem fuso ("2026-11-15T10:30:00"); sem o -03:00, o
+        // banco guardava como UTC e a entrega aparecia 3 horas adiantada.
+        const eventos = (obj?.eventos ?? []).map((x) => ({ descricao: x.descricao, em: comFusoBrasilia(x.dtHrCriado), local: [x.unidade?.endereco?.cidade, x.unidade?.endereco?.uf].filter(Boolean).join('/') || null }));
         const ultimo = eventos[0];
         const foiEntregue = ultimo ? entregue(ultimo.descricao) : false;
         await this.banco.comoSistema(async (c) => {

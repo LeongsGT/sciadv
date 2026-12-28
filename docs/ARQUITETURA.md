@@ -729,8 +729,9 @@ As releases (`release.yml`) saem de tags `v*`. Antes de criar a tag:
   valor, não o primeiro caractere do texto formatado: número negativo tem de continuar número, senão
   a coluna de valores para de somar na planilha de quem recebe.
 - **Licença: o servidor confere, não emite**: a chave de ativação offline é `SCIA2.<dados>.<Ed25519>`.
-  A instalação recebe só a chave pública (`SCIADV_LICENCA_CHAVE_PUBLICA`, sem valor de reserva: sem
-  ela a ativação offline recusa e a tela explica). A privada fica com quem vende, e as chaves saem de
+  A instalação recebe só a chave pública: a que vem no executável (`apps/api/src/infra/licenca-publica.ts`,
+  gravada por `pnpm licenca gerar-par`) ou, por cima dela, `SCIADV_LICENCA_CHAVE_PUBLICA`. Sem
+  nenhuma das duas, a ativação offline recusa e a tela explica. A privada fica com quem vende, e as chaves saem de
   `node scripts/licenca.mjs emitir`. A chave traz o id do escritório (obrigatório) e não ativa
   vencida. O formato antigo `SCIA1` (HMAC) foi abandonado porque o segredo que conferia também
   emitia, e ele morava no servidor do cliente. O ajuste de recursos do escritório só **desliga** o que

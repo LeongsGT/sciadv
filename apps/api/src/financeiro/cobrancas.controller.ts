@@ -171,6 +171,10 @@ export class CobrancasController {
     } catch (erro) {
       // Não deixa cobrança "solta" no Asaas se o registro aqui falhar.
       await asaas.cancelarCobranca(remota.id).catch(() => undefined);
+      // Outro pedido (dois cliques) registrou primeiro: a repetida já foi cancelada lá.
+      if ((erro as { code?: string }).code === '23505') {
+        throw new BadRequestException('Este lançamento já tem cobrança emitida. Cancele a anterior para emitir outra.');
+      }
       throw erro;
     }
   }

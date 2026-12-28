@@ -40,7 +40,12 @@ for (const nomeArquivo of versoes) {
   let aplicados = [];
   try {
     aplicados = await aplicarPendentes(db);
-    ok(aplicados.includes(`migrations/${ultimaMigracao}`), `${versao}: atualizou até ${ultimaMigracao} (${aplicados.length} arquivos)`);
+    // A versão que está sendo publicada agora já leva a última migração: não há o que atualizar.
+    if (lista.includes(`migrations/${ultimaMigracao}`)) {
+      ok(aplicados.length === 0, `${versao}: já está na última migração (${ultimaMigracao}), nada a aplicar`);
+    } else {
+      ok(aplicados.includes(`migrations/${ultimaMigracao}`), `${versao}: atualizou até ${ultimaMigracao} (${aplicados.length} arquivos)`);
+    }
   } catch (e) {
     ok(false, `${versao}: atualização falhou: ${e.message}`);
   }

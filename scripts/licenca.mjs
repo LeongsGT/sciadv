@@ -6,8 +6,11 @@
 // computador, fora do repositório, e é com ela que se emite cada chave de ativação.
 //
 //   node scripts/licenca.mjs gerar-par
-//     Cria o par uma vez. Guarda a privada em ~/.sciadv-licenca/privada.txt e mostra a pública,
-//     que vai na configuração das instalações.
+//     Cria o par uma vez. Guarda a privada em ~/.sciadv-licenca/privada.txt e grava a pública em
+//     apps/api/src/infra/licenca-publica.ts, que vai dentro do executável: faça o commit desse arquivo.
+//
+//   node scripts/licenca.mjs publica [--gravar]
+//     Mostra a pública (e, com --gravar, grava de novo no arquivo acima).
 //
 //   node scripts/licenca.mjs emitir --escritorio <id> --plano profissional --assentos 15 --ate 2027-12-31
 //     Emite a chave SCIA2... para um escritório. O id do escritório aparece em Licença e plano.
@@ -17,7 +20,8 @@
 import { createPrivateKey, createPublicKey, generateKeyPairSync, sign } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const PASTA = join(homedir(), '.sciadv-licenca');
 const ARQUIVO = join(PASTA, 'privada.txt');
@@ -30,18 +34,31 @@ const opcao = (nome) => {
 };
 const parar = (msg) => { console.error(msg); process.exit(1); };
 
+// A pública vai no código do servidor, para cada executável já sair sabendo conferir as chaves.
+const ARQUIVO_PUBLICA = join(dirname(fileURLToPath(import.meta.url)), '..', 'apps', 'api', 'src', 'infra', 'licenca-publica.ts');
+const gravarPublica = (publica) => {
+  const atual = readFileSync(ARQUIVO_PUBLICA, 'utf8');
+  const novo = atual.replace(/export const CHAVE_PUBLICA_DO_SCIADV = '[^']*';/, `export const CHAVE_PUBLICA_DO_SCIADV = '${publica}';`);
+  if (novo === atual && !atual.includes(publica)) parar(`Não achei onde gravar a chave em ${ARQUIVO_PUBLICA}.`);
+  writeFileSync(ARQUIVO_PUBLICA, novo);
+  console.log(`Chave pública gravada em ${ARQUIVO_PUBLICA}. Faça o commit desse arquivo para ela ir no próximo executável.`);
+};
+
 if (comando === 'gerar-par') {
   if (existsSync(ARQUIVO)) parar(`Já existe uma chave privada em ${ARQUIVO}. Para trocar de par, mova esse arquivo antes.`);
   const { publicKey, privateKey } = generateKeyPairSync('ed25519');
   mkdirSync(PASTA, { recursive: true });
   writeFileSync(ARQUIVO, privateKey.export({ type: 'pkcs8', format: 'der' }).toString('base64'), { mode: 0o600 });
   console.log(`Chave privada guardada em ${ARQUIVO} (não envie para ninguém nem para o Git).`);
-  console.log('Chave pública, para SCIADV_LICENCA_CHAVE_PUBLICA nas instalações:');
-  console.log(publicKey.export({ type: 'spki', format: 'der' }).toString('base64'));
+  const publica = publicKey.export({ type: 'spki', format: 'der' }).toString('base64');
+  console.log(`Chave pública: ${publica}`);
+  gravarPublica(publica);
 } else if (comando === 'publica') {
   if (!existsSync(ARQUIVO)) parar('Ainda não há par de chaves. Rode: node scripts/licenca.mjs gerar-par');
   const privada = createPrivateKey({ key: Buffer.from(readFileSync(ARQUIVO, 'utf8').trim(), 'base64'), format: 'der', type: 'pkcs8' });
-  console.log(createPublicKey(privada).export({ type: 'spki', format: 'der' }).toString('base64'));
+  const publica = createPublicKey(privada).export({ type: 'spki', format: 'der' }).toString('base64');
+  console.log(publica);
+  if (resto.includes('--gravar')) gravarPublica(publica);
 } else if (comando === 'emitir') {
   if (!existsSync(ARQUIVO)) parar('Ainda não há par de chaves. Rode: node scripts/licenca.mjs gerar-par');
   const escritorioId = (opcao('escritorio') ?? '').toLowerCase();
@@ -56,5 +73,5 @@ if (comando === 'gerar-par') {
   const corpo = Buffer.from(JSON.stringify({ plano, assentos, validaAte, escritorioId }), 'utf8').toString('base64url');
   console.log(`SCIA2.${corpo}.${sign(null, Buffer.from(`SCIA2.${corpo}`), privada).toString('base64url')}`);
 } else {
-  parar('Uso: node scripts/licenca.mjs gerar-par | publica | emitir --escritorio <id> --plano <plano> --assentos <n> --ate AAAA-MM-DD');
+  parar('Uso: node scripts/licenca.mjs gerar-par | publica [--gravar] | emitir --escritorio <id> --plano <plano> --assentos <n> --ate AAAA-MM-DD');
 }

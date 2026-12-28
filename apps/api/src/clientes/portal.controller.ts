@@ -1,12 +1,14 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { BadRequestException, Body, Controller, Get, HttpCode, HttpException, HttpStatus, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Res, UseGuards } from '@nestjs/common';
-import type { Response } from 'express';
+import { BadRequestException, Body, Controller, Get, HttpCode, HttpException, HttpStatus, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Req, Res, UseGuards } from '@nestjs/common';
+import type { Request, Response } from 'express';
 import { lerArquivo, modoAbertura } from '../arquivos.js';
 import { BancoService } from '../banco/banco.service.js';
 import { EstadoService } from '../estado.js';
 import { Contexto, ContextoGuard, type ContextoRequisicao } from '../auth/contexto.js';
 import { inteiro } from '../validacao.js';
 
+// Endereço de quem pede: o que a web repassa (x-sciadv-ip) ou o da conexão.
+const ipDe = (req: Request) => (req.header('x-sciadv-ip') ?? req.ip ?? '').replace(/^::ffff:/, '');
 const TOKEN = /^[A-Za-z0-9_-]{40,64}$/;
 const hash = (token: string) => createHash('sha256').update(token).digest('hex');
 
@@ -72,29 +74,36 @@ export class PortalController {
 
   // --- Do lado do cliente (sem login: vale o link) -------------------------------------------
 
-  /** Tentativas com link inválido (no banco): 60 em 10 minutos recusam o portal por 10 minutos. */
-  private async conferir(token: string) {
-    if (await this.estado.bloqueio('portal:erros')) throw new HttpException('Muitas tentativas. Tente de novo mais tarde.', HttpStatus.TOO_MANY_REQUESTS);
-    if (!TOKEN.test(token)) await this.recusar('Link inválido ou vencido. Peça um novo ao escritório.');
+  /**
+   * Tentativas com link inválido (no banco): 60 em 10 minutos recusam por 10 minutos quem errou (pelo
+   * endereço de origem). Antes a conta era uma só para todos: 60 erros de qualquer pessoa tiravam o
+   * portal do ar para todos os clientes de todos os escritórios. Um teto geral alto segue valendo.
+   */
+  private async conferir(token: string, req: Request) {
+    if (await this.estado.bloqueio(`portal:erros:${ipDe(req)}`) || await this.estado.bloqueio('portal:erros')) {
+      throw new HttpException('Muitas tentativas. Tente de novo mais tarde.', HttpStatus.TOO_MANY_REQUESTS);
+    }
+    if (!TOKEN.test(token)) await this.recusar('Link inválido ou vencido. Peça um novo ao escritório.', req);
   }
 
-  private async recusar(mensagem: string): Promise<never> {
-    await this.estado.falha('portal:erros', { limite: 60, janelaMs: 10 * 60_000, bloqueioMs: 10 * 60_000 });
+  private async recusar(mensagem: string, req: Request): Promise<never> {
+    await this.estado.falha(`portal:erros:${ipDe(req)}`, { limite: 60, janelaMs: 10 * 60_000, bloqueioMs: 10 * 60_000 });
+    await this.estado.falha('portal:erros', { limite: 3000, janelaMs: 10 * 60_000, bloqueioMs: 5 * 60_000 });
     throw new NotFoundException(mensagem);
   }
 
   @Get('portal/:token')
-  async dados(@Param('token') token: string) {
-    await this.conferir(token);
+  async dados(@Param('token') token: string, @Req() req: Request) {
+    await this.conferir(token, req);
     const v = await this.banco.semEscritorio(async (c) => (await c.query<{ v: unknown }>('select portal.dados($1) v', [hash(token)])).rows[0]?.v);
-    if (!v) return this.recusar('Link inválido ou vencido. Peça um novo ao escritório.');
+    if (!v) return this.recusar('Link inválido ou vencido. Peça um novo ao escritório.', req);
     return v;
   }
 
   /** Logo do escritório no portal do cliente (backlog 455), quando o timbre está ativo no portal. */
   @Get('portal/:token/logo')
-  async logo(@Param('token') token: string, @Res() res: Response) {
-    await this.conferir(token);
+  async logo(@Param('token') token: string, @Req() req: Request, @Res() res: Response) {
+    await this.conferir(token, req);
     const l = await this.banco.semEscritorio(async (c) => (await c.query<{ logo_storage_key: string; logo_mime: string }>(
       'select * from portal.logo($1)', [hash(token)])).rows[0]);
     if (!l) throw new NotFoundException('Logo não disponível.');
@@ -106,11 +115,11 @@ export class PortalController {
   }
 
   @Get('portal/:token/documentos/:id')
-  async documento(@Param('token') token: string, @Param('id', ParseUUIDPipe) id: string, @Res() res: Response) {
-    await this.conferir(token);
+  async documento(@Param('token') token: string, @Req() req: Request, @Param('id', ParseUUIDPipe) id: string, @Res() res: Response) {
+    await this.conferir(token, req);
     const d = await this.banco.semEscritorio(async (c) => (await c.query<{ storage_key: string; nome_arquivo: string; mime_type: string }>(
       'select * from portal.documento($1, $2)', [hash(token), id])).rows[0]);
-    if (!d) return this.recusar('Documento não encontrado.');
+    if (!d) return this.recusar('Documento não encontrado.', req);
     const dados = await lerArquivo(d.storage_key);
     res.setHeader('content-type', d.mime_type || 'application/octet-stream');
     res.setHeader('content-disposition', `${modoAbertura(d.mime_type)}; filename*=UTF-8''${encodeURIComponent(d.nome_arquivo)}`);
@@ -126,19 +135,19 @@ export class PortalController {
    * a contingência no padrão do balanço dele. O portal da pessoa física não muda.
    */
   @Get('portal/:token/empresa')
-  async empresa(@Param('token') token: string) {
-    await this.conferir(token);
+  async empresa(@Param('token') token: string, @Req() req: Request) {
+    await this.conferir(token, req);
     const v = await this.banco.semEscritorio(async (c) => (await c.query<{ v: unknown }>(
       'select portal.empresa($1) v', [hash(token)])).rows[0]?.v);
-    if (!v) return this.recusar('Link inválido ou vencido. Peça um novo ao escritório.');
+    if (!v) return this.recusar('Link inválido ou vencido. Peça um novo ao escritório.', req);
     return v;
   }
 
   /** O cliente aprova ou recusa pelo portal; a decisão fica na trilha de auditoria. */
   @Post('portal/:token/aprovacoes/:id')
   @HttpCode(200)
-  async decidirAprovacao(@Param('token') token: string, @Param('id', ParseUUIDPipe) id: string, @Body() b: Record<string, unknown>) {
-    await this.conferir(token);
+  async decidirAprovacao(@Param('token') token: string, @Req() req: Request, @Param('id', ParseUUIDPipe) id: string, @Body() b: Record<string, unknown>) {
+    await this.conferir(token, req);
     const aprovar = b.aprovar === true || b.aprovar === 'true';
     const quem = typeof b.quem === 'string' ? b.quem.trim().slice(0, 160) : '';
     if (!quem) throw new BadRequestException('Informe o seu nome: é ele que fica registrado na autorização.');
