@@ -218,6 +218,68 @@ function bloquearParaAtualizar() {
   });
 }
 
+/** Chama uma rota interna da API deste computador. Devolve { status, corpo }. */
+function chamarInterno(caminho, corpo = {}) {
+  if (!portaApiAtual) return Promise.reject(new Error('O SciAdv ainda está iniciando neste computador. Espere a tela de entrada aparecer e tente de novo.'));
+  return new Promise((ok, falha) => {
+    const txt = JSON.stringify(corpo);
+    const req = http.request({ host: '127.0.0.1', port: portaApiAtual, path: caminho, method: 'POST',
+      headers: { 'x-sciadv-interno': segredoInterno, 'content-type': 'application/json', 'content-length': Buffer.byteLength(txt) } }, (res) => {
+      let r = '';
+      res.setEncoding('utf8');
+      res.on('data', (p) => { r += p; });
+      res.on('end', () => {
+        let json = null;
+        try { json = JSON.parse(r); } catch { /* corpo vazio */ }
+        ok({ status: res.statusCode ?? 0, corpo: json });
+      });
+    });
+    req.on('error', () => falha(new Error('Os serviços do SciAdv não responderam neste computador.')));
+    req.setTimeout(15_000, () => req.destroy(new Error('timeout')));
+    req.end(txt);
+  });
+}
+
+// --- Recuperar o acesso do sócio (só no computador que guarda os dados) ---------------------
+// Sem isto, quem esquecia a senha (ou reinstalava com os dados antigos) ficava sem saída: o
+// primeiro acesso só existe sem escritório, e o convite precisa de um sócio que entre.
+
+let janelaRecuperar = null;
+
+function abrirRecuperacao() {
+  if (config?.modo === 'cliente') {
+    dialog.showMessageBox({ type: 'info', title: 'SciAdv', message: 'A recuperação do acesso é feita no computador servidor.',
+      detail: 'Abra o SciAdv no computador que guarda os dados do escritório e use "Recuperar o acesso do sócio" no ícone perto do relógio.' });
+    return;
+  }
+  if (janelaRecuperar && !janelaRecuperar.isDestroyed()) { janelaRecuperar.focus(); return; }
+  janelaRecuperar = new BrowserWindow({
+    width: 520, height: 560, resizable: false, minimizable: false, autoHideMenuBar: true, backgroundColor: '#111112',
+    title: 'SciAdv · Recuperar o acesso do sócio',
+    webPreferences: { contextIsolation: true, sandbox: true, preload: path.join(__dirname, 'preload-recuperar.cjs') },
+  });
+  janelaRecuperar.on('closed', () => { janelaRecuperar = null; });
+  janelaRecuperar.loadFile(path.join(__dirname, 'recuperar.html'));
+}
+
+const daRecuperacao = (e) => !!janelaRecuperar && !janelaRecuperar.isDestroyed() && e.sender === janelaRecuperar.webContents;
+
+ipcMain.handle('recuperar:socios', async (e) => {
+  if (!daRecuperacao(e)) throw new Error('Origem não permitida.');
+  const r = await chamarInterno('/interno/recuperar-acesso/socios');
+  if (r.status !== 200) throw new Error('Esta versão dos serviços não tem a recuperação do acesso. Reinicie o SciAdv e tente de novo.');
+  return r.corpo;
+});
+
+ipcMain.handle('recuperar:definir', async (e, id, senha) => {
+  if (!daRecuperacao(e)) throw new Error('Origem não permitida.');
+  if (!/^[0-9a-f-]{36}$/i.test(String(id))) throw new Error('Escolha o sócio.');
+  const r = await chamarInterno(`/interno/recuperar-acesso/${id}/senha`, { senha: String(senha) });
+  if (r.status !== 200) throw new Error(r.corpo?.message ? String(r.corpo.message) : 'Não deu para definir a senha.');
+  registro.info('senha do sócio redefinida pela recuperação no servidor');
+  return r.corpo;
+});
+
 /**
  * Pergunta à API o que a janela de atualização do escritório permite agora (backlog 484).
  * Devolve null quando não há como perguntar: computador cliente, API ainda subindo, ou a rota
@@ -549,6 +611,7 @@ async function criarBandeja() {
     ...enderecos.map((e) => ({ label: `Endereço para a equipe: ${e} (copiar)`, click: () => clipboard.writeText(e) })),
     { label: 'Mudar o modo de conexão…', click: mudarModo },
     { label: 'Abrir a pasta de dados', click: () => shell.openPath(pastaDados) },
+    ...(config.modo !== 'cliente' ? [{ label: 'Recuperar o acesso do sócio…', click: abrirRecuperacao }] : []),
     { label: 'Verificar atualizações', click: () => atualizador?.verificar().then((e) => bandeja?.displayBalloon?.({ title: 'SciAdv', content: e.mensagem })) },
     { type: 'separator' },
     { label: config.modo === 'servidor' ? 'Sair (a equipe perde o acesso)' : 'Sair', click: sair },
@@ -677,7 +740,7 @@ async function iniciar() {
     pastas: { dados: pastaDados, logs: pastaLogs, backups: path.join(pastaDados, 'backups') },
     config: () => config, origemPermitida: () => (urlInterface ? new URL(urlInterface).origin : ''),
     atualizador: { ...atualizador, instalar: () => void bloquearParaAtualizar().finally(() => { bloqueioFeito = true; atualizador.instalar(); }) },
-    registro, sair,
+    registro, sair, recuperarAcesso: abrirRecuperacao,
   });
   registro.info(`modo ${config.modo}`);
   if (config.modo === 'cliente') offline = criarOffline({ pastaDados, registro, safeStorage, session });
