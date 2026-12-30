@@ -168,6 +168,48 @@
       "gravidade": "high",
       "motivo": "Chega pela leitura de e-mails (mailparser > html-to-text > htmlparser2 > domutils), usada na caixa de intimações por e-mail. O que as falhas permitem é deixar o processamento lento (uso alto de CPU com HTML muito aninhado; feeds RSS, que o SciAdv não lê), não ler nem alterar dados. Não há versão corrigida: a 4.0.2, a mais nova publicada, é afetada. Rever quando sair a correção.",
       "revisarAte": "2027-02-01"
+    },
+    {
+      "id": "GHSA-9qhm-wq3j-j774",
+      "pacote": "node-forge",
+      "gravidade": "high",
+      "motivo": "A correção está no node-forge 1.4.6/1.5.0, publicados em 27/12/2026: ainda não passaram dos 14 dias de espera (entram em 11/01/2027). Já estamos no 1.4.5, que corrige as outras oito. O SciAdv não usa o forge.http (as conexões saem pelo fetch do Node).",
+      "revisarAte": "2027-01-11"
+    },
+    {
+      "id": "GHSA-wh4r-fjr5-fj52",
+      "pacote": "node-forge",
+      "gravidade": "high",
+      "motivo": "A correção está no node-forge 1.4.6/1.5.0, publicados em 27/12/2026: ainda não passaram dos 14 dias de espera (entram em 11/01/2027). Já estamos no 1.4.5, que corrige as outras oito. O SciAdv não usa o TLS do forge (as conexões saem pelo fetch do Node).",
+      "revisarAte": "2027-01-11"
+    },
+    {
+      "id": "GHSA-7v6x-962f-pq9p",
+      "pacote": "node-forge",
+      "gravidade": "high",
+      "motivo": "A correção está no node-forge 1.4.6/1.5.0, publicados em 27/12/2026: ainda não passaram dos 14 dias de espera (entram em 11/01/2027). Já estamos no 1.4.5, que corrige as outras oito. O SciAdv não usa o TLS do forge (as conexões saem pelo fetch do Node).",
+      "revisarAte": "2027-01-11"
+    },
+    {
+      "id": "GHSA-6jp5-wpxx-g65c",
+      "pacote": "node-forge",
+      "gravidade": "high",
+      "motivo": "A correção está no node-forge 1.4.6/1.5.0, publicados em 27/12/2026: ainda não passaram dos 14 dias de espera (entram em 11/01/2027). Já estamos no 1.4.5, que corrige as outras oito. Nem o SciAdv nem o @signpdf/signer-p12 chamam verifyCertificateChain: a assinatura dos PDFs é conferida com o node:crypto.",
+      "revisarAte": "2027-01-11"
+    },
+    {
+      "id": "GHSA-54mv-5qqw-jjmg",
+      "pacote": "node-forge",
+      "gravidade": "high",
+      "motivo": "A correção está no node-forge 1.4.6/1.5.0, publicados em 27/12/2026: ainda não passaram dos 14 dias de espera (entram em 11/01/2027). Já estamos no 1.4.5, que corrige as outras oito. Nem o SciAdv nem o @signpdf/signer-p12 chamam verifyCertificateChain (conferência de restrições de nome).",
+      "revisarAte": "2027-01-11"
+    },
+    {
+      "id": "GHSA-q5xr-2c22-5qfr",
+      "pacote": "node-forge",
+      "gravidade": "high",
+      "motivo": "A correção está no node-forge 1.4.6/1.5.0, publicados em 27/12/2026: ainda não passaram dos 14 dias de espera (entram em 11/01/2027). Já estamos no 1.4.5, que corrige as outras oito. A falha está na leitura de base64 (PEM). As assinaturas de fora chegam em DER (hexadecimal no PDF) e a assinatura é conferida pelo node:crypto; o certificado A1 é o do próprio escritório.",
+      "revisarAte": "2027-01-11"
     }
   ]
 }

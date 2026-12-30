@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+  <title>SciAdv · Recuperar o acesso do sócio</title>
+  <style>
+    :root { --fundo: #111112; --sup: #18181a; --borda: #2a2a2d; --texto: #ececea; --suave: #9a9a95; --destaque: #7c9cf5; --critico: #ff7b72; --ok: #7bc47f; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--fundo); color: var(--texto); font: 14px/1.45 "Segoe UI", system-ui, sans-serif; padding: 22px 26px; }
+    h1 { font-size: 17px; margin: 0 0 6px; }
+    p { margin: 0 0 12px; }
+    .suave { color: var(--suave); font-size: 13px; }
+    label { display: block; font-size: 13px; color: var(--suave); margin: 10px 0 4px; }
+    select, input { width: 100%; padding: 8px 10px; border-radius: 6px; border: 1px solid var(--borda); background: var(--sup); color: var(--texto); font: inherit; }
+    select:focus, input:focus { outline: none; border-color: var(--destaque); }
+    button { margin-top: 16px; width: 100%; padding: 9px 14px; border-radius: 6px; border: 1px solid #2f5bd3; background: #2f5bd3; color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+    button:disabled { opacity: .6; cursor: default; }
+    .msg { margin-top: 12px; font-size: 13px; min-height: 18px; }
+    .erro { color: var(--critico); }
+    .ok { color: var(--ok); }
+  </style>
+</head>
+<body>
+  <h1>Recuperar o acesso do sócio</h1>
+  <p class="suave">Escolha o sócio administrador e defina uma senha nova. Isso só funciona aqui, no computador em que o SciAdv guarda os dados do escritório.</p>
+  <div id="conteudo"><p class="suave">Carregando…</p></div>
+  <div id="msg" class="msg"></div>
+  <script>
+    const conteudo = document.getElementById('conteudo');
+    const msg = document.getElementById('msg');
+    const aviso = (texto, tipo) => { msg.textContent = texto; msg.className = 'msg ' + (tipo || ''); };
+
+    async function iniciar() {
+      let socios;
+      try {
+        socios = await window.sciadvRecuperar.socios();
+      } catch (e) {
+        conteudo.innerHTML = '';
+        return aviso(String(e.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, ''), 'erro');
+      }
+      if (!socios.length) {
+        conteudo.innerHTML = '';
+        const p = document.createElement('p');
+        p.textContent = 'Ainda não há escritório criado neste computador. Feche esta janela e, na tela de entrada, use "Primeiro acesso: criar o escritório".';
+        return conteudo.appendChild(p);
+      }
+      conteudo.innerHTML = `
+        <label for="socio">Sócio administrador</label>
+        <select id="socio"></select>
+        <label for="senha">Senha nova (pelo menos 8 caracteres)</label>
+        <input id="senha" type="password" autocomplete="new-password">
+        <label for="senha2">Repita a senha nova</label>
+        <input id="senha2" type="password" autocomplete="new-password">
+        <button id="salvar">Definir a senha nova</button>`;
+      const select = document.getElementById('socio');
+      for (const s of socios) {
+        const o = document.createElement('option');
+        o.value = s.id;
+        o.textContent = `${s.nome} · ${s.email} (${s.escritorio})`;
+        select.appendChild(o);
+      }
+      document.getElementById('salvar').addEventListener('click', async (ev) => {
+        const senha = document.getElementById('senha').value;
+        if (senha.length < 8) return aviso('A senha precisa ter pelo menos 8 caracteres.', 'erro');
+        if (senha !== document.getElementById('senha2').value) return aviso('As duas senhas não são iguais.', 'erro');
+        ev.target.disabled = true;
+        aviso('Salvando…');
+        try {
+          const r = await window.sciadvRecuperar.definir(select.value, senha);
+          conteudo.innerHTML = '';
+          aviso(`Pronto. Entre no SciAdv com o e-mail ${r.email} e a senha nova. Pode fechar esta janela.`, 'ok');
+        } catch (e) {
+          ev.target.disabled = false;
+          aviso(String(e.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, ''), 'erro');
+        }
+      });
+    }
+    iniciar();
+  </script>
+</body>
+</html>

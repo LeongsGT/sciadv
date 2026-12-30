@@ -14,6 +14,8 @@ interface Desktop {
   gerarPacoteSuporte(): Promise<{ caminho?: string; erro?: string }>;
   salvarChaveRecuperacao(): Promise<{ caminho?: string; cancelado?: boolean; erro?: string }>;
   importarChaveRecuperacao(): Promise<{ ok?: boolean; cancelado?: boolean; erro?: string }>;
+  /** Versões a partir da 0.9.3: abre a recuperação do acesso do sócio (só no computador servidor). */
+  recuperarAcesso?(): Promise<void>;
 }
 declare global {
   interface Window { sciadvDesktop?: Desktop }
@@ -96,5 +98,33 @@ export function SobreDesktop({ socio }: { socio: boolean }) {
       )}
       {msg && <p role="status" className="text-sm">{msg}</p>}
     </div>
+  );
+}
+
+/**
+ * "Esqueci a senha" na tela de entrada. Dentro do app de desktop, abre a recuperação do acesso do
+ * sócio; no navegador (outro computador da rede), diz onde ela fica.
+ */
+export function EsqueciSenha() {
+  const d = useSyncExternalStore(() => () => {}, () => window.sciadvDesktop ?? null, () => undefined);
+  const [ajuda, setAjuda] = useState(false);
+  if (d === undefined) return null;
+  if (d?.recuperarAcesso) {
+    return (
+      <button type="button" onClick={() => void d.recuperarAcesso!()} className="text-destaque hover:underline">
+        Esqueci a senha
+      </button>
+    );
+  }
+  return (
+    <span className="flex flex-col items-center gap-1">
+      <button type="button" onClick={() => setAjuda((v) => !v)} className="text-destaque hover:underline">Esqueci a senha</button>
+      {ajuda && (
+        <span className="max-w-xs text-center text-xs text-texto-suave">
+          Peça ao sócio administrador para redefinir a sua senha em Configurações. Se for o sócio, abra o SciAdv no
+          computador servidor, clique com o botão direito no ícone dele perto do relógio e escolha &quot;Recuperar o acesso do sócio&quot;.
+        </span>
+      )}
+    </span>
   );
 }

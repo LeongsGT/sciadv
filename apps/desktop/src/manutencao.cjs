@@ -215,7 +215,7 @@ function criarAtualizador({ config, registro, aoBaixar, consultarJanela, aoInsta
 
 // --- Ponte com a tela "Sobre" ----------------------------------------------------------------
 
-function registrarPonte({ pastas, config, origemPermitida, atualizador, registro, sair }) {
+function registrarPonte({ pastas, config, origemPermitida, atualizador, registro, sair, recuperarAcesso }) {
   const permitido = (e) => {
     try {
       return new URL(e.senderFrame?.url ?? e.sender.getURL()).origin === origemPermitida();
@@ -228,6 +228,8 @@ function registrarPonte({ pastas, config, origemPermitida, atualizador, registro
     return fn(...a);
   });
 
+  // A tela de entrada oferece "Esqueci a senha" só dentro do app de desktop: abre a recuperação local.
+  tratar('sobre:recuperar-acesso', () => { recuperarAcesso?.(); });
   tratar('sobre:info', () => ({
     versao: app.getVersion(), modo: config().modo, pastaDados: pastas.dados, pastaLogs: pastas.logs, pastaBackups: pastas.backups,
     atualizacao: { ...atualizador.estado },

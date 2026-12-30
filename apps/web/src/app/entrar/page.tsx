@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import Link from "next/link";
 import { ContasDemo } from "@/components/formularios";
+import { EsqueciSenha } from "@/components/sobre-desktop";
 import { entrarComProvedor } from "@/app/acoes";
 import { apiPublica } from "@/lib/api";
 import { EntrarForm } from "./form";
@@ -80,9 +81,15 @@ async function Acessos() {
   const s = await apiPublica.situacao().catch(() => null);
   return (
     <>
-      <div className="mt-3 flex flex-wrap justify-center gap-x-4 gap-y-1 text-sm">
+      {!s && (
+        <p className="mt-3 rounded-md bg-atencao-fundo px-3 py-2 text-center text-sm text-atencao">
+          Os serviços do SciAdv ainda estão iniciando ou não responderam. Espere um minuto e recarregue a página (F5).
+        </p>
+      )}
+      <div className="mt-3 flex flex-wrap items-start justify-center gap-x-4 gap-y-1 text-sm">
         <Link href="/convite" className="text-destaque hover:underline">Recebi um convite</Link>
         {s?.podeCriarEscritorio && <Link href="/comecar" className="text-destaque hover:underline">Primeiro acesso: criar o escritório</Link>}
+        {s && !s.podeCriarEscritorio && <EsqueciSenha />}
       </div>
       {s?.demonstracaoAtiva && (
         <div className="mt-4 rounded-lg border border-borda bg-superficie p-3">

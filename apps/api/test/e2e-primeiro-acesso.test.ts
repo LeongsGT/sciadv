@@ -65,3 +65,31 @@ describe('primeiro acesso com e-mail já usado (201)', () => {
     expect(String(denovo.corpo.message)).toContain('já foi criado');
   });
 });
+
+describe('recuperar o acesso do sócio no computador do servidor', () => {
+  // Depois do primeiro acesso, não há mais como criar escritório, e o convite precisa de um sócio
+  // que entre. Quem esquece a senha (ou reinstala) recupera pelo app de desktop, que é o único que
+  // conhece o segredo interno da API.
+  const interno = () => ({ 'x-sciadv-interno': amb.segredoInterno });
+
+  it('sem o segredo interno, as rotas nem existem', async () => {
+    expect((await amb.req('POST', '/interno/recuperar-acesso/socios', {})).status).toBe(404);
+    expect((await amb.req('POST', '/interno/recuperar-acesso/socios', {}, undefined, { 'x-sciadv-interno': 'errado' })).status).toBe(404);
+  });
+
+  it('lista o sócio do escritório de verdade e troca a senha dele', async () => {
+    const socios = await amb.req('POST', '/interno/recuperar-acesso/socios', {}, undefined, interno());
+    expect(socios.status).toBe(200);
+    const carlos = (socios.corpo as { id: string; nome: string; email: string }[]).find((s) => s.nome === 'Carlos Leonardo');
+    expect(carlos?.email).toBe('helena@demo.sciadv.test');
+    // A demonstração fica de fora.
+    expect((socios.corpo as { email: string }[]).some((s) => s.email === 'rafael@demo.sciadv.test')).toBe(false);
+
+    expect((await amb.req('POST', `/interno/recuperar-acesso/${carlos!.id}/senha`, { senha: 'curta' }, undefined, interno())).status).toBe(400);
+    const troca = await amb.req('POST', `/interno/recuperar-acesso/${carlos!.id}/senha`, { senha: 'senha-recuperada-123' }, undefined, interno());
+    expect(troca.status, JSON.stringify(troca.corpo)).toBe(200);
+
+    expect((await amb.req('POST', '/auth/entrar', { email: 'helena@demo.sciadv.test', senha: 'senha-forte-do-carlos' })).status).toBe(401);
+    expect((await amb.req('POST', '/auth/entrar', { email: 'helena@demo.sciadv.test', senha: 'senha-recuperada-123' })).status).toBe(200);
+  });
+});

@@ -25,7 +25,7 @@
     "@tesseract.js-data/por": "1.0.0",
     "imapflow": "2.12.1",
     "mailparser": "3.14.5",
-    "node-forge": "1.4.3",
+    "node-forge": "1.4.5",
     "nodemailer": "10.6.1",
     "pdf-lib": "1.17.1",
     "pg": "^8.23.1",
