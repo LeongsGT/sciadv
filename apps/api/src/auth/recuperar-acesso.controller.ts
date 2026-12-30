@@ -51,9 +51,8 @@ export class RecuperarAcessoController {
     if (!alvo) throw new NotFoundException('Sócio administrador não encontrado.');
     const hash = await gerarHashSenha(senha);
     await this.banco.comEscritorio({ escritorioId: alvo.escritorio_id, usuarioId: id }, async (c) => {
+      // A própria auth.definir_senha registra a troca na auditoria (auth.credenciais, UPDATE).
       await c.query('select auth.definir_senha($1, $2)', [id, hash]);
-      await c.query('select audit.evento(app.tenant_atual(), app.usuario_atual(), $1, $2)',
-        ['senha_recuperada_no_servidor', { usuario_id: id }]);
     });
     // O bloqueio de 5 minutos por senhas erradas também sai: quem acabou de recuperar entra na hora.
     await this.estado.apagar(`login:${alvo.email.toLowerCase()}`);
