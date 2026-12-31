@@ -26,6 +26,11 @@ const { criarOffline } = require('./offline.cjs');
 
 const PORTA_PADRAO = 47800;
 
+// Confirmação de administrador para recuperar o acesso do sócio: o próprio SciAdv é aberto com
+// "Executar como administrador" e sai na hora. O Windows só deixa abrir assim com a senha ou o PIN
+// de um administrador do computador; o código de saída 0 é a confirmação.
+if (process.argv.includes('--confirmar-administrador')) process.exit(0);
+
 // No Windows, os avisos do sistema (notificações) só aparecem com o identificador do app.
 if (process.platform === 'win32') app.setAppUserModelId('br.com.sciadv.app');
 
@@ -245,14 +250,53 @@ function chamarInterno(caminho, corpo = {}) {
 // primeiro acesso só existe sem escritório, e o convite precisa de um sócio que entre.
 
 let janelaRecuperar = null;
+let confirmandoAdministrador = false;
 
-function abrirRecuperacao() {
+/** Pede ao Windows a confirmação de administrador (UAC). Devolve true só quando ela veio. */
+function confirmarAdministrador() {
+  if (process.platform !== 'win32') return Promise.resolve(!app.isPackaged); // fora do Windows, só em desenvolvimento
+  return new Promise((ok) => {
+    // Instalado, o Windows mostra "SciAdv" no pedido de confirmação; em desenvolvimento, o cmd.
+    const [exe, args] = app.isPackaged
+      ? [process.execPath, '--confirmar-administrador']
+      : [path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'cmd.exe'), '/c exit 0'];
+    const comando = 'try { $p = Start-Process -FilePath $env:SCIADV_EXE -ArgumentList $env:SCIADV_ARGS '
+      + '-Verb RunAs -WindowStyle Hidden -PassThru -Wait; exit $p.ExitCode } catch { exit 1223 }';
+    const ps = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', comando],
+      { windowsHide: true, env: { ...process.env, SCIADV_EXE: exe, SCIADV_ARGS: args } });
+    const prazo = setTimeout(() => { ps.kill(); ok(false); }, 180_000);
+    ps.on('error', () => { clearTimeout(prazo); ok(false); });
+    ps.on('exit', (codigo) => { clearTimeout(prazo); ok(codigo === 0); });
+  });
+}
+
+async function abrirRecuperacao() {
   if (config?.modo === 'cliente') {
     dialog.showMessageBox({ type: 'info', title: 'SciAdv', message: 'A recuperação do acesso é feita no computador servidor.',
       detail: 'Abra o SciAdv no computador que guarda os dados do escritório e use "Recuperar o acesso do sócio" no ícone perto do relógio.' });
     return;
   }
   if (janelaRecuperar && !janelaRecuperar.isDestroyed()) { janelaRecuperar.focus(); return; }
+  if (confirmandoAdministrador) return;
+  const aviso = await dialog.showMessageBox({ type: 'warning', title: 'SciAdv · Recuperar o acesso do sócio',
+    message: 'O Windows vai pedir a confirmação de um administrador deste computador.',
+    detail: 'Use a senha ou o PIN de administrador do Windows. Depois da troca, o sócio sai de todos os aparelhos, '
+      + 'e os sócios do escritório recebem um aviso com o usuário do Windows que trocou a senha.',
+    buttons: ['Continuar', 'Cancelar'], defaultId: 0, cancelId: 1 });
+  if (aviso.response !== 0) return;
+  confirmandoAdministrador = true;
+  let confirmado = false;
+  try {
+    confirmado = await confirmarAdministrador();
+  } finally {
+    confirmandoAdministrador = false;
+  }
+  if (!confirmado) {
+    registro.info('recuperação do acesso: o Windows não confirmou o administrador');
+    dialog.showMessageBox({ type: 'info', title: 'SciAdv', message: 'A recuperação do acesso foi cancelada.',
+      detail: 'Sem a confirmação de administrador do Windows, a senha do sócio não é trocada.' });
+    return;
+  }
   janelaRecuperar = new BrowserWindow({
     width: 520, height: 560, resizable: false, minimizable: false, autoHideMenuBar: true, backgroundColor: '#111112',
     title: 'SciAdv · Recuperar o acesso do sócio',
@@ -274,7 +318,8 @@ ipcMain.handle('recuperar:socios', async (e) => {
 ipcMain.handle('recuperar:definir', async (e, id, senha) => {
   if (!daRecuperacao(e)) throw new Error('Origem não permitida.');
   if (!/^[0-9a-f-]{36}$/i.test(String(id))) throw new Error('Escolha o sócio.');
-  const r = await chamarInterno(`/interno/recuperar-acesso/${id}/senha`, { senha: String(senha) });
+  const quem = [process.env.USERDOMAIN, require('node:os').userInfo().username].filter(Boolean).join('\\');
+  const r = await chamarInterno(`/interno/recuperar-acesso/${id}/senha`, { senha: String(senha), usuarioWindows: quem });
   if (r.status !== 200) throw new Error(r.corpo?.message ? String(r.corpo.message) : 'Não deu para definir a senha.');
   registro.info('senha do sócio redefinida pela recuperação no servidor');
   return r.corpo;

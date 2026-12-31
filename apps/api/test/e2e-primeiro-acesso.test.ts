@@ -90,6 +90,21 @@ describe('recuperar o acesso do sócio no computador do servidor', () => {
     expect(troca.status, JSON.stringify(troca.corpo)).toBe(200);
 
     expect((await amb.req('POST', '/auth/entrar', { email: 'helena@demo.sciadv.test', senha: 'senha-forte-do-carlos' })).status).toBe(401);
-    expect((await amb.req('POST', '/auth/entrar', { email: 'helena@demo.sciadv.test', senha: 'senha-recuperada-123' })).status).toBe(200);
+    const entrou = await amb.req('POST', '/auth/entrar', { email: 'helena@demo.sciadv.test', senha: 'senha-recuperada-123' });
+    expect(entrou.status).toBe(200);
+
+    // Os sócios ficam sabendo, com o usuário do Windows que fez a troca.
+    const alertas = (await amb.req('GET', '/alertas', undefined, entrou.corpo.token)).corpo as { tipo: string; titulo: string }[];
+    expect(alertas.some((a) => a.tipo === 'senha_recuperada' && a.titulo.includes('Carlos Leonardo'))).toBe(true);
+
+    // Uma segunda troca derruba a sessão aberta com a senha anterior.
+    const segunda = await amb.req('POST', `/interno/recuperar-acesso/${carlos!.id}/senha`,
+      { senha: 'senha-recuperada-456', usuarioWindows: 'ESCRITORIO\\carlos' }, undefined, interno());
+    expect(segunda.status, JSON.stringify(segunda.corpo)).toBe(200);
+    expect((await amb.req('GET', '/auth/eu', undefined, entrou.corpo.token)).status).toBe(401);
+
+    // Três trocas por hora; a quarta espera.
+    expect((await amb.req('POST', `/interno/recuperar-acesso/${carlos!.id}/senha`, { senha: 'senha-recuperada-789' }, undefined, interno())).status).toBe(200);
+    expect((await amb.req('POST', `/interno/recuperar-acesso/${carlos!.id}/senha`, { senha: 'senha-recuperada-000' }, undefined, interno())).status).toBe(429);
   });
 });
