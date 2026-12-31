@@ -159,6 +159,7 @@ function portaDisponivel(porta) {
 const servicos = new Map();
 const REINICIAVEIS = ['api', 'web'];
 let vigia = null;
+let bancoPronto = false;
 
 function iniciarServico(nome, script, cwd, env, { novaExecucao = true } = {}) {
   fs.mkdirSync(pastaLogs, { recursive: true });
@@ -171,12 +172,29 @@ function iniciarServico(nome, script, cwd, env, { novaExecucao = true } = {}) {
     windowsHide: true,
     stdio: ['ignore', 'pipe', 'pipe'],
   });
-  filho.stdout.on('data', (d) => reg.escrever(d));
-  filho.stderr.on('data', (d) => reg.escrever(d));
+  // O fim da saída fica também na memória: se o arquivo de registro estiver preso (antivírus,
+  // permissão), o motivo da parada ainda chega à tela e ao app.log.
+  let fim = '';
+  const guardar = (d) => { reg.escrever(d); fim = (fim + d.toString()).slice(-4000); };
+  filho.stdout.on('data', guardar);
+  filho.stderr.on('data', guardar);
   filho.on('exit', (codigo) => {
     if (encerrando || servicos.get(nome)?.filho !== filho) return;
-    if (vigia && REINICIAVEIS.includes(nome)) void vigia.servicoParou(nome, codigo);
-    else falhar(`O serviço "${nome}" parou (código ${codigo}).`);
+    if (vigia && REINICIAVEIS.includes(nome)) { void vigia.servicoParou(nome, codigo); return; }
+    if (fim.trim()) registro.erro(`saída do serviço "${nome}" antes de parar:\n${fim.trim()}`);
+    // O banco que para na abertura ganha uma segunda tentativa, com o registro detalhado do
+    // PostgreSQL ligado: às vezes é só o antivírus segurando um arquivo, e quando não é, o motivo
+    // aparece na tela.
+    if (nome === 'banco' && !env.SCIADV_DB_DEBUG && !bancoPronto) {
+      registro.info('o banco parou ao abrir; tentando de novo com o registro detalhado');
+      reg.escrever(`\n--- ${new Date().toISOString()} segunda tentativa, com o registro detalhado ---\n`);
+      setTimeout(() => {
+        if (!encerrando) iniciarServico(nome, script, cwd, { ...env, SCIADV_DB_DEBUG: '1' }, { novaExecucao: false });
+      }, 1500);
+      return;
+    }
+    const detalhe = fim.trim().split(/\r?\n/).filter(Boolean).slice(-8).join('\n').slice(-1200);
+    falhar(`O serviço "${nome}" parou (código ${codigo}).${detalhe ? `\n\nO que ele disse antes de parar:\n${detalhe}` : '\n\nEle não disse o motivo.'}`);
   });
   servicos.set(nome, { script, cwd, env, reg, filho });
   filhos.push(filho);
@@ -506,6 +524,7 @@ async function subirServicos(modo) {
     SCIADV_ARQUIVOS_DIR: path.join(pastaDados, 'arquivos'),
   });
   await esperarPorta(portaDb, 120_000);
+  bancoPronto = true;
 
   etapa('Iniciando os serviços…');
   // A API inteira é um arquivo só (scripts/empacotar-api.mjs na raiz do projeto).
