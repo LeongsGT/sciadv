@@ -16,5 +16,9 @@ allowBuilds:
 # domutils 3.x pelo html-to-text > htmlparser2 10, e não há 3.x corrigido. O domutils 4.1.2 é só
 # ESM, carregado pelo require do Node 22.12+ e do Electron 45; o texto extraído dos e-mails foi
 # conferido igual ao de antes. Retirar quando o mailparser novo (sem htmlparser2) passar dos 14 dias.
+# Correção de segurança (GHSA-2xrw-5p2q-h55j): o electron-updater lê o latest.yml da atualização
+# com o js-yaml, e a 4.3.2 consome memória sem limite com YAML malicioso. A 4.3.3 corrige e foi
+# publicada em 06/12/2026 (passa dos 14 dias). Retirar quando o electron-updater exigir >= 4.3.3.
 overrides:
   htmlparser2@10>domutils: 4.1.2
+  js-yaml@<4.3.3: 4.3.3
