@@ -17,7 +17,7 @@ function criarRegistroRotativo(arquivo, { limite = 5 * 1024 * 1024, manter = 3 }
       for (let i = manter - 1; i >= 1; i--) if (fs.existsSync(nome(i))) fs.renameSync(nome(i), nome(i + 1));
       if (fs.existsSync(arquivo)) fs.renameSync(arquivo, nome(1));
     } catch { /* em uso: segue no mesmo arquivo */ }
-    tamanho = 0;
+    try { tamanho = fs.statSync(arquivo).size; } catch { tamanho = 0; }
   };
   return {
     escrever(dados) {

@@ -58,10 +58,24 @@ if (urlPostgres) {
 } else {
   // Restauração pedida na tela de Configurações: troca a pasta do banco antes de abrir.
   const restaurar = pasta && pastaBackups ? prepararRestauracao(pastaBackups, pasta) : null;
-  const db = pasta
-    ? await PGlite.create({ dataDir: pasta, ...(restaurar ? { loadDataDir: restaurar } : {}) })
-    : await PGlite.create();
-  const aplicados = await aplicarPendentes(db);
+  // Segunda tentativa do app de desktop depois de uma parada na abertura: o PostgreSQL escreve o
+  // próprio registro, para o motivo aparecer na tela e em banco.log.
+  const debug = process.env.SCIADV_DB_DEBUG ? 1 : undefined;
+  let etapa = 'abrir a pasta do banco';
+  let db;
+  let aplicados;
+  try {
+    console.log(`[db] Abrindo o banco ${pasta ? `em ${pasta}` : 'em memória'}${debug ? ' (registro detalhado)' : ''}`);
+    db = pasta
+      ? await PGlite.create({ dataDir: pasta, ...(restaurar ? { loadDataDir: restaurar } : {}), ...(debug ? { debug } : {}) })
+      : await PGlite.create(debug ? { debug } : undefined);
+    etapa = 'atualizar o banco para esta versão';
+    aplicados = await aplicarPendentes(db);
+  } catch (erro) {
+    console.error(`[db] Não deu para ${etapa}: ${erro?.message ?? erro}`);
+    if (erro?.stack) console.error(erro.stack);
+    process.exit(1);
+  }
   console.log(`[db] Banco ${pasta ? `em ${pasta}` : 'em memória'}: ${aplicados.length} arquivo(s) aplicado(s)${aplicados.length ? `: ${aplicados.join(', ')}` : ''}`);
   // Só para medições (backlog 106 e 107), com o banco em memória: um SQL extra depois das migrações.
   if (!pasta && process.env.SCIADV_SQL_EXTRA) {
