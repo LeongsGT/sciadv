@@ -10,4 +10,5 @@ contextBridge.exposeInMainWorld('sciadvDesktop', {
   gerarPacoteSuporte: () => ipcRenderer.invoke('sobre:pacote-suporte'),
   salvarChaveRecuperacao: () => ipcRenderer.invoke('sobre:salvar-chave'),
   importarChaveRecuperacao: () => ipcRenderer.invoke('sobre:importar-chave'),
+  recuperarAcesso: () => ipcRenderer.invoke('sobre:recuperar-acesso'),
 });

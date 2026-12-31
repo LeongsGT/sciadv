@@ -1,3 +1,15 @@
+## Novidades desta versão
+
+- **Esqueci a senha:** no computador que guarda os dados do escritório, a tela de entrada (ou o ícone do SciAdv perto do relógio, em "Recuperar o acesso do sócio") deixa o sócio administrador definir uma senha nova, sem depender de convite.
+- **Segurança:** documentos HTML e SVG abrem como download, a janela do app só dá permissão (câmera, microfone, localização) à própria interface, o portal do cliente limita os links errados por endereço e o código de dois fatores depois do Google/Microsoft tem limite de tentativas.
+- **Licença:** chave de ativação nova (`SCIA2`), que o servidor do escritório só confere e não consegue emitir, presa ao código do escritório e recusada quando vencida.
+- **Captura e andamentos:** o DJEN espera e tenta de novo quando o limite de consultas estoura, busca dia a dia quando o período passa de mil publicações, e uma falha em um processo, diário, agenda ou inteiro teor não para mais a fila de todos. Só a decisão nova vira alerta.
+- **Caixa de e-mail:** caixa recriada no servidor volta a ser lida, e o avanço é guardado mensagem a mensagem.
+- **Avisos:** WhatsApp de um escritório com problema não segura os outros, Teams e Slack recebem cada aviso uma vez só, e o aviso no celular tenta de novo quando o serviço falha.
+- **Prazos:** excluir uma data do calendário recalcula os prazos que ela empurrou.
+- **Instalador:** instalar por cima da versão anterior fica rápido e não trava mais por causa de um arquivo em uso; os dados do escritório continuam onde estavam.
+- **Financeiro:** um lançamento não ganha dois boletos com dois cliques, a baixa não grava em dobro e a conciliação automática grava o valor que entrou no banco.
+
 ## Como instalar
 
 1. Baixe **SciAdv-Setup-X.Y.Z.exe** abaixo, em "Assets".
@@ -31,7 +43,6 @@ Para desinstalar: Configurações do Windows > Aplicativos > SciAdv > Desinstala
 ## Limitações
 
 - O escritório começa com os dados de demonstração.
-- Alertas por WhatsApp e e-mail, sincronização com Google Agenda e captura de andamentos (além das publicações do DJEN) ainda não estão no app.
 - Regras de prazo e calendário ainda pendentes de validação por especialista.
 
 O arquivo **SciAdv-codigo-vX.Y.Z.zip** traz o código-fonte, para desenvolvimento.

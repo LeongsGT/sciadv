@@ -4,6 +4,7 @@ import { Contexto, ContextoGuard, type ContextoRequisicao } from '../auth/contex
 import { paginasDoPdf } from '../captura/diario.js';
 import { htmlParaTexto } from '../captura/texto.js';
 import { salvarDocumento } from '../documentos/salvar.js';
+import { buscarPublico, ErroEnderecoInterno } from '../rede-publica.js';
 
 // Inteiro teor das publicações (backlog 50): o link que o DJEN traz para o documento no tribunal.
 const LIMITE = 30 * 1024 * 1024;
@@ -24,7 +25,9 @@ function linkPermitido(url: string): boolean {
 
 export async function baixarTeor(url: string): Promise<Lida> {
   if (!linkPermitido(url)) throw new Error('Link inválido para o inteiro teor.');
-  const r = await fetch(url, { signal: AbortSignal.timeout(30_000), headers: { 'user-agent': 'SciAdv', accept: 'application/pdf,text/html;q=0.9,*/*;q=0.5' } });
+  const r = await buscarPublico(url, { signal: AbortSignal.timeout(30_000), headers: { 'user-agent': 'SciAdv', accept: 'application/pdf,text/html;q=0.9,*/*;q=0.5' } },
+    { permitirInterno: process.env.SCIADV_INTEIRO_TEOR_LOCAL === 'sim' })
+    .catch((e: Error) => { throw e instanceof ErroEnderecoInterno ? new Error('Link inválido para o inteiro teor.') : e; });
   if (!r.ok) throw new Error(r.status === 401 || r.status === 403 ? 'O tribunal exige login para abrir o inteiro teor.' : `O tribunal respondeu com erro ${r.status}.`);
   const dados = Buffer.from(await r.arrayBuffer());
   if (dados.length > LIMITE) throw new Error('O arquivo do inteiro teor passa de 30 MB.');
@@ -109,11 +112,21 @@ export class InteiroTeorService {
     try {
       const ids = await this.banco.comoSistema(async (c) => (await c.query<{ id: string }>(
         `select i.id from app.intimacoes i
-          where i.inteiro_teor_status is null and i.criado_em > now() - interval '7 days'
+          where i.criado_em > now() - interval '7 days'
+            -- Site do tribunal fora do ar (erro) tenta de novo depois de 3 horas, dentro dos 7 dias.
+            and (i.inteiro_teor_status is null or (i.inteiro_teor_status = 'erro' and i.inteiro_teor_em < now() - interval '3 hours'))
             and exists (select 1 from jsonb_array_elements(i.fontes) f where coalesce(f->>'link', '') <> '')
             and (length(i.teor) < 1500 or i.teor ~* '(inteiro teor|link|anexo|documento dispon)')
-          order by i.criado_em desc limit 10`)).rows.map((r) => r.id));
-      for (const id of ids) await this.buscar(id, null).catch((erro) => this.log.warn(`${id}: ${(erro as Error).message}`));
+          order by i.inteiro_teor_status nulls first, i.criado_em desc limit 10`)).rows.map((r) => r.id));
+      for (const id of ids) {
+        await this.buscar(id, null).catch(async (erro) => {
+          this.log.warn(`${id}: ${(erro as Error).message}`);
+          // Sem isso o status ficava vazio e a mesma intimação voltava em toda rodada, ocupando a fila.
+          await this.banco.comoSistema((c) => c.query(
+            `update app.intimacoes set inteiro_teor_status = 'erro', inteiro_teor_mensagem = $2, inteiro_teor_em = now() where id = $1`,
+            [id, 'Falha ao guardar o inteiro teor. Tentaremos de novo.'])).catch(() => undefined);
+        });
+      }
     } finally {
       this.rodando = false;
     }

@@ -1,7 +1,7 @@
 // Testes de unidade das integrações, terceira rodada (backlog 281, 283, 288 e 289).
 import { createHmac } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { assinarWebhook, codigoObjetoValido, codigosDoEmail, enderecoDoProcesso, entregue, ipPrivado, novoCodigoEmail, proximaTentativa, telefoneComparavel } from '../src/integracoes/integracoes3.js';
+import { assinarWebhook, codigoObjetoValido, comFusoBrasilia, codigosDoEmail, enderecoDoProcesso, entregue, ipPrivado, novoCodigoEmail, proximaTentativa, telefoneComparavel } from '../src/integracoes/integracoes3.js';
 
 describe('e-mail no processo (281)', () => {
   it('acha o código no endereço e no assunto', () => {
@@ -48,5 +48,14 @@ describe('Correios e telefonia (288 e 289)', () => {
     expect(telefoneComparavel('031 3333-4444')).toBe('03133334444'.slice(-11));
     expect(telefoneComparavel('5531988887777')).toBe('31988887777');
     expect(telefoneComparavel('0 31 98888-7777')).toBe('31988887777');
+  });
+});
+
+describe('horário dos Correios', () => {
+  it('põe o fuso de Brasília só quando o horário vem sem fuso', () => {
+    expect(comFusoBrasilia('2026-12-03T14:20:00')).toBe('2026-12-03T14:20:00-03:00');
+    expect(comFusoBrasilia('2026-12-03T14:20:00Z')).toBe('2026-12-03T14:20:00Z');
+    expect(comFusoBrasilia('2026-12-03T14:20:00-02:00')).toBe('2026-12-03T14:20:00-02:00');
+    expect(comFusoBrasilia('2026-12-03')).toBe('2026-12-03');
   });
 });

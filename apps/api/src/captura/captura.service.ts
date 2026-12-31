@@ -17,9 +17,13 @@ const DIAS_PARA_TRAS = 7;
 // uma intimação de 10 dias atrás com prazo de 15 dias úteis ainda está correndo.
 const DIAS_PRIMEIRA_BUSCA = 30;
 const DIAS_NO_MAXIMO = 60;
-const PAGINAS_JANELA_LONGA = 30;
 const INTERVALO_AUTOMATICO_H = 6;
 const FALHAS_PARA_AVISAR = 3;
+// 429 no meio da paginação: espera e pede a mesma página de novo, até duas vezes.
+const TENTATIVAS_429 = 2;
+const PAUSA_429_MS = Number(process.env.SCIADV_DJEN_PAUSA_429_MS ?? 20_000);
+// Depois de uma falha, a busca volta logo, e não 6 horas depois: 30 min, 1 h, 1 h 30... até as 6 h.
+const MINUTOS_ENTRE_TENTATIVAS = 30;
 
 export interface ItemDjen {
   id: number;
@@ -74,6 +78,7 @@ const JANELA = (t: string) => `(case when $3::boolean then greatest(
 
 const esperar = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const br = (d: string) => d.split('-').reverse().join('/');
+const somarDia = (d: string) => new Date(Date.parse(`${d}T12:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
 
 /**
  * Captura de publicações do DJEN (PRD, seção 3, camada 1), por OAB ou por nome.
@@ -93,6 +98,19 @@ export class CapturaService {
 
   /** Consulta paginada ao DJEN. */
   async buscarDjen(parametros: Record<string, string>, de: string, ate: string, maxPaginas = MAX_PAGINAS): Promise<ItemDjen[]> {
+    return (await this.buscarDjenPaginas(parametros, de, ate, maxPaginas)).itens;
+  }
+
+  /**
+   * Consulta paginada ao DJEN, dizendo se ficou faltando página.
+   *
+   * O DJEN aceita cerca de 20 consultas por minuto. Um 429 no meio da paginação jogava fora as
+   * páginas já lidas e a busca inteira só voltava horas depois; agora a página é pedida de novo depois
+   * de uma espera, até duas vezes. E quem tem mais publicações do que cabem nas páginas lidas recebe
+   * `incompleto`, em vez de perder o resto em silêncio.
+   */
+  async buscarDjenPaginas(parametros: Record<string, string>, de: string, ate: string, maxPaginas = MAX_PAGINAS):
+  Promise<{ itens: ItemDjen[]; incompleto: boolean }> {
     const itens: ItemDjen[] = [];
     for (let pagina = 1; pagina <= maxPaginas; pagina++) {
       if (pagina > 1) await esperar(PAUSA_MS);
@@ -100,15 +118,39 @@ export class CapturaService {
         ...parametros, dataDisponibilizacaoInicio: de, dataDisponibilizacaoFim: ate,
         itensPorPagina: String(POR_PAGINA), pagina: String(pagina),
       })}`;
-      const resp = await fetch(url, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(30_000) });
+      let resp = await fetch(url, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(30_000) });
+      for (let tentativa = 1; resp.status === 429 && tentativa <= TENTATIVAS_429; tentativa++) {
+        await esperar(PAUSA_429_MS * tentativa);
+        resp = await fetch(url, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(30_000) });
+      }
       if (resp.status === 429) throw new Error('O DJEN pediu para aguardar (limite de consultas). Tente de novo em 1 minuto.');
       if (!resp.ok) throw new Error(`O DJEN respondeu ${resp.status}.`);
       const json = (await resp.json()) as { items?: ItemDjen[] };
       const lote = json.items ?? [];
       itens.push(...lote);
-      if (lote.length < POR_PAGINA) break;
+      if (lote.length < POR_PAGINA) return { itens, incompleto: false };
     }
-    return itens;
+    return { itens, incompleto: true };
+  }
+
+  /**
+   * As publicações do período inteiro. Se não couberem nas páginas, busca dia a dia: um escritório
+   * grande com a OAB do sócio passa de mil publicações numa semana, e o que sobrava ficava de fora.
+   */
+  private async buscarPeriodo(parametros: Record<string, string>, de: string, ate: string): Promise<{ itens: ItemDjen[]; aviso: string | null }> {
+    const primeira = await this.buscarDjenPaginas(parametros, de, ate);
+    if (!primeira.incompleto || de === ate) {
+      return { itens: primeira.itens, aviso: primeira.incompleto ? `Mais de ${POR_PAGINA * MAX_PAGINAS} publicações num só dia: confira o DJEN.` : null };
+    }
+    const vistos = new Map<number, ItemDjen>();
+    let diaCheio: string | null = null;
+    for (let dia = de; dia <= ate; dia = somarDia(dia)) {
+      await esperar(PAUSA_MS);
+      const r = await this.buscarDjenPaginas(parametros, dia, dia);
+      for (const i of r.itens) vistos.set(i.id, i);
+      if (r.incompleto) diaCheio = dia;
+    }
+    return { itens: [...vistos.values()], aviso: diaCheio ? `Mais de ${POR_PAGINA * MAX_PAGINAS} publicações em ${br(diaCheio)}: confira o DJEN.` : null };
   }
 
   private async alvoOab(oabId: string, dias = DIAS_PARA_TRAS, desdeUltima = true): Promise<Alvo | null> {
@@ -150,9 +192,9 @@ export class CapturaService {
       const tabela = alvo.tipo === 'oab' ? 'app.oabs' : 'app.nomes_monitorados';
 
       let itens: ItemDjen[];
+      let aviso: string | null;
       try {
-        const dias = (Date.parse(alvo.ate) - Date.parse(alvo.de)) / 86_400_000;
-        itens = await this.buscarDjen(alvo.parametros, alvo.de, alvo.ate, dias > DIAS_PARA_TRAS ? PAGINAS_JANELA_LONGA : MAX_PAGINAS);
+        ({ itens, aviso } = await this.buscarPeriodo(alvo.parametros, alvo.de, alvo.ate));
       } catch (erro) {
         const mensagem = `Falha ao consultar o DJEN: ${(erro as Error).message}`;
         await this.banco.comoSistema(async (c) => {
@@ -167,7 +209,7 @@ export class CapturaService {
       const novas = await this.banco.comoSistema((c) => this.gravar(c, alvo, itens));
       const mensagem = itens.length === 0
         ? `Nenhuma publicação para ${alvo.rotulo} entre ${br(alvo.de)} e ${br(alvo.ate)}.`
-        : `${itens.length} publicação(ões) de ${br(alvo.de)} a ${br(alvo.ate)}; ${novas} nova(s) na Central de Intimações.`;
+        : `${itens.length} publicação(ões) de ${br(alvo.de)} a ${br(alvo.ate)}; ${novas} nova(s) na Central de Intimações.${aviso ? ` ${aviso}` : ''}`;
       await this.banco.comoSistema((c) => c.query(
         `update ${tabela} set ultima_captura_em = now(), ultima_captura_ok_em = now(), ultima_captura_resultado = $2, falhas_seguidas = 0 where id = $1`, [alvo.id, mensagem]));
       if (novas) this.log.log(`${alvo.rotulo}: ${novas} nova(s)`);
@@ -312,12 +354,15 @@ export class CapturaService {
     if (process.env.SCIADV_CAPTURA === 'desligada') return;
     const pendentes = await this.banco.comoSistema(async (c) => (await c.query<{ tipo: string; id: string }>(
       `select * from (
-         select 'oab' tipo, id, ultima_captura_em from app.oabs
-          where monitorar and (ultima_captura_em is null or ultima_captura_em < now() - make_interval(hours => $1))
+         select 'oab' tipo, id, ultima_captura_em, falhas_seguidas from app.oabs where monitorar
          union all
-         select 'nome', id, ultima_captura_em from app.nomes_monitorados
-          where monitorar and (ultima_captura_em is null or ultima_captura_em < now() - make_interval(hours => $1))
-       ) x order by ultima_captura_em nulls first limit 6`, [INTERVALO_AUTOMATICO_H])).rows);
+         select 'nome', id, ultima_captura_em, falhas_seguidas from app.nomes_monitorados where monitorar
+       ) x
+        where ultima_captura_em is null
+           or ultima_captura_em < now() - make_interval(hours => $1)
+           -- Depois de falhar, tenta de novo bem antes das 6 horas, espaçando a cada falha.
+           or (falhas_seguidas > 0 and ultima_captura_em < now() - make_interval(mins => least($1 * 60, $2 * falhas_seguidas)))
+        order by ultima_captura_em nulls first limit 6`, [INTERVALO_AUTOMATICO_H, MINUTOS_ENTRE_TENTATIVAS])).rows);
     for (const [i, p] of pendentes.entries()) {
       if (i > 0) await esperar(PAUSA_MS);
       if (p.tipo === 'oab') await this.capturarOab(p.id);

@@ -9,11 +9,30 @@ const INTERVALO_AUTOMATICO_H = 12;
 const PAUSA_ENTRE_PROCESSOS_MS = Number(process.env.SCIADV_DATAJUD_PAUSA_MS ?? 1500);
 const esperar = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+/**
+ * Avisa o responsável das decisões novas do processo. A chave é o dia da decisão mais recente: a mesma
+ * decisão vista pela consulta pública e depois pelo DataJud (com outro nome) vira um aviso só.
+ */
+async function alertarDecisoes(c: pg.PoolClient, p: { escritorioId: string; processoId: string; responsavelId: string | null; cnj: string },
+  decisoes: { descricao: string; dataHora: string }[]) {
+  if (!decisoes.length || !p.responsavelId) return;
+  const dia = decisoes.map((d) => d.dataHora.slice(0, 10)).sort().at(-1)!;
+  await c.query(
+    `insert into app.alertas (escritorio_id, destinatario_id, nivel, tipo, titulo, corpo, processo_id, chave_dedup)
+     select $1, $2, 'alto', 'nova_decisao', $3, $4, $5, $6
+      where exists (select 1 from app.usuarios where id = $2 and ativo)
+     on conflict (escritorio_id, destinatario_id, chave_dedup) do nothing`,
+    [p.escritorioId, p.responsavelId,
+      decisoes.length === 1 ? `Decisão no processo ${p.cnj}` : `${decisoes.length} decisões no processo ${p.cnj}`,
+      `${decisoes.slice(0, 3).map((d) => d.descricao).join('; ')}. Confira o teor e se há prazo a abrir.`,
+      p.processoId, `nova_decisao:${p.processoId}:${dia}`]);
+}
+
 export interface ResultadoAndamentos { novos: number; decisoes: number; mensagem: string }
 
 interface Alvo {
   id: string; escritorio_id: string; numero_cnj: string; sigla: string | null; responsavel_id: string | null;
-  classe: string | null; assunto: string | null; orgao_julgador: string | null; ja_consultado: boolean; cnj_formatado: string;
+  classe: string | null; assunto: string | null; orgao_julgador: string | null; ultimo_andamento: string | null; cnj_formatado: string;
 }
 
 /**
@@ -51,7 +70,7 @@ export class AndamentosService {
     {
       const alvo = await this.banco.comoSistema(async (c) => (await c.query<Alvo>(
         `select pr.id, pr.escritorio_id, pr.numero_cnj, t.sigla, pr.responsavel_id, pr.classe, pr.assunto, pr.orgao_julgador,
-                pr.andamentos_consultados_em is not null ja_consultado, app.cnj_formatar(pr.numero_cnj) cnj_formatado
+                (select max(a.data_hora)::text from app.andamentos a where a.processo_id = pr.id) ultimo_andamento, app.cnj_formatar(pr.numero_cnj) cnj_formatado
            from app.processos pr left join ref.tribunais t on t.id = pr.tribunal_id where pr.id = $1`, [processoId])).rows[0]);
       if (!alvo) return { novos: 0, decisoes: 0, mensagem: 'Processo não encontrado.' };
 
@@ -91,7 +110,7 @@ export class AndamentosService {
 
   private async gravar(c: pg.PoolClient, alvo: Alvo, instancias: ProcessoDatajud[]) {
     let novos = 0;
-    const decisoes: string[] = [];
+    const decisoes: { descricao: string; dataHora: string }[] = [];
     let ultima: string | null = null;
 
     for (const inst of instancias) {
@@ -118,7 +137,7 @@ export class AndamentosService {
           [alvo.escritorio_id, alvo.id, mov.rows[0]!.id, dataHora, m.codigo ?? null, descricao, complemento, decisao]);
         if (and.rowCount) {
           novos++;
-          if (decisao) decisoes.push(descricao);
+          if (decisao) decisoes.push({ descricao, dataHora });
         }
       }
     }
@@ -141,18 +160,15 @@ export class AndamentosService {
         where id = $1`,
       [alvo.id, preencher.classe, preencher.assunto, preencher.orgao_julgador, JSON.stringify(origem), ultima, ajuizamento]);
 
-    // Na primeira consulta chega o histórico inteiro: só avisa decisões das consultas seguintes.
-    if (alvo.ja_consultado && decisoes.length && alvo.responsavel_id) {
-      await c.query(
-        `insert into app.alertas (escritorio_id, destinatario_id, nivel, tipo, titulo, corpo, processo_id, chave_dedup)
-         select $1, $2, 'alto', 'nova_decisao', $3, $4, $5, $6
-          where exists (select 1 from app.usuarios where id = $2 and ativo)
-         on conflict (escritorio_id, destinatario_id, chave_dedup) do nothing`,
-        [alvo.escritorio_id, alvo.responsavel_id,
-          decisoes.length === 1 ? `Decisão no processo ${alvo.cnj_formatado}` : `${decisoes.length} decisões no processo ${alvo.cnj_formatado}`,
-          `${decisoes.slice(0, 3).join('; ')}. Confira o teor e se há prazo a abrir.`,
-          alvo.id, `nova_decisao:${alvo.id}:${Date.now()}`]);
-    }
+    // Só avisa a decisão recente em relação ao último andamento que o escritório já tinha. Sem nenhum
+    // andamento antes, é a primeira carga e chega o histórico inteiro: nada a avisar. Antes isso
+    // dependia de "já consultado", e uma primeira consulta que falhou contava como consultada; na
+    // seguinte, o histórico inteiro de decisões virava aviso de decisão nova.
+    // A folga de 7 dias cobre a decisão que o DataJud publica com atraso, com data anterior ao último
+    // andamento já visto; se a consulta pública já tinha avisado, a chave do dia evita o repetido.
+    const corte = alvo.ultimo_andamento ? Date.parse(alvo.ultimo_andamento) - 7 * 86_400_000 : null;
+    const recentes = corte === null ? [] : decisoes.filter((d) => Date.parse(d.dataHora) > corte);
+    await alertarDecisoes(c, { escritorioId: alvo.escritorio_id, processoId: alvo.id, responsavelId: alvo.responsavel_id, cnj: alvo.cnj_formatado }, recentes);
     return { novos, decisoes: decisoes.length };
   }
 
@@ -164,10 +180,16 @@ export class AndamentosService {
    */
   async consultaPublica(processoId: string, o: { preencherPartes?: boolean } = {}): Promise<{ novos: number; mensagem: string } | null> {
     if (process.env.SCIADV_CONSULTA_PUBLICA === 'desligada') return null;
-    const alvo = await this.banco.comoSistema(async (c) => (await c.query<{ id: string; escritorio_id: string; numero_cnj: string; sigla: string | null; ultimo: string | null }>(
-      `select pr.id, pr.escritorio_id, pr.numero_cnj, t.sigla,
-              (select max(a.data_hora)::date::text from app.andamentos a where a.processo_id = pr.id) ultimo
-         from app.processos pr left join ref.tribunais t on t.id = pr.tribunal_id where pr.id = $1`, [processoId])).rows[0]);
+    const alvo = await this.banco.comoSistema(async (c) => (await c.query<{
+      id: string; escritorio_id: string; numero_cnj: string; sigla: string | null; ultimo: string | null;
+      responsavel_id: string | null; cnj_formatado: string;
+    }>(
+      `select pr.id, pr.escritorio_id, pr.numero_cnj, t.sigla, pr.responsavel_id, app.cnj_formatar(pr.numero_cnj) cnj_formatado,
+              -- O dia do último andamento no fuso do escritório: em UTC, um ato das 21h virava o dia seguinte
+              -- e os outros atos do mesmo dia no eSAJ ficavam de fora.
+              (select (max(a.data_hora) at time zone e.fuso_horario)::date::text from app.andamentos a where a.processo_id = pr.id) ultimo
+         from app.processos pr join app.escritorios e on e.id = pr.escritorio_id
+         left join ref.tribunais t on t.id = pr.tribunal_id where pr.id = $1`, [processoId])).rows[0]);
     if (!alvo || !temEsaj(alvo.sigla)) return null;
     let dados: ProcessoEsaj;
     try {
@@ -183,8 +205,9 @@ export class AndamentosService {
     return { novos, mensagem };
   }
 
-  private async gravarPublica(c: pg.PoolClient, alvo: { id: string; escritorio_id: string; numero_cnj: string; ultimo: string | null }, d: ProcessoEsaj, partes: boolean) {
+  private async gravarPublica(c: pg.PoolClient, alvo: { id: string; escritorio_id: string; numero_cnj: string; ultimo: string | null; responsavel_id: string | null; cnj_formatado: string }, d: ProcessoEsaj, partes: boolean) {
     let novos = 0;
+    const decisoes: { descricao: string; dataHora: string }[] = [];
     let ultima: string | null = null;
     for (const m of d.movimentos) {
       // Reler o último dia de propósito: `<` e não `<=`.
@@ -203,12 +226,16 @@ export class AndamentosService {
          values ($1, $2, null, $3, $4, $5, $6)
          on conflict (numero_cnj, hash_dedup) do update set fontes = ingest.movimentacoes.fontes returning id`,
         [alvo.numero_cnj, dataHora, m.descricao, m.complemento, hash, JSON.stringify([{ provedor: 'esaj' }])]);
+      const decisao = /senten[çc]a|decis[ãa]o|julg(ad|o)|liminar|tutela/i.test(m.descricao);
       const and = await c.query(
         `insert into app.andamentos (escritorio_id, processo_id, movimentacao_id, data_hora, descricao, complemento, eh_decisao)
          values ($1, $2, $3, $4, $5, $6, $7) on conflict (escritorio_id, movimentacao_id) do nothing`,
-        [alvo.escritorio_id, alvo.id, mov.rows[0]!.id, dataHora, m.descricao, m.complemento, /senten[çc]a|decis[ãa]o|julg(ad|o)|liminar|tutela/i.test(m.descricao)]);
+        [alvo.escritorio_id, alvo.id, mov.rows[0]!.id, dataHora, m.descricao, m.complemento, decisao]);
       novos += and.rowCount ?? 0;
+      // A consulta pública costuma ter a decisão dias antes do DataJud, e não avisava ninguém.
+      if (and.rowCount && decisao && alvo.ultimo && m.data > alvo.ultimo) decisoes.push({ descricao: m.descricao, dataHora });
     }
+    await alertarDecisoes(c, { escritorioId: alvo.escritorio_id, processoId: alvo.id, responsavelId: alvo.responsavel_id, cnj: alvo.cnj_formatado }, decisoes);
     await c.query(
       `update app.processos set classe = coalesce(classe, $2), assunto = coalesce(assunto, $3), orgao_julgador = coalesce(orgao_julgador, $4),
               juiz = coalesce(juiz, $5), valor_causa = coalesce(valor_causa, $6),
@@ -265,13 +292,24 @@ export class AndamentosService {
     const processos = await this.banco.comoSistema(async (c) => (await c.query<{ id: string }>(
       `select id from app.processos
         where status = 'ativo' and monitorado
-          and (andamentos_consultados_em is null or andamentos_consultados_em < now() - make_interval(hours => $1))
+          and (andamentos_consultados_em is null or andamentos_consultados_em < now() - make_interval(hours => $1)
+               -- Consulta que falhou (DataJud fora do ar, fila cheia) volta em 1 hora, e não em 12.
+               or (andamentos_resultado like 'Falha ao consultar o DataJud%' and andamentos_consultados_em < now() - interval '1 hour'))
         order by andamentos_consultados_em nulls first limit 10`, [INTERVALO_AUTOMATICO_H])).rows);
     const falhas: string[] = [];
     for (const [i, p] of processos.entries()) {
       if (i > 0) await esperar(PAUSA_ENTRE_PROCESSOS_MS);
-      const r = await this.atualizar(p.id);
-      if (r.mensagem.startsWith('Falha ao consultar o DataJud')) falhas.push(r.mensagem);
+      // Um processo que quebra a gravação não pode parar a fila: sem o registro da consulta, ele
+      // continuava sendo o primeiro da lista e travava o DataJud de todos os escritórios.
+      try {
+        const r = await this.atualizar(p.id);
+        if (r.mensagem.startsWith('Falha ao consultar o DataJud')) falhas.push(r.mensagem);
+      } catch (erro) {
+        this.log.warn(`Andamentos de ${p.id}: ${(erro as Error).message}`);
+        await this.banco.comoSistema((c) => c.query(
+          'update app.processos set andamentos_consultados_em = now(), andamentos_resultado = $2 where id = $1',
+          [p.id, `Erro ao gravar os andamentos: ${(erro as Error).message}`.slice(0, 300)])).catch(() => undefined);
+      }
     }
     // Se o DataJud falhou para todos, a rotina falha: aparece em Servidor e dados como rotina com
     // problema. Antes cada processo guardava a falha e a rotina dizia "ok" — foi assim que a troca

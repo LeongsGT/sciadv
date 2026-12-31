@@ -178,11 +178,14 @@ export class InterfaceUsoController {
       return {
         simulado: false,
         atualizados: plano.length,
+        // Cada item leva também o "depois": o desfazer só volta o processo que ainda está como esta
+        // edição deixou, para não apagar em silêncio o que outra pessoa mudou nesse meio-tempo.
         desfazer: plano.map((item) => ({
           id: item.id,
           responsavel_id: item.antes.responsavel_id,
           fase: item.antes.fase,
           tags: item.antes.tags,
+          depois: item.depois,
         })),
       };
     });
@@ -197,10 +200,16 @@ export class InterfaceUsoController {
     const itens = b.itens;
     return this.banco.comEscritorio(ctx, async (c) => {
       let restaurados = 0;
+      let mudadosDepois = 0;
       for (const bruto of itens) {
         if (!bruto || typeof bruto !== 'object') continue;
-        const item = bruto as { id?: unknown; responsavel_id?: unknown; fase?: unknown; tags?: unknown };
+        const item = bruto as { id?: unknown; responsavel_id?: unknown; fase?: unknown; tags?: unknown; depois?: unknown };
         if (typeof item.id !== 'string' || !UUID_RE.test(item.id)) continue;
+        // Sem o "depois" não há como saber se alguém mexeu no processo desde a edição: não volta.
+        const depois = item.depois && typeof item.depois === 'object'
+          ? item.depois as { responsavel_id?: unknown; fase?: unknown; tags?: unknown }
+          : null;
+        if (!depois) { mudadosDepois++; continue; }
         const resp = typeof item.responsavel_id === 'string' && UUID_RE.test(item.responsavel_id)
           ? item.responsavel_id
           : null;
@@ -212,22 +221,33 @@ export class InterfaceUsoController {
         if (tags.length > MAXIMO_ETIQUETAS) {
           throw new BadRequestException(`Um dos processos voltaria com ${tags.length} etiquetas, e o limite é ${MAXIMO_ETIQUETAS}.`);
         }
+        // A mesma regra da edição: o responsável precisa ser alguém ativo do escritório.
+        if (resp && !(await c.query('select 1 from app.usuarios where id = $1 and ativo', [resp])).rowCount) {
+          throw new BadRequestException('O responsável anterior de um dos processos não está mais ativo. Escolha outro responsável pela edição em massa.');
+        }
+        const dResp = typeof depois.responsavel_id === 'string' && UUID_RE.test(depois.responsavel_id) ? depois.responsavel_id : null;
+        const dFase = typeof depois.fase === 'string' ? depois.fase : null;
+        const dTags = Array.isArray(depois.tags) ? depois.tags.filter((t): t is string => typeof t === 'string') : [];
         const r = await c.query(
           `update app.processos
               set responsavel_id = $2,
                   fase = $3,
                   tags = $4::text[],
                   atualizado_em = now()
-            where id = $1 and excluido_em is null`,
-          [item.id, resp, fase, tags],
+            where id = $1 and excluido_em is null
+              and responsavel_id is not distinct from $5
+              and fase is not distinct from $6
+              and coalesce(tags, '{}') = $7::text[]`,
+          [item.id, resp, fase, tags, dResp, dFase, dTags],
         );
         if (r.rowCount) restaurados++;
+        else mudadosDepois++;
       }
       await c.query(
         'select audit.evento($1, $2, $3, $4::jsonb)',
-        [ctx.escritorioId, ctx.usuarioId, 'edicao_em_massa', JSON.stringify({ acao: 'desfazer', restaurados })],
+        [ctx.escritorioId, ctx.usuarioId, 'edicao_em_massa', JSON.stringify({ acao: 'desfazer', restaurados, mudadosDepois })],
       );
-      return { restaurados };
+      return { restaurados, mudadosDepois };
     });
   }
 

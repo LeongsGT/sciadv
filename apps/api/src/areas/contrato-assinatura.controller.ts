@@ -24,19 +24,32 @@ export class ContratoAssinaturaController {
     const documentoId = uuid(b.documentoId, 'o PDF do contrato')!;
     const { contrato, cliente } = await this.banco.comEscritorio(ctx, async (c) => {
       const contrato = (await c.query<{ id: string; objeto: string; estado: string; pessoa_id: string; contraparte: string | null }>(
-        'select id, objeto, estado, pessoa_id, contraparte from app.contratos_cliente where id = $1', [id])).rows[0];
+        'select id, objeto, estado, pessoa_id, contraparte from app.contratos_cliente where id = $1 for update', [id])).rows[0];
       if (!contrato) throw new NotFoundException('Contrato não encontrado.');
       if (contrato.estado === 'vigente' || contrato.estado === 'encerrado') throw new BadRequestException('Este contrato já está assinado ou encerrado.');
       if (contrato.estado === 'assinatura') throw new BadRequestException('Este contrato já está aguardando assinatura. Cancele o envio anterior para mandar de novo.');
       const cliente = (await c.query<{ nome: string; email: string | null; documento: string | null }>(
         'select nome, email, documento from app.pessoas where id = $1', [contrato.pessoa_id])).rows[0]!;
+      // Reserva o contrato na mesma transação da conferência: com a linha travada, um segundo clique
+      // espera, encontra 'assinatura' e é recusado, em vez de criar outra assinatura e mandar os
+      // e-mails duas vezes.
+      await c.query(`update app.contratos_cliente set estado = 'assinatura' where id = $1`, [id]);
       return { contrato, cliente };
     });
     // Sem lista, quem assina é o cliente do contrato, com o e-mail e o CPF/CNPJ do cadastro.
     const signatarios = Array.isArray(b.signatarios) && b.signatarios.length
       ? b.signatarios
       : [{ nome: cliente.nome, email: cliente.email, documento: cliente.documento }];
-    const a = await criarAssinaturaSciadv(this.banco, ctx, documentoId, { signatarios, validadeDias: b.validadeDias });
+    let a: Awaited<ReturnType<typeof criarAssinaturaSciadv>>;
+    try {
+      a = await criarAssinaturaSciadv(this.banco, ctx, documentoId, { signatarios, validadeDias: b.validadeDias });
+    } catch (erro) {
+      // Sem assinatura criada, o contrato volta ao estado em que estava.
+      await this.banco.comEscritorio(ctx, (c) => c.query(
+        `update app.contratos_cliente set estado = $2 where id = $1 and estado = 'assinatura'`,
+        [id, contrato.estado]));
+      throw erro;
+    }
     await this.banco.comEscritorio(ctx, (c) => c.query(
       `update app.contratos_cliente set estado = 'assinatura', assinatura_id = $2 where id = $1`, [id, a.id]));
 

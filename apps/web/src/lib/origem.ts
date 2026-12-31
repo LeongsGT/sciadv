@@ -11,10 +11,14 @@ export const ipPrivado = (ip: string) => PRIVADO.some((r) => r.test(ip.trim()));
 
 export function acessoExterno(h: Headers): boolean {
   if (h.get('x-sciadv-externo') === '1') return true;
+  // Cabeçalhos de proxy só podem empurrar o pedido para "de fora", nunca trazer para dentro: quem
+  // pede consegue escrevê-los à mão (ex.: CF-Connecting-IP: 10.0.0.1), e o proxy de verdade só
+  // acrescenta o IP real no fim do X-Forwarded-For, sem apagar o que veio antes. Por isso basta
+  // um IP público em qualquer posição para contar como fora.
   const cf = h.get('cf-connecting-ip');
-  if (cf) return !ipPrivado(cf);
-  const ip = h.get('x-forwarded-for')?.split(',')[0]?.trim();
-  if (ip && !ipPrivado(ip)) return true;
+  if (cf && !ipPrivado(cf)) return true;
+  const ips = (h.get('x-forwarded-for') ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+  if (ips.some((ip) => !ipPrivado(ip))) return true;
   const bruto = (h.get('host') ?? '').toLowerCase();
   // IPv6 vem entre colchetes ([::1]:3000); só fora deles o ":porta" é a porta.
   const host = bruto.startsWith('[') ? bruto.slice(1, bruto.indexOf(']') > 0 ? bruto.indexOf(']') : undefined) : bruto.replace(/:\d+$/, '');

@@ -66,7 +66,11 @@ export async function desfazerEdicaoMassaAcao(itens: ItemDesfazerMassa[]): Promi
   return tentar(async () => {
     const r = await api.desfazerEdicaoMassaProcessos(itens);
     refresh();
-    return { ok: `${r.restaurados} processo(s) restaurado(s) ao estado anterior.` };
+    const mudados = r.mudadosDepois ?? 0;
+    return {
+      ok: `${r.restaurados} processo(s) restaurado(s) ao estado anterior.`
+        + (mudados ? ` ${mudados} ficou(aram) como está(ão), porque alguém mudou depois da edição em massa.` : ''),
+    };
   });
 }
 

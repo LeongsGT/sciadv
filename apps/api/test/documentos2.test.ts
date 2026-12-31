@@ -132,8 +132,13 @@ describe('assinatura com certificado A1', () => {
     expect(a + b + d).toBeLessThanOrEqual(pdf.length);
     expect(c + d).toBe(pdf.length);
     const assinado = Buffer.concat([pdf.subarray(a, a + b), pdf.subarray(c, c + d)]);
-    const hex = pdf.subarray(a + b + 1, c - 1).toString('latin1').replace(/0+$/, '');
-    const p7 = forge.pkcs7.messageFromAsn1(forge.asn1.fromDer(forge.util.hexToBytes(hex.length % 2 ? `${hex}0` : hex))) as forge.pkcs7.PkcsSignedData & { rawCapture: { authenticatedAttributes: forge.asn1.Asn1[]; signature: string } };
+    // O espaço da assinatura vem completado com zeros. Cortar os zeros do fim com uma expressão
+    // regular falhava 1 vez em 256: quando a própria assinatura termina no byte 00. O tamanho certo
+    // está no cabeçalho DER (tipo, tamanho), então a leitura para exatamente onde ele diz.
+    const bytes = Buffer.from(pdf.subarray(a + b + 1, c - 1).toString('latin1'), 'hex');
+    const n = bytes[1]! & 0x80 ? bytes[1]! & 0x7f : 0;
+    const der = bytes.subarray(0, (n ? 2 + n + bytes.readUIntBE(2, n) : 2 + bytes[1]!));
+    const p7 = forge.pkcs7.messageFromAsn1(forge.asn1.fromDer(der.toString('binary'))) as forge.pkcs7.PkcsSignedData & { rawCapture: { authenticatedAttributes: forge.asn1.Asn1[]; signature: string } };
     const atributos = p7.rawCapture.authenticatedAttributes;
     const resumo = atributos.find((x) => forge.asn1.derToOid((x.value as forge.asn1.Asn1[])[0]!.value as string) === forge.pki.oids.messageDigest!)!;
     const valor = (((resumo.value as forge.asn1.Asn1[])[1]!.value as forge.asn1.Asn1[])[0]!.value as string);

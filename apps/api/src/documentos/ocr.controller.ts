@@ -19,6 +19,44 @@ interface DocOcr {
 /** Abaixo disto a página já está reta (o Tesseract nem gira abaixo de ~0,3°). */
 const TORTO_GRAUS = 0.3;
 
+// Páginas já extraídas, por arquivo. Quem folheia um PDF de 30 páginas pedia 30 vezes a mesma coisa:
+// decifrar o arquivo inteiro e extrair todas as imagens, para devolver uma só. Agora a primeira
+// página extrai e as seguintes usam o que ficou em memória por alguns minutos. A chave é o hash do
+// conteúdo e a chave do arquivo, então uma versão nova nunca recebe as páginas da antiga; e a
+// conferência de acesso continua antes, em cada pedido.
+const CACHE_TTL_MS = 10 * 60_000;
+const CACHE_MAX_BYTES = 150 * 1024 * 1024;
+const cachePaginas = new Map<string, { expira: number; bytes: number; paginas: Promise<Buffer[]> }>();
+let cacheBytes = 0;
+
+function lembrarPaginas(chave: string, carregar: () => Promise<Buffer[]>): Promise<Buffer[]> {
+  const agora = Date.now();
+  for (const [k, v] of cachePaginas) {
+    if (v.expira > agora) continue;
+    cachePaginas.delete(k);
+    cacheBytes -= v.bytes;
+  }
+  const ja = cachePaginas.get(chave);
+  if (ja) return ja.paginas;
+  const item = { expira: agora + CACHE_TTL_MS, bytes: 0, paginas: carregar() };
+  cachePaginas.set(chave, item);
+  item.paginas.then((p) => {
+    if (cachePaginas.get(chave) !== item) return;
+    item.bytes = p.reduce((t, b) => t + b.length, 0);
+    cacheBytes += item.bytes;
+    // Passou do teto: sai o mais antigo (o Map guarda a ordem de entrada).
+    for (const [k, v] of cachePaginas) {
+      if (cacheBytes <= CACHE_MAX_BYTES || k === chave) break;
+      cachePaginas.delete(k);
+      cacheBytes -= v.bytes;
+    }
+  }, () => {
+    // Falhou (arquivo sumiu, PDF quebrado): não guarda a falha, o próximo pedido tenta de novo.
+    if (cachePaginas.get(chave) === item) cachePaginas.delete(chave);
+  });
+  return item.paginas;
+}
+
 /**
  * OCR melhor (backlog 426): achar o termo dentro da foto com a posição, tabela lida como tabela e a
  * página endireitada. Tudo a partir das posições guardadas pelo OCR do vigia; nada sai do computador.
@@ -93,7 +131,9 @@ export class OcrController {
   async pagina(@Contexto() ctx: ContextoRequisicao, @Param('id', ParseUUIDPipe) id: string, @Param('n', ParseIntPipe) n: number, @Res() res: Response) {
     const d = await this.banco.comEscritorio(ctx, async (c) => {
       const doc = await this.doc(c, id);
-      if (doc.mime_type === 'application/pdf') {
+      // O PDF é reconhecido pelos bytes (paginasDoArquivo), não pelo mime gravado: um PDF salvo com
+      // outro mime também vira páginas. Por isso a trava vale para tudo o que não é imagem.
+      if (!/^image\//i.test(doc.mime_type ?? '')) {
         const q = (await c.query<{ marca: boolean; papel: string }>(
           `select e.marca_dagua marca, u.papel from app.usuarios u join app.escritorios e on e.id = u.escritorio_id where u.id = app.usuario_atual()`)).rows[0]!;
         if (q.marca && q.papel !== 'socio_admin') throw new ForbiddenException("Com a marca d'água ligada, a página como imagem fica com os sócios. Abra o PDF.");
@@ -114,14 +154,16 @@ export class OcrController {
     res.end(r.png);
   }
 
-  private async imagens(d: DocOcr): Promise<Buffer[]> {
-    let dados: Buffer;
-    try {
-      dados = await lerArquivo(d.storage_key);
-    } catch {
-      throw new NotFoundException('O arquivo deste documento não está mais na pasta de arquivos.');
-    }
-    return paginasDoArquivo(dados, d.mime_type);
+  private imagens(d: DocOcr): Promise<Buffer[]> {
+    return lembrarPaginas(`${d.sha256}:${d.storage_key}`, async () => {
+      let dados: Buffer;
+      try {
+        dados = await lerArquivo(d.storage_key);
+      } catch {
+        throw new NotFoundException('O arquivo deste documento não está mais na pasta de arquivos.');
+      }
+      return paginasDoArquivo(dados, d.mime_type);
+    });
   }
 
   /**

@@ -64,10 +64,20 @@ export class CaixaEmailService {
     });
     cliente.on('error', () => undefined);
     await cliente.connect();
-    const ultimo = Number(cx.ultimo_uid);
+    let ultimo = Number(cx.ultimo_uid);
     const mensagens: { uid: number; fonte: Buffer }[] = [];
     const trava = await cliente.getMailboxLock(cx.pasta, { readOnly: true });
     try {
+      // Caixa recriada ou migrada de servidor recomeça a numeração (UIDVALIDITY nova): o próximo UID
+      // fica abaixo do último que lemos, e sem isto nenhum e-mail novo seria lido nunca mais. Relê do
+      // começo; o que já entrou não repete, porque a gravação confere o Message-ID.
+      const caixa = cliente.mailbox;
+      const proximo = caixa && typeof caixa === 'object' ? Number(caixa.uidNext) : NaN;
+      if (Number.isFinite(proximo) && proximo > 0 && proximo <= ultimo) {
+        this.log.warn(`Caixa de intimações do escritório ${cx.escritorio_id}: numeração reiniciada no servidor; relendo a pasta.`);
+        ultimo = 0;
+        await this.banco.comoSistema((c) => c.query('update app.config_caixa_intimacoes set ultimo_uid = 0 where escritorio_id = $1', [cx.escritorio_id]));
+      }
       for await (const m of cliente.fetch(`${ultimo + 1}:*`, { uid: true, source: true }, { uid: true })) {
         if (m.uid > ultimo && m.source) mensagens.push({ uid: m.uid, fonte: m.source });
         if (mensagens.length >= 200) break;
@@ -78,8 +88,24 @@ export class CaixaEmailService {
     }
     let novas = 0;
     let maiorUid = ultimo;
-    for (const m of mensagens.sort((a, b) => a.uid - b.uid)) {
-      maiorUid = Math.max(maiorUid, m.uid);
+    const salvarProgresso = () => this.banco.comoSistema((c) => c.query(
+      'update app.config_caixa_intimacoes set ultimo_uid = greatest(ultimo_uid, $2) where escritorio_id = $1', [cx.escritorio_id, maiorUid]));
+    // O progresso é guardado mesmo quando um e-mail falha no meio: sem isso, um erro no 50º de 200
+    // fazia a próxima leitura recomeçar do 1º, e o mesmo erro travava a caixa para sempre.
+    try {
+      for (const m of mensagens.sort((a, b) => a.uid - b.uid)) {
+        novas += await this.processarMensagem(cx, m);
+        maiorUid = Math.max(maiorUid, m.uid);
+      }
+    } finally {
+      await salvarProgresso();
+    }
+    return novas;
+  }
+
+  /** Um e-mail da caixa: arquiva no processo pelo endereço próprio ou vira intimação. Devolve 1 se entrou intimação. */
+  private async processarMensagem(cx: ConfigCaixa, m: { uid: number; fonte: Buffer }): Promise<number> {
+    {
       const e = await simpleParser(m.fonte);
       const de = e.from?.value[0]?.address ?? '';
       // E-mail encaminhado para o endereço de um processo (backlog 281): vai para a pasta dele.
@@ -90,17 +116,15 @@ export class CaixaEmailService {
         const codigos = codigosDoEmail(enderecos, e.subject ?? '');
         if (codigos.length) {
           await this.arquivarNoProcesso(cx.escritorio_id, codigos, e, m.fonte);
-          continue;
+          return 0;
         }
       }
-      if (!remetenteAceito(de, cx.remetentes)) continue;
+      if (!remetenteAceito(de, cx.remetentes)) return 0;
       const corpo = (e.text?.trim() || (typeof e.html === 'string' ? htmlParaTexto(e.html) : '')).slice(0, 200_000);
       const teor = `${e.subject ? `${e.subject}\n\n` : ''}${corpo}`.trim();
-      if (!teor) continue;
-      novas += await this.gravar(cx.escritorio_id, { de, assunto: e.subject ?? '', teor, data: e.date ?? new Date(), messageId: e.messageId ?? `uid-${m.uid}` });
+      if (!teor) return 0;
+      return this.gravar(cx.escritorio_id, { de, assunto: e.subject ?? '', teor, data: e.date ?? new Date(), messageId: e.messageId ?? `uid-${m.uid}` });
     }
-    await this.banco.comoSistema((c) => c.query('update app.config_caixa_intimacoes set ultimo_uid = greatest(ultimo_uid, $2) where escritorio_id = $1', [cx.escritorio_id, maiorUid]));
-    return novas;
   }
 
   /** Guarda o e-mail (.eml) e cada anexo nos documentos do processo e avisa o responsável. Não repete o mesmo e-mail. */

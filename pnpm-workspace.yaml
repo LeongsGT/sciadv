@@ -11,3 +11,10 @@ allowBuilds:
   sharp: false
   tesseract.js: false
   unrs-resolver: false
+
+# Correção de segurança (GHSA-42h4-gpjh-8xhf e GHSA-67qx-9g9r-35qr): o mailparser 3.14 chega ao
+# domutils 3.x pelo html-to-text > htmlparser2 10, e não há 3.x corrigido. O domutils 4.1.2 é só
+# ESM, carregado pelo require do Node 22.12+ e do Electron 45; o texto extraído dos e-mails foi
+# conferido igual ao de antes. Retirar quando o mailparser novo (sem htmlparser2) passar dos 14 dias.
+overrides:
+  htmlparser2@10>domutils: 4.1.2

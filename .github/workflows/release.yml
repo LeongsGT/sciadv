@@ -6,6 +6,15 @@ name: Release
 on:
   push:
     tags: ['v*']
+  # Também pela página do GitHub: Releases › Draft a new release, com a tag nova (ex.: v0.4.0)
+  # apontando para a main, e Publish. Os arquivos entram na release criada pelo site.
+  release:
+    types: [published]
+
+# Criar a release pelo site também cria a tag: os dois eventos chegam juntos e só um monta.
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: true
 
 permissions:
   contents: write
@@ -19,15 +28,8 @@ jobs:
       # Assinatura de código (backlog 6, docs/ASSINATURA-DE-CODIGO.md). Sem o segredo
       # SCIADV_ASSINATURA, o instalador sai sem assinatura, como antes.
       SCIADV_ASSINATURA: ${{ secrets.SCIADV_ASSINATURA }}
-      CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
-      CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
-      AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
-      AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
-      AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
-      SCIADV_AZURE_ENDPOINT: ${{ secrets.SCIADV_AZURE_ENDPOINT }}
-      SCIADV_AZURE_CONTA: ${{ secrets.SCIADV_AZURE_CONTA }}
-      SCIADV_AZURE_PERFIL: ${{ secrets.SCIADV_AZURE_PERFIL }}
-      SCIADV_ASSINAR_CMD: ${{ secrets.SCIADV_ASSINAR_CMD }}
+      # As credenciais de assinatura ficam só no passo "Gerar instalador": no env do job inteiro,
+      # o script de instalação de qualquer dependência e os testes conseguiriam lê-las.
     steps:
       - uses: actions/checkout@v7
 
@@ -64,6 +66,16 @@ jobs:
       - name: Gerar instalador
         shell: bash
         working-directory: apps/desktop
+        env:
+          CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          SCIADV_AZURE_ENDPOINT: ${{ secrets.SCIADV_AZURE_ENDPOINT }}
+          SCIADV_AZURE_CONTA: ${{ secrets.SCIADV_AZURE_CONTA }}
+          SCIADV_AZURE_PERFIL: ${{ secrets.SCIADV_AZURE_PERFIL }}
+          SCIADV_ASSINAR_CMD: ${{ secrets.SCIADV_ASSINAR_CMD }}
         run: |
           VERSAO="${GITHUB_REF_NAME#v}"
           node scripts/gerar-icone.mjs
@@ -92,13 +104,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           VERSAO="${GITHUB_REF_NAME#v}"
-          gh release create "$GITHUB_REF_NAME" \
-            "apps/desktop/release/SciAdv-Setup-${VERSAO}.exe" \
-            "apps/desktop/release/SciAdv-Setup-${VERSAO}.exe.blockmap" \
-            "apps/desktop/release/latest.yml" \
-            "SciAdv-codigo-${GITHUB_REF_NAME}.zip" \
-            --title "SciAdv ${GITHUB_REF_NAME}" \
-            --notes-file .github/release-notes.md
+          ARQUIVOS=("apps/desktop/release/SciAdv-Setup-${VERSAO}.exe" "apps/desktop/release/SciAdv-Setup-${VERSAO}.exe.blockmap"
+            "apps/desktop/release/latest.yml" "SciAdv-codigo-${GITHUB_REF_NAME}.zip")
+          # Release criada pelo site: só anexa os arquivos e põe as notas e o título de sempre.
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "${ARQUIVOS[@]}" --clobber
+            gh release edit "$GITHUB_REF_NAME" --title "SciAdv ${GITHUB_REF_NAME}" --notes-file .github/release-notes.md
+          else
+            gh release create "$GITHUB_REF_NAME" "${ARQUIVOS[@]}" --title "SciAdv ${GITHUB_REF_NAME}" --notes-file .github/release-notes.md
+          fi
 
       - name: Publicar os instaladores no repositório público de releases
         if: vars.RELEASES_REPO != ''
@@ -108,6 +122,13 @@ jobs:
         run: |
           VERSAO="${GITHUB_REF_NAME#v}"
           # Só o instalador e o latest.yml: o código continua no repositório privado.
+          if gh release view "$GITHUB_REF_NAME" --repo "${{ vars.RELEASES_REPO }}" > /dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" --repo "${{ vars.RELEASES_REPO }}" --clobber \
+              "apps/desktop/release/SciAdv-Setup-${VERSAO}.exe" \
+              "apps/desktop/release/SciAdv-Setup-${VERSAO}.exe.blockmap" \
+              "apps/desktop/release/latest.yml"
+            exit 0
+          fi
           gh release create "$GITHUB_REF_NAME" --repo "${{ vars.RELEASES_REPO }}" \
             "apps/desktop/release/SciAdv-Setup-${VERSAO}.exe" \
             "apps/desktop/release/SciAdv-Setup-${VERSAO}.exe.blockmap" \

@@ -14,7 +14,8 @@
     "typecheck": "pnpm -r run typecheck",
     "lint": "pnpm -r run lint",
     "db:verificar": "pnpm --filter @sciadv/db run verificar",
-    "db:dev": "pnpm --filter @sciadv/db run dev"
+    "db:dev": "pnpm --filter @sciadv/db run dev",
+    "licenca": "node scripts/licenca.mjs"
   },
   "devDependencies": {
     "@electron/asar": "3.4.1",

@@ -56,6 +56,11 @@ export function ipPrivado(ip: string): boolean {
   return a === 10 || a === 127 || a === 0 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127);
 }
 
+/** Horário dos Correios vem em Brasília sem fuso: põe o -03:00 só quando falta. */
+export function comFusoBrasilia(v: string): string {
+  return /([zZ]|[+-]\d{2}:?\d{2})$/.test(v) || !/T\d{2}:\d{2}/.test(v) ? v : `${v}-03:00`;
+}
+
 // --- 288: Correios --------------------------------------------------------------------------------
 
 /** Código de objeto dos Correios (AA123456789BR), com o dígito verificador conferido. */
