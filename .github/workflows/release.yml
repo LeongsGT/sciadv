@@ -1,30 +1,64 @@
-# Publica uma release a cada tag v* (ex.: git tag v0.2.0 && git push origin v0.2.0).
-# Roda no Windows: verifica tudo, gera o instalador SciAdv-Setup-<versão>.exe e o zip do código.
-# Se qualquer verificação falhar, nada é publicado.
+# Publica uma release do SciAdv. Roda no Windows: verifica tudo (inclusive atualizar por cima de um
+# banco já usado, db/tests/atualizacao.mjs), gera o instalador SciAdv-Setup-<versão>.exe e o zip do
+# código. Se qualquer verificação falhar, nada é publicado.
+#
+# Três jeitos de começar:
+#   1. Sozinho: juntar na main uma mudança da versão em apps/desktop/package.json. Se a tag
+#      v<versão> ainda não existe, este workflow cria a tag e a release com os arquivos.
+#   2. Tag v* enviada à mão (git tag v0.2.0 && git push origin v0.2.0).
+#   3. Pela página do GitHub: Releases › Draft a new release, com a tag nova apontando para a main.
 name: Release
 
 on:
   push:
+    branches: [main]
+    paths: ['apps/desktop/package.json']
     tags: ['v*']
-  # Também pela página do GitHub: Releases › Draft a new release, com a tag nova (ex.: v0.4.0)
-  # apontando para a main, e Publish. Os arquivos entram na release criada pelo site.
   release:
     types: [published]
+  workflow_dispatch:
 
 # Criar a release pelo site também cria a tag: os dois eventos chegam juntos e só um monta.
 concurrency:
   group: release-${{ github.ref_name }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref_type == 'tag' }}
 
 permissions:
   contents: write
 
 jobs:
+  # Qual versão publicar, e se já não está publicada (uma mudança na main sem versão nova não publica).
+  decidir:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.v.outputs.tag }}
+      publicar: ${{ steps.v.outputs.publicar }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: v
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            echo "tag=$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"; echo "publicar=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          TAG="v$(node -p "require('./apps/desktop/package.json').version")"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" > /dev/null 2>&1; then
+            echo "A $TAG já existe: nada a publicar."; echo "publicar=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "Publicando a $TAG (commit $GITHUB_SHA)."; echo "publicar=true" >> "$GITHUB_OUTPUT"
+          fi
+
   release:
+    needs: decidir
+    if: needs.decidir.outputs.publicar == 'true'
     runs-on: windows-latest
     env:
       CI: 'true'
       CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      TAG: ${{ needs.decidir.outputs.tag }}
       # Assinatura de código (backlog 6, docs/ASSINATURA-DE-CODIGO.md). Sem o segredo
       # SCIADV_ASSINATURA, o instalador sai sem assinatura, como antes.
       SCIADV_ASSINATURA: ${{ secrets.SCIADV_ASSINATURA }}
@@ -77,7 +111,7 @@ jobs:
           SCIADV_AZURE_PERFIL: ${{ secrets.SCIADV_AZURE_PERFIL }}
           SCIADV_ASSINAR_CMD: ${{ secrets.SCIADV_ASSINAR_CMD }}
         run: |
-          VERSAO="${GITHUB_REF_NAME#v}"
+          VERSAO="${TAG#v}"
           node scripts/gerar-icone.mjs
           # Onde o app procura as atualizações (backlog 102): repositório público só de releases
           # (variável RELEASES_REPO, ex.: LeongsGT/sciadv-releases) ou um endereço próprio (ATUALIZACOES_URL).
@@ -89,29 +123,29 @@ jobs:
         if: env.SCIADV_ASSINATURA != ''
         shell: pwsh
         run: |
-          $versao = "$env:GITHUB_REF_NAME".TrimStart('v')
+          $versao = "$env:TAG".TrimStart('v')
           $s = Get-AuthenticodeSignature "apps/desktop/release/SciAdv-Setup-$versao.exe"
           Write-Host "Assinatura: $($s.Status) · $($s.SignerCertificate.Subject)"
           if ($s.Status -ne 'Valid') { throw "Instalador sem assinatura válida ($($s.Status)): nada é publicado." }
 
       - name: Montar zip do código
         shell: bash
-        run: git archive --format=zip --prefix=SciAdv/ -o "SciAdv-codigo-${GITHUB_REF_NAME}.zip" "$GITHUB_REF_NAME"
+        run: git archive --format=zip --prefix=SciAdv/ -o "SciAdv-codigo-${TAG}.zip" "$GITHUB_SHA"
 
       - name: Publicar release
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          VERSAO="${GITHUB_REF_NAME#v}"
+          VERSAO="${TAG#v}"
           ARQUIVOS=("apps/desktop/release/SciAdv-Setup-${VERSAO}.exe" "apps/desktop/release/SciAdv-Setup-${VERSAO}.exe.blockmap"
-            "apps/desktop/release/latest.yml" "SciAdv-codigo-${GITHUB_REF_NAME}.zip")
+            "apps/desktop/release/latest.yml" "SciAdv-codigo-${TAG}.zip")
           # Release criada pelo site: só anexa os arquivos e põe as notas e o título de sempre.
-          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" "${ARQUIVOS[@]}" --clobber
-            gh release edit "$GITHUB_REF_NAME" --title "SciAdv ${GITHUB_REF_NAME}" --notes-file .github/release-notes.md
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" "${ARQUIVOS[@]}" --clobber
+            gh release edit "$TAG" --title "SciAdv ${TAG}" --notes-file .github/release-notes.md
           else
-            gh release create "$GITHUB_REF_NAME" "${ARQUIVOS[@]}" --title "SciAdv ${GITHUB_REF_NAME}" --notes-file .github/release-notes.md
+            gh release create "$TAG" "${ARQUIVOS[@]}" --target "$GITHUB_SHA" --title "SciAdv ${TAG}" --notes-file .github/release-notes.md
           fi
 
       - name: Publicar os instaladores no repositório público de releases
@@ -120,17 +154,17 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
         run: |
-          VERSAO="${GITHUB_REF_NAME#v}"
+          VERSAO="${TAG#v}"
           # Só o instalador e o latest.yml: o código continua no repositório privado.
-          if gh release view "$GITHUB_REF_NAME" --repo "${{ vars.RELEASES_REPO }}" > /dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" --repo "${{ vars.RELEASES_REPO }}" --clobber \
+          if gh release view "$TAG" --repo "${{ vars.RELEASES_REPO }}" > /dev/null 2>&1; then
+            gh release upload "$TAG" --repo "${{ vars.RELEASES_REPO }}" --clobber \
               "apps/desktop/release/SciAdv-Setup-${VERSAO}.exe" \
               "apps/desktop/release/SciAdv-Setup-${VERSAO}.exe.blockmap" \
               "apps/desktop/release/latest.yml"
             exit 0
           fi
-          gh release create "$GITHUB_REF_NAME" --repo "${{ vars.RELEASES_REPO }}" \
+          gh release create "$TAG" --repo "${{ vars.RELEASES_REPO }}" \
             "apps/desktop/release/SciAdv-Setup-${VERSAO}.exe" \
             "apps/desktop/release/SciAdv-Setup-${VERSAO}.exe.blockmap" \
             "apps/desktop/release/latest.yml" \
-            --title "SciAdv ${GITHUB_REF_NAME}" --notes-file .github/release-notes.md
+            --title "SciAdv ${TAG}" --notes-file .github/release-notes.md

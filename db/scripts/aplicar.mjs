@@ -36,6 +36,16 @@ const demonstracaoExiste = async (db) =>
   (await db.query('select exists (select 1 from app.escritorios where id = $1) as existe', [DEMO])).rows[0]?.existe === true;
 
 /**
+ * Há escritório de verdade (fora a demonstração e as filiais dela)? A mesma regra do primeiro
+ * acesso (onboarding.controller.ts). Numa instalação em uso, os arquivos de demonstração não rodam:
+ * eles foram escritos para os dados de exemplo recém-criados, não para um banco que viveu meses.
+ */
+const escritorioDeVerdade = async (db) => (await db.query(
+  `select exists (select 1 from app.escritorios e where e.id <> $1
+     and (e.grupo_id is null or e.grupo_id is distinct from (select grupo_id from app.escritorios where id = $1))) as existe`,
+  [DEMO])).rows[0]?.existe === true;
+
+/**
  * Aplica só o que ainda não foi aplicado, registrando cada arquivo em public.sciadv_migracoes.
  * Usado pelo banco persistente do app de desktop: atualizar o app atualiza o banco.
  * Devolve a lista de arquivos aplicados nesta chamada.
@@ -57,12 +67,31 @@ export async function aplicarPendentes(db, pastas = ['migrations', 'seeds', 'dev
   }
 
   const aplicados = [];
+  const registrar = (chave) => db.query('insert into public.sciadv_migracoes (arquivo) values ($1)', [chave]);
   for (const chave of todos) {
     if (ja.has(chave)) continue;
-    // Demonstração apagada pelo escritório (backlog 205): os arquivos novos de demonstração de
-    // versões seguintes não têm onde entrar. Ficam registrados sem rodar.
-    if (chave.startsWith('dev/') && chave !== 'dev/demo.sql' && !(await demonstracaoExiste(db))) {
-      await db.query('insert into public.sciadv_migracoes (arquivo) values ($1)', [chave]);
+    if (chave.startsWith('dev/') && chave !== 'dev/demo.sql') {
+      // Demonstração apagada pelo escritório (backlog 205), ou instalação que já tem escritório de
+      // verdade: os arquivos novos de demonstração ficam registrados sem rodar. Na 0.9.4, um deles
+      // (demo_datas_uteis.sql) apagava um alerta da demonstração que um alerta escalado apontava,
+      // e o banco do escritório não abria mais.
+      if (!(await demonstracaoExiste(db)) || (await escritorioDeVerdade(db))) {
+        await registrar(chave);
+        continue;
+      }
+      // Instalação ainda só com a demonstração: roda, mas um arquivo de exemplo nunca impede o
+      // banco de abrir. Se falhar, volta atrás, fica registrado e o motivo vai para o registro.
+      await db.exec('begin');
+      try {
+        await executar(db, chave);
+        await registrar(chave);
+        await db.exec('commit');
+        aplicados.push(chave);
+      } catch (erro) {
+        await db.exec('rollback').catch(() => {});
+        await registrar(chave);
+        console.warn(`[db] Arquivo de demonstração pulado (${chave}): ${erro.message}`);
+      }
       continue;
     }
     // Arquivo e registro na mesma transação (backlog 225): se o processo cair no meio, nada do
