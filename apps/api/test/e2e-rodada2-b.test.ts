@@ -124,18 +124,25 @@ describe('financeiro (segunda rodada)', () => {
   // ambas mandam a mensagem — o cliente recebe duas cobranças do mesmo valor no mesmo dia. É o que
   // este teste prova que não acontece.
   it('régua de cobrança: duas execuções ao mesmo tempo não cobram o cliente duas vezes', async () => {
+    // Contado antes de ligar a régua: o vigia (a cada 1,5 s nos testes) também a executa, e pode
+    // mandar a cobrança logo depois de ela ser ligada. Contar depois deixava esse envio de fora, e o
+    // teste via zero cobranças.
+    const antes = amb.emails.length;
     await amb.req('PUT', '/notificacoes/email', { host: '127.0.0.1', porta: amb.portaSmtp, remetente: 'SciAdv <cobranca@demo.sciadv.test>', ativo: true }, helena);
     await amb.req('POST', '/financeiro/lancamentos', { natureza: 'receita', categoria: 'honorarios', descricao: 'Parcela corrida E2E', valor: 900, vencimento: somar(hoje, 3), pessoaId: cliente }, helena);
     expect((await amb.req('PUT', '/financeiro/regua', { ativa: true, dias: '-3', email: true, whatsapp: false }, helena)).status).toBe(200);
 
-    const antes = amb.emails.length;
     // Em paralelo de propósito: é o cruzamento que produz a cobrança repetida.
     await Promise.all([
       amb.req('POST', '/financeiro/regua/executar', {}, helena),
       amb.req('POST', '/financeiro/regua/executar', {}, helena),
     ]);
-    const paraOCliente = amb.emails.slice(antes).filter((e) => e.dados.includes('Parcela corrida E2E'));
-    expect(paraOCliente).toHaveLength(1);
+    const paraOCliente = () => amb.emails.slice(antes).filter((e) => e.dados.includes('Parcela corrida E2E'));
+    // Espera a entrega chegar ao servidor de e-mail de teste e mais um ciclo do vigia: se fosse
+    // repetir, repetiria aí.
+    await expect.poll(() => paraOCliente().length, { timeout: 10_000, interval: 250 }).toBeGreaterThanOrEqual(1);
+    await new Promise((r) => setTimeout(r, 2000));
+    expect(paraOCliente()).toHaveLength(1);
 
     await amb.req('PUT', '/financeiro/regua', { ativa: false, dias: '-3,0,3', email: true }, helena);
   });

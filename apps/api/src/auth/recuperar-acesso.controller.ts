@@ -75,8 +75,8 @@ export class RecuperarAcessoController {
       + 'Se não foi a própria pessoa, troque a senha de novo e confira em Auditoria quem entrou depois disso.';
     await this.banco.comoSistema((c) => c.query(
       `insert into app.alertas (escritorio_id, destinatario_id, nivel, tipo, titulo, corpo, chave_dedup)
-       select $1, u.id, 'critico', 'senha_recuperada', left('Senha de ' || $2 || ' trocada no computador do servidor', 200), $3, 'senha-recuperada:' || $4 || ':' || now()
-         from app.usuarios u where u.escritorio_id = $1 and u.ativo and (u.papel = 'socio_admin' or u.id = $4)
+       select $1, u.id, 'critico', 'senha_recuperada', left('Senha de ' || $2 || ' trocada no computador do servidor', 200), $3, 'senha-recuperada:' || $4::text || ':' || now()
+         from app.usuarios u where u.escritorio_id = $1 and u.ativo and (u.papel = 'socio_admin' or u.id = $4::uuid)
        on conflict do nothing`, [alvo.escritorio_id, alvo.nome, corpo, id]));
     // O e-mail chega mesmo que a pessoa não entre no SciAdv; sem e-mail configurado, fica o aviso.
     await this.email.enviar(alvo.escritorio_id, alvo.email, 'SciAdv: sua senha foi trocada no computador do servidor', corpo, `<p>${escapar(corpo)}</p>`)
