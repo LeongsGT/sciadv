@@ -2,6 +2,7 @@ import { BadRequestException, Body, Controller, Headers, HttpCode, HttpException
 import { timingSafeEqual } from 'node:crypto';
 import { BancoService } from '../banco/banco.service.js';
 import { EstadoService } from '../estado.js';
+import { esquecerSessao } from './contexto.js';
 import { EmailService } from '../notificacoes/email.service.js';
 import { ESCRITORIO_DEMO } from './onboarding.controller.js';
 import { gerarHashSenha } from './token.js';
@@ -68,6 +69,7 @@ export class RecuperarAcessoController {
       // Quem estava entrado com a senha antiga sai de todos os aparelhos.
       await c.query('select auth.encerrar_sessoes($1, $2)', [id, new Date()]);
     });
+    esquecerSessao(id); // vale já no próximo pedido, sem esperar os 15 s da conferência guardada
     await this.estado.falha(LIMITE, { limite: 3, janelaMs: 3_600_000, bloqueioMs: 3_600_000 });
     const quando = new Date().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' });
     const porQuem = quem ? ` pelo usuário do Windows "${quem}"` : '';
