@@ -25,11 +25,23 @@ const { abrirPortaExterna, PORTA_EXTERNA_PADRAO } = require('./externo.cjs');
 const { criarOffline } = require('./offline.cjs');
 
 const PORTA_PADRAO = 47800;
+const CHAVE_CONFIRMACAO = 'HKLM\\SOFTWARE\\SciAdv';
 
 // Confirmação de administrador para recuperar o acesso do sócio: o próprio SciAdv é aberto com
-// "Executar como administrador" e sai na hora. O Windows só deixa abrir assim com a senha ou o PIN
-// de um administrador do computador; o código de saída 0 é a confirmação.
-if (process.argv.includes('--confirmar-administrador')) process.exit(0);
+// "Executar como administrador" (o Windows só deixa com a senha ou o PIN de um administrador do
+// computador), grava o número que recebeu numa chave do registro que só administrador grava
+// (HKLM) e sai na hora. A janela de recuperação só abre quando esse número aparece lá.
+{
+  const i = process.argv.indexOf('--confirmar-administrador');
+  if (i >= 0) {
+    const numero = String(process.argv[i + 1] ?? '');
+    if (/^[0-9a-f]{32}$/.test(numero) && process.platform === 'win32') {
+      require('node:child_process').spawnSync(path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'reg.exe'),
+        ['add', CHAVE_CONFIRMACAO, '/v', 'Recuperacao', '/t', 'REG_SZ', '/d', numero, '/f'], { windowsHide: true });
+    }
+    process.exit(0);
+  }
+}
 
 // No Windows, os avisos do sistema (notificações) só aparecem com o identificador do app.
 if (process.platform === 'win32') app.setAppUserModelId('br.com.sciadv.app');
@@ -252,22 +264,47 @@ function chamarInterno(caminho, corpo = {}) {
 let janelaRecuperar = null;
 let confirmandoAdministrador = false;
 
-/** Pede ao Windows a confirmação de administrador (UAC). Devolve true só quando ela veio. */
-function confirmarAdministrador() {
-  if (process.platform !== 'win32') return Promise.resolve(!app.isPackaged); // fora do Windows, só em desenvolvimento
-  return new Promise((ok) => {
-    // Instalado, o Windows mostra "SciAdv" no pedido de confirmação; em desenvolvimento, o cmd.
-    const [exe, args] = app.isPackaged
-      ? [process.execPath, '--confirmar-administrador']
-      : [path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'cmd.exe'), '/c exit 0'];
-    const comando = 'try { $p = Start-Process -FilePath $env:SCIADV_EXE -ArgumentList $env:SCIADV_ARGS '
-      + '-Verb RunAs -WindowStyle Hidden -PassThru -Wait; exit $p.ExitCode } catch { exit 1223 }';
-    const ps = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', comando],
-      { windowsHide: true, env: { ...process.env, SCIADV_EXE: exe, SCIADV_ARGS: args } });
-    const prazo = setTimeout(() => { ps.kill(); ok(false); }, 180_000);
-    ps.on('error', () => { clearTimeout(prazo); ok(false); });
-    ps.on('exit', (codigo) => { clearTimeout(prazo); ok(codigo === 0); });
+/**
+ * Pede ao Windows a confirmação de administrador (UAC). Devolve true só quando ela veio.
+ *
+ * Sem PowerShell (em alguns computadores ele leva minutos para abrir; ver instalador.nsh): um
+ * VBScript pede ao Windows para abrir o SciAdv como administrador, e este processo espera o número
+ * aparecer na chave do registro que só administrador grava. Quem cancela o pedido do Windows
+ * fecha também a caixa de espera.
+ */
+async function confirmarAdministrador() {
+  if (process.platform !== 'win32') return !app.isPackaged; // fora do Windows, só em desenvolvimento
+  const numero = require('node:crypto').randomBytes(16).toString('hex');
+  const sistema = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32');
+  const [alvo, args] = app.isPackaged
+    ? [process.execPath, `--confirmar-administrador ${numero}`]
+    : [path.join(sistema, 'reg.exe'), `add ${CHAVE_CONFIRMACAO} /v Recuperacao /t REG_SZ /d ${numero} /f`];
+  const vbs = path.join(app.getPath('temp'), `sciadv-confirmar-${numero}.vbs`);
+  fs.writeFileSync(vbs, 'CreateObject("Shell.Application").ShellExecute WScript.Arguments(0), WScript.Arguments(1), "", "runas", 0\r\n');
+  const lerChave = () => new Promise((ok) => {
+    const r = spawn(path.join(sistema, 'reg.exe'), ['query', CHAVE_CONFIRMACAO, '/v', 'Recuperacao'], { windowsHide: true });
+    let saida = '';
+    r.stdout.on('data', (p) => { saida += p; });
+    r.on('error', () => ok(false));
+    r.on('exit', () => ok(saida.includes(numero)));
   });
+  const espera = new AbortController();
+  let cancelou = false;
+  dialog.showMessageBox({ type: 'info', title: 'SciAdv', message: 'Esperando a confirmação do Windows…',
+    detail: 'Confirme no aviso do Windows com a senha ou o PIN de administrador. Se cancelou lá, cancele aqui também.',
+    buttons: ['Cancelar'], signal: espera.signal }).then(() => { cancelou = true; }).catch(() => undefined);
+  try {
+    spawn(path.join(sistema, 'wscript.exe'), ['//nologo', vbs, alvo, args], { windowsHide: true }).on('error', () => { cancelou = true; });
+    const limite = Date.now() + 180_000;
+    while (!cancelou && Date.now() < limite) {
+      if (await lerChave()) return true;
+      await new Promise((r) => setTimeout(r, 1000));
+    }
+    return false;
+  } finally {
+    espera.abort();
+    fs.rm(vbs, { force: true }, () => undefined);
+  }
 }
 
 async function abrirRecuperacao() {
