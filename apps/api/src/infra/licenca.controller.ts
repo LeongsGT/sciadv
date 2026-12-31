@@ -16,8 +16,12 @@ import { CHAVE_PUBLICA_DO_SCIADV } from './licenca-publica.js';
 // emitir exige a chave privada, que fica com quem vende o SciAdv e não vai para a instalação. Sem ela
 // configurada, a ativação offline não existe nesta instalação, e a tela diz isso.
 const chavePublicaLicenca = () => {
-  // A configuração da instalação vale primeiro (troca de par sem nova versão); senão, a que veio no executável.
-  const chave = process.env.SCIADV_LICENCA_CHAVE_PUBLICA?.trim() || CHAVE_PUBLICA_DO_SCIADV.trim();
+  // A que veio no executável vale primeiro: se a variável mandasse, quem tem o computador do
+  // escritório trocaria a chave pública pela sua e emitiria a própria licença. A variável só serve
+  // enquanto o executável não traz chave nenhuma, e nos testes.
+  const embutida = CHAVE_PUBLICA_DO_SCIADV.trim();
+  const variavel = process.env.SCIADV_LICENCA_CHAVE_PUBLICA?.trim() ?? '';
+  const chave = process.env.NODE_ENV === 'test' ? variavel || embutida : embutida || variavel;
   if (!chave) {
     throw new BadRequestException(
       'A ativação por chave não está configurada neste servidor, então não há como conferir se a chave é verdadeira. '
@@ -238,7 +242,7 @@ export class LicencaController {
 
       return {
         geradoEm: new Date().toISOString(),
-        versao: process.env.npm_package_version ?? '0.4.0',
+        versao: process.env.SCIADV_VERSAO ?? process.env.npm_package_version ?? null,
         totalEscritorios: escritorios.length,
         rotinasQuebradas: quebradas,
         escritorios,

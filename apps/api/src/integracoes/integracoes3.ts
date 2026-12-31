@@ -48,9 +48,16 @@ export function proximaTentativa(tentativas: number, agora = Date.now()): Date |
 export function ipPrivado(ip: string): boolean {
   if (isIP(ip) === 6) {
     const x = ip.toLowerCase();
-    if (x === '::1' || x === '::' || x.startsWith('fc') || x.startsWith('fd') || x.startsWith('fe80')) return true;
+    if (x === '::1' || x === '::' || x.startsWith('fc') || x.startsWith('fd') || /^fe[89ab]/.test(x)) return true;
     const v4 = /::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(x)?.[1];
-    return v4 ? ipPrivado(v4) : false;
+    if (v4) return ipPrivado(v4);
+    // O new URL() escreve [::ffff:127.0.0.1] como ::ffff:7f00:1: sem isto, o localhost passava.
+    const hex = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(x);
+    if (hex) {
+      const [alto, baixo] = [parseInt(hex[1]!, 16), parseInt(hex[2]!, 16)];
+      return ipPrivado(`${alto >> 8}.${alto & 255}.${baixo >> 8}.${baixo & 255}`);
+    }
+    return false;
   }
   const [a, b] = ip.split('.').map(Number) as [number, number];
   return a === 10 || a === 127 || a === 0 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127);

@@ -101,8 +101,18 @@ export class OnboardingController {
     });
   }
 
+  // Um de cada vez: dois cliques (ou duas pessoas na rede) ao mesmo tempo passariam juntos pela
+  // conferência de "ainda não há escritório" e criariam dois.
+  private fila: Promise<unknown> = Promise.resolve();
+
   @Post('onboarding/escritorio')
   async criarEscritorio(@Body() b: Record<string, unknown>, @Req() req: Request) {
+    const vez = this.fila.then(() => this.criarEscritorioAgora(b, req));
+    this.fila = vez.catch(() => undefined);
+    return vez;
+  }
+
+  private async criarEscritorioAgora(b: Record<string, unknown>, req: Request) {
     const nomeEscritorio = texto(b.escritorio, 'o nome do escritório', { max: 200 })!;
     const cnpj = typeof b.cnpj === 'string' && b.cnpj.replace(/\D/g, '') ? b.cnpj.replace(/\D/g, '') : null;
     if (cnpj && cnpj.length !== 14) throw new BadRequestException('O CNPJ precisa ter 14 dígitos.');

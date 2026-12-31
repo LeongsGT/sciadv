@@ -387,7 +387,8 @@ describe('notificações e e-mail', () => {
     amb.emails.length = 0;
     await amb.req('PUT', '/notificacoes/preferencias', { notificarWindows: true, nivelMinimo: 'alto', emailDiario: true, emailHora: '00:00' }, rafael);
     expect(await esperar(() => amb.emails.some((e) => e.para.includes('<rafael@demo.sciadv.test>')))).toBe(true);
-    expect((await amb.req('GET', '/notificacoes/preferencias', undefined, rafael)).corpo.email_enviado_em).toBeTruthy();
+    // O e-mail chega ao servidor de teste um instante antes de o SciAdv gravar "enviado em".
+    expect(await esperar(async () => !!(await amb.req('GET', '/notificacoes/preferencias', undefined, rafael)).corpo.email_enviado_em)).toBe(true);
     await new Promise((r) => setTimeout(r, 3500));
     expect(amb.emails.filter((e) => e.para.includes('<rafael@demo.sciadv.test>'))).toHaveLength(1);
 

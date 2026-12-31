@@ -30,8 +30,11 @@ describe('registro e reinícios (221 e 222)', () => {
 
   it('os reinícios automáticos do app de desktop aparecem, do mais novo para o mais antigo', async () => {
     const arq = join(amb.pastaLogs, 'reinicios.jsonl');
-    writeFileSync(arq, `${JSON.stringify({ em: '2026-12-01T10:00:00.000Z', servico: 'api', motivo: 'não respondeu 3 vezes' })}\n`);
-    appendFileSync(arq, `${JSON.stringify({ em: '2026-12-02T10:00:00.000Z', servico: 'web', motivo: 'parou (código 1)' })}\n`);
+    // Datas relativas a hoje: o resumo da saúde (230, abaixo) conta os reinícios dos últimos 30
+    // dias, e com datas fixas (01/12 e 02/12) o teste quebrou em 31/12, quando a primeira saiu da janela.
+    const diasAtras = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString();
+    writeFileSync(arq, `${JSON.stringify({ em: diasAtras(2), servico: 'api', motivo: 'não respondeu 3 vezes' })}\n`);
+    appendFileSync(arq, `${JSON.stringify({ em: diasAtras(1), servico: 'web', motivo: 'parou (código 1)' })}\n`);
     const r = (await amb.req('GET', '/servidor/reinicios', undefined, helena)).corpo;
     expect(r.map((x: { servico: string }) => x.servico)).toEqual(['web', 'api']);
   });
