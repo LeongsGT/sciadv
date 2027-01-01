@@ -1,0 +1,66 @@
+# Refaz as telas de referência da regressão visual (apps/e2e/testes/telas/win32) no Windows do
+# GitHub, depois de uma mudança de visual. Dispara com o rótulo "refazer-telas" num pull request
+# do próprio repositório (ou à mão, em Actions). As telas novas entram como um commit no ramo do
+# pull request, para conferir antes de juntar. Esse commit não dispara o CI sozinho (regra do
+# GitHub para o token da execução): o próximo push do ramo roda tudo de novo.
+name: Refazer telas de referência
+
+on:
+  pull_request:
+    types: [labeled]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: telas-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+
+jobs:
+  telas:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.label.name == 'refazer-telas' && github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: windows-latest
+    env:
+      CI: 'true'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.head_ref || github.ref_name }}
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Instalar dependências
+        run: pnpm install --frozen-lockfile
+
+      - name: Montar API e interface
+        shell: bash
+        run: |
+          pnpm --filter @sciadv/prazos build
+          pnpm --filter @sciadv/api build
+          pnpm --filter @sciadv/web build
+
+      - name: Instalar o Chromium
+        working-directory: apps/e2e
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Refazer as telas
+        working-directory: apps/e2e
+        run: pnpm exec playwright test --grep "@visual" --update-snapshots
+
+      - name: Gravar no ramo
+        shell: bash
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add apps/e2e/testes/telas
+          if git diff --cached --quiet; then echo "As telas não mudaram."; exit 0; fi
+          git commit -m "Telas de referência refeitas no Windows (regressão visual)"
+          git push
