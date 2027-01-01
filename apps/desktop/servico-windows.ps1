@@ -51,6 +51,9 @@ $sidAdministradores = '*S-1-5-32-544'
 $sidServico = @{ LocalService = '*S-1-5-19'; NetworkService = '*S-1-5-20' }[$Conta]
 
 function Invoke-Icacls {
+  # Quem diz se deu certo é o código de saída. Com 'Stop', o PowerShell 5.1 pararia na primeira linha
+  # da saída de erro, sem a explicação.
+  $ErrorActionPreference = 'Continue'
   $saida = & icacls.exe @args 2>&1
   if ($LASTEXITCODE -ne 0) { throw "Não consegui ajustar as permissões: $($saida | Select-Object -Last 2)" }
 }

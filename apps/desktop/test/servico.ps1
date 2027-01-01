@@ -18,7 +18,13 @@ function Conferir([bool]$Ok, [string]$Nome) {
   Get-ScheduledTaskInfo $tarefa -ErrorAction SilentlyContinue | Format-List | Out-String | Write-Output
   throw "FALHA $Nome"
 }
-function Rodar { & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $script @args 2>&1 | Out-String; $global:codigo = $LASTEXITCODE }
+# 'Continue' aqui dentro: com 'Stop', o PowerShell 5.1 pararia o teste na primeira linha que o script
+# escrevesse na saída de erro, e há um caso em que a recusa é o esperado.
+function Rodar {
+  $ErrorActionPreference = 'Continue'
+  & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $script @args 2>&1 | Out-String
+  $global:codigo = $LASTEXITCODE
+}
 function Processos { @(Get-CimInstance Win32_Process -Filter "Name='SciAdv.exe'") }
 function Responde { try { (Invoke-WebRequest 'http://127.0.0.1:47800/entrar' -UseBasicParsing -TimeoutSec 5).Content -match 'SciAdv' } catch { $false } }
 function Esperar([scriptblock]$Ate, [int]$Segundos) {
@@ -46,8 +52,8 @@ Start-ScheduledTask $tarefa
 Conferir (Esperar { Responde } 240) 'a tela de entrada abre em http://127.0.0.1:47800'
 
 # 3. Conta, programa e poderes.
-$p = Processos
-$donos = $p | ForEach-Object { (Invoke-CimMethod $_ -MethodName GetOwnerSid).Sid } | Sort-Object -Unique
+$p = @(Processos)
+$donos = $p | ForEach-Object { (Invoke-CimMethod -InputObject $_ -MethodName GetOwnerSid).Sid } | Sort-Object -Unique
 Conferir ($p.Count -ge 4 -and "$donos" -eq $SID_SERVICO) "os $($p.Count) processos rodam como LOCAL SERVICE ($donos)"
 Conferir (-not ($p | Where-Object { -not $_.ExecutablePath.StartsWith($programa) })) 'todos saem da cópia em Arquivos de Programas'
 
@@ -79,7 +85,7 @@ Disable-ScheduledTask $tarefa | Out-Null; Stop-ScheduledTask $tarefa; Processos 
 [IO.File]::WriteAllText("$dados\config.json", '{"modo":"local"}')
 Enable-ScheduledTask $tarefa | Out-Null; Start-ScheduledTask $tarefa
 Conferir (Esperar { (Get-Content "$dados\logs\app.log" -Raw -Encoding UTF8) -match 'configurada como servidor do escrit' } 60) 'configuração errada vai para o registro'
-Conferir (Esperar { (Processos).Count -eq 0 } 30) 'e o programa sai em vez de ficar preso'
+Conferir (Esperar { @(Processos).Count -eq 0 } 30) 'e o programa sai em vez de ficar preso'
 [IO.File]::WriteAllText("$dados\config.json", '{"modo":"servidor","porta":47800}')
 
 # 6. Atualizar com o serviço de pé: mesmos dados.
