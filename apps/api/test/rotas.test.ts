@@ -19,6 +19,7 @@ const PUBLICAS: Record<string, string> = {
   'POST /auth/externo/chave': 'login com Google/Microsoft',
   'GET /onboarding/situacao': 'primeiro acesso da instalação',
   'POST /onboarding/escritorio': 'cria o escritório só quando a instalação está vazia',
+  'POST /onboarding/pedido-acesso': 'criar conta: nasce desligada até o sócio aprovar (com limite por hora)',
   'POST /onboarding/copias': 'primeiro acesso: lista as cópias para restaurar (instalação vazia)',
   'POST /onboarding/trazer': 'primeiro acesso: restaura a cópia (instalação vazia)',
   'GET /onboarding/trazer': 'primeiro acesso: andamento da restauração',

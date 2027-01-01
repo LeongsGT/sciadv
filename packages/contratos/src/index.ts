@@ -468,6 +468,8 @@ export interface PessoaEquipe {
   id: string; nome: string; email: string; papel: Papel; ativo: boolean; ultimo_acesso_em: string | null; eu: boolean;
   tem_senha: boolean; convite_expira_em: string | null; somente_leitura?: boolean; acesso_ate?: string | null;
   areas?: string[] | null; so_atribuidos?: boolean; externo?: boolean;
+  /** Pediu acesso pela tela de entrada e espera a resposta de um sócio (0.9.7). */
+  acesso_pedido_em?: string | null;
 }
 export interface Escritorio { id: string; nome: string; cnpj: string | null; cidade: string | null; uf: string | null; endereco: string | null; plano: string; fuso_horario: string; marcos_padrao: { tipo: string; dias_antes: number; hora_limite?: string }[]; escalonar_minutos: number }
 export interface EventoAgenda {

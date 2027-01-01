@@ -26,6 +26,9 @@
   --atencao: #a15c00;
   --atencao-fundo: #fff4e0;
   --ok: #1f6b25;
+  --destaque-suave: color-mix(in srgb, var(--destaque) 10%, var(--superficie));
+  --sombra-cartao: 0 1px 2px rgb(16 24 40 / 0.04), 0 1px 3px rgb(16 24 40 / 0.06);
+  --sombra-elevada: 0 10px 30px -12px rgb(16 24 40 / 0.18), 0 2px 6px rgb(16 24 40 / 0.06);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -41,6 +44,8 @@
     --atencao: #f2b45a;
     --atencao-fundo: #33240c;
     --ok: #7bc47f;
+    --sombra-cartao: 0 1px 2px rgb(0 0 0 / 0.35);
+    --sombra-elevada: 0 12px 32px -12px rgb(0 0 0 / 0.6), 0 2px 6px rgb(0 0 0 / 0.3);
   }
 }
 
@@ -56,6 +61,8 @@
   --atencao: #f2b45a;
   --atencao-fundo: #33240c;
   --ok: #7bc47f;
+  --sombra-cartao: 0 1px 2px rgb(0 0 0 / 0.35);
+  --sombra-elevada: 0 12px 32px -12px rgb(0 0 0 / 0.6), 0 2px 6px rgb(0 0 0 / 0.3);
   color-scheme: dark;
 }
 :root[data-tema="claro"] { color-scheme: light; }
@@ -109,6 +116,9 @@
   --color-atencao: var(--atencao);
   --color-atencao-fundo: var(--atencao-fundo);
   --color-ok: var(--ok);
+  --color-destaque-suave: var(--destaque-suave);
+  --shadow-cartao: var(--sombra-cartao);
+  --shadow-elevada: var(--sombra-elevada);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
 }
@@ -120,6 +130,40 @@ body {
   /* Número de processo, e-mail e links longos quebram a linha em vez de empurrar a tela para o lado
      (celular e letra grande, backlog 298). */
   overflow-wrap: break-word;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+/* Fluidez (0.9.7): cor, fundo e borda mudam suavemente ao passar o mouse e ao focar, e cada tela
+   entra com um leve aparecer. Quem prefere menos movimento (Windows) ou ligou o modo leve não vê. */
+@layer base {
+  a, button, summary, input, select, textarea, [role="button"] {
+    transition-property: color, background-color, border-color, box-shadow, opacity, transform;
+    transition-duration: 150ms;
+    transition-timing-function: cubic-bezier(0.2, 0, 0, 1);
+  }
+  :focus-visible {
+    outline: 2px solid var(--destaque);
+    outline-offset: 2px;
+  }
+  input:focus-visible, select:focus-visible, textarea:focus-visible { outline: none; }
+  ::selection { background: color-mix(in srgb, var(--destaque) 25%, transparent); }
+  * { scrollbar-width: thin; scrollbar-color: var(--borda) transparent; }
+  summary { cursor: pointer; }
+}
+
+/* Só movimento, sem transparência: a leitura de contraste (acessibilidade) vale desde o 1º quadro. */
+@keyframes sciadv-surgir {
+  from { transform: translateY(6px); }
+  to { transform: none; }
+}
+#conteudo-principal > *, .sciadv-surgir {
+  animation: sciadv-surgir 220ms cubic-bezier(0.2, 0, 0, 1) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  #conteudo-principal > *, .sciadv-surgir { animation: none; }
+  a, button, summary, input, select, textarea, [role="button"] { transition: none; }
 }
 
 /* Item de grade não alarga a coluna além da tela (select com opção longa, rótulo, campo de arquivo):

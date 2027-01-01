@@ -1,5 +1,8 @@
 ## Novidades desta versão
 
+- **Criar conta na tela de entrada:** quem ainda não tem acesso clica em "Criar conta", informa nome, e-mail e senha, e um sócio administrador aprova (escolhendo o papel) ou recusa em Equipe. Os sócios recebem um aviso no sino e por e-mail. A conta só entra depois de aprovada e não ocupa assento enquanto espera.
+- **Visual novo:** tela de entrada com apresentação do SciAdv, menu com a tela atual destacada, cartões e botões mais suaves, transições leves ao navegar e ao passar o mouse. O modo leve e a opção do Windows de reduzir movimento desligam as animações.
+- **Conferência geral:** todos os testes do servidor, da interface e do banco passaram de novo; um teste de metas do financeiro que só valia em dezembro foi corrigido para a virada do ano.
 - **Abertura do banco corrigida:** a 0.9.4 e a 0.9.5 não abriam num computador com escritório em uso, porque um arquivo de exemplo da demonstração esbarrava nos alertas do escritório. Agora os arquivos da demonstração não rodam onde já existe escritório de verdade e nunca impedem o banco de abrir. Nenhum dado é apagado.
 - **Banco novo à prova de queda:** se a energia cair enquanto o banco é criado pela primeira vez, a próxima abertura recomeça a criação em vez de travar.
 - **Abertura do banco com motivo:** se o banco não abrir, o SciAdv tenta de novo sozinho e mostra na tela o motivo que o banco deu.

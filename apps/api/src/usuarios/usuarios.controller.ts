@@ -52,11 +52,11 @@ export class UsuariosController {
     return this.banco.comEscritorio(ctx, async (c) =>
       (await c.query(
         `select u.id, u.nome, u.email, u.papel, u.ativo, u.ultimo_acesso_em, u.id = app.usuario_atual() as eu,
-                u.somente_leitura, u.acesso_ate, u.areas, u.so_atribuidos, u.externo,
+                u.somente_leitura, u.acesso_ate, u.areas, u.so_atribuidos, u.externo, u.acesso_pedido_em,
                 cv.tem_senha, case when not cv.tem_senha and cv.usado_em is null then cv.expira_em end convite_expira_em
            from app.usuarios u
            left join auth.convites_do_escritorio() cv on cv.usuario_id = u.id
-          order by u.ativo desc, u.nome`,
+          order by (u.acesso_pedido_em is not null) desc, u.ativo desc, u.nome`,
       )).rows,
     );
   }
@@ -97,6 +97,45 @@ export class UsuariosController {
       }
       const expira = (await c.query<{ e: Date }>('select auth.registrar_convite($1, $2) e', [id, hashCodigo(codigo!)])).rows[0]!.e;
       return { id, convite: { codigo, expiraEm: expira } };
+    });
+  }
+
+  /**
+   * Pedido de acesso feito na tela de entrada (0.9.7): o sócio aprova escolhendo o papel. Aprovar
+   * liga a conta e ocupa assento, como religar alguém; a pessoa entra com a senha que escolheu.
+   */
+  @Post('usuarios/:id/aprovar')
+  @HttpCode(200)
+  async aprovarPedido(@Contexto() ctx: ContextoRequisicao, @Param('id', ParseUUIDPipe) id: string, @Body() b: Record<string, unknown>) {
+    const papel = umDe(b.papel, 'o papel', PAPEIS)!;
+    return this.banco.comEscritorio(ctx, async (c) => {
+      await exigirSocio(c);
+      await this.conferirAssento(c);
+      const r = await c.query<{ nome: string }>(
+        `update app.usuarios set ativo = true, papel = $2, acesso_pedido_em = null, convidado_por = app.usuario_atual()
+          where id = $1 and acesso_pedido_em is not null returning nome`, [id, papel]);
+      if (!r.rows[0]) throw new NotFoundException('Pedido de acesso não encontrado (talvez outro sócio já respondeu).');
+      await c.query(`update app.alertas set lido_em = coalesce(lido_em, now()) where chave_dedup = $1`, [`pedido-acesso:${id}`]);
+      esquecerSessao(id);
+      return { id, nome: r.rows[0].nome, papel };
+    });
+  }
+
+  /**
+   * Recusa o pedido. Nada se apaga: a conta fica desligada, como a de quem saiu, e o e-mail volta a
+   * ficar livre (para um convite ou um pedido novo, se foi engano).
+   */
+  @Post('usuarios/:id/recusar')
+  @HttpCode(200)
+  async recusarPedido(@Contexto() ctx: ContextoRequisicao, @Param('id', ParseUUIDPipe) id: string) {
+    return this.banco.comEscritorio(ctx, async (c) => {
+      await exigirSocio(c);
+      const r = await c.query(
+        `update app.usuarios set acesso_pedido_em = null, email = 'pedido-recusado-' || id || '@sciadv.invalid'
+          where id = $1 and acesso_pedido_em is not null and not ativo returning id`, [id]);
+      if (!r.rows[0]) throw new NotFoundException('Pedido de acesso não encontrado (talvez outro sócio já respondeu).');
+      await c.query(`update app.alertas set lido_em = coalesce(lido_em, now()) where chave_dedup = $1`, [`pedido-acesso:${id}`]);
+      return { id };
     });
   }
 
