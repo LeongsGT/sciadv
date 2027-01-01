@@ -116,6 +116,34 @@ export async function aceitarConvite(_: Estado, fd: FormData): Promise<Estado> {
   redirect('/');
 }
 
+/** Criar conta pela tela de entrada: a conta espera a aprovação de um sócio. */
+export async function pedirAcesso(_: Estado, fd: FormData): Promise<Estado> {
+  const senha = (fd.get('senha') as string) ?? '';
+  if (senha !== fd.get('confirmacao')) return { erro: 'A confirmação não bate com a senha.' };
+  try {
+    const r = await apiPublica.pedirAcesso({ nome: txt(fd, 'nome'), email: txt(fd, 'email'), senha });
+    return { ok: r.mensagem };
+  } catch (erro) {
+    return { erro: erro instanceof ErroApi ? erro.message : 'Não foi possível enviar o pedido.' };
+  }
+}
+
+export async function aprovarPedidoAcesso(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    const r = await api.aprovarPedidoAcesso(txt(fd, 'id')!, txt(fd, 'papel')!);
+    refresh();
+    return { ok: `${r.nome} já pode entrar no SciAdv.` };
+  });
+}
+
+export async function recusarPedidoAcesso(_: Estado, fd: FormData): Promise<Estado> {
+  return tentar(async () => {
+    await api.recusarPedidoAcesso(txt(fd, 'id')!);
+    refresh();
+    return { ok: 'Pedido recusado. A conta ficou desligada.' };
+  });
+}
+
 export async function convidarDeNovo(_: Estado, fd: FormData): Promise<Estado> {
   return tentar(async () => {
     const { convite } = await api.convidar(txt(fd, 'id')!);

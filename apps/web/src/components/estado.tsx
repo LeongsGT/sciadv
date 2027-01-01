@@ -36,8 +36,8 @@ export function Secao({
   children: React.ReactNode;
 }) {
   return (
-    <section id={id} className="scroll-mt-4 rounded-lg border border-borda bg-superficie">
-      <header className="flex items-baseline justify-between border-b border-borda px-4 py-2.5">
+    <section id={id} className="scroll-mt-4 overflow-hidden rounded-xl border border-borda bg-superficie shadow-cartao">
+      <header className="flex items-baseline justify-between border-b border-borda px-4 py-3">
         <h2 className="text-sm font-semibold">{titulo}</h2>
         {contagem !== undefined && <span className="text-xs text-texto-suave">{contagem}</span>}
       </header>

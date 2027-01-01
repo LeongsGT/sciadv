@@ -22,6 +22,8 @@ export const apiAcesso = {
     total?: Record<string, number> }>('GET', '/grupo/consolidado'),
   criarUsuario: (corpo: object) => chamar<{ id: string; convite?: { codigo: string; expiraEm: string } }>('POST', '/usuarios', corpo),
   convidar: (id: string) => chamar<{ id: string; convite: { codigo: string; expiraEm: string } }>('POST', `/usuarios/${id}/convite`, {}),
+  aprovarPedidoAcesso: (id: string, papel: string) => chamar<{ id: string; nome: string; papel: string }>('POST', `/usuarios/${id}/aprovar`, { papel }),
+  recusarPedidoAcesso: (id: string) => chamar<{ id: string }>('POST', `/usuarios/${id}/recusar`, {}),
   editarUsuario: (id: string, corpo: object) => chamar<{ id: string }>('PATCH', `/usuarios/${id}`, corpo),
   redefinirSenha: (id: string, senha: string) => chamar<{ id: string }>('POST', `/usuarios/${id}/senha`, { senha }),
   trocarMinhaSenha: (atual: string, nova: string) => chamar<{ ok: true; token: string }>('POST', '/auth/senha', { atual, nova }),

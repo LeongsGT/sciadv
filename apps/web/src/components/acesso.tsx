@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { aceitarConvite, criarEscritorio } from '@/app/acoes';
+import { aceitarConvite, criarEscritorio, pedirAcesso } from '@/app/acoes';
 import { BotaoEnviar, campo, Mensagem, rotuloCampo, useEnvio } from '@/components/formularios';
 
 function Campo({ id, rotulo, ...resto }: { id: string; rotulo: string } & React.InputHTMLAttributes<HTMLInputElement>) {
@@ -51,6 +51,34 @@ export function FormConvite() {
       <Mensagem estado={estado} />
       <BotaoEnviar rotulo="Entrar no SciAdv" pendente="Entrando…" ocupado={ocupado} />
       <Link href="/entrar" className="text-center text-sm text-texto-suave hover:underline">Já tenho senha</Link>
+    </form>
+  );
+}
+
+/** Criar conta pela tela de entrada: nome, e-mail e senha; a conta espera a aprovação do sócio. */
+export function FormCriarConta() {
+  const { ref, estado, ocupado, aoEnviar } = useEnvio(pedirAcesso);
+  if (estado?.ok) {
+    return (
+      <div role="status" className="flex flex-col items-center gap-3 text-center">
+        <span aria-hidden className="flex h-11 w-11 items-center justify-center rounded-full bg-ok/15 text-ok">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M20 6 9 17l-5-5" /></svg>
+        </span>
+        <p className="text-sm font-medium">Pedido enviado</p>
+        <p className="text-sm text-texto-suave">{estado.ok}</p>
+        <Link href="/entrar" className="mt-1 text-sm font-medium text-destaque hover:underline">Voltar para a entrada</Link>
+      </div>
+    );
+  }
+  return (
+    <form ref={ref} onSubmit={aoEnviar} className="flex flex-col gap-3">
+      <Campo id="nome" rotulo="Seu nome completo *" required maxLength={200} autoComplete="name" autoFocus />
+      <Campo id="email" rotulo="Seu e-mail *" type="email" required maxLength={200} autoComplete="username" />
+      <Campo id="senha" rotulo="Crie sua senha (mínimo 8 caracteres) *" type="password" required minLength={8} autoComplete="new-password" />
+      <Campo id="confirmacao" rotulo="Confirme a senha *" type="password" required minLength={8} autoComplete="new-password" />
+      <Mensagem estado={estado} />
+      <BotaoEnviar rotulo="Pedir acesso" pendente="Enviando…" ocupado={ocupado} />
+      <Link href="/entrar" className="text-center text-sm text-texto-suave hover:underline">Já tenho conta</Link>
     </form>
   );
 }

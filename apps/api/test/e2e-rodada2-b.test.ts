@@ -219,7 +219,10 @@ describe('financeiro (segunda rodada)', () => {
     const area = metas.metas.find((m: { alvo: string }) => m.alvo === 'area');
     expect(Number(area.valor)).toBe(60000);
     expect(Number(area.realizado)).toBeGreaterThanOrEqual(1234.56 + 20000);
-    expect(metas.fracaoAno).toBeGreaterThan(0.8);
+    // A fração do ano que já passou, calculada aqui do mesmo jeito (o teste valia só em dezembro).
+    const inicio = Date.parse(`${ano}-01-01T00:00:00Z`);
+    const fracao = (Date.parse(`${hoje}T00:00:00Z`) - inicio) / (Date.parse(`${ano + 1}-01-01T00:00:00Z`) - inicio);
+    expect(metas.fracaoAno).toBeCloseTo(fracao, 2);
   });
 
   it('exportação para o contador com o plano de contas do escritório', async () => {
@@ -738,7 +741,7 @@ describe('convite de usuário', () => {
 
 describe('primeiro acesso', () => {
   it('cria o escritório real uma única vez, isolado da demonstração, e desliga as contas demo', async () => {
-    expect((await amb.req('GET', '/onboarding/situacao')).corpo).toEqual({ podeCriarEscritorio: true, demonstracaoAtiva: true });
+    expect((await amb.req('GET', '/onboarding/situacao')).corpo).toEqual({ podeCriarEscritorio: true, podePedirAcesso: false, demonstracaoAtiva: true });
     const r = await amb.req('POST', '/onboarding/escritorio', {
       escritorio: 'Silva & Souza Advocacia', nome: 'Carla Silva', email: 'carla@silvasouza.test', senha: 'senha-forte-1',
     });
@@ -748,7 +751,7 @@ describe('primeiro acesso', () => {
     expect((await amb.req('GET', '/processos', undefined, r.corpo.token)).corpo).toEqual([]);
     expect((await amb.req('GET', '/clientes', undefined, r.corpo.token)).corpo).toEqual([]);
 
-    expect((await amb.req('GET', '/onboarding/situacao')).corpo).toEqual({ podeCriarEscritorio: false, demonstracaoAtiva: false });
+    expect((await amb.req('GET', '/onboarding/situacao')).corpo).toEqual({ podeCriarEscritorio: false, podePedirAcesso: true, demonstracaoAtiva: false });
     expect((await amb.req('POST', '/onboarding/escritorio', { escritorio: 'Outro', nome: 'X', email: 'x@x.test', senha: 'senha-forte-2' })).status).toBe(403);
     await expect(amb.entrar('rafael@demo.sciadv.test')).rejects.toThrow();
     await amb.entrar('carla@silvasouza.test', 'senha-forte-1');

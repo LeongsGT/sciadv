@@ -16,6 +16,7 @@ import { Salas, AssistenteIa, Cobranca, AssinaturaEletronica } from "./_secoes/s
 import { AcertoDaIa, CustoDaIa, LimitesDaIa, ModelosDaIa } from "./_secoes/ia-custo";
 import { PlanoLimites } from "./_secoes/plano";
 import { LembreteCliente } from "@/components/prazos3";
+import { PedidosAcesso } from "@/components/pedidos-acesso";
 import { CaixaIntimacoes, Plantoes, WhatsappEscritorio } from "./_secoes/plantao";
 export const metadata: Metadata = { title: "Configurações" };
 
@@ -183,9 +184,10 @@ async function Conteudo() {
         </div>
       </Secao>
 
+      {socio && <PedidosAcesso equipe={equipe} />}
       <Secao titulo="Equipe" contagem={equipe.filter((p) => p.ativo).length}>
         <ul className="divide-y divide-borda">
-          {equipe.map((p) => (
+          {equipe.filter((p) => !(p.acesso_pedido_em && !p.ativo)).map((p) => (
             <li key={p.id} className={`flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between ${p.ativo ? "" : "opacity-60"}`}>
               <div className="min-w-0">
                 <p className="text-sm font-medium">{p.nome}{p.eu ? " (você)" : ""}{!p.ativo && " · desativado"}</p>

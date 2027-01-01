@@ -1,11 +1,12 @@
 import { createHash, randomInt, randomUUID } from 'node:crypto';
-import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpCode, HttpException, HttpStatus, Post, Req } from '@nestjs/common';
+import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpCode, HttpException, HttpStatus, Logger, Post, Req } from '@nestjs/common';
 import { CopiaExternaService, ErroCopia } from '../backups/copia-externa.js';
 import type { Request } from 'express';
 import { BancoService } from '../banco/banco.service.js';
 import { EstadoService } from '../estado.js';
 import { texto } from '../validacao.js';
-import { politicaPorEmail, validarSenha } from '../seguranca/senha.js';
+import { EmailService } from '../notificacoes/email.service.js';
+import { politicaDoEscritorio, politicaPorEmail, validarSenha } from '../seguranca/senha.js';
 import { abrirSessao } from './sessoes.js';
 import { gerarHashSenha } from './token.js';
 
@@ -40,7 +41,12 @@ function emailValido(v: unknown): string {
  */
 @Controller()
 export class OnboardingController {
-  constructor(private readonly banco: BancoService, private readonly estado: EstadoService, private readonly copia: CopiaExternaService) {}
+  private readonly log = new Logger('Pedido de acesso');
+
+  constructor(
+    private readonly banco: BancoService, private readonly estado: EstadoService,
+    private readonly copia: CopiaExternaService, private readonly email: EmailService,
+  ) {}
 
   // --- Computador novo (backlog 203): trazer a cópia externa antes de existir escritório -----
   // Só enquanto não há escritório de verdade (a mesma condição do primeiro acesso): numa
@@ -97,8 +103,94 @@ export class OnboardingController {
         `select (select count(*)::int from app.escritorios e where e.id <> $1
                    and (e.grupo_id is null or e.grupo_id is distinct from (select grupo_id from app.escritorios where id = $1))) reais,
                 exists (select 1 from app.usuarios where escritorio_id = $1 and ativo) demo_ativa`, [ESCRITORIO_DEMO]);
-      return { podeCriarEscritorio: r.rows[0]!.reais === 0, demonstracaoAtiva: r.rows[0]!.demo_ativa };
+      const reais = r.rows[0]!.reais;
+      // Pedir acesso só quando há um escritório de verdade só: com vários, a tela de entrada não
+      // sabe para qual mandar (e não mostra os nomes a quem ainda não entrou).
+      return { podeCriarEscritorio: reais === 0, podePedirAcesso: reais === 1, demonstracaoAtiva: r.rows[0]!.demo_ativa };
     });
+  }
+
+  /** O único escritório de verdade da instalação, ou nada quando há nenhum ou mais de um. */
+  private async escritorioUnico(): Promise<string | null> {
+    return this.banco.comoSistema(async (c) => {
+      const r = await c.query<{ id: string }>(
+        `select e.id from app.escritorios e where e.id <> $1
+            and (e.grupo_id is null or e.grupo_id is distinct from (select grupo_id from app.escritorios where id = $1))
+          limit 2`, [ESCRITORIO_DEMO]);
+      return r.rows.length === 1 ? r.rows[0]!.id : null;
+    });
+  }
+
+  /**
+   * Criar conta pela tela de entrada (0.9.7): quem ainda não tem acesso informa nome, e-mail e
+   * senha. A conta nasce desligada, como estagiário, e os sócios administradores recebem um aviso
+   * para aprovar (escolhendo o papel) ou recusar em Equipe. Até lá o login recusa, como a qualquer
+   * conta desligada, e ela não ocupa assento do plano.
+   *
+   * A resposta é a mesma quando o e-mail já tem conta: a tela não diz a estranhos quem trabalha no
+   * escritório. Há um limite de pedidos por hora no servidor e de pedidos esperando resposta.
+   */
+  @Post('onboarding/pedido-acesso')
+  @HttpCode(202)
+  async pedirAcesso(@Body() b: Record<string, unknown>) {
+    const nome = texto(b.nome, 'o seu nome', { max: 200 })!;
+    const email = emailValido(b.email);
+    const escritorioId = await this.escritorioUnico();
+    if (!escritorioId) {
+      throw new ForbiddenException((await this.situacao()).podeCriarEscritorio
+        ? 'Ainda não há escritório neste servidor. Use "Primeiro acesso: criar o escritório".'
+        : 'Este servidor tem mais de um escritório. Peça um convite ao sócio administrador do seu.');
+    }
+    const politica = await this.banco.comoSistema((c) => politicaDoEscritorio(c, escritorioId));
+    const hash = await gerarHashSenha(validarSenha(b.senha, politica));
+
+    const espera = await this.estado.bloqueio(LIMITE_PEDIDOS);
+    if (espera > 0) {
+      throw new HttpException(`Muitos pedidos de acesso agora. Tente de novo em ${espera} minuto(s) ou peça um convite ao sócio.`, HttpStatus.TOO_MANY_REQUESTS);
+    }
+    await this.estado.falha(LIMITE_PEDIDOS, { limite: 10, janelaMs: 3_600_000, bloqueioMs: 3_600_000 });
+
+    const resposta = { ok: true, mensagem: 'Pedido enviado. Quando um sócio aprovar, você entra com este e-mail e a senha que escolheu.' };
+    const situacao = await this.banco.comoSistema(async (c) => (await c.query<{ existe: boolean; esperando: number }>(
+      `select exists (select 1 from app.usuarios where lower(email) = lower($1)) existe,
+              (select count(*)::int from app.usuarios where escritorio_id = $2 and acesso_pedido_em is not null and not ativo) esperando`,
+      [email, escritorioId])).rows[0]!);
+    if (situacao.existe) return resposta;
+    if (situacao.esperando >= 20) {
+      throw new HttpException('Há muitos pedidos de acesso esperando o sócio. Peça a ele que responda em Equipe ou mande um convite.', HttpStatus.TOO_MANY_REQUESTS);
+    }
+
+    const usuarioId = randomUUID();
+    try {
+      await this.banco.comEscritorio({ escritorioId, usuarioId }, async (c) => {
+        await c.query(
+          `insert into app.usuarios (id, nome, email, papel, ativo, acesso_pedido_em) values ($1, $2, $3, 'estagiario', false, now())`,
+          [usuarioId, nome, email]);
+        await c.query('select auth.definir_senha($1, $2)', [usuarioId, hash]);
+      });
+    } catch (erro) {
+      // Dois pedidos com o mesmo e-mail ao mesmo tempo: o segundo bate no índice único.
+      if ((erro as { code?: string }).code === '23505') return resposta;
+      throw erro;
+    }
+
+    const corpo = `${nome} (${email}) pediu acesso ao SciAdv pela tela de entrada. `
+      + 'Abra Equipe para aprovar, escolhendo o papel, ou recusar. Se você não conhece a pessoa, recuse.';
+    const socios = await this.banco.comoSistema(async (c) => {
+      await c.query(
+        `insert into app.alertas (escritorio_id, destinatario_id, nivel, tipo, titulo, corpo, chave_dedup)
+         select $1, u.id, 'alto', 'pedido_acesso', left('Pedido de acesso de ' || $2, 200), $3, 'pedido-acesso:' || $4::text
+           from app.usuarios u where u.escritorio_id = $1 and u.ativo and u.papel = 'socio_admin'
+         on conflict do nothing`, [escritorioId, nome, corpo, usuarioId]);
+      return (await c.query<{ email: string }>(
+        `select email from app.usuarios where escritorio_id = $1 and ativo and papel = 'socio_admin'`, [escritorioId])).rows;
+    });
+    // Sem e-mail configurado no escritório, fica o aviso no sino.
+    for (const s of socios) {
+      await this.email.enviar(escritorioId, s.email, 'SciAdv: pedido de acesso esperando você', corpo, `<p>${escapar(corpo)}</p>`)
+        .catch((e: Error) => this.log.warn(`aviso por e-mail não enviado: ${e.message}`));
+    }
+    return resposta;
   }
 
   // Um de cada vez: dois cliques (ou duas pessoas na rede) ao mesmo tempo passariam juntos pela
@@ -184,3 +276,7 @@ export class OnboardingController {
     return { token: await abrirSessao(this.banco, req, r.usuario_id, r.escritorio_id, 'convite') };
   }
 }
+
+const LIMITE_PEDIDOS = 'pedido-acesso:servidor';
+
+const escapar = (t: string) => t.replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]!);

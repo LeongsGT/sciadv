@@ -17,6 +17,7 @@ import { api } from "@/lib/api";
 import { NAV_IDIOMA, normalizarIdioma } from "@/lib/i18n";
 import { rotuloMenu } from "@/lib/vocabulario";
 import { papelCurto } from "@/lib/formato";
+import { Marca } from "@/components/tela-acesso";
 
 type Eu = NonNullable<Awaited<ReturnType<typeof api.eu>>>;
 type Item = { href: string; rotulo: string; icone?: string; mostrar?: (eu: Eu) => boolean };
@@ -99,7 +100,10 @@ export default function LayoutPrincipal({ children }: { children: React.ReactNod
       <BarraLateral className="flex flex-col border-b border-borda bg-superficie transition-[width] duration-150 md:sticky md:top-0 md:h-screen md:shrink-0 md:border-r md:border-b-0 print:hidden">
         <div className="flex items-center justify-between px-4 pt-4 pb-3 md:group-data-[recolhido=sim]/menu:flex-col md:group-data-[recolhido=sim]/menu:gap-2 md:group-data-[recolhido=sim]/menu:px-2">
           <SoComBarraAberta>
-            <span className="text-[15px] font-semibold tracking-tight">SciAdv</span>
+            <Link href="/" className="flex items-center gap-2 rounded-lg">
+              <Marca tamanho="sm" />
+              <span className="text-[15px] font-semibold tracking-tight">SciAdv</span>
+            </Link>
           </SoComBarraAberta>
           <div className="flex items-center gap-1 md:group-data-[recolhido=sim]/menu:flex-col">
             <Suspense fallback={null}>
@@ -134,7 +138,7 @@ export default function LayoutPrincipal({ children }: { children: React.ReactNod
           </Suspense>
         </div>
       </BarraLateral>
-      <main id="conteudo-principal" className="min-w-0 flex-1 px-4 py-6 md:px-8">
+      <main id="conteudo-principal" className="min-w-0 flex-1 px-4 py-6 md:px-8 md:py-8">
         <Suspense fallback={null}>
           <CabecalhoImpressao />
         </Suspense>

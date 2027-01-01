@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { origemNavegador } from "@/app/acoes/_apoio";
 import { Carregando } from "@/components/estado";
 import { api } from "@/lib/api";
+import { PedidosAcesso } from "@/components/pedidos-acesso";
 import { Ausencias, Filiais, Importar, Integracoes, Produtividade, Treinamento } from "./_abas";
 import { Conhecimento, Desempenho, EscalaEPauta, Saida } from "./_gestao";
 import { Chegada } from "./_onboarding";
@@ -46,8 +47,10 @@ async function Conteudo({ searchParams }: { searchParams: PageProps<"/equipe">["
   const aba = abas.some((a) => a.id === sp.aba) ? String(sp.aba) : "ausencias";
   const um = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) || undefined;
   const abrir = um(sp.abrir);
+  const pessoas = socio ? await api.equipe().catch(() => []) : [];
   return (
     <>
+      <PedidosAcesso equipe={pessoas} />
       <nav className="flex flex-wrap gap-1 border-b border-borda" aria-label="Seções da equipe">
         {abas.map((a) => (
           <Link key={a.id} href={`/equipe?aba=${a.id}`} aria-current={aba === a.id ? "page" : undefined}

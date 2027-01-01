@@ -239,7 +239,8 @@ async function publico<T>(metodo: 'GET' | 'POST', caminho: string, corpo?: unkno
 }
 
 export const apiPublica = {
-  situacao: () => publico<{ podeCriarEscritorio: boolean; demonstracaoAtiva: boolean }>('GET', '/onboarding/situacao'),
+  situacao: () => publico<{ podeCriarEscritorio: boolean; podePedirAcesso?: boolean; demonstracaoAtiva: boolean }>('GET', '/onboarding/situacao'),
+  pedirAcesso: (corpo: { nome?: string; email?: string; senha: string }) => publico<{ ok: true; mensagem: string }>('POST', '/onboarding/pedido-acesso', corpo),
   criarEscritorio: (corpo: object) => publico<{ token: string }>('POST', '/onboarding/escritorio', corpo),
   copiasNovas: (corpo: object) => publico<{ destino: string; copias: { nome: string; tamanho: number; em: string }[] }>('POST', '/onboarding/copias', corpo),
   trazerNova: (corpo: object) => publico<{ ok: true }>('POST', '/onboarding/trazer', corpo),
