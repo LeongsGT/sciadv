@@ -3,6 +3,10 @@ import { DEMO } from './ambiente.js';
 import { amb, helena, luisa, prepararAmbiente, rafael } from './apoio.js';
 import { brCodePix } from '../src/financeiro/pix.js';
 
+// O extrato puxa os últimos 30 dias na primeira vez: datas fixas saíam da janela com o calendário
+// andando (em 01/01/2027, 01/12/2026 já ficava de fora).
+const diasAtras = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
+
 // Financeiro avançado (backlog 401 a 418): Open Finance, conciliação automática, boleto por foto,
 // régua com o texto do escritório, repasse com comprovante, adiantamento da equipe, caixa pequeno,
 // previsão com o provável, tabelas de hora, êxito pelo proveito, conta do processo, rentabilidade,
@@ -107,8 +111,8 @@ describe('contas bancárias e Open Finance (401)', () => {
 
   it('o extrato chega sozinho, e puxar duas vezes não duplica', async () => {
     amb.openFinanceTransacoes['1234-5/6789'] = [
-      { transactionId: 'of-1', transactionDate: '2026-12-01', transactionAmount: '1500.00', creditDebitType: 'CREDITO', transactionName: 'PIX RECEBIDO CLIENTE' },
-      { transactionId: 'of-2', transactionDate: '2026-12-02', transactionAmount: '89.90', creditDebitType: 'DEBITO', transactionName: 'TARIFA MENSAL' },
+      { transactionId: 'of-1', transactionDate: diasAtras(6), transactionAmount: '1500.00', creditDebitType: 'CREDITO', transactionName: 'PIX RECEBIDO CLIENTE' },
+      { transactionId: 'of-2', transactionDate: diasAtras(5), transactionAmount: '89.90', creditDebitType: 'DEBITO', transactionName: 'TARIFA MENSAL' },
     ];
     amb.openFinanceSaldo = 25_000;
     const r = (await amb.req('POST', '/financeiro/contas/puxar', {}, helena)).corpo;
@@ -132,7 +136,7 @@ describe('contas bancárias e Open Finance (401)', () => {
       consentimentoId: 'urn:teste:consent-1', token: 'token-errado', consentimentoAte: '2027-12-31',
     }, helena);
     amb.openFinanceTransacoes['1234-5/6789'] = [
-      { transactionId: 'of-3', transactionDate: '2026-12-03', transactionAmount: '10.00', creditDebitType: 'CREDITO', transactionName: 'X' },
+      { transactionId: 'of-3', transactionDate: diasAtras(4), transactionAmount: '10.00', creditDebitType: 'CREDITO', transactionName: 'X' },
     ];
     // A rotina não deixa puxar duas vezes em 30 minutos, então o erro vem do pedido manual.
     await amb.req('POST', '/financeiro/contas/puxar', {}, helena);
@@ -162,12 +166,12 @@ describe('conciliação automática (402)', () => {
     // Valor esquisito de propósito: assim o teste não depende de a demonstração não ter outro
     // lançamento do mesmo valor, que viraria dúvida legítima.
     amb.openFinanceTransacoes['1234-5/6789'] = [
-      { transactionId: 'of-unico', transactionDate: '2026-12-04', transactionAmount: '1537.42', creditDebitType: 'CREDITO', transactionName: 'PIX HONORARIO' },
+      { transactionId: 'of-unico', transactionDate: diasAtras(3), transactionAmount: '1537.42', creditDebitType: 'CREDITO', transactionName: 'PIX HONORARIO' },
     ];
     await amb.req('POST', '/financeiro/contas/puxar', {}, helena);
     const lanc = (await amb.req('POST', '/financeiro/lancamentos', {
       natureza: 'receita', categoria: 'honorarios', descricao: 'Honorário conciliável', valor: '1537,42',
-      vencimento: '2026-12-03', pessoaId: HORIZONTE,
+      vencimento: diasAtras(4), pessoaId: HORIZONTE,
     }, helena)).corpo.ids[0] as string;
     const r = (await amb.req('POST', '/financeiro/contas/conciliacao/automatica', {}, helena)).corpo;
     expect(r.casados, JSON.stringify(r)).toBeGreaterThanOrEqual(1);
@@ -185,11 +189,11 @@ describe('conciliação automática (402)', () => {
     for (const n of [1, 2]) {
       await amb.req('POST', '/financeiro/lancamentos', {
         natureza: 'receita', categoria: 'honorarios', descricao: `Igual ${n}`, valor: '777',
-        vencimento: '2026-12-05', pessoaId: HORIZONTE,
+        vencimento: diasAtras(2), pessoaId: HORIZONTE,
       }, helena);
     }
     amb.openFinanceTransacoes['1234-5/6789'] = [
-      { transactionId: 'of-dup', transactionDate: '2026-12-05', transactionAmount: '777.00', creditDebitType: 'CREDITO', transactionName: 'PIX DUPLICADO' },
+      { transactionId: 'of-dup', transactionDate: diasAtras(2), transactionAmount: '777.00', creditDebitType: 'CREDITO', transactionName: 'PIX DUPLICADO' },
     ];
     await amb.req('POST', '/financeiro/contas/puxar', {}, helena);
     const r = (await amb.req('POST', '/financeiro/contas/conciliacao/automatica', {}, helena)).corpo;
@@ -397,7 +401,7 @@ describe('a conta de cada processo (413)', () => {
     for (const [categoria, descricao, valor] of [['custas', 'Custas iniciais', '1200'], ['outros', 'Correspondente', '800']] as const) {
       const criado = await amb.req('POST', '/financeiro/lancamentos', {
         natureza: 'despesa', categoria, descricao, valor,
-        vencimento: '2026-12-01', processoId: DEMO.procHorizonte,
+        vencimento: diasAtras(6), processoId: DEMO.procHorizonte,
       }, helena);
       expect(criado.status, JSON.stringify(criado.corpo)).toBe(201);
       // O lançamento pode nascer parcelado, então a criação devolve a lista de ids.
