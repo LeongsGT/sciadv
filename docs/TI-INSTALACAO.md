@@ -198,16 +198,47 @@ Em ambientes com vários usuários conectados ao mesmo servidor Windows (RDP / T
 
 ## 3. Servidor sem tela — Serviço do Windows (479)
 
-O script `apps/desktop/servico-windows.ps1` registra o SciAdv para iniciar automaticamente no boot
-do Windows (`SYSTEM` / `AtStartup`), sem precisar de nenhum usuário logado na área de trabalho:
+O script `servico-windows.ps1` registra o SciAdv para iniciar no boot do Windows, sem precisar de
+ninguém logado. Ele vem com o instalador, na pasta `resources` do SciAdv. Antes, abra o SciAdv uma
+vez apontando para a pasta de dados, escolha **Servidor do escritório** e saia pelo ícone perto do
+relógio:
 
 ```powershell
-# Instalar (como Administrador)
-powershell -ExecutionPolicy Bypass -File apps\desktop\servico-windows.ps1 -Acao instalar -PastaDados "C:\ProgramData\SciAdv"
-
-# Remover
-powershell -ExecutionPolicy Bypass -File apps\desktop\servico-windows.ps1 -Acao remover
+& "$env:LOCALAPPDATA\Programs\SciAdv\SciAdv.exe" --dados="C:\ProgramData\SciAdv"
 ```
+
+Depois, no PowerShell **como Administrador**:
+
+```powershell
+# Instalar, e também atualizar depois de cada versão nova
+powershell -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\Programs\SciAdv\resources\servico-windows.ps1" -Acao instalar -PastaDados "C:\ProgramData\SciAdv"
+
+# Remover (os dados ficam)
+powershell -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\Programs\SciAdv\resources\servico-windows.ps1" -Acao remover
+```
+
+Se o administrador for outra conta do Windows, troque `$env:LOCALAPPDATA` pelo caminho da pasta de
+quem instalou o SciAdv (`C:\Users\<pessoa>\AppData\Local`).
+
+Como o serviço fica:
+
+- **Conta com pouco poder.** Roda como `LOCAL SERVICE`, e não como `SYSTEM`, que manda no computador
+  inteiro. Se alguém explorasse uma falha do SciAdv pela rede, não ganharia o computador.
+- **Programa protegido.** Roda de uma cópia em `C:\Program Files\SciAdv Servidor`, que só
+  administrador altera. O SciAdv comum fica na pasta do usuário, onde qualquer programa poderia
+  trocar o executável.
+- **Dados protegidos.** Só administradores e o serviço abrem a pasta de dados. Antes, qualquer
+  usuário do computador conseguia ler os arquivos do escritório em `C:\ProgramData`.
+- **Volta sozinho.** Se cair, sobe de novo em até 5 minutos. Um erro na subida fica em
+  `C:\ProgramData\SciAdv\logs\app.log`.
+- **Não se atualiza sozinho.** Depois de instalar uma versão nova, rode o comando de instalar de novo.
+
+**Quem já usava o serviço até a 0.9.7 deve rodar o comando de instalar de novo.** Até essa versão ele
+rodava como `SYSTEM`, a partir da pasta do usuário, e o Windows o encerrava a cada 72 horas.
+
+Se a cópia externa vai para uma **pasta de rede do domínio**, acrescente `-Conta NetworkService`: a
+conta padrão entra na rede como anônima e a cópia falharia. Confira em Servidor e dados se a próxima
+cópia deu certo.
 
 ---
 

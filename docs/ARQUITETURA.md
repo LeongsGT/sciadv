@@ -765,12 +765,14 @@ As releases (`release.yml`) saem de tags `v*`. Antes de criar a tag:
   entrada e para o conjunto, e passa o teto por entrada ao `inflateRawSync` (`maxOutputLength`), que
   para no meio em vez de alocar tudo e só então falhar. O tamanho declarado no índice do zip serve
   para recusar de graça, nunca como garantia: ele pode mentir.
-- **Pasta de dados do Electron quando roda como serviço**: o SciAdv como serviço roda em `SYSTEM`,
-  que tem o próprio perfil, então `app.getPath('userData')` aponta para uma pasta vazia e o app abre
-  a tela de primeiro uso sem servir nada — sem janela, ninguém vê. O argumento `--dados <caminho>`
-  (lido em `main.cjs` antes de qualquer leitura de configuração) aponta a pasta da máquina, e
-  `servico-windows.ps1` o passa na tarefa. Criar a pasta não a configura: sem `config.json` ali, o
-  serviço volta à tela de primeiro uso.
+- **SciAdv como serviço do Windows** (`servico-windows.ps1`, modo `--servico` em `main.cjs`): roda como
+  `LOCAL SERVICE`, de uma cópia em `C:\Program Files\SciAdv Servidor`, com a pasta de dados fechada a
+  administradores e ao serviço. Rodar como `SYSTEM` um executável da pasta do usuário, como era até a
+  0.9.7, dava o computador a quem trocasse o arquivo. Três armadilhas que o script trata: a conta do
+  serviço tem o próprio perfil, então `app.getPath('userData')` aponta para uma pasta vazia (daí
+  `--dados`); não há tela, então janela ou caixa de mensagem prende o processo para sempre (no modo
+  `--servico` o erro vai para o registro e o programa sai); e a tarefa agendada tem limite padrão de
+  72 horas. O teste de verdade, com o serviço instalado, é `.github/workflows/servico.yml`.
 - **Chave que concede acesso não entra em exportação**: `COLUNAS_FORA` em
   `exportacao.controller.ts` tira colunas de tabelas que, no resto, devem sair. A chave de ativação
   offline emitida sem escritório vale em qualquer um, e o arquivo exportado sai do escritório por

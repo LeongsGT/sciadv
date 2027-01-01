@@ -16,5 +16,7 @@ exports.default = async function aposEmpacotar(contexto) {
     }
     fs.cpSync(de, path.join(recursos, item), { recursive: true });
   }
+  // O script do serviço do Windows vai junto: quem instala só tem o instalador, e não o repositório.
+  fs.copyFileSync(path.join(__dirname, '..', 'servico-windows.ps1'), path.join(recursos, 'servico-windows.ps1'));
   console.log(`  • serviços copiados para ${recursos}`);
 };
