@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Suspense } from "react";
 import { FormCriarConta } from "@/components/acesso";
 import { TelaAcesso } from "@/components/tela-acesso";
 import { apiPublica } from "@/lib/api";
@@ -7,7 +8,15 @@ import { apiPublica } from "@/lib/api";
 export const metadata: Metadata = { title: "Criar conta" };
 
 /** Criar conta sem convite: a conta espera a aprovação de um sócio administrador (0.9.7). */
-export default async function CriarConta() {
+export default function CriarConta() {
+  return (
+    <Suspense>
+      <Conteudo />
+    </Suspense>
+  );
+}
+
+async function Conteudo() {
   const s = await apiPublica.situacao().catch(() => null);
   if (s && !s.podePedirAcesso) {
     return (
