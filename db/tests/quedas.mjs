@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PGlite } from '@electric-sql/pglite';
+import { abrirBanco } from '../scripts/abrir.mjs';
 import { aplicarPendentes, raizDb } from '../scripts/aplicar.mjs';
 import { fazerBackup, testarRestauracao } from '../scripts/backup.mjs';
 
@@ -32,13 +33,26 @@ function derrubar(args, ms, { depoisDePronto = false } = {}) {
 for (const ms of [800, 2500, 5000]) {
   const dir = mkdtempSync(join(tmpdir(), 'sciadv-queda-migracao-'));
   await derrubar(['migrar', dir], ms);
-  const db = await PGlite.create({ dataDir: dir });
+  const db = await abrirBanco(dir);
   let erro = null;
   try { await aplicarPendentes(db); } catch (e) { erro = e.message; }
   const registradas = erro ? -1 : Number((await db.query('select count(*)::int n from public.sciadv_migracoes')).rows[0].n);
   const escritorios = erro ? 0 : Number((await db.query('select count(*)::int n from app.escritorios')).rows[0].n);
   ok(!erro && registradas === total && escritorios === 1, `migração derrubada aos ${ms} ms: na volta, ${registradas} de ${total} arquivos e o banco completo${erro ? ` (erro: ${erro})` : ''}`);
   await db.close();
+}
+
+// 1b. Criação do banco derrubada no começo (ainda criando a pasta): a próxima abertura recomeça.
+for (const ms of [300, 900, 1500]) {
+  const dir = join(mkdtempSync(join(tmpdir(), 'sciadv-queda-criacao-')), 'banco');
+  await derrubar(['migrar', dir], ms);
+  let erro = null;
+  try {
+    const db = await abrirBanco(dir);
+    await aplicarPendentes(db);
+    await db.close();
+  } catch (e) { erro = e.message; }
+  ok(!erro, `criação derrubada aos ${ms} ms: o banco abre na volta${erro ? ` (erro: ${erro})` : ''}`);
 }
 
 // 2. Backup derrubado no meio (do dump ou da cópia dos documentos).
