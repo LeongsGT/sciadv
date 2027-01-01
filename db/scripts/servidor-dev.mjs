@@ -20,6 +20,7 @@
 import { createServer } from 'node:net';
 import { PGlite } from '@electric-sql/pglite';
 import { PGLiteSocketServer } from '@electric-sql/pglite-socket';
+import { abrirBanco } from './abrir.mjs';
 import { aplicarPendentes } from './aplicar.mjs';
 import { agendarBackups, agendarCopiaDocumentos, prepararRestauracao } from './backup.mjs';
 import { abrirPostgres } from './postgres.mjs';
@@ -67,7 +68,7 @@ if (urlPostgres) {
   try {
     console.log(`[db] Abrindo o banco ${pasta ? `em ${pasta}` : 'em memória'}${debug ? ' (registro detalhado)' : ''}`);
     db = pasta
-      ? await PGlite.create({ dataDir: pasta, ...(restaurar ? { loadDataDir: restaurar } : {}), ...(debug ? { debug } : {}) })
+      ? await abrirBanco(pasta, { ...(restaurar ? { loadDataDir: restaurar } : {}), ...(debug ? { debug } : {}) })
       : await PGlite.create(debug ? { debug } : undefined);
     etapa = 'atualizar o banco para esta versão';
     aplicados = await aplicarPendentes(db);

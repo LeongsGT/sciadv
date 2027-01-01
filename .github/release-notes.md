@@ -1,6 +1,7 @@
 ## Novidades desta versão
 
 - **Abertura do banco corrigida:** a 0.9.4 e a 0.9.5 não abriam num computador com escritório em uso, porque um arquivo de exemplo da demonstração esbarrava nos alertas do escritório. Agora os arquivos da demonstração não rodam onde já existe escritório de verdade e nunca impedem o banco de abrir. Nenhum dado é apagado.
+- **Banco novo à prova de queda:** se a energia cair enquanto o banco é criado pela primeira vez, a próxima abertura recomeça a criação em vez de travar.
 - **Abertura do banco com motivo:** se o banco não abrir, o SciAdv tenta de novo sozinho e mostra na tela o motivo que o banco deu.
 - **Esqueci a senha com confirmação do Windows:** no computador que guarda os dados do escritório, "Esqueci a senha" na tela de entrada (ou "Recuperar o acesso do sócio" no ícone perto do relógio) agora pede a senha ou o PIN de um administrador do Windows antes de trocar a senha do sócio. Depois da troca, o sócio sai de todos os aparelhos, os sócios do escritório recebem um aviso com a hora e o usuário do Windows, e o sócio recebe um e-mail se o escritório tiver e-mail configurado. São até 3 trocas por hora, e a verificação em duas etapas continua valendo.
 - **Mais segurança:** a chave de licença que vem no programa não pode mais ser trocada por uma variável do computador, um endereço IPv6 escrito de outro jeito não leva mais o servidor a buscar a própria rede, e dois cliques ao mesmo tempo no primeiro acesso não criam dois escritórios.
