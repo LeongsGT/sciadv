@@ -269,15 +269,21 @@ export interface MarcoInterno {
  * Um marco que cairia antes do início da contagem é antecipado para o próprio início.
  */
 export function calcularMarcos(
-  resultado: Pick<ResultadoPrazo, 'inicioContagem' | 'vencimento'>,
+  resultado: Pick<ResultadoPrazo, 'inicioContagem' | 'vencimento'> & { rito?: Rito },
   marcos: readonly MarcoInterno[],
   eventos: readonly EventoCalendario[],
 ): { tipo: string; data: DataISO; horaLimite?: string }[] {
   const cal = new Calendario(eventos);
+  // No penal o recesso não suspende o prazo (CPP, art. 798), e calcularPrazo já conta
+  // por ele. Um marco D-n não pode saltar por cima do que o prazo atravessou: bastava
+  // usar ehContavel para um vencimento de 21/01 render o marco em 18/12, 34 dias antes
+  // e fora do prazo. No penal, portanto, só se exige que o dia seja útil.
+  const penal = resultado.rito === 'penal';
+  const serve = (d: DataISO): boolean => (penal ? cal.ehUtil(d) : cal.ehContavel(d));
   const anterior = (data: DataISO): DataISO => {
     let d = somarDias(data, -1);
     for (let i = 0; i < LIMITE_DIAS; i++, d = somarDias(d, -1)) {
-      if (cal.ehContavel(d)) return d;
+      if (serve(d)) return d;
     }
     throw new RangeError('Nenhum dia útil anterior encontrado');
   };
@@ -312,6 +318,15 @@ export function calcularPrazoHoras(entrada: EntradaPrazoHoras): ResultadoPrazoHo
   const m = /^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2})$/.exec(entrada.inicio);
   if (!m) throw new Error('Informe a data e a hora da intimação (AAAA-MM-DDTHH:MM).');
   validarData(m[1]!, 'data da intimação');
+  // A expressão acima confere o formato, não a faixa: sem isto, "T25:99" passava e o
+  // vencimento saía deslocado em silêncio, que é o pior jeito de errar um prazo.
+  const hora = Number(m[2]);
+  const minuto = Number(m[3]);
+  if (hora > 23 || minuto > 59) {
+    throw new RangeError(
+      `Hora da intimação inválida: ${m[2]}:${m[3]}. Use hora de 00 a 23 e minuto de 00 a 59.`,
+    );
+  }
   if (!Number.isInteger(entrada.horas) || entrada.horas <= 0 || entrada.horas > 720) {
     throw new RangeError('As horas devem ser um número inteiro entre 1 e 720.');
   }
