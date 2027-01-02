@@ -121,6 +121,34 @@ describe('calcularMarcos', () => {
     const r = calcularPrazo({ dataDisponibilizacao: '2026-03-02', quantidade: 2, unidade: 'dias_uteis', eventos: [] });
     expect(calcularMarcos(r, [{ tipo: 'minuta', diasUteisAntes: 4 }], [])).toEqual([{ tipo: 'minuta', data: r.inicioContagem }]);
   });
+
+  // Regressão: no penal o prazo corre pelo recesso (CPP, art. 798), então o marco
+  // não pode saltar por cima dele. Antes desta correção o marco caía em 18/12/2026,
+  // 34 dias antes de um vencimento de 21/01/2027 e fora do próprio prazo.
+  it('no penal o marco não salta o recesso, porque o prazo também não salta', () => {
+    const recesso = [{ descricao: 'Recesso forense', efeito: 'suspensao_prazos' as const, dataInicio: '2026-12-20', dataFim: '2027-01-20' }];
+    const r = calcularPrazo({ dataDisponibilizacao: '2026-12-14', quantidade: 15, unidade: 'dias_corridos', rito: 'penal', eventos: recesso });
+    expect(r.vencimento).toBe('2027-01-21');
+    expect(r.diasExcluidos.filter((d) => d.motivo === 'suspensao_prazos')).toHaveLength(0);
+    expect(calcularMarcos(r, [{ tipo: 'minuta', diasUteisAntes: 1 }], recesso))
+      .toEqual([{ tipo: 'minuta', data: '2027-01-20' }]);
+  });
+
+  it('fora do penal o marco continua pulando a suspensão', () => {
+    const recesso = [{ descricao: 'Recesso forense', efeito: 'suspensao_prazos' as const, dataInicio: '2026-12-20', dataFim: '2027-01-20' }];
+    const r = calcularPrazo({ dataDisponibilizacao: '2026-12-14', quantidade: 15, unidade: 'dias_uteis', eventos: recesso });
+    expect(r.vencimento).toBe('2027-02-05');
+    expect(calcularMarcos(r, [{ tipo: 'minuta', diasUteisAntes: 1 }], recesso))
+      .toEqual([{ tipo: 'minuta', data: '2027-02-04' }]);
+  });
+
+  it('sem rito informado o comportamento é o de antes', () => {
+    const r = calcularPrazo({ dataDisponibilizacao: '2026-03-02', quantidade: 15, unidade: 'dias_uteis', eventos: [] });
+    const comRito = calcularMarcos(r, [{ tipo: 'minuta', diasUteisAntes: 4 }], []);
+    const semRito = calcularMarcos({ inicioContagem: r.inicioContagem, vencimento: r.vencimento },
+      [{ tipo: 'minuta', diasUteisAntes: 4 }], []);
+    expect(semRito).toEqual(comRito);
+  });
 });
 
 describe('ritos (backlog 55)', () => {
@@ -162,5 +190,19 @@ describe('prazo em horas (backlog 59)', () => {
     expect(fds.avisos[0]).toMatch(/sem expediente/);
     expect(() => calcularPrazoHoras({ inicio: '2026-03-06', horas: 24, eventos: [] })).toThrow(/hora/);
     expect(() => calcularPrazoHoras({ inicio: '2026-03-06T10:00', horas: 0, eventos: [] })).toThrow(/horas/);
+  });
+
+  // Regressão: a expressão regular confere o formato HH:MM, não a faixa. Sem esta
+  // checagem "T25:99" passava e o vencimento saía deslocado em silêncio — com 48h a
+  // partir de 11/03 devolvia 14/03 02:39 em vez de recusar a entrada.
+  it('recusa hora fora da faixa em vez de deslocar o vencimento em silêncio', () => {
+    for (const inicio of ['2026-03-11T24:00', '2026-03-11T25:99', '2026-03-11T99:99', '2026-03-11T12:60']) {
+      expect(() => calcularPrazoHoras({ inicio, horas: 48, eventos: [] })).toThrow(/inválida/);
+    }
+    // As bordas válidas seguem aceitas.
+    expect(calcularPrazoHoras({ inicio: '2026-03-11T00:00', horas: 48, eventos: [] }))
+      .toMatchObject({ vencimentoData: '2026-03-13', vencimentoHora: '00:00' });
+    expect(calcularPrazoHoras({ inicio: '2026-03-11T23:59', horas: 48, eventos: [] }))
+      .toMatchObject({ vencimentoData: '2026-03-13', vencimentoHora: '23:59' });
   });
 });

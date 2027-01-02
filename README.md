@@ -16,7 +16,7 @@ db/           Migrations PostgreSQL com RLS, seeds, dados de demonstração e se
 
 | Pacote | Depende de | Testes |
 | --- | --- | --- |
-| `@sciadv/prazos` | nada | 13 casos (vitest) |
+| `@sciadv/prazos` | nada | 93 casos (vitest) |
 | `@sciadv/api` | `@sciadv/prazos`, PostgreSQL | 17 testes de ponta a ponta (banco e API reais, DJEN falso) |
 | `@sciadv/web` | API | build + typecheck + lint |
 | `@sciadv/db` | PGlite | 32 verificações de RLS, sigilo, travas e auditoria |

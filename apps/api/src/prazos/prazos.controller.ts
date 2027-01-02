@@ -321,7 +321,8 @@ export class PrazosController {
       'insert into app.esteiras (modelo_id, prazo_id, processo_id) values ($1, $2, $3) returning id',
       [modelo.rows[0].id, prazoId, processoId]);
 
-    const datas = calcularMarcos({ inicioContagem: resultado.inicioContagem, vencimento },
+    // O rito vai junto: no penal os marcos não podem saltar o recesso, que o prazo atravessa.
+    const datas = calcularMarcos({ inicioContagem: resultado.inicioContagem, vencimento, rito: resultado.rito },
       etapas.rows.map((e) => ({ tipo: String(e.ordem), diasUteisAntes: e.dias_uteis_antes_do_fatal })), eventos);
     let anterior: string | null = null;
     for (const [i, e] of etapas.rows.entries()) {
