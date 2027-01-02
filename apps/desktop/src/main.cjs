@@ -53,10 +53,10 @@ if (process.env.SCIADV_PERFIL) {
 
 // Pasta de dados escolhida de fora: --dados "C:\ProgramData\SciAdv" (ou --dados=...).
 //
-// Serve ao SciAdv rodando como serviço do Windows (backlog 479). O serviço roda como SYSTEM, e o
-// SYSTEM tem o seu próprio perfil: sem isto, o Electron procuraria a configuração e o banco na
-// pasta de dados do SYSTEM, que está vazia, e o SciAdv abriria a tela de primeiro uso em vez de
-// subir os serviços do escritório. A pasta precisa ser a mesma que a pessoa configurou.
+// Serve ao SciAdv rodando como serviço do Windows (backlog 479). O serviço roda na conta LOCAL
+// SERVICE, que tem o seu próprio perfil: sem isto, o Electron procuraria a configuração e o banco na
+// pasta de dados dela, que está vazia, em vez de subir os serviços do escritório. A pasta precisa
+// ser a mesma que a pessoa configurou.
 const dadosDoArgumento = (() => {
   const i = process.argv.findIndex((a) => a === '--dados' || a.startsWith('--dados='));
   if (i < 0) return null;
@@ -73,6 +73,11 @@ const pastaDados = app.getPath('userData');
 const pastaLogs = path.join(pastaDados, 'logs');
 const arquivoConfig = path.join(pastaDados, 'config.json');
 const iniciadoOculto = process.argv.includes('--oculto');
+// Rodando como serviço do Windows (servico-windows.ps1): não há ninguém logado nem tela. Nenhuma
+// janela é criada, e um erro encerra o programa — uma caixa de mensagem ali ficaria esperando para
+// sempre um clique que ninguém pode dar, com o escritório sem servidor.
+const comoServico = process.argv.includes('--servico');
+if (comoServico) app.disableHardwareAcceleration();
 const registro = manutencao.criarRegistroApp(pastaLogs);
 let atualizador = null;
 const filhos = [];
@@ -485,6 +490,8 @@ function falhar(mensagem) {
   encerrando = true;
   registro.erro(mensagem);
   pararServicos();
+  // A tarefa do Windows tenta de novo em até 5 minutos.
+  if (comoServico) { app.exit(1); return; }
   dialog.showErrorBox(
     'O SciAdv não conseguiu iniciar',
     `${mensagem}\n\nQuando é "tempo esgotado", quase sempre é o computador ocupado demais (outro `
@@ -817,16 +824,23 @@ async function iniciar() {
   const pedirEscolha = fs.existsSync(path.join(pastaDados, 'perguntar-modo'));
   if (pedirEscolha) fs.rmSync(path.join(pastaDados, 'perguntar-modo'), { force: true });
   config = pedirEscolha ? null : lerConfig();
+  if (comoServico && config?.modo !== 'servidor') {
+    falhar(`a pasta ${pastaDados} não está configurada como servidor do escritório; abra o SciAdv apontando para ela e escolha o modo`);
+    return;
+  }
   if (!config) config = await perguntarModo();
 
-  if (config.modo === 'servidor') {
+  // Como serviço, quem sobe o SciAdv no boot é a tarefa do Windows.
+  if (comoServico) {
+    registro.info('rodando como serviço do Windows');
+  } else if (config.modo === 'servidor') {
     app.setLoginItemSettings({ openAtLogin: config.iniciarComWindows !== false, args: ['--oculto'] });
   } else {
     app.setLoginItemSettings({ openAtLogin: false });
   }
 
   atualizador = manutencao.criarAtualizador({
-    config, registro,
+    config, registro, comoServico,
     consultarJanela: consultarJanelaAtualizacao,
     // Instalar pela janela passa pelo mesmo caminho do botão "instalar agora": a API bloqueia as
     // gravações antes, para ninguém gravar durante a troca de versão (backlog 226).
@@ -859,10 +873,14 @@ async function iniciar() {
   });
   session.defaultSession.setPermissionCheckHandler((_wc, permissao, origem) => PERMISSOES_DA_INTERFACE.has(permissao) && daInterface(origem ?? ''));
 
-  criarAbertura();
+  if (!comoServico) criarAbertura();
   try {
     urlInterface = config.modo === 'cliente' ? await abrirCliente() : await subirServicos(config.modo);
     if (!urlInterface) return;
+    if (comoServico) {
+      registro.info(`servidor do escritório no ar em ${urlInterface}`);
+      return;
+    }
     await criarBandeja();
     criarJanela(urlInterface);
   } catch (erro) {

@@ -259,3 +259,25 @@ test('instalador: o electron-builder continua incluindo o nosso arquivo', () => 
     'existe uma cópia de instalador.nsh em apps/desktop/build: o electron-builder vai usar ela em vez da nossa',
   );
 });
+
+// O serviço do Windows rodava como SYSTEM um executável da pasta do usuário: quem trocasse o arquivo
+// ganhava o computador. O teste com o serviço instalado de verdade é test/servico.ps1 (servico.yml).
+test('serviço do Windows: conta com pouco poder, cópia protegida e sem limite de 72 horas', () => {
+  const bruto = fs.readFileSync(path.join(__dirname, '..', 'servico-windows.ps1'), 'utf8');
+  assert.equal(bruto.charCodeAt(0), 0xfeff, 'sem o BOM, o PowerShell 5.1 lê os acentos errado');
+  const ps1 = bruto.split(/\r?\n/).filter((l) => !l.trim().startsWith('#')).join('\n');
+  assert.doesNotMatch(ps1, /-UserId 'SYSTEM'|RunLevel Highest/);
+  assert.match(ps1, /LocalService = '\*S-1-5-19'/);
+  assert.match(ps1, /-RequiredPrivilege 'SeChangeNotifyPrivilege'/);
+  assert.match(ps1, /Join-Path \$env:ProgramFiles 'SciAdv Servidor'/);
+  assert.match(ps1, /-ExecutionTimeLimit \(\[TimeSpan\]::Zero\)/);
+  assert.match(ps1, /--servico --oculto --dados=/);
+});
+
+// Sem ninguém logado, uma janela ou caixa de mensagem prende o serviço para sempre.
+test('serviço do Windows: erro encerra o programa em vez de abrir caixa de mensagem', () => {
+  const main = fs.readFileSync(path.join(__dirname, '..', 'src', 'main.cjs'), 'utf8');
+  const falhar = main.match(/function falhar\(mensagem\) \{([\s\S]*?)\n\}/)[1];
+  assert.ok(falhar.indexOf('if (comoServico)') > 0 && falhar.indexOf('if (comoServico)') < falhar.indexOf('showErrorBox'));
+  assert.match(main, /if \(comoServico && config\?\.modo !== 'servidor'\)[\s\S]*?return;[\s\S]*?perguntarModo\(\)/);
+});

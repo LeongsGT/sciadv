@@ -112,8 +112,15 @@ function zip(arquivos) {
  * comportamento é o antigo — baixa e instala ao fechar — porque travar a atualização para sempre
  * por não conseguir perguntar seria pior do que atualizar fora de hora.
  */
-function criarAtualizador({ config, registro, aoBaixar, consultarJanela, aoInstalar }) {
+function criarAtualizador({ config, registro, comoServico = false, aoBaixar, consultarJanela, aoInstalar }) {
   const estado = { estado: 'inativo', mensagem: 'Atualização automática desligada nesta versão de desenvolvimento.' };
+  // Como serviço, o programa roda de uma cópia em Arquivos de Programas que a conta dele não altera
+  // (de propósito). O instalador instalaria a versão nova no perfil da conta do serviço, onde ela
+  // não serve a ninguém, e fecharia o servidor no caminho.
+  if (comoServico) {
+    estado.mensagem = 'Este servidor roda como serviço do Windows e não se atualiza sozinho. Instale a versão nova e rode servico-windows.ps1 -Acao instalar de novo.';
+    return { estado, verificar: async () => estado, instalar: () => {} };
+  }
   if (!app.isPackaged) return { estado, verificar: async () => estado, instalar: () => {} };
   let autoUpdater;
   try {

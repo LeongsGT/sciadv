@@ -1,0 +1,59 @@
+# Instala o SciAdv como serviço num Windows de verdade, com administrador, e confere conta,
+# permissões, queda e volta (apps/desktop/test/servico.ps1). Só quando muda o app de desktop ou o
+# jeito de montá-lo: gera o pacote inteiro.
+name: Serviço do Windows
+
+on:
+  push:
+    branches: [main]
+    paths: &caminhos
+      - 'apps/desktop/**'
+      - 'scripts/montar-desktop.mjs'
+      - 'scripts/empacotar-api.mjs'
+      - 'scripts/iniciar-web.cjs'
+      - '.github/workflows/servico.yml'
+  pull_request:
+    paths: *caminhos
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: servico-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  servico:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      CI: 'true'
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Instalar dependências
+        run: pnpm install --frozen-lockfile
+
+      - name: Montar banco, API e web para o app
+        run: node scripts/montar-desktop.mjs
+
+      - name: Empacotar sem gerar o instalador
+        shell: bash
+        working-directory: apps/desktop
+        run: |
+          node scripts/gerar-icone.mjs
+          ./node_modules/.bin/electron-builder --win dir --publish never
+
+      # powershell (5.1), e não pwsh: é o que vem no Windows do escritório.
+      - name: Instalar o serviço e conferir
+        shell: powershell
+        run: ./apps/desktop/test/servico.ps1 -App (Resolve-Path apps/desktop/release/win-unpacked/SciAdv.exe)
